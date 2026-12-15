@@ -1,0 +1,61 @@
+import { defineConfig, devices } from '@playwright/test';
+
+const ci = Boolean(process.env.CI);
+const port = 3100;
+// Point the suite at another deployment (for example the live site for @smoke) with BASE_URL.
+const externalBaseUrl = process.env.BASE_URL;
+const baseURL = externalBaseUrl ?? `http://127.0.0.1:${port}`;
+
+// Visual baselines are rendered on Linux (CI, or `pnpm e2e:docker` locally) so fonts and
+// anti-aliasing match. Other platforms skip the visual projects rather than compare against
+// pixels they cannot reproduce.
+const runVisual = process.platform === 'linux' || Boolean(process.env.PW_VISUAL);
+
+const functional = /(site|contact|a11y)\/.*\.spec\.ts/;
+const visual = /visual\/.*\.spec\.ts/;
+
+export default defineConfig({
+  testDir: '.',
+  fullyParallel: true,
+  forbidOnly: ci,
+  // No retries: a flaky test is a bug to fix, not to hide.
+  retries: 0,
+  ...(ci ? { workers: 2 } : {}),
+  reporter: ci
+    ? [['github'], ['html', { open: 'never' }], ['list']]
+    : [['list'], ['html', { open: 'never' }]],
+  use: {
+    baseURL,
+    trace: 'retain-on-failure',
+    screenshot: 'only-on-failure',
+    video: 'retain-on-failure',
+  },
+  expect: {
+    toHaveScreenshot: { maxDiffPixelRatio: 0.01, animations: 'disabled' },
+  },
+  snapshotPathTemplate: '{testDir}/__screenshots__/{testFileName}/{projectName}/{arg}{ext}',
+  projects: [
+    { name: 'chromium', testMatch: functional, use: { ...devices['Desktop Chrome'] } },
+    { name: 'firefox', testMatch: functional, use: { ...devices['Desktop Firefox'] } },
+    { name: 'webkit', testMatch: functional, use: { ...devices['Desktop Safari'] } },
+    { name: 'mobile-chrome', testMatch: functional, use: { ...devices['Pixel 7'] } },
+    { name: 'mobile-safari', testMatch: functional, use: { ...devices['iPhone 15'] } },
+    ...(runVisual
+      ? [
+          { name: 'visual-desktop', testMatch: visual, use: { ...devices['Desktop Chrome'] } },
+          { name: 'visual-mobile', testMatch: visual, use: { ...devices['Pixel 7'] } },
+        ]
+      : []),
+  ],
+  ...(externalBaseUrl
+    ? {}
+    : {
+        webServer: {
+          command: 'pnpm --filter @portfolio/web start:standalone',
+          env: { PORT: String(port) },
+          url: baseURL,
+          reuseExistingServer: !ci,
+          timeout: 120_000,
+        },
+      }),
+});

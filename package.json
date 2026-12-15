@@ -19,6 +19,8 @@
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
     "test:coverage": "pnpm -r test:coverage",
+    "e2e": "pnpm --filter @portfolio/e2e exec playwright test",
+    "e2e:docker": "node scripts/e2e-docker.mjs",
     "py:lint": "uv run --project tests/sip ruff check tests/sip && uv run --project tests/sip ruff format --check tests/sip",
     "py:test": "uv run --project tests/sip pytest tests/sip",
     "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm build",

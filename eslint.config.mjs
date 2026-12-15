@@ -29,5 +29,10 @@ export default defineConfig([
     files: ['.claude/hooks/**', 'scripts/**', '*.config.{js,mjs}'],
     rules: { 'no-console': 'off', 'import/no-anonymous-default-export': 'off' },
   },
+  {
+    // Playwright fixtures call a parameter named `use`; it is not the React hook.
+    files: ['tests/e2e/**'],
+    rules: { 'react-hooks/rules-of-hooks': 'off' },
+  },
   prettier,
 ]);
