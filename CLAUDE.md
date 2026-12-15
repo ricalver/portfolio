@@ -6,7 +6,7 @@ Guidance for Claude Code (and any other agent) working in this repo. Read [AGENT
 
 A pnpm monorepo for a portfolio site (Next.js), a browser SIP phone, a sample Asterisk IVR, and the tests and CI/CD around them. The repo itself is the portfolio piece, so code quality, test quality and clear history matter as much as features.
 
-Current milestone: **M0 Foundation**. Only scaffold, linting, CI and docs exist. Do not build M1+ features unless asked.
+Current milestone: **M1a Site design and tests**. The site runs locally with its tests; contact delivery (M1b) and anything on AWS or other external services (M1c) wait until the owner signs off on the design and tests.
 
 ## How to run things
 
@@ -16,6 +16,8 @@ All commands run from the repo root. On Windows use PowerShell; `make` is option
 pnpm install        # also installs git hooks (lefthook)
 pnpm dev            # Next.js dev server on :3000
 pnpm check          # lint, typecheck, unit tests, build: run before saying a change is done
+pnpm e2e            # Playwright against the production build (run pnpm build first)
+pnpm e2e:docker     # Playwright in the CI Linux image; add --update-snapshots to refresh visuals
 pnpm py:lint        # Ruff for tests/sip
 pnpm py:test        # pytest for tests/sip
 ```

@@ -5,10 +5,10 @@ A portfolio site, a browser SIP phone that calls a live Asterisk IVR, and the te
 [![CI](https://github.com/ricalver/portfolio/actions/workflows/ci.yml/badge.svg)](https://github.com/ricalver/portfolio/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-> **Status: M0 Foundation.** The repo scaffold, linting and CI are in place. The site itself ships at M1 and the voice demo at M2 and M3. See [the roadmap](#roadmap).
+> **Status: M1a Site design and tests.** The site runs locally with its unit, end-to-end, accessibility and visual tests in CI. It goes live on AWS at M1c, and the voice demo follows at M2 and M3. See [the roadmap](#roadmap).
 
-- **Live site:** [rcalvert.dev](https://rcalvert.dev), coming at M1
-- **Latest test report:** coming at M1
+- **Live site:** [rcalvert.dev](https://rcalvert.dev), coming at M1c
+- **Latest test report:** the `playwright-report` artifact on each CI run
 
 ## What this is
 
@@ -61,15 +61,17 @@ The full local stack (`docker compose up`) arrives with M2.
 
 ## Running the checks
 
-| Command          | Runs                                                    |
-| ---------------- | ------------------------------------------------------- |
-| `pnpm check`     | Everything below except Python, in the order CI runs it |
-| `pnpm lint`      | ESLint, Prettier check, markdownlint                    |
-| `pnpm typecheck` | `tsc --noEmit` in strict mode for each package          |
-| `pnpm test`      | Vitest unit tests                                       |
-| `pnpm build`     | Production Next.js build                                |
-| `pnpm py:lint`   | Ruff lint and format check for the SIP test code        |
-| `pnpm py:test`   | pytest for the SIP test helpers                         |
+| Command           | Runs                                                    |
+| ----------------- | ------------------------------------------------------- |
+| `pnpm check`      | Everything below except Python, in the order CI runs it |
+| `pnpm lint`       | ESLint, Prettier check, markdownlint                    |
+| `pnpm typecheck`  | `tsc --noEmit` in strict mode for each package          |
+| `pnpm test`       | Vitest unit tests                                       |
+| `pnpm build`      | Production Next.js build                                |
+| `pnpm e2e`        | Playwright against the production build (build first)   |
+| `pnpm e2e:docker` | Playwright in the CI Linux image, with visual tests     |
+| `pnpm py:lint`    | Ruff lint and format check for the SIP test code        |
+| `pnpm py:test`    | pytest for the SIP test helpers                         |
 
 On macOS and Linux the `Makefile` wraps the same commands (`make check`).
 
@@ -97,13 +99,15 @@ docs/              Architecture, AWS setup, testing strategy, ADRs
 
 ## Roadmap
 
-| Milestone                    | Gate                                                    |
-| ---------------------------- | ------------------------------------------------------- |
-| **M0 Foundation** (current)  | CI green on an empty app, domain chosen                 |
-| M1 Site MVP on AWS           | Live URL, smoke tests pass after each deploy            |
-| M2 Voice stack locally       | A full browser call to the IVR passes in CI             |
-| M3 Voice in AWS behind a DMZ | A test proves Asterisk is unreachable from the internet |
-| M4 Polish                    | Published reports, Lighthouse CI, load profiles         |
+| Milestone                               | Gate                                                    |
+| --------------------------------------- | ------------------------------------------------------- |
+| M0 Foundation                           | CI green on an empty app, domain chosen                 |
+| **M1a Site design and tests** (current) | Design and test suite signed off; nothing external yet  |
+| M1b Contact delivery                    | Every contact form path passes with email mocked        |
+| M1c Site live on AWS                    | Live URL, smoke tests pass after each deploy            |
+| M2 Voice stack locally                  | A full browser call to the IVR passes in CI             |
+| M3 Voice in AWS behind a DMZ            | A test proves Asterisk is unreachable from the internet |
+| M4 Polish                               | Published reports, Lighthouse CI, load profiles         |
 
 ## Contributing and security
 
