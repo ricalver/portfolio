@@ -68,6 +68,10 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
+      # The checkout belongs to the runner user, not the container's root; without this, git
+      # (and the lefthook install that pnpm runs) refuses to work in it.
+      - name: Trust the checkout
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - run: pnpm install --frozen-lockfile
       - name: Build
         run: pnpm --filter @portfolio/web build
