@@ -2,13 +2,12 @@
 
 A portfolio site, a browser SIP phone that calls a live Asterisk IVR, and the test and CI/CD pipeline that proves both work.
 
-<!-- Badges go live once the GitHub repo exists. -->
-
 [![CI](https://github.com/ricalver/portfolio/actions/workflows/ci.yml/badge.svg)](https://github.com/ricalver/portfolio/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 > **Status: M0 Foundation.** The repo scaffold, linting and CI are in place. The site itself ships at M1 and the voice demo at M2 and M3. See [the roadmap](#roadmap).
 
-- **Live site:** coming at M1 (domain to be chosen)
+- **Live site:** [rcalvert.dev](https://rcalvert.dev), coming at M1
 - **Latest test report:** coming at M1
 
 ## What this is
@@ -112,4 +111,4 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
 
 ## License
 
-To be decided before the repo goes public.
+[MIT](LICENSE). The vendored web interface guidelines in `docs/vendor/` and the `web-design-guidelines` skill in `.claude/skills/` are Vercel's, also under MIT.

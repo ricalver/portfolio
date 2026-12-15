@@ -9,3 +9,4 @@ voice
 # Vendored upstream file, kept byte-for-byte
 docs/vendor
 .claude/skills/web-design-guidelines
+skills-lock.json
