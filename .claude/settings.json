@@ -22,7 +22,17 @@
       "Bash(git diff*)",
       "Bash(git log*)"
     ],
-    "deny": ["Read(./.env)", "Read(./.env.*)", "Bash(git push*)", "Bash(aws *)"]
+    "deny": [
+      "Read(./.env)",
+      "Read(./.env.*)",
+      "Bash(git push --force*)",
+      "Bash(git push -f*)",
+      "Bash(git push * main)",
+      "Bash(git push * main:*)",
+      "Bash(git push * HEAD:main*)",
+      "Bash(gh pr merge*)",
+      "Bash(aws *)"
+    ]
   },
   "hooks": {
     "PostToolUse": [
