@@ -9,6 +9,18 @@ updates:
         patterns: ['next', 'react', 'react-dom', 'eslint-config-next', '@types/react*']
       lint-and-test:
         patterns: ['eslint*', '@eslint/*', 'typescript-eslint', 'prettier', 'vitest', '@vitest/*']
+    ignore:
+      # typescript-eslint and eslint-config-next support TypeScript below 6.1 only.
+      - dependency-name: typescript
+        versions: ['>=6.1.0']
+      # eslint-plugin-react and eslint-plugin-jsx-a11y do not support ESLint 10 yet.
+      - dependency-name: eslint
+        versions: ['>=10.0.0']
+      - dependency-name: '@eslint/js'
+        versions: ['>=10.0.0']
+      # Node types follow the runtime major in the Dockerfile and CI; bump them together.
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
     commit-message:
       prefix: 'chore(deps)'
 

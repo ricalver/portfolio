@@ -19,10 +19,10 @@ RUN pnpm --filter @portfolio/web build
 FROM node:24-alpine AS runtime
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0
 WORKDIR /app
-COPY --from=build --chown=node:node /repo/apps/web/.next/standalone ./
-COPY --from=build --chown=node:node /repo/apps/web/.next/static ./apps/web/.next/static
-USER node
+COPY --from=build --chown=1000:1000 /repo/apps/web/.next/standalone ./
+COPY --from=build --chown=1000:1000 /repo/apps/web/.next/static ./apps/web/.next/static
+USER 1000:1000
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s \
-  CMD wget -q -O /dev/null http://127.0.0.1:3000/ || exit 1
+  CMD ["wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/"]
 CMD ["node", "apps/web/server.js"]
