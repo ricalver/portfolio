@@ -6,8 +6,7 @@ export const site = {
   domain: 'rcalvert.dev',
   repoUrl: 'https://github.com/ricalver/portfolio',
   githubUrl: 'https://github.com/ricalver',
-  // Set once Richard confirms his public profile URL. Links render only when this is a string.
-  linkedinUrl: null as string | null,
+  linkedinUrl: 'https://www.linkedin.com/in/richard-calvert-qa/',
 } as const;
 
 export const nav = [

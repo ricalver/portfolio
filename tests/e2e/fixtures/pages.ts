@@ -30,3 +30,4 @@ export type SitePage = (typeof sitePages)[number];
 
 export const repoUrl = 'https://github.com/ricalver/portfolio';
 export const githubUrl = 'https://github.com/ricalver';
+export const linkedinUrl = 'https://www.linkedin.com/in/richard-calvert-qa/';

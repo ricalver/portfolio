@@ -13,11 +13,9 @@ export function SiteFooter() {
           <li>
             <a href={site.githubUrl}>GitHub profile</a>
           </li>
-          {site.linkedinUrl ? (
-            <li>
-              <a href={site.linkedinUrl}>LinkedIn</a>
-            </li>
-          ) : null}
+          <li>
+            <a href={site.linkedinUrl}>LinkedIn</a>
+          </li>
           <li>
             <Link href="/contact">Send a message</Link>
           </li>

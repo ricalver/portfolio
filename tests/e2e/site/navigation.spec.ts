@@ -1,8 +1,8 @@
-import { expect, githubUrl, repoUrl, sitePages, test } from '../fixtures';
+import { expect, githubUrl, linkedinUrl, repoUrl, sitePages, test } from '../fixtures';
 
 test.describe('site navigation @smoke', () => {
   for (const sitePage of sitePages) {
-    test(`${sitePage.name} has its title, one h1 and the repo link in header and footer`, async ({
+    test(`${sitePage.name} has its title, one h1, the repo link in header and footer, and profile links`, async ({
       page,
     }) => {
       await page.goto(sitePage.path);
@@ -24,6 +24,10 @@ test.describe('site navigation @smoke', () => {
       await expect(footer.getByRole('link', { name: 'GitHub profile' })).toHaveAttribute(
         'href',
         githubUrl,
+      );
+      await expect(footer.getByRole('link', { name: 'LinkedIn' })).toHaveAttribute(
+        'href',
+        linkedinUrl,
       );
     });
   }

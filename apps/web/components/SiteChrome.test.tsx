@@ -30,7 +30,7 @@ describe('SiteHeader', () => {
 });
 
 describe('SiteFooter', () => {
-  it('links the repo and GitHub profile, and never an email or phone', () => {
+  it('links the repo, GitHub and LinkedIn, and never an email or phone', () => {
     render(<SiteFooter />);
     const footer = screen.getByRole('contentinfo');
     expect(within(footer).getByRole('link', { name: 'Source on GitHub' })).toHaveAttribute(
@@ -40,6 +40,10 @@ describe('SiteFooter', () => {
     expect(within(footer).getByRole('link', { name: 'GitHub profile' })).toHaveAttribute(
       'href',
       site.githubUrl,
+    );
+    expect(within(footer).getByRole('link', { name: 'LinkedIn' })).toHaveAttribute(
+      'href',
+      'https://www.linkedin.com/in/richard-calvert-qa/',
     );
     for (const link of within(footer).getAllByRole('link')) {
       expect(link.getAttribute('href')).not.toMatch(/^(mailto|tel):/);

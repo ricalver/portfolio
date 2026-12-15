@@ -674,7 +674,10 @@ a:hover {
   outline-offset: 1px;
 }
 
-.field [aria-invalid='true'] {
+/* Keep the error border while focused, so focus never hides that a field is wrong. */
+.field [aria-invalid='true'],
+.field [aria-invalid='true']:hover,
+.field [aria-invalid='true']:focus-visible {
   border-color: var(--danger);
   border-width: 2px;
 }
