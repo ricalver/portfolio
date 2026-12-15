@@ -20,4 +20,6 @@ pnpm e2e:docker                     # everything, including visual, in the CI Li
 pnpm e2e:docker --update-snapshots  # refresh visual baselines after an intended design change
 ```
 
+A longer guide with debugging tools and exercises is in [docs/local-testing.md](../../docs/local-testing.md).
+
 Set `BASE_URL` to run against another deployment instead of a local server.

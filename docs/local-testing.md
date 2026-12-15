@@ -1,0 +1,126 @@
+# Local testing guide
+
+How to run the site and every test layer on your own machine, with the Playwright tools that make UI testing easier to learn. All commands run from the repo root in PowerShell.
+
+## 1. One-time setup
+
+```powershell
+pnpm install
+```
+
+```powershell
+pnpm --filter @portfolio/e2e exec playwright install chromium firefox webkit
+```
+
+The second command downloads the browsers Playwright drives. Firefox may be blocked from starting by Windows application control on some machines; use the Docker run in section 5 for Firefox when that happens.
+
+## 2. Look at the site
+
+```powershell
+pnpm dev
+```
+
+Open <http://localhost:3000>. Edits reload in the browser. Stop with Ctrl+C.
+
+To see the production build, the one the tests and the Docker image use:
+
+```powershell
+pnpm build
+```
+
+```powershell
+pnpm --filter @portfolio/web start:standalone
+```
+
+That serves on <http://localhost:3000>. Switch your OS between light and dark mode to see both themes.
+
+## 3. Unit tests (Vitest and Testing Library)
+
+Unit tests sit next to the code they test, as `*.test.ts` or `*.test.tsx` in `apps/web`.
+
+| Command                                                           | What it does                                                        |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `pnpm test`                                                       | Runs every unit test once                                           |
+| `pnpm --filter @portfolio/web exec vitest`                        | Watch mode: reruns tests as you save files                          |
+| `pnpm --filter @portfolio/web exec vitest components/ContactForm` | Only files whose path matches                                       |
+| `pnpm --filter @portfolio/web exec vitest -t "focuses the first"` | Only tests whose name matches                                       |
+| `pnpm test:coverage`                                              | Runs with coverage; open `apps/web/coverage/lcov-report/index.html` |
+
+Good files to read first: `lib/contact/schema.test.ts` (pure logic, table-driven with `it.each`) and `components/ContactForm.test.tsx` (rendering a component and driving it like a user with `userEvent`).
+
+## 4. End-to-end tests (Playwright)
+
+Playwright starts the production server for you, so build first whenever the app changed:
+
+```powershell
+pnpm build
+```
+
+### Run them
+
+| Command                                | What it does                                                        |
+| -------------------------------------- | ------------------------------------------------------------------- |
+| `pnpm e2e`                             | Every functional spec on every browser project                      |
+| `pnpm e2e --project=chromium`          | One browser (`firefox`, `webkit`, `mobile-chrome`, `mobile-safari`) |
+| `pnpm e2e contact`                     | Only spec files whose path contains `contact`                       |
+| `pnpm e2e --grep "@smoke"`             | Only tests tagged `@smoke`                                          |
+| `pnpm e2e --grep "empty submit"`       | Only tests whose title matches                                      |
+| `pnpm e2e --project=chromium --headed` | Watch the browser do it                                             |
+
+### Learn and debug
+
+| Command                                                                       | What it does                                                                   |
+| ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `pnpm e2e --ui`                                                               | UI mode: pick tests, watch each step, time-travel through the DOM. Start here. |
+| `pnpm e2e --project=chromium --debug contact`                                 | Opens the inspector and pauses on each step                                    |
+| `pnpm --filter @portfolio/e2e exec playwright show-report`                    | The HTML report from the last run                                              |
+| `pnpm --filter @portfolio/e2e exec playwright show-trace <path to trace.zip>` | Replays a failed test; the path is printed in the failure output               |
+| `pnpm --filter @portfolio/e2e exec playwright codegen http://localhost:3000`  | Records your clicks as test code (run `pnpm dev` first)                        |
+
+Codegen is good for finding locators, but rewrite what it records in the house style before committing: role and label locators, no fixed waits, shared setup in fixtures. See `.claude/skills/playwright-tests/SKILL.md`.
+
+### Where things are
+
+| Path                                       | What it holds                                                  |
+| ------------------------------------------ | -------------------------------------------------------------- |
+| `tests/e2e/playwright.config.ts`           | Browser projects, web server, traces and screenshot settings   |
+| `tests/e2e/fixtures/`                      | The extended `test`, the page list and the contact page object |
+| `tests/e2e/site/`, `contact/`              | Functional specs                                               |
+| `tests/e2e/a11y/axe.spec.ts`               | axe accessibility scans, light and dark                        |
+| `tests/e2e/visual/` and `__screenshots__/` | Visual specs and their baseline images                         |
+
+Some exercises to try:
+
+1. Break something on purpose, for example change "Send message" to "Submit" in `apps/web/components/ContactForm.tsx`. Rebuild, run `pnpm e2e contact`, read the failure, then open its trace.
+2. In UI mode, pick "an empty submit shows each error beside its field" and step through it with the DOM snapshot open.
+3. Write a new test in `tests/e2e/site/` that checks the Experience page lists StackPath before Cisco. Run it alone with `--grep`.
+
+## 5. Visual tests and the full CI run (Docker)
+
+Screenshot pixels differ between Windows and Linux, so visual tests only run in the same Linux image CI uses. Docker Desktop must be running.
+
+```powershell
+pnpm e2e:docker
+```
+
+That runs everything CI runs, including Firefox and the visual comparisons. When you change the design on purpose, refresh the baselines and review the new images in the PR diff:
+
+```powershell
+pnpm e2e:docker --update-snapshots
+```
+
+The first run downloads the image and installs packages into Docker volumes, so it is slow; later runs take about two minutes.
+
+## 6. Before you push
+
+```powershell
+pnpm check
+```
+
+That runs lint, type checks, unit tests and the build, in the order CI does.
+
+## Troubleshooting
+
+- **A page returns 500 right after a rebuild.** An old server is still running on port 3100 and Playwright is reusing it. Stop it, or close the terminal that started it, and run again.
+- **"No standalone build found".** Run `pnpm build`. If the build fails on Windows with a locked file, stop any running `start:standalone` server first.
+- **Firefox fails with `spawn UNKNOWN`.** Windows is blocking the Playwright Firefox build. Use `pnpm e2e:docker` for Firefox.

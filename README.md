@@ -73,7 +73,7 @@ The full local stack (`docker compose up`) arrives with M2.
 | `pnpm py:lint`    | Ruff lint and format check for the SIP test code        |
 | `pnpm py:test`    | pytest for the SIP test helpers                         |
 
-On macOS and Linux the `Makefile` wraps the same commands (`make check`).
+On macOS and Linux the `Makefile` wraps the same commands (`make check`). For a walkthrough of each test layer and the Playwright debugging tools, see [docs/local-testing.md](docs/local-testing.md).
 
 ## For reviewers
 
