@@ -50,6 +50,40 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  e2e:
+    name: Playwright (e2e, accessibility, visual)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # The official image pins browsers and fonts, so visual baselines match `pnpm e2e:docker`.
+    container:
+      image: mcr.microsoft.com/playwright:v1.66.0-noble
+      options: --ipc=host
+    env:
+      # Firefox refuses to start in a container whose HOME belongs to another user.
+      HOME: /root
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Build
+        run: pnpm --filter @portfolio/web build
+      - name: Playwright
+        run: pnpm e2e
+      - name: Upload report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: |
+            tests/e2e/playwright-report
+            tests/e2e/test-results
+          if-no-files-found: ignore
+          retention-days: 14
+
   python:
     name: Python (Ruff, pytest)
     runs-on: ubuntu-latest
