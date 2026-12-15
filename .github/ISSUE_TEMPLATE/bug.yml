@@ -1,0 +1,28 @@
+name: Bug report
+description: Something on the site, the voice demo or the pipeline is broken.
+labels: [bug]
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options: [Website, Voice demo (SIP / IVR), CI/CD, Tests, Docs]
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: '1. Go to ... 2. Click ... 3. See ...'
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected and actual result
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: Browser and OS

@@ -1,0 +1,30 @@
+# Contributing
+
+This is a personal portfolio, but it is run like a team repo so the process is visible.
+
+## Setup
+
+1. Install Node.js 24+, pnpm 12 and [uv](https://docs.astral.sh/uv/). On Windows, install Docker Desktop with the WSL 2 backend.
+2. `pnpm install` (this also installs the lefthook git hooks).
+3. `pnpm check` should pass before you change anything.
+
+## Workflow
+
+1. Branch from `main`: `feat/<topic>`, `fix/<topic>`, `docs/<topic>`.
+2. Commit with [Conventional Commits](https://www.conventionalcommits.org/), for example `feat(web): add contact form`. The `commit-msg` hook checks this.
+3. Open a pull request using the template. CI must be green and CODEOWNERS must approve.
+4. Squash-merge. Release notes are generated from PR titles.
+
+## Tests
+
+- Add or update tests with every behaviour change; a bug fix needs a test that failed before the fix.
+- Never skip or weaken a failing test to get a green build.
+- See [docs/testing-strategy.md](docs/testing-strategy.md) for which layer a test belongs in.
+
+## Decisions
+
+Changes to architecture, hosting, deploy, security boundaries or core tooling need a short ADR in [docs/adr/](docs/adr/). Copy `0000-template.md`.
+
+## Line endings
+
+The repo enforces LF. If you see CRLF warnings on Windows, run `git add --renormalize .`.

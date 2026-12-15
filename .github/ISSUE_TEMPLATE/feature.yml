@@ -1,0 +1,15 @@
+name: Feature or test idea
+description: Propose a feature, a test layer or a pipeline improvement.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What and why
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: How we will know it works
+      description: The test or check that proves it.

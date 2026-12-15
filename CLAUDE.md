@@ -1,0 +1,52 @@
+# CLAUDE.md
+
+Guidance for Claude Code (and any other agent) working in this repo. Read [AGENTS.md](AGENTS.md) for UI rules and [docs/](docs/) for architecture and decisions.
+
+## What this repo is
+
+A pnpm monorepo for a portfolio site (Next.js), a browser SIP phone, a sample Asterisk IVR, and the tests and CI/CD around them. The repo itself is the portfolio piece, so code quality, test quality and clear history matter as much as features.
+
+Current milestone: **M0 Foundation**. Only scaffold, linting, CI and docs exist. Do not build M1+ features unless asked.
+
+## How to run things
+
+All commands run from the repo root. On Windows use PowerShell; `make` is optional and not required.
+
+```sh
+pnpm install        # also installs git hooks (lefthook)
+pnpm dev            # Next.js dev server on :3000
+pnpm check          # lint, typecheck, unit tests, build: run before saying a change is done
+pnpm py:lint        # Ruff for tests/sip
+pnpm py:test        # pytest for tests/sip
+```
+
+## Conventions
+
+- **TypeScript strict** everywhere, including `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes`. No `any` without a comment explaining why.
+- **Imports:** `@/` maps to `apps/web/`. Use `import type` for types.
+- **Formatting:** Prettier (100 cols, single quotes). Python uses Ruff format.
+- **Commits:** Conventional Commits, enforced by commitlint. Scopes: `web`, `sip-bridge`, `voice`, `deploy`, `tests`, `docs`, `ci`, `claude`, `deps`, `repo`.
+- **Line endings:** LF only (see `.gitattributes`). CRLF breaks shell scripts and Asterisk configs inside containers.
+- **Privacy:** never add the owner's email address or phone number anywhere. The site shows GitHub and LinkedIn only; contact goes through the form.
+- **Decisions:** a change to hosting, deploy, security boundaries or tooling choices needs an ADR in `docs/adr/`.
+
+## Testing rules
+
+- **Never skip, delete or weaken a failing test to make CI pass.** Fix the code, or stop and explain.
+- Every bug fix comes with a test that fails before the fix.
+- Playwright: role-based locators, no fixed sleeps, fixtures over copy-paste, tag suites (`@smoke`, `@sip`). See `.claude/skills/playwright-tests/`.
+- SIP tests: SIPp scenarios driven by pytest. See `.claude/skills/sip-testing/`.
+- Security scans only ever target this project's own stack (the compose network or the project's own AWS account).
+
+## Boundaries
+
+- Do not push, create GitHub repos, or touch AWS or other external services without the owner's go-ahead.
+- Do not commit `.env` files or secrets. `gitleaks` runs in CI from M3.
+- Asterisk must never be exposed to the internet; only the SIP bridge and coturn on the DMZ host may reach it.
+
+## Useful Claude commands
+
+- `/review-ui` audits changed UI files against the web interface guidelines.
+- `/new-e2e-test`, `/new-sip-scenario` scaffold tests in the house style.
+- `/release-notes` drafts notes from merged PRs.
+- Agents: `qa-reviewer` (missing tests, flaky patterns), `security-reviewer` (threat model).

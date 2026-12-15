@@ -1,0 +1,21 @@
+# Git hooks. Installed by `pnpm install` (the root "prepare" script).
+pre-commit:
+  parallel: true
+  commands:
+    prettier:
+      glob: '*.{js,mjs,cjs,ts,tsx,json,css,yml,yaml,md}'
+      run: pnpm exec prettier --check {staged_files}
+    eslint:
+      glob: '*.{js,mjs,cjs,ts,tsx}'
+      run: pnpm exec eslint --max-warnings=0 {staged_files}
+    markdownlint:
+      glob: '*.md'
+      run: pnpm exec markdownlint-cli2 {staged_files}
+    ruff:
+      glob: 'tests/sip/**/*.py'
+      run: uv run --project tests/sip ruff check {staged_files}
+
+commit-msg:
+  commands:
+    commitlint:
+      run: pnpm exec commitlint --edit {1}

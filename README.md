@@ -1,0 +1,115 @@
+# Portfolio
+
+A portfolio site, a browser SIP phone that calls a live Asterisk IVR, and the test and CI/CD pipeline that proves both work.
+
+<!-- Badges go live once the GitHub repo exists. -->
+
+[![CI](https://github.com/ricalver/portfolio/actions/workflows/ci.yml/badge.svg)](https://github.com/ricalver/portfolio/actions/workflows/ci.yml)
+
+> **Status: M0 Foundation.** The repo scaffold, linting and CI are in place. The site itself ships at M1 and the voice demo at M2 and M3. See [the roadmap](#roadmap).
+
+- **Live site:** coming at M1 (domain to be chosen)
+- **Latest test report:** coming at M1
+
+## What this is
+
+| Piece         | What it shows                                                             |
+| ------------- | ------------------------------------------------------------------------- |
+| Next.js site  | Resume, projects, contact form, and a "Call the sample IVR" demo          |
+| Browser phone | SIP over secure WebSocket, audio over WebRTC, DTMF dial pad               |
+| Asterisk IVR  | A small sample menu that every SIP and browser test has a known answer to |
+| Test pyramid  | Unit, API, E2E, accessibility, WebRTC call, SIPp, security, supply chain  |
+| CI/CD         | Cached, parallel GitHub Actions; OIDC deploys to AWS through SSM          |
+
+## Architecture
+
+Visitors only ever reach the DMZ host. Asterisk runs on a private host with no public IP and accepts SIP and media from the DMZ host alone.
+
+```mermaid
+flowchart LR
+  B[Browser] -- HTTPS / WSS --> C[Caddy]
+  subgraph DMZ["DMZ host (public subnet)"]
+    C --> W[Next.js web]
+    C --> S[SIP bridge]
+    T[coturn]
+  end
+  B -- TURN / media --> T
+  subgraph PRIV["Private host (no public IP)"]
+    A[Asterisk IVR]
+  end
+  S -- SIP over WS --> A
+  T -- RTP --> A
+```
+
+More detail in [docs/architecture.md](docs/architecture.md) and the [ADRs](docs/adr/).
+
+## Quick start
+
+Prerequisites:
+
+- Docker Desktop with the WSL 2 backend on Windows, or Docker on macOS and Linux
+- Node.js 24 LTS or newer, and pnpm 12 (`npm install -g pnpm@12`)
+- [uv](https://docs.astral.sh/uv/) for the Python SIP tests
+
+```sh
+git clone https://github.com/ricalver/portfolio.git
+cd portfolio
+pnpm install
+pnpm dev          # http://localhost:3000
+```
+
+The full local stack (`docker compose up`) arrives with M2.
+
+## Running the checks
+
+| Command          | Runs                                                    |
+| ---------------- | ------------------------------------------------------- |
+| `pnpm check`     | Everything below except Python, in the order CI runs it |
+| `pnpm lint`      | ESLint, Prettier check, markdownlint                    |
+| `pnpm typecheck` | `tsc --noEmit` in strict mode for each package          |
+| `pnpm test`      | Vitest unit tests                                       |
+| `pnpm build`     | Production Next.js build                                |
+| `pnpm py:lint`   | Ruff lint and format check for the SIP test code        |
+| `pnpm py:test`   | pytest for the SIP test helpers                         |
+
+On macOS and Linux the `Makefile` wraps the same commands (`make check`).
+
+## For reviewers
+
+Five files worth reading first:
+
+1. [`.github/workflows/ci.yml`](.github/workflows/ci.yml): how every change is checked
+2. [`docs/adr/`](docs/adr/): why the system looks the way it does
+3. [`CLAUDE.md`](CLAUDE.md): how AI-assisted work in this repo is kept safe and consistent
+4. [`docs/testing-strategy.md`](docs/testing-strategy.md): what each test layer catches
+5. [`apps/web/`](apps/web/): the site (grows from M1)
+
+## Project structure
+
+```text
+apps/web/          Next.js site, API routes, SIP client UI
+apps/sip-bridge/   WebSocket bridge to Asterisk (M2)
+voice/             Asterisk and coturn configs (M2)
+deploy/            Per-host compose files and Caddyfile (M1, M3)
+tests/             e2e (Playwright), sip (SIPp + pytest), security, load
+docs/              Architecture, AWS setup, testing strategy, ADRs
+.claude/           Commands, skills, agents and settings for Claude Code
+```
+
+## Roadmap
+
+| Milestone                    | Gate                                                    |
+| ---------------------------- | ------------------------------------------------------- |
+| **M0 Foundation** (current)  | CI green on an empty app, domain chosen                 |
+| M1 Site MVP on AWS           | Live URL, smoke tests pass after each deploy            |
+| M2 Voice stack locally       | A full browser call to the IVR passes in CI             |
+| M3 Voice in AWS behind a DMZ | A test proves Asterisk is unreachable from the internet |
+| M4 Polish                    | Published reports, Lighthouse CI, load profiles         |
+
+## Contributing and security
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
+
+## License
+
+To be decided before the repo goes public.

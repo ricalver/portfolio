@@ -1,0 +1,31 @@
+# Architecture
+
+Status: skeleton for M0. Each section fills in as its milestone lands.
+
+## Zones
+
+- **Internet:** visitors' browsers.
+- **DMZ host (public subnet):** Caddy, Next.js web, SIP bridge, coturn. One Elastic IP.
+- **Private host (private subnet, no public IP):** Asterisk only.
+
+See the diagram in the [README](../README.md#architecture) and the decisions in [ADR 0002](adr/0002-host-on-two-ec2-instances-with-compose.md) and [ADR 0004](adr/0004-dmz-sip-bridge-and-coturn-locked-to-asterisk.md).
+
+## Web app (M1)
+
+Next.js App Router, TypeScript strict, built as a standalone container image.
+
+## Browser SIP client (M2)
+
+SIP over secure WebSocket, audio over WebRTC (DTLS-SRTP).
+
+## SIP bridge and TURN (M2, M3)
+
+Token-checked WebSocket bridge to Asterisk; coturn with `allowed-peer-ip` locked to Asterisk.
+
+## Asterisk sample IVR (M2)
+
+PJSIP WebRTC endpoint. Menu: 1 plays a prompt, 2 reads back DTMF digits, 3 is an echo test, invalid input re-prompts, silence hangs up.
+
+## Deploy (M1)
+
+GHCR images, GitHub OIDC, Systems Manager Run Command. See [ADR 0003](adr/0003-deploy-via-ghcr-oidc-and-ssm.md).

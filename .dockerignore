@@ -1,0 +1,11 @@
+**/node_modules
+**/.next
+**/coverage
+.git
+.github
+.claude
+docs
+tests
+*.md
+.env
+.env.*
