@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # Build context: repository root (docker build -f apps/web/Dockerfile .)
 
-FROM node:24-alpine AS base
+FROM node:26-alpine AS base
 ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH NEXT_TELEMETRY_DISABLED=1
 RUN npm install -g pnpm@12.29.0
 WORKDIR /repo
@@ -16,7 +16,7 @@ COPY tsconfig.base.json ./
 COPY apps/web apps/web
 RUN pnpm --filter @portfolio/web build
 
-FROM node:24-alpine AS runtime
+FROM node:26-alpine AS runtime
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0
 WORKDIR /app
 COPY --from=build --chown=1000:1000 /repo/apps/web/.next/standalone ./
