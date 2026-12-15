@@ -1,0 +1,48 @@
+import { render, screen, within } from '@testing-library/react';
+import { site } from '@/lib/site';
+import { SiteFooter } from './SiteFooter';
+import { SiteHeader } from './SiteHeader';
+
+vi.mock('next/navigation', () => ({ usePathname: () => '/projects' }));
+
+describe('SiteHeader', () => {
+  it('links home, each section and the source repo', () => {
+    render(<SiteHeader />);
+    const header = screen.getByRole('banner');
+    expect(within(header).getByRole('link', { name: site.name })).toHaveAttribute('href', '/');
+    expect(within(header).getByRole('link', { name: 'Source on GitHub' })).toHaveAttribute(
+      'href',
+      site.repoUrl,
+    );
+    const nav = within(header).getByRole('navigation', { name: 'Main' });
+    expect(
+      within(nav)
+        .getAllByRole('link')
+        .map((link) => link.textContent),
+    ).toEqual(['Experience', 'Projects', 'Contact']);
+  });
+
+  it('marks only the current section', () => {
+    render(<SiteHeader />);
+    expect(screen.getByRole('link', { name: 'Projects' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('link', { name: 'Experience' })).not.toHaveAttribute('aria-current');
+  });
+});
+
+describe('SiteFooter', () => {
+  it('links the repo and GitHub profile, and never an email or phone', () => {
+    render(<SiteFooter />);
+    const footer = screen.getByRole('contentinfo');
+    expect(within(footer).getByRole('link', { name: 'Source on GitHub' })).toHaveAttribute(
+      'href',
+      site.repoUrl,
+    );
+    expect(within(footer).getByRole('link', { name: 'GitHub profile' })).toHaveAttribute(
+      'href',
+      site.githubUrl,
+    );
+    for (const link of within(footer).getAllByRole('link')) {
+      expect(link.getAttribute('href')).not.toMatch(/^(mailto|tel):/);
+    }
+  });
+});

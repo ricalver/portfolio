@@ -1,0 +1,98 @@
+// The hero picture: a SIP call ladder, the diagram this line of work is drawn in.
+// Each message carries a pass mark, because each one is a step a test can assert on.
+
+interface Message {
+  label: string;
+  from: 'caller' | 'ivr';
+  kind: 'request' | 'provisional' | 'final';
+}
+
+export const callMessages: readonly Message[] = [
+  { label: 'INVITE', from: 'caller', kind: 'request' },
+  { label: '100 Trying', from: 'ivr', kind: 'provisional' },
+  { label: '180 Ringing', from: 'ivr', kind: 'provisional' },
+  { label: '200 OK', from: 'ivr', kind: 'final' },
+  { label: 'ACK', from: 'caller', kind: 'request' },
+  { label: 'BYE', from: 'caller', kind: 'request' },
+  { label: '200 OK', from: 'ivr', kind: 'final' },
+];
+
+const left = 64;
+const right = 316;
+const firstY = 92;
+const step = 40;
+const mediaAfter = 4; // RTP audio flows after ACK, before BYE
+
+function yFor(index: number) {
+  return firstY + index * step + (index > mediaAfter ? 40 : 0);
+}
+
+export function CallFlow() {
+  const bottom = yFor(callMessages.length - 1) + 36;
+  return (
+    <figure className="call-flow">
+      <svg
+        viewBox={`0 0 400 ${bottom + 8}`}
+        role="img"
+        aria-labelledby="call-flow-title call-flow-desc"
+      >
+        <title id="call-flow-title">A SIP call between a caller and an IVR</title>
+        <desc id="call-flow-desc">
+          The caller sends INVITE. The IVR answers 100 Trying, 180 Ringing, then 200 OK. The caller
+          sends ACK, audio flows both ways, then the caller sends BYE and the IVR answers 200 OK.
+          Every message is marked as checked.
+        </desc>
+
+        <g className="cf-party" aria-hidden="true">
+          <text x={left} y="28" textAnchor="middle">
+            Caller
+          </text>
+          <text x={right} y="28" textAnchor="middle">
+            IVR
+          </text>
+          <line className="cf-lifeline" x1={left} y1="44" x2={left} y2={bottom} />
+          <line className="cf-lifeline" x1={right} y1="44" x2={right} y2={bottom} />
+        </g>
+
+        <g className="cf-media" aria-hidden="true">
+          <rect
+            x={left + 8}
+            y={yFor(mediaAfter) + 16}
+            width={right - left - 16}
+            height="28"
+            rx="4"
+          />
+          <text x={(left + right) / 2} y={yFor(mediaAfter) + 34} textAnchor="middle">
+            RTP audio, both ways
+          </text>
+        </g>
+
+        {callMessages.map((message, index) => {
+          const y = yFor(index);
+          const x1 = message.from === 'caller' ? left : right;
+          const x2 = message.from === 'caller' ? right : left;
+          const head = message.from === 'caller' ? -1 : 1;
+          return (
+            <g
+              key={`${message.label}-${index}`}
+              className={`cf-msg cf-${message.kind}`}
+              style={{ ['--i' as string]: index }}
+              aria-hidden="true"
+            >
+              <text className="cf-label" x={(left + right) / 2} y={y - 8} textAnchor="middle">
+                {message.label}
+              </text>
+              <line x1={x1} y1={y} x2={x2 + head * 2} y2={y} />
+              <path className="cf-head" d={`M${x2} ${y} l${head * 9} -5 v10 z`} />
+              <path className="cf-pass" d={`M${right + 30} ${y - 1} l4 4 l8 -9`} />
+            </g>
+          );
+        })}
+      </svg>
+      <figcaption>
+        A SIP call, message by message. The marks on the right are the checks a test makes at each
+        step.
+      </figcaption>
+    </figure>
+  );
+}
