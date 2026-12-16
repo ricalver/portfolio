@@ -170,6 +170,17 @@ Some exercises to try:
 4. Run `pnpm e2e contact --grep "live checking"` to watch the form flag errors as the test types.
 5. Write a new test in `tests/e2e/site/` that checks the Experience section lists StackPath before Cisco. Run it alone with `--grep`.
 
+### Security tests
+
+`tests/security` sends a curated list of naughty strings (script and SQL injection, control characters, right-to-left text and more) to `/api/contact`, in every field, and checks the server never fails and never echoes them back. Build first, as for the e2e tests:
+
+```powershell
+pnpm build
+pnpm security
+```
+
+The same list runs against the validation rules with the unit tests (`pnpm test`), where each accepted value is parsed as HTML and must come out as plain text. See [tests/security/README.md](../tests/security/README.md).
+
 ## 5. Visual tests and the full CI run (Docker)
 
 Screenshot pixels differ between Windows and Linux, so visual tests only run in the same Linux image CI uses. Docker Desktop must be running.

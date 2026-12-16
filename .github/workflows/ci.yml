@@ -53,7 +53,7 @@ jobs:
           retention-days: 14
 
   e2e:
-    name: Playwright (e2e, accessibility, visual)
+    name: Playwright (e2e, accessibility, visual, security)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     # The official image pins browsers and fonts, so visual baselines match `pnpm e2e:docker`.
@@ -79,6 +79,9 @@ jobs:
         run: pnpm --filter @portfolio/web build
       - name: Playwright
         run: pnpm e2e
+      - name: Security tests (naughty strings against the contact endpoint)
+        if: ${{ !cancelled() }}
+        run: pnpm security
       - name: Upload report
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7

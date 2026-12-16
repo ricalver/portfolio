@@ -1,6 +1,7 @@
 packages:
   - apps/*
   - tests/e2e
+  - tests/security
 
 # pnpm blocks dependency build scripts by default; allow only the ones we need.
 allowBuilds:
