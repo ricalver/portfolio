@@ -1,60 +1,83 @@
 'use client';
 
 /**
- * Drives the scroll reveal animation on `[data-reveal]` blocks.
+ * Drives the scroll-linked reveal on `[data-reveal]` blocks.
  *
  * @packageDocumentation
  */
 import { usePathname } from 'next/navigation';
 import { useEffect } from 'react';
 
-/** Where the reveal line sits when `--reveal-at` is missing: 85% of the way down the viewport. */
-export const defaultRevealAt = 0.85;
+/**
+ * Where the reveal starts and stops, as fractions of the viewport height from its top.
+ * Set in globals.css as `--reveal-start` and `--reveal-end`.
+ */
+export interface RevealLines {
+  /** The line the block's top edge crosses as it starts to rise. 1 is the viewport bottom. */
+  start: number;
+  /** The line the block's bottom edge reaches when it is upright. 1 is the viewport bottom. */
+  end: number;
+}
+
+/** The default lines: start as the top edge enters, finish as the bottom edge enters. */
+export const defaultRevealLines: RevealLines = { start: 1, end: 1 };
 
 /**
- * Decides whether a block should be standing, from where it sits in the page layout.
+ * How far a block has stood up, from 0 (lying flat) to 1 (upright), for where it sits now.
  *
- * A block stands once its top edge has scrolled above the reveal line, and lies down again
- * as soon as its top drops back below it. The rule depends only on the scroll position, so
- * scrolling up plays the animation in reverse exactly where scrolling down played it forwards.
+ * The block starts to rise when its top edge crosses the start line and is upright when its
+ * bottom edge reaches the end line, so the angle follows the scroll position: stop scrolling
+ * and it holds, scroll back and it lies back down. A block too tall to get its bottom edge to
+ * the end line before its top leaves the viewport finishes when its top reaches the top
+ * instead, so it is never still tilted while it fills the screen.
  *
  * @param blockTop - The block's top edge, in pixels from the top of the viewport, ignoring
  *   any transform (a tilted block's box is squashed, which would move the edge).
+ * @param blockHeight - The block's height in pixels, ignoring any transform.
  * @param viewportHeight - The viewport's height in pixels.
- * @param revealAt - The reveal line as a fraction of the viewport height, from the top.
- * @param atPageEnd - True when the page is scrolled to the bottom, so blocks too close to the
- *   end to ever cross the line still stand.
- * @returns True if the block should be standing.
+ * @param lines - Where the reveal starts and stops; see {@link RevealLines}.
+ * @returns The progress, clamped to the range 0 to 1.
  */
-export function shouldStand(
+export function revealProgress(
   blockTop: number,
+  blockHeight: number,
   viewportHeight: number,
-  revealAt: number,
-  atPageEnd: boolean,
-): boolean {
-  return atPageEnd || blockTop < viewportHeight * revealAt;
+  lines: RevealLines = defaultRevealLines,
+): number {
+  const startY = lines.start * viewportHeight;
+  const endY = lines.end * viewportHeight;
+  // Scroll distance from "top edge on the start line" to "bottom edge on the end line".
+  const distance = Math.max(1, Math.min(startY - endY + blockHeight, startY));
+  return Math.min(1, Math.max(0, (startY - blockTop) / distance));
 }
 
 /**
- * Reads `--reveal-at` from the root element, such as `85%`, as a fraction.
+ * Reads `--reveal-start` and `--reveal-end` from the root element, such as `100%` and `80%`.
  *
- * @returns The fraction, or {@link defaultRevealAt} when the variable is missing or invalid.
+ * @returns The lines as fractions; a missing or invalid value falls back to its default.
  */
-export function readRevealAt(): number {
-  const raw = getComputedStyle(document.documentElement).getPropertyValue('--reveal-at').trim();
-  const percent = raw.endsWith('%') ? Number(raw.slice(0, -1)) : Number.NaN;
-  return percent > 0 && percent <= 100 ? percent / 100 : defaultRevealAt;
+export function readRevealLines(): RevealLines {
+  const style = getComputedStyle(document.documentElement);
+  const read = (name: string, fallback: number) => {
+    const raw = style.getPropertyValue(name).trim();
+    const percent = raw.endsWith('%') ? Number(raw.slice(0, -1)) : Number.NaN;
+    return percent >= 0 && percent <= 100 ? percent / 100 : fallback;
+  };
+  return {
+    start: read('--reveal-start', defaultRevealLines.start),
+    end: read('--reveal-end', defaultRevealLines.end),
+  };
 }
 
 /**
- * Stands each `[data-reveal]` block up as its top scrolls above the reveal line
- * (`--reveal-at`), and lays it back down, in view, when scrolling up takes it below the line.
- * The look and the timing live in globals.css (`--reveal-duration`); this only flips the class.
+ * Sets `--reveal-progress` on each `[data-reveal]` block on every scroll frame; globals.css
+ * turns it into the block's tilt and opacity (`--reveal-tilt` sets how far back it starts,
+ * `--reveal-start` and `--reveal-end` where it starts and stops rising).
  * Marks <html> with `reveal-ready` so the CSS failsafe knows the script is running.
  *
- * Positions come from the page layout (`offsetTop`), not from `getBoundingClientRect` or an
- * IntersectionObserver: both of those see the tilted, squashed box, so a tall block would
- * only stand once most of it had already scrolled past.
+ * Positions come from the page layout (`offsetTop`, `offsetHeight`), not from
+ * `getBoundingClientRect` or an IntersectionObserver: both of those see the tilted, squashed
+ * box, so the progress would feed back on itself.
  */
 export function RevealOnScroll() {
   const pathname = usePathname();
@@ -64,26 +87,23 @@ export function RevealOnScroll() {
     root.classList.add('reveal-ready');
 
     const blocks = Array.from(document.querySelectorAll<HTMLElement>('[data-reveal]'));
-    const revealAt = readRevealAt();
     let frame = 0;
 
     const update = () => {
       frame = 0;
       const viewportHeight = window.innerHeight;
-      const atPageEnd = window.scrollY + viewportHeight >= root.scrollHeight - 1;
+      const lines = readRevealLines();
       for (const block of blocks) {
         const top = layoutTop(block) - window.scrollY;
-        block.classList.toggle(
-          'is-revealed',
-          shouldStand(top, viewportHeight, revealAt, atPageEnd),
-        );
+        const progress = revealProgress(top, block.offsetHeight, viewportHeight, lines);
+        block.style.setProperty('--reveal-progress', progress.toFixed(3));
       }
     };
     const schedule = () => {
       if (frame === 0) frame = window.requestAnimationFrame(update);
     };
 
-    schedule();
+    update();
     window.addEventListener('scroll', schedule, { passive: true });
     window.addEventListener('resize', schedule);
     // Fonts and images can shift the layout after the first paint.

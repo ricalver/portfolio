@@ -61,25 +61,34 @@ Switch your OS between light and dark mode to see both themes, and turn on "redu
 
 ### Tweaking the scroll animation
 
-Each block marked `data-reveal` lies back and stands up once its top edge scrolls above a line near the bottom of the viewport. Scrolling back up lays it down at the same line, so you see it happen both ways. Three variables at the top of `apps/web/app/globals.css` control it:
+Each block marked `data-reveal` lies back, hinged at its bottom edge, and stands up as you scroll it into view. It starts rising when its top edge crosses the start line and is upright once its bottom edge reaches the end line. The angle follows the scroll position: stop part way and it holds, scroll back and it lies back down. A block too tall to reach the end line finishes rising once its top reaches the top of the window. There is no duration to tune; three variables at the top of `apps/web/app/globals.css` set it:
 
-| Variable            | Default  | Effect                                                   |
-| ------------------- | -------- | -------------------------------------------------------- |
-| `--reveal-duration` | `1200ms` | How long a block takes to stand up or lie down           |
-| `--reveal-tilt`     | `80deg`  | How far back it lies first (90 is flat)                  |
-| `--reveal-at`       | `85%`    | Where the line sits, measured down from the viewport top |
+| Variable         | Default | Effect                                                                    |
+| ---------------- | ------- | ------------------------------------------------------------------------- |
+| `--reveal-tilt`  | `80deg` | How far back it lies first (90 is flat)                                   |
+| `--reveal-start` | `100%`  | The line, measured down from the window top, where the top edge starts it |
+| `--reveal-end`   | `100%`  | The line the bottom edge must reach for the block to be upright           |
 
-Save the file and reload the page. You can also try values live: in the browser dev tools, select `<html>` and edit the variable under Styles. The tests read the duration from the variable, so changing it does not break them.
+Both lines are percentages of the window height from its top, so `100%` is the bottom edge of the window and `50%` the middle. Some settings to try:
+
+- `--reveal-start: 100%; --reveal-end: 100%;` (the default): rises over exactly the block's own height as it comes on screen.
+- `--reveal-start: 100%; --reveal-end: 75%;`: rises over a longer scroll, finishing when the bottom edge is a quarter of the way up the window.
+- `--reveal-start: 90%; --reveal-end: 90%;`: waits until the block is a little way on screen before it starts.
+
+Keep `--reveal-end` at or below `--reveal-start`. The script reads the variables on every frame, so you can tune them live in dev tools on `<html>` and scroll to see the effect, then copy the values you like into `globals.css`.
+
+Save the file and reload the page. You can also try values live: in the browser dev tools, select `<html>` and edit the variable under Styles.
 
 #### What the reveal tests actually check
 
-A Playwright test cannot watch an animation the way you do, so `tests/e2e/site/reveal.spec.ts` checks three things a visitor would notice:
+With a scroll-linked animation there is nothing timed to catch. The script sets `--reveal-progress`, from 0 to 1, on each block, and the CSS turns that one number into both the tilt and the opacity. So `tests/e2e/site/reveal.spec.ts` scrolls to exact positions and reads the block's computed opacity, which is what you see:
 
-1. **The state flips at the right place.** The test scrolls to an exact position (a block's top at 80% of the viewport, say) and checks the `is-revealed` class.
-2. **The block is on screen when it flips.** `toBeInViewport()` proves the animation happens where you can see it. This is what caught the scroll-up bug: the block used to lie down only after it had left the screen.
-3. **An animation is really running.** The browser lists running CSS transitions in `element.getAnimations()`. Right after the class flips, the test expects a running `transform` transition. To make sure this check never loses a race with the end of the animation, the test first sets `--reveal-duration` to 10 seconds with `page.addStyleTag()`. So yes, a long duration during testing helps, and the test sets it itself, whatever value you choose for the site.
+1. **It rises in step.** A quarter of the way in, the block is a quarter of the way up; half way in, half way up; fully in, upright.
+2. **It holds.** After stopping half way, the test waits two frames and checks nothing moved.
+3. **It reverses.** Scrolling back up from upright to half way in, then to the bottom edge, lays it back down in step.
+4. **Every Experience block** is upright and on screen once fully in view.
 
-Each test's comment lists its steps, and the same steps show as `test.step()` entries in UI mode and in the HTML report.
+Each test's comment lists its steps, and multi-step tests also show `test.step()` entries in UI mode and in the HTML report.
 
 ## 3. Unit tests (Vitest and Testing Library)
 
@@ -140,7 +149,7 @@ Some exercises to try:
 
 1. Break something on purpose, for example change "Send message" to "Submit" in `apps/web/components/ContactForm.tsx`. Rebuild, run `pnpm e2e contact`, read the failure, then open its trace.
 2. In UI mode, pick "an empty submit shows each error beside its field" and step through it with the DOM snapshot open.
-3. Open `tests/e2e/site/reveal.spec.ts` in UI mode, run "scrolling up lays a block back down", and click through its steps. The DOM snapshot shows the StackPath role tilted part way, because the test slowed the animation down.
+3. Open `tests/e2e/site/reveal.spec.ts` in UI mode, run "a block rises in step with the scroll", and click through its steps. The DOM snapshots show the StackPath role a quarter, then half way up.
 4. Run `pnpm e2e contact --grep "live checking"` to watch the form flag errors as the test types.
 5. Write a new test in `tests/e2e/site/` that checks the Experience section lists StackPath before Cisco. Run it alone with `--grep`.
 

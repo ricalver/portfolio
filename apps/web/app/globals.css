@@ -35,13 +35,15 @@
   --measure: 40rem;
   --radius: 6px;
 
-  /* Scroll reveal: how long each block takes to stand up. Tweak freely. */
-  --reveal-duration: 1200ms;
-  /* How far back each block lies before it stands (90deg would be flat). */
+  /* Scroll reveal: how far back each block lies before it stands (90deg would be flat).
+     The angle follows the scroll position, so there is no duration to set. */
   --reveal-tilt: 80deg;
-  /* Where a block stands up: once its top edge passes this far down the viewport. Scrolling
-     back up lays it down at the same line, so you see it happen. */
-  --reveal-at: 85%;
+  /* Where it starts rising: the line, measured down from the top of the window, that the
+     block's top edge crosses. 100% is the bottom of the window. */
+  --reveal-start: 100%;
+  /* Where it is upright: the line the block's bottom edge has reached. Lower it (say 80%)
+     to finish rising further up the screen; it should not be more than --reveal-start. */
+  --reveal-end: 100%;
 
   /* Experience timeline: the break in the line just above each employer's circle. */
   --timeline-gap: 6px;
@@ -525,22 +527,17 @@ a:hover {
 
 /*
   Scroll reveal. Each [data-reveal] block lies back, hinged at its bottom edge, and stands up
-  when RevealOnScroll marks it .is-revealed. Without JavaScript, a <noscript> style in the root
-  layout undoes all of this, so the page reads normally.
+  as it scrolls into view. RevealOnScroll sets --reveal-progress on each block on every scroll
+  frame, from 0 (flat, its top edge not yet in view) to 1 (upright, its bottom edge in view);
+  the tilt and opacity follow it, with no transition, so the block moves only as the page does.
+  Without JavaScript, a <noscript> style in the root layout undoes all of this.
 */
 @media (prefers-reduced-motion: no-preference) {
   [data-reveal] {
-    opacity: 0;
-    transform: perspective(900px) rotateX(var(--reveal-tilt));
+    opacity: var(--reveal-progress, 0);
+    transform: perspective(900px)
+      rotateX(calc(var(--reveal-tilt) * (1 - var(--reveal-progress, 0))));
     transform-origin: 50% 100%;
-    transition:
-      transform var(--reveal-duration) cubic-bezier(0.2, 0.7, 0.3, 1),
-      opacity var(--reveal-duration) ease-out;
-  }
-
-  [data-reveal].is-revealed {
-    opacity: 1;
-    transform: none;
   }
 
   /* Failsafe: if the script that reveals blocks never starts, show everything after 2s. */

@@ -1,21 +1,22 @@
 /**
- * Unit tests for the scroll reveal. jsdom has no layout, so each test gives the blocks a
- * position in the page, sets the scroll position, and fires a scroll event.
+ * Unit tests for the scroll-linked reveal. jsdom has no layout, so each test gives the
+ * blocks a position and height in the page, sets the scroll position, and fires a scroll
+ * event.
  *
  * @packageDocumentation
  */
 
 import { act, render } from '@testing-library/react';
-import { RevealOnScroll, defaultRevealAt, readRevealAt, shouldStand } from './RevealOnScroll';
+import { RevealOnScroll, readRevealLines, revealProgress } from './RevealOnScroll';
 
 vi.mock('next/navigation', () => ({ usePathname: () => '/' }));
 
 const viewportHeight = 800;
-const pageHeight = 5000;
 
-/** Gives an element a fixed top edge in the page, as layout would. */
-function placeAt(element: HTMLElement, top: number) {
+/** Gives an element a fixed top edge and height in the page, as layout would. */
+function place(element: HTMLElement, top: number, height: number) {
   Object.defineProperty(element, 'offsetTop', { configurable: true, value: top });
+  Object.defineProperty(element, 'offsetHeight', { configurable: true, value: height });
 }
 
 /** Scrolls the fake window and lets the component react. */
@@ -26,61 +27,81 @@ function scrollTo(y: number) {
   });
 }
 
+function progressOf(element: HTMLElement) {
+  return Number(element.style.getPropertyValue('--reveal-progress'));
+}
+
 /**
- * Renders two blocks: One at 1000px and Two at 3000px down the page.
- * With an 800px viewport and the line at 85% (680px), One stands from scrollY 321.
+ * Renders one 200px block at 1000px down the page. With an 800px viewport its top enters at
+ * scrollY 200 and its bottom at scrollY 400, so the block rises over those 200px of scroll.
  */
-function renderBlocks() {
+function renderBlock() {
   const view = render(
     <>
       <p
         data-reveal
         ref={(element) => {
-          if (element) placeAt(element, 1000);
+          if (element) place(element, 1000, 200);
         }}
       >
-        One
-      </p>
-      <p
-        data-reveal
-        ref={(element) => {
-          if (element) placeAt(element, 3000);
-        }}
-      >
-        Two
+        Block
       </p>
       <RevealOnScroll />
     </>,
   );
-  return { one: view.getByText('One'), two: view.getByText('Two') };
+  return view.getByText('Block');
 }
 
-describe('shouldStand', () => {
+describe('revealProgress', () => {
   it.each([
-    { top: 679, expected: true, why: 'top just above the line' },
-    { top: 680, expected: false, why: 'top exactly on the line' },
-    { top: -2000, expected: true, why: 'scrolled far above the viewport' },
-    { top: 900, expected: false, why: 'still below the viewport' },
-  ])('is $expected when the $why', ({ top, expected }) => {
-    expect(shouldStand(top, viewportHeight, 0.85, false)).toBe(expected);
+    { top: 900, expected: 0, why: 'still below the viewport' },
+    { top: 800, expected: 0, why: 'top edge exactly at the bottom of the viewport' },
+    { top: 750, expected: 0.25, why: 'a quarter of the way in' },
+    { top: 700, expected: 0.5, why: 'half way in' },
+    { top: 600, expected: 1, why: 'bottom edge just entered' },
+    { top: -300, expected: 1, why: 'scrolled above the viewport' },
+  ])('is $expected when the block is $why', ({ top, expected }) => {
+    expect(revealProgress(top, 200, viewportHeight)).toBe(expected);
   });
 
-  it('stands every block once the page is scrolled to the end', () => {
-    expect(shouldStand(790, viewportHeight, 0.85, true)).toBe(true);
+  it('finishes a block taller than the viewport when its top reaches the top', () => {
+    expect(revealProgress(400, 2000, viewportHeight)).toBe(0.5);
+    expect(revealProgress(0, 2000, viewportHeight)).toBe(1);
+  });
+
+  describe('with the lines moved up (start 90%, end 70%)', () => {
+    const lines = { start: 0.9, end: 0.7 };
+
+    it.each([
+      { top: 720, expected: 0, why: 'top edge on the start line (720px)' },
+      { top: 600, expected: 1 / 3, why: 'top edge 120px past the start line, a third of 360px' },
+      { top: 360, expected: 1, why: 'bottom edge on the end line (560px)' },
+    ])('is $expected when the $why', ({ top, expected }) => {
+      expect(revealProgress(top, 200, viewportHeight, lines)).toBeCloseTo(expected, 5);
+    });
+  });
+
+  it('does not divide by zero for an empty block', () => {
+    expect(revealProgress(799, 0, viewportHeight)).toBe(1);
   });
 });
 
-describe('readRevealAt', () => {
-  afterEach(() => document.documentElement.style.removeProperty('--reveal-at'));
-
-  it('reads a percentage from --reveal-at', () => {
-    document.documentElement.style.setProperty('--reveal-at', '60%');
-    expect(readRevealAt()).toBe(0.6);
+describe('readRevealLines', () => {
+  afterEach(() => {
+    document.documentElement.style.removeProperty('--reveal-start');
+    document.documentElement.style.removeProperty('--reveal-end');
   });
 
-  it.each(['', '0%', '150%', '12px'])('falls back to the default for %j', (value) => {
-    document.documentElement.style.setProperty('--reveal-at', value);
-    expect(readRevealAt()).toBe(defaultRevealAt);
+  it('reads both lines as fractions', () => {
+    document.documentElement.style.setProperty('--reveal-start', '90%');
+    document.documentElement.style.setProperty('--reveal-end', '70%');
+    expect(readRevealLines()).toEqual({ start: 0.9, end: 0.7 });
+  });
+
+  it.each(['', '150%', '12px', 'bottom'])('falls back to the bottom edge for %j', (value) => {
+    document.documentElement.style.setProperty('--reveal-start', value);
+    document.documentElement.style.setProperty('--reveal-end', value);
+    expect(readRevealLines()).toEqual({ start: 1, end: 1 });
   });
 });
 
@@ -93,10 +114,6 @@ describe('RevealOnScroll', () => {
       callback(0);
       return 0;
     });
-    Object.defineProperty(document.documentElement, 'scrollHeight', {
-      configurable: true,
-      value: pageHeight,
-    });
     Object.defineProperty(window, 'scrollY', { configurable: true, value: 0 });
   });
 
@@ -104,53 +121,42 @@ describe('RevealOnScroll', () => {
     vi.unstubAllGlobals();
   });
 
-  it('marks <html> as ready and leaves blocks below the line lying down', () => {
-    const { one, two } = renderBlocks();
+  it('marks <html> as ready and starts a block below the fold lying flat', () => {
+    const block = renderBlock();
     expect(document.documentElement).toHaveClass('reveal-ready');
-    expect(one).not.toHaveClass('is-revealed');
-    expect(two).not.toHaveClass('is-revealed');
+    expect(progressOf(block)).toBe(0);
   });
 
-  it('stands a block up once its top scrolls above the line', () => {
-    const { one, two } = renderBlocks();
-    scrollTo(320);
-    expect(one).not.toHaveClass('is-revealed');
-
-    scrollTo(321);
-    expect(one).toHaveClass('is-revealed');
-    expect(two).not.toHaveClass('is-revealed');
-  });
-
-  it('lays a block down while it is still in view when scrolling back up', () => {
-    const { one } = renderBlocks();
-    scrollTo(600);
-    expect(one).toHaveClass('is-revealed');
-
-    // One's top is now 700px down an 800px viewport: below the line but still on screen.
+  it('raises the block in step with the scroll position', () => {
+    const block = renderBlock();
+    scrollTo(250);
+    expect(progressOf(block)).toBe(0.25);
     scrollTo(300);
-    expect(one).not.toHaveClass('is-revealed');
+    expect(progressOf(block)).toBe(0.5);
+    scrollTo(400);
+    expect(progressOf(block)).toBe(1);
   });
 
-  it('keeps a block standing when scrolling down takes it above the viewport', () => {
-    const { one } = renderBlocks();
-    scrollTo(2500);
-    expect(one).toHaveClass('is-revealed');
+  it('holds the angle when scrolling stops part way', () => {
+    const block = renderBlock();
+    scrollTo(300);
+    act(() => window.dispatchEvent(new Event('resize')));
+    expect(progressOf(block)).toBe(0.5);
   });
 
-  it('stands it up again on the next pass down', () => {
-    const { one } = renderBlocks();
-    scrollTo(600);
+  it('lowers it again when scrolling reverses', () => {
+    const block = renderBlock();
+    scrollTo(400);
+    scrollTo(350);
+    expect(progressOf(block)).toBe(0.75);
     scrollTo(0);
-    scrollTo(600);
-    expect(one).toHaveClass('is-revealed');
+    expect(progressOf(block)).toBe(0);
   });
 
-  it('stands every block at the end of the page, even one too low to reach the line', () => {
-    const { two } = renderBlocks();
-    // Max scroll is 4200; Two (top 3000) would need 2321, so make it sit very low instead.
-    placeAt(two, 4900);
-    scrollTo(pageHeight - viewportHeight);
-    expect(two).toHaveClass('is-revealed');
+  it('keeps it upright once it has scrolled above the viewport', () => {
+    const block = renderBlock();
+    scrollTo(3000);
+    expect(progressOf(block)).toBe(1);
   });
 
   it('stops listening when it unmounts', () => {
