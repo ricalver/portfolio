@@ -19,5 +19,6 @@ cpSync(`${app}.next/static`, `${standalone}/.next/static`, { recursive: true });
 if (existsSync(`${app}public`)) cpSync(`${app}public`, `${standalone}/public`, { recursive: true });
 
 process.env.PORT ??= '3000';
-process.env.HOSTNAME ??= '127.0.0.1';
+// Always set: Docker and many shells already define HOSTNAME as the machine name.
+process.env.HOSTNAME = process.env.SERVE_HOST ?? '127.0.0.1';
 await import(pathToFileURL(server).href);
