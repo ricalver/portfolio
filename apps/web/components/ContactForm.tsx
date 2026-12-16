@@ -149,6 +149,22 @@ export function ContactForm() {
           placeholder: 'jane@example.com…',
         }}
       />
+      <Field
+        name="jobUrl"
+        label="Job posting link (optional)"
+        hint="Writing about a role? Paste the link to the posting."
+        error={errors.jobUrl}
+        defaultValue={values?.jobUrl}
+        onInput={() => handleInput('jobUrl')}
+        onBlur={() => handleBlur('jobUrl')}
+        input={{
+          type: 'url',
+          inputMode: 'url',
+          autoComplete: 'url',
+          spellCheck: false,
+          placeholder: 'https://example.com/jobs/123…',
+        }}
+      />
       <div className="field">
         <label htmlFor="message">Message</label>
         <textarea

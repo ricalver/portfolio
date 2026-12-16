@@ -16,6 +16,8 @@ export class ContactPage {
   readonly name: Locator;
   /** The "Your email" field. */
   readonly email: Locator;
+  /** The optional "Job posting link" field. */
+  readonly jobUrl: Locator;
   /** The "Message" field. */
   readonly message: Locator;
   /** The submit button, matched in both its idle and "Sending…" states. */
@@ -27,6 +29,7 @@ export class ContactPage {
   constructor(readonly page: Page) {
     this.name = page.getByLabel('Your name');
     this.email = page.getByLabel('Your email');
+    this.jobUrl = page.getByLabel('Job posting link (optional)');
     this.message = page.getByLabel('Message');
     this.submit = page.getByRole('button', { name: /send message|sending/i });
     this.status = page.getByRole('status');
@@ -41,11 +44,12 @@ export class ContactPage {
   /**
    * Fills the given fields and leaves the others as they are.
    *
-   * @param values - Text for any of the three fields.
+   * @param values - Text for any of the fields.
    */
-  async fill(values: { name?: string; email?: string; message?: string }) {
+  async fill(values: { name?: string; email?: string; jobUrl?: string; message?: string }) {
     if (values.name !== undefined) await this.name.fill(values.name);
     if (values.email !== undefined) await this.email.fill(values.email);
+    if (values.jobUrl !== undefined) await this.jobUrl.fill(values.jobUrl);
     if (values.message !== undefined) await this.message.fill(values.message);
   }
 }

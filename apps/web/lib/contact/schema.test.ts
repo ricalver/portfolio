@@ -17,6 +17,7 @@ import {
 const valid = {
   name: 'Jane Smith',
   email: 'jane@example.com',
+  jobUrl: '',
   message: 'We have a senior SDET role on our voice team.',
 };
 
@@ -25,16 +26,18 @@ describe('parseContact', () => {
     const result = parseContact({
       name: '  Jane Smith ',
       email: ' jane@example.com  ',
+      jobUrl: '  ',
       message: `  ${valid.message}\n`,
     });
     expect(result).toEqual({ ok: true, data: valid });
   });
 
   it('reports one error per missing field, in page order', () => {
-    const result = parseContact({ name: '', email: '', message: '' });
+    const result = parseContact({ name: '', email: '', jobUrl: '', message: '' });
     expect(result.ok).toBe(false);
     if (result.ok) return;
-    expect(Object.keys(result.errors)).toEqual(contactFields);
+    // The job link is optional, so it is the one field an empty form does not flag.
+    expect(Object.keys(result.errors)).toEqual(contactFields.filter((f) => f !== 'jobUrl'));
     expect(result.errors.name).toBe('Enter your name.');
     expect(result.errors.email).toMatch(/Enter your email address/);
     expect(result.errors.message).toMatch(/at least 10 characters/);
@@ -71,24 +74,26 @@ describe('parseContact', () => {
     const result = parseContact({
       name: 'x'.repeat(100),
       email: valid.email,
+      jobUrl: `https://example.com/${'a'.repeat(2048 - 20)}`,
       message: 'x'.repeat(5000),
     });
     expect(result.ok).toBe(true);
   });
 
   it('rejects non-string input instead of coercing it', () => {
-    const result = parseContact({ name: 42, email: null, message: undefined });
+    const result = parseContact({ name: 42, email: null, jobUrl: [], message: undefined });
     expect(result.ok).toBe(false);
   });
 });
 
 describe('liveFieldError', () => {
-  const blank = { name: '', email: '', message: '' };
+  const blank = { name: '', email: '', jobUrl: '', message: '' };
 
   it.each([
     { field: 'name', value: '', why: 'an empty name' },
     { field: 'email', value: 'jane@', why: 'an email still being typed' },
     { field: 'message', value: 'Hi', why: 'a short message' },
+    { field: 'jobUrl', value: 'https://exa', why: 'a link still being typed' },
   ] as const)('holds back $why until the field is finished', ({ field, value }) => {
     const input = { ...blank, [field]: value };
     expect(liveFieldError(input, field, false)).toBeUndefined();
@@ -118,6 +123,7 @@ describe('liveFieldError', () => {
         contactMessages.nameMissing,
         contactMessages.emailMissing,
         contactMessages.emailFormat,
+        contactMessages.jobUrlFormat,
         contactMessages.messageTooShort,
       ].sort(),
     );
@@ -128,7 +134,7 @@ describe('readContactForm', () => {
   it('reads every field and treats missing ones as empty', () => {
     const form = new FormData();
     form.set('name', 'Jane');
-    expect(readContactForm(form)).toEqual({ name: 'Jane', email: '', message: '' });
+    expect(readContactForm(form)).toEqual({ name: 'Jane', email: '', jobUrl: '', message: '' });
   });
 });
 
@@ -226,7 +232,45 @@ describe('injection guards', () => {
   });
 });
 
-// The field checks come from validator.js; these pin the options chosen.
+// The field checks come from validator.js; these pin the options chosen for each.
+describe('job posting link', () => {
+  it.each([
+    'https://example.com/jobs/123',
+    'http://careers.example.co.uk/role?id=42#apply',
+    'https://boards.greenhouse.io/acme/jobs/4012345',
+  ])('accepts %j', (jobUrl) => {
+    expect(parseContact({ ...valid, jobUrl })).toMatchObject({ ok: true, data: { jobUrl } });
+  });
+
+  it.each([
+    ['no scheme', 'example.com/jobs/1'],
+    ['javascript: scheme', 'javascript:alert(1)'],
+    ['data: scheme', 'data:text/html,<script>alert(1)</script>'],
+    ['ftp', 'ftp://example.com/job.txt'],
+    ['credentials in the link', 'https://user:pass@example.com/jobs'],
+    ['an IP address', 'http://169.254.169.254/latest/meta-data'],
+    ['an IPv6 address', 'http://[::1]/jobs'],
+    ['localhost', 'http://localhost:3000/admin'],
+    ['HTML in the link', 'https://example.com/<script>alert(1)</script>'],
+    ['a quote breaking out of an attribute', 'https://example.com/"onmouseover="alert(1)'],
+    ['spaces', 'https://example.com/a job'],
+    ['protocol-relative', '//example.com/jobs'],
+  ])('rejects %s', (_label, jobUrl) => {
+    const result = parseContact({ ...valid, jobUrl });
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.errors.jobUrl).toBeDefined();
+  });
+
+  it('rejects a link over 2,048 characters with its own message', () => {
+    const jobUrl = `https://example.com/${'a'.repeat(2100)}`;
+    expect(parseContact({ ...valid, jobUrl })).toEqual({
+      ok: false,
+      errors: { jobUrl: contactMessages.jobUrlTooLong },
+    });
+  });
+});
+
 describe('email checks from validator.js', () => {
   it.each([
     ['a display name', 'Jane <jane@example.com>'],

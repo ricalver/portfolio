@@ -35,6 +35,7 @@ export async function sendMessage(_prev: ContactState, formData: FormData): Prom
   const values: ContactValues = {
     name: asText(input.name),
     email: asText(input.email),
+    jobUrl: asText(input.jobUrl),
     message: asText(input.message),
   };
   const parsed = parseContact(input);

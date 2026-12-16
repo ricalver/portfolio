@@ -21,6 +21,7 @@ function setup() {
     user,
     name: screen.getByLabelText('Your name'),
     email: screen.getByLabelText('Your email'),
+    jobUrl: screen.getByLabelText('Job posting link (optional)'),
     message: screen.getByLabelText('Message'),
     submit: screen.getByRole('button', { name: 'Send message' }),
   };
@@ -102,6 +103,19 @@ describe('ContactForm', () => {
       await user.type(name, '{Backspace}');
       expect(name).not.toHaveAttribute('aria-invalid');
     });
+  });
+
+  it('flags a job link that is not a web address, before sending', async () => {
+    const { user, name, email, jobUrl, message, submit } = setup();
+    await user.type(name, 'Jane Smith');
+    await user.type(email, 'jane@example.com');
+    await user.type(jobUrl, 'javascript:alert(1)');
+    await user.type(message, 'We have a senior SDET role.');
+    await user.click(submit);
+
+    expect(jobUrl).toHaveAttribute('aria-invalid', 'true');
+    expect(jobUrl).toHaveFocus();
+    expect(sendMessage).not.toHaveBeenCalled();
   });
 
   it('sends a valid form to the server action and announces success', async () => {

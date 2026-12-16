@@ -6,13 +6,16 @@
  */
 
 import isEmail from 'validator/es/lib/isEmail';
+import isIP from 'validator/es/lib/isIP';
 import isLength from 'validator/es/lib/isLength';
+import isURL from 'validator/es/lib/isURL';
 import { z } from 'zod';
 
 /** Field limits, shared by the form, the server action and the tests. */
 export const contactLimits = {
   name: 100,
   email: 254,
+  jobUrl: 2048,
   message: 5000,
   messageMin: 10,
 } as const;
@@ -39,6 +42,34 @@ const htmlTag = /<\s*\/?\s*[a-z!][^>]*>/i;
  */
 const plainAddress = /^[^\s"'<>()[\]\\,;:@]+@[^\s"'<>()[\]\\,;:@]+$/;
 
+/** Characters a link never needs that could break out of an HTML attribute. */
+const unsafeInLink = /["'`\\]/;
+
+/**
+ * A job posting link: http or https only (no `javascript:` or `data:`), a real domain name
+ * (not an IP address or `localhost`), no `user:password@`, at most 2,048 characters. isURL
+ * also refuses spaces and angle brackets, and quotes, backticks and backslashes are refused
+ * here, so no HTML can ride in a link.
+ */
+function isJobUrl(value: string): boolean {
+  if (unsafeInLink.test(value)) return false;
+  if (
+    !isURL(value, {
+      protocols: ['http', 'https'],
+      require_protocol: true,
+      require_valid_protocol: true,
+      require_tld: true,
+      disallow_auth: true,
+      allow_protocol_relative_urls: false,
+      max_allowed_length: contactLimits.jobUrl,
+    })
+  ) {
+    return false;
+  }
+  const host = new URL(value).hostname.replace(/^\[|\]$/g, '');
+  return !isIP(host);
+}
+
 /** The error for each rule. Exported so the form and the tests can tell the kinds apart. */
 export const contactMessages = {
   nameMissing: 'Enter your name.',
@@ -47,6 +78,8 @@ export const contactMessages = {
   emailMissing: 'Enter your email address so I can reply.',
   emailTooLong: 'That email address is too long.',
   emailFormat: 'Enter an email address like name@example.com.',
+  jobUrlFormat: 'Enter a link that starts with https://, like https://example.com/jobs/123.',
+  jobUrlTooLong: 'That link is too long; paste the address of the posting itself.',
   messageTooShort: `Write at least ${contactLimits.messageMin} characters.`,
   messageTooLong: 'Keep your message under 5,000 characters.',
   messageControl: 'Remove hidden control characters.',
@@ -64,6 +97,7 @@ export const unfinishedMessages: ReadonlySet<string> = new Set([
   contactMessages.nameMissing,
   contactMessages.emailMissing,
   contactMessages.emailFormat,
+  contactMessages.jobUrlFormat,
   contactMessages.messageTooShort,
 ]);
 
@@ -99,6 +133,18 @@ export const contactSchema = z.object({
           })),
       contactMessages.emailFormat,
     ),
+  // Optional: an empty field is fine.
+  jobUrl: z
+    .string()
+    .trim()
+    .refine(
+      (value) => isLength(value, { max: contactLimits.jobUrl }),
+      contactMessages.jobUrlTooLong,
+    )
+    .refine(
+      (value) => value === '' || !isLength(value, { max: contactLimits.jobUrl }) || isJobUrl(value),
+      contactMessages.jobUrlFormat,
+    ),
   message: z
     .string()
     .trim()
@@ -119,14 +165,14 @@ export const contactSchema = z.object({
 /** A contact message after validation: trimmed, NFC-normalised and safe to hand to delivery. */
 export type ContactInput = z.infer<typeof contactSchema>;
 
-/** The name of one form field: `name`, `email` or `message`. */
+/** The name of one form field: `name`, `email`, `jobUrl` or `message`. */
 export type ContactField = keyof ContactInput;
 
 /** The first error message for each invalid field. Fields that passed are absent. */
 export type FieldErrors = Partial<Record<ContactField, string>>;
 
 /** Field order on the page, used to move focus to the first error. */
-export const contactFields: readonly ContactField[] = ['name', 'email', 'message'];
+export const contactFields: readonly ContactField[] = ['name', 'email', 'jobUrl', 'message'];
 
 /** The outcome of {@link parseContact}: the clean message, or the errors to show. */
 export type ParseResult = { ok: true; data: ContactInput } | { ok: false; errors: FieldErrors };
@@ -184,6 +230,7 @@ export function readContactForm(formData: FormData): Record<ContactField, unknow
   return {
     name: formData.get('name') ?? '',
     email: formData.get('email') ?? '',
+    jobUrl: formData.get('jobUrl') ?? '',
     message: formData.get('message') ?? '',
   };
 }

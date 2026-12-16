@@ -28,12 +28,14 @@ test.describe('contact form', () => {
    * 1. Find each field by its label.
    * 2. Check the name and email fields' autocomplete hints and the email input type, which
    *    give phones the right keyboard and let browsers fill them in.
-   * 3. Check the message box is visible and Send is enabled.
+   * 3. Check the job posting link is a URL input (a phone shows a keyboard with / and .com).
+   * 4. Check the message box is visible and Send is enabled.
    */
   test('every field has a visible label and the right input type', async ({ contactPage }) => {
     await expect(contactPage.name).toHaveAttribute('autocomplete', 'name');
     await expect(contactPage.email).toHaveAttribute('type', 'email');
     await expect(contactPage.email).toHaveAttribute('autocomplete', 'email');
+    await expect(contactPage.jobUrl).toHaveAttribute('type', 'url');
     await expect(contactPage.message).toBeVisible();
     await expect(contactPage.submit).toBeEnabled();
   });
@@ -99,6 +101,26 @@ test.describe('contact form', () => {
     await expect(contactPage.status).toHaveText(/your message is on its way/i);
     await expect(contactPage.name).toHaveValue('');
     await expect(contactPage.message).toHaveValue('');
+  });
+
+  /**
+   * Steps:
+   * 1. Fill a valid form with a `javascript:` job link and press Send.
+   * 2. Check the link field is flagged and focused, and nothing was sent.
+   * 3. Clear the link (it is optional) and press Send again; check it is sent.
+   */
+  test('a job link must be a web address, and can be left empty', async ({ contactPage }) => {
+    await contactPage.fill({ ...validMessage, jobUrl: 'javascript:alert(1)' });
+    await contactPage.submit.click();
+
+    await expect(contactPage.jobUrl).toHaveAttribute('aria-invalid', 'true');
+    await expect(contactPage.jobUrl).toBeFocused();
+    await expect(contactPage.jobUrl).toHaveAccessibleDescription(/starts with https:\/\//);
+    await expect(contactPage.status).not.toHaveText(/on its way/);
+
+    await contactPage.jobUrl.fill('');
+    await contactPage.submit.click();
+    await expect(contactPage.status).toHaveText(/on its way/);
   });
 
   /**
