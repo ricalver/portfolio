@@ -525,11 +525,11 @@ a:hover {
 
 /*
   Scroll reveal. Each [data-reveal] block lies back, hinged at its bottom edge, and stands up
-  when RevealOnScroll marks it .is-revealed. Only applies when the inline script has set .js,
-  so the page reads normally without JavaScript.
+  when RevealOnScroll marks it .is-revealed. Without JavaScript, a <noscript> style in the root
+  layout undoes all of this, so the page reads normally.
 */
 @media (prefers-reduced-motion: no-preference) {
-  .js [data-reveal] {
+  [data-reveal] {
     opacity: 0;
     transform: perspective(900px) rotateX(var(--reveal-tilt));
     transform-origin: 50% 100%;
@@ -538,13 +538,13 @@ a:hover {
       opacity var(--reveal-duration) ease-out;
   }
 
-  .js [data-reveal].is-revealed {
+  [data-reveal].is-revealed {
     opacity: 1;
     transform: none;
   }
 
   /* Failsafe: if the script that reveals blocks never starts, show everything after 2s. */
-  .js:not(.reveal-ready) [data-reveal] {
+  html:not(.reveal-ready) [data-reveal] {
     animation: reveal-failsafe 0s 2s forwards;
   }
 }

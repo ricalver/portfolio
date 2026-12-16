@@ -12,15 +12,16 @@ import './globals.css';
 import { SiteFooter } from '@/components/SiteFooter';
 import { RevealOnScroll } from '@/components/RevealOnScroll';
 import { SiteHeader } from '@/components/SiteHeader';
+import { SmoothScrollAfterInput } from '@/components/SmoothScrollAfterInput';
 import { site } from '@/lib/site';
 
-/** Runs in <head> before first paint. Kept tiny and free of user input. */
-const inlineScript = [
-  "var root = document.documentElement; root.classList.add('js');",
-  "function smooth() { root.classList.add('smooth-scroll'); }",
-  "addEventListener('pointerdown', smooth, { once: true });",
-  "addEventListener('keydown', smooth, { once: true });",
-].join(' ');
+/**
+ * Shown only when JavaScript is off: stands every scroll reveal block up, since no script
+ * will. This replaces an inline script that marked <html> when JavaScript was on; React does
+ * not run `<script>` elements it renders and warns about them.
+ */
+const noScriptStyle =
+  '<style>[data-reveal] { opacity: 1 !important; transform: none !important; }</style>';
 
 /** Default title, title template and description for every page. */
 export const metadata: Metadata = {
@@ -49,13 +50,11 @@ export const viewport: Viewport = {
  */
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   return (
-    // The inline script adds `js` to <html> before first paint, so blocks start lying down only
-    // when JavaScript is there to stand them up. It also turns on smooth scrolling at the
-    // visitor's first click, tap or key press (see globals.css). suppressHydrationWarning covers
-    // both classes.
+    // RevealOnScroll and SmoothScrollAfterInput add classes to <html> after hydration;
+    // suppressHydrationWarning covers them.
     <html lang="en" suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: inlineScript }} />
+        <noscript dangerouslySetInnerHTML={{ __html: noScriptStyle }} />
       </head>
       <body>
         <a href="#main" className="skip-link">
@@ -67,6 +66,7 @@ export default function RootLayout({ children }: Readonly<{ children: ReactNode 
         </main>
         <SiteFooter />
         <RevealOnScroll />
+        <SmoothScrollAfterInput />
       </body>
     </html>
   );

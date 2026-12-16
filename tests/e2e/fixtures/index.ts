@@ -6,7 +6,7 @@
 
 import AxeBuilder from '@axe-core/playwright';
 import { fileURLToPath } from 'node:url';
-import { test as base } from '@playwright/test';
+import { expect, test as base } from '@playwright/test';
 import { ContactPage } from './contact-page';
 
 /** Fixtures added to every test on top of Playwright's own. */
@@ -21,6 +21,17 @@ export interface Fixtures {
    * whatever photo is on GitHub today (the visual baselines would break every time it changed).
    */
   stubPhoto: void;
+  /**
+   * Console errors a test expects, such as the browser's own "404" line on the not-found
+   * page. Set it for a group of tests with `test.use({ allowedConsoleErrors: [/404/] })`.
+   */
+  allowedConsoleErrors: RegExp[];
+  /**
+   * Runs automatically in every test: records every console error and uncaught page error,
+   * and fails the test at the end if there was any that `allowedConsoleErrors` does not
+   * cover. React reports hydration mismatches and render problems this way.
+   */
+  failOnConsoleErrors: void;
 }
 
 /** The placeholder served in place of the profile photo. */
@@ -40,6 +51,24 @@ export const test = base.extend<Fixtures>({
         route.fulfill({ path: placeholderPhoto, contentType: 'image/png' }),
       );
       await use();
+    },
+    { auto: true },
+  ],
+  allowedConsoleErrors: [[], { option: true }],
+  failOnConsoleErrors: [
+    async ({ page, allowedConsoleErrors }, use) => {
+      const errors: string[] = [];
+      const record = (text: string) => {
+        if (!allowedConsoleErrors.some((pattern) => pattern.test(text))) errors.push(text);
+      };
+      page.on('console', (message) => {
+        if (message.type() === 'error') record(message.text());
+      });
+      page.on('pageerror', (error) => record(`Uncaught: ${error.message}`));
+
+      await use();
+
+      expect(errors, 'console errors during the test').toEqual([]);
     },
     { auto: true },
   ],

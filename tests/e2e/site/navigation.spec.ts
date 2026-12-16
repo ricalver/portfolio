@@ -163,6 +163,11 @@ test.describe('site navigation @smoke', () => {
       await expect.poll(scrollBehavior).toBe('smooth');
     });
   });
+});
+
+test.describe('not found page @smoke', () => {
+  // The browser logs the 404 response itself as a console error; that one is expected.
+  test.use({ allowedConsoleErrors: [/status of 404/] });
 
   /**
    * Steps:
