@@ -201,6 +201,12 @@ describe('injection guards', () => {
     ['link', 'Visit <a href="https://example.com">this</a> please'],
     ['closing tag', 'Text that ends badly </div>'],
     ['HTML comment', 'Hidden <!-- comment --> words here'],
+    // A tag needs no closing > to be dangerous: an HTML template's own next > closes it.
+    ['tag left open', 'Look <img src=x onerror=alert(1) here'],
+    ['tag cut off at the end', 'Nice site <iframe src=https://example.com'],
+    ['comment left open', 'Hidden <!-- words here and on'],
+    ['processing instruction', 'Try <?php echo 1; to see'],
+    ['tag with no space before it', 'Ends in a tag<b'],
     ['null byte', 'A message with a \u0000 null byte'],
     ['escape character', 'Colour \u001b[31mred\u001b[0m text in a terminal'],
     ['right-to-left override', 'Invoice attached: report‮fdp.exe'],
@@ -216,6 +222,10 @@ describe('injection guards', () => {
     ['line breaks and tabs', 'Hi Richard,\r\n\r\nWe have a role.\n\tThanks!'],
     ['a heart', 'I <3 your test suite, can we talk?'],
     ['maths', 'If 2 < 3 and 5 > 4, we should talk.'],
+    // Browsers only start a tag at < followed straight away by a letter, / and a letter, ! or ?.
+    ['letters spaced from <', 'If a < b and c > d then we agree.'],
+    ['a spaced-out tag', 'This < script > is plain text to a browser'],
+    ['an arrow', 'Your tests <- my tests, let us compare notes.'],
     ['SQL as text', "Our stack runs SELECT * FROM jobs WHERE role = 'SDET'; interested?"],
     ['a plain URL', 'Details at https://example.com/jobs/123 if you want them.'],
     ['emoji', 'Great site 👏 let us talk about a role.'],

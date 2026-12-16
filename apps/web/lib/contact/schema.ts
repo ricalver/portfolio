@@ -33,8 +33,14 @@ const controlChars = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/;
 /** Bidirectional overrides and isolates, which can make text read differently from what it is. */
 const bidiControls = /[\u202A-\u202E\u2066-\u2069]/;
 
-/** Anything shaped like an HTML tag or comment: `<b>`, `</p>`, `<img src=x>`, `<!-- -->`. */
-const htmlTag = /<\s*\/?\s*[a-z!][^>]*>/i;
+/**
+ * The start of HTML markup, by the rule browsers parse with: `<` followed straight away by a
+ * letter (a tag), `/` and a letter (a closing tag), `!` (a comment or doctype) or `?`. No
+ * closing `>` is needed, since an unclosed `<img src=x onerror=...` is closed by whatever `>`
+ * comes next in a page or email. Text like `2 < 3`, `I <3 you` or `< script >` is not markup
+ * to a browser and is allowed.
+ */
+const htmlTag = /<(?:\/?[a-z]|[!?])/i;
 
 /**
  * A plain address: validator.js accepts the full email grammar, including quoted local parts
