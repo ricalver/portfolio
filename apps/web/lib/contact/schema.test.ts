@@ -209,6 +209,8 @@ describe('injection guards', () => {
     ['tag with no space before it', 'Ends in a tag<b'],
     ['null byte', 'A message with a \u0000 null byte'],
     ['escape character', 'Colour \u001b[31mred\u001b[0m text in a terminal'],
+    ['C1 control character', 'A message with a \u0085 next-line control'],
+    ['C1 escape sequence', 'Colour \u009b31mred\u009b0m in a terminal'],
     ['right-to-left override', 'Invoice attached: report‮fdp.exe'],
     ['left-to-right isolate', 'Some text ⁦hidden⁩ here'],
   ])('rejects a message with a %s', (_label, message) => {
@@ -270,6 +272,11 @@ describe('job posting link', () => {
     ['HTML in the link', 'https://example.com/<script>alert(1)</script>'],
     ['a quote breaking out of an attribute', 'https://example.com/"onmouseover="alert(1)'],
     ['spaces', 'https://example.com/a job'],
+    ['a control character', 'https://example.com/jobs/\u0007ring'],
+    ['a C1 control character', 'https://example.com/jobs/\u0085next'],
+    ['a right-to-left override', 'https://example.com/jobs/report\u202efdp.exe'],
+    ['a zero-width character', 'https://example.com/jobs/\u200b1'],
+    ['a no-break space', 'https://example.com/jobs/a\u00a0b'],
     ['protocol-relative', '//example.com/jobs'],
   ])('rejects %s', (_label, jobUrl) => {
     const result = parseContact({ ...valid, jobUrl });

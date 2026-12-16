@@ -27,8 +27,8 @@ export const contactLimits = {
 /** Letters and marks from any script, plus space, straight and curly (U+2019) apostrophes, period and hyphen. */
 const namePattern = /^[\p{L}\p{M}](?:[\p{L}\p{M} '\u2019.-]*[\p{L}\p{M}.])?$/u;
 
-/** C0 control characters and DEL, except tab, line feed and carriage return. */
-const controlChars = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/;
+/** C0 and C1 control characters and DEL, except tab, line feed and carriage return. */
+const controlChars = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/;
 
 /** Bidirectional overrides and isolates, which can make text read differently from what it is. */
 const bidiControls = /[\u202A-\u202E\u2066-\u2069]/;
@@ -49,8 +49,12 @@ const htmlTag = /<(?:\/?[a-z]|[!?])/i;
  */
 const plainAddress = /^[^\s"'<>()[\]\\,;:@]+@[^\s"'<>()[\]\\,;:@]+$/;
 
-/** Characters a link never needs that could break out of an HTML attribute. */
-const unsafeInLink = /["'`\\]/;
+/**
+ * Characters a link never needs: quotes, backticks and backslashes, which could break out of
+ * an HTML attribute, and any control, formatting (such as a text-direction override or a
+ * zero-width space) or space character, which a real address carries %-encoded.
+ */
+const unsafeInLink = /["'`\\\p{C}\p{Z}]/u;
 
 /**
  * A job posting link: http or https only (no `javascript:` or `data:`), a real domain name
