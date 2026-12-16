@@ -172,6 +172,32 @@ Some exercises to try:
 4. Run `pnpm e2e contact --grep "live checking"` to watch the form flag errors as the test types.
 5. Write a new test in `tests/e2e/site/` that checks the Experience section lists StackPath before Cisco. Run it alone with `--grep`.
 
+### API test logs
+
+The endpoint tests (`pnpm e2e -- --project=api`) and the security tests (`pnpm security`) log every call they make: the method and URL, the request headers and payload, then the response status, headers and body, and how long it took. Authorization and cookie headers are shown as `[redacted]`. By default the log goes to the console in full; the settings live in `tests/logging.config.json`, and environment variables override them for one run:
+
+| Variable              | Values                                  | Default |
+| --------------------- | --------------------------------------- | ------- |
+| `API_LOG_CONSOLE`     | `full`, `summary` (one line), `off`     | `full`  |
+| `API_LOG_FILE`        | `1` to also write files                 | off     |
+| `API_LOG_DIR`         | folder, relative to the test package    | `logs`  |
+| `API_LOG_MAX_SIZE_KB` | roll a file over before it passes this  | `1024`  |
+| `API_LOG_MAX_FILES`   | files kept per worker, current included | `5`     |
+
+The security tests make about 6,000 calls, so one line each is easier to read:
+
+```powershell
+$env:API_LOG_CONSOLE='summary'; pnpm security; Remove-Item Env:API_LOG_CONSOLE
+```
+
+To keep the log on disk as well, with small files so the rollover is easy to watch:
+
+```powershell
+$env:API_LOG_FILE='1'; $env:API_LOG_MAX_SIZE_KB='64'; pnpm security; Remove-Item Env:API_LOG_FILE, Env:API_LOG_MAX_SIZE_KB
+```
+
+Files go to `tests/security/logs/` (or `tests/e2e/logs/` for the e2e package), one per Playwright worker: `api-worker-0.log`, then `api-worker-0.log.1` and so on as they roll over, oldest deleted first. Each line is one call as JSON. The folder is ignored by git. To turn files on for every run, set `"enabled": true` under `file` in `tests/logging.config.json`.
+
 ### Security tests
 
 `tests/security` sends a curated list of naughty strings (script and SQL injection, control characters, right-to-left text and more) to `/api/contact`, in every field, and checks the server never fails and never echoes them back. Build first, as for the e2e tests:
