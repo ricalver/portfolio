@@ -1,6 +1,13 @@
 /**
  * Navigation `@smoke`: titles, one h1 per page, repo and profile links in the header and
- * footer, header links to home page sections, old addresses, the skip link and the 404 page.
+ * footer, header links to home page sections, old addresses, smooth scrolling, the skip link
+ * and the 404 page.
+ *
+ * Variations: every test runs in all five functional projects (desktop Chromium, Firefox and
+ * WebKit; Pixel 7 and iPhone 15 emulation).
+ * The first test repeats for every page in `sitePages` (home and contact), and the old-address
+ * test for every home page section. The `@smoke` tag means this file can also run against the
+ * live site: `BASE_URL=https://rcalvert.dev pnpm e2e --grep @smoke`.
  *
  * @packageDocumentation
  */
@@ -17,6 +24,13 @@ import {
 
 test.describe('site navigation @smoke', () => {
   for (const sitePage of sitePages) {
+    /**
+     * Steps (once per page):
+     * 1. Open the page.
+     * 2. Check the browser tab title and that there is exactly one h1 with the right text.
+     * 3. Check the "Source on GitHub" link in both header and footer points at the repo.
+     * 4. Check the footer's GitHub profile and LinkedIn links.
+     */
     test(`${sitePage.name} has its title, one h1, the repo link in header and footer, and profile links`, async ({
       page,
     }) => {
@@ -47,6 +61,12 @@ test.describe('site navigation @smoke', () => {
     });
   }
 
+  /**
+   * Steps:
+   * 1. Open /contact.
+   * 2. For each home page section: click its link in the main navigation, check the address
+   *    becomes `/#section`, and check the section's heading is on screen.
+   */
   test('header links scroll to each home page section', async ({ page }) => {
     await page.goto('/contact');
     const mainNav = page.getByRole('navigation', { name: 'Main' });
@@ -60,6 +80,12 @@ test.describe('site navigation @smoke', () => {
     }
   });
 
+  /**
+   * Steps:
+   * 1. Open the home page and check no navigation link is marked as the current page.
+   * 2. Click Contact and check that link now has `aria-current="page"`.
+   * 3. Click the site name to go home and check the mark is gone again.
+   */
   test('Contact is marked as the current page only on /contact', async ({ page }) => {
     const mainNav = page.getByRole('navigation', { name: 'Main' });
     await page.goto('/');
@@ -78,6 +104,14 @@ test.describe('site navigation @smoke', () => {
   });
 
   for (const section of homeSections) {
+    /**
+     * Steps (once per section):
+     * 1. Open the old address, such as /experience, from before the sections moved home.
+     * 2. Check it redirects to `/#experience` and the section heading is on screen.
+     *
+     * Opening an address with a #section must jump there, not smooth-scroll: WebKit could
+     * stop a smooth scroll part way while the page loaded, which made this test flaky.
+     */
     test(`the old /${section.id} address lands on its section`, async ({ page }) => {
       await page.goto(`/${section.id}`);
       await expect(page).toHaveURL(`/#${section.id}`);
@@ -87,6 +121,14 @@ test.describe('site navigation @smoke', () => {
     });
   }
 
+  /**
+   * Steps:
+   * 1. Open /contact and press Tab once.
+   * 2. Check the "Skip to content" link has focus, then press Enter.
+   * 3. Check focus moved to the main content.
+   *
+   * Skipped on phones (no Tab key) and in WebKit, which does not Tab to links by default.
+   */
   test('skip link moves focus to the main content', async ({ page, browserName, isMobile }) => {
     test.skip(isMobile, 'Skip links are a keyboard feature; phones have no Tab key.');
     // WebKit on macOS skips links on Tab unless the user turns on full keyboard access; the
@@ -101,6 +143,32 @@ test.describe('site navigation @smoke', () => {
     await expect(page.getByRole('main')).toBeFocused();
   });
 
+  /**
+   * Steps:
+   * 1. Open the home page with motion allowed.
+   * 2. Check `scroll-behavior` on <html> is `auto`, so an address with a #section jumps there.
+   * 3. Click the page and check it becomes `smooth`, for in-page links from then on.
+   */
+  test('smooth scrolling waits for the first click or key press', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.goto('/');
+    const scrollBehavior = () =>
+      page.evaluate(() => getComputedStyle(document.documentElement).scrollBehavior);
+
+    await test.step('instant while the page loads', async () => {
+      expect(await scrollBehavior()).toBe('auto');
+    });
+    await test.step('smooth after the visitor clicks', async () => {
+      await page.getByRole('heading', { level: 1 }).click();
+      await expect.poll(scrollBehavior).toBe('smooth');
+    });
+  });
+
+  /**
+   * Steps:
+   * 1. Open an address that does not exist and check the response status is 404.
+   * 2. Check the 404 heading, click "Go to the home page" and check it lands on /.
+   */
   test('an unknown address shows a 404 page with a way back', async ({ page }) => {
     const response = await page.goto('/no-such-page');
     expect(response?.status()).toBe(404);

@@ -61,14 +61,25 @@ Switch your OS between light and dark mode to see both themes, and turn on "redu
 
 ### Tweaking the scroll animation
 
-Each block marked `data-reveal` lies back and stands up as it scrolls into view. Two variables at the top of `apps/web/app/globals.css` control it:
+Each block marked `data-reveal` lies back and stands up once its top edge scrolls above a line near the bottom of the viewport. Scrolling back up lays it down at the same line, so you see it happen both ways. Three variables at the top of `apps/web/app/globals.css` control it:
 
-| Variable            | Default | Effect                                  |
-| ------------------- | ------- | --------------------------------------- |
-| `--reveal-duration` | `200ms` | How long a block takes to stand up      |
-| `--reveal-tilt`     | `80deg` | How far back it lies first (90 is flat) |
+| Variable            | Default  | Effect                                                   |
+| ------------------- | -------- | -------------------------------------------------------- |
+| `--reveal-duration` | `1200ms` | How long a block takes to stand up or lie down           |
+| `--reveal-tilt`     | `80deg`  | How far back it lies first (90 is flat)                  |
+| `--reveal-at`       | `85%`    | Where the line sits, measured down from the viewport top |
 
-Save the file and reload the page. You can also try values live: in the browser dev tools, select `<html>` and edit the variable under Styles. If you change the default, update the `200` in `tests/e2e/site/reveal.spec.ts` too, or that test will tell you.
+Save the file and reload the page. You can also try values live: in the browser dev tools, select `<html>` and edit the variable under Styles. The tests read the duration from the variable, so changing it does not break them.
+
+#### What the reveal tests actually check
+
+A Playwright test cannot watch an animation the way you do, so `tests/e2e/site/reveal.spec.ts` checks three things a visitor would notice:
+
+1. **The state flips at the right place.** The test scrolls to an exact position (a block's top at 80% of the viewport, say) and checks the `is-revealed` class.
+2. **The block is on screen when it flips.** `toBeInViewport()` proves the animation happens where you can see it. This is what caught the scroll-up bug: the block used to lie down only after it had left the screen.
+3. **An animation is really running.** The browser lists running CSS transitions in `element.getAnimations()`. Right after the class flips, the test expects a running `transform` transition. To make sure this check never loses a race with the end of the animation, the test first sets `--reveal-duration` to 10 seconds with `page.addStyleTag()`. So yes, a long duration during testing helps, and the test sets it itself, whatever value you choose for the site.
+
+Each test's comment lists its steps, and the same steps show as `test.step()` entries in UI mode and in the HTML report.
 
 ## 3. Unit tests (Vitest and Testing Library)
 
@@ -129,8 +140,9 @@ Some exercises to try:
 
 1. Break something on purpose, for example change "Send message" to "Submit" in `apps/web/components/ContactForm.tsx`. Rebuild, run `pnpm e2e contact`, read the failure, then open its trace.
 2. In UI mode, pick "an empty submit shows each error beside its field" and step through it with the DOM snapshot open.
-3. Open `tests/e2e/site/reveal.spec.ts` in UI mode and watch the last project stand up when the test scrolls to it.
-4. Write a new test in `tests/e2e/site/` that checks the Experience section lists StackPath before Cisco. Run it alone with `--grep`.
+3. Open `tests/e2e/site/reveal.spec.ts` in UI mode, run "scrolling up lays a block back down", and click through its steps. The DOM snapshot shows the StackPath role tilted part way, because the test slowed the animation down.
+4. Run `pnpm e2e contact --grep "live checking"` to watch the form flag errors as the test types.
+5. Write a new test in `tests/e2e/site/` that checks the Experience section lists StackPath before Cisco. Run it alone with `--grep`.
 
 ## 5. Visual tests and the full CI run (Docker)
 

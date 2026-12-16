@@ -36,9 +36,12 @@
   --radius: 6px;
 
   /* Scroll reveal: how long each block takes to stand up. Tweak freely. */
-  --reveal-duration: 200ms;
+  --reveal-duration: 1200ms;
   /* How far back each block lies before it stands (90deg would be flat). */
   --reveal-tilt: 80deg;
+  /* Where a block stands up: once its top edge passes this far down the viewport. Scrolling
+     back up lays it down at the same line, so you see it happen. */
+  --reveal-at: 85%;
 
   /* Experience timeline: the break in the line just above each employer's circle. */
   --timeline-gap: 6px;
@@ -70,8 +73,13 @@ html {
   text-size-adjust: 100%;
 }
 
+/*
+  Smooth scrolling for in-page links, switched on at the first click, tap or key press.
+  Not on from the start: opening an address with a #section should jump straight there, and
+  WebKit can stop a smooth scroll part way when the page is still loading.
+*/
 @media (prefers-reduced-motion: no-preference) {
-  html {
+  html.smooth-scroll {
     scroll-behavior: smooth;
   }
 }

@@ -14,6 +14,14 @@ import { RevealOnScroll } from '@/components/RevealOnScroll';
 import { SiteHeader } from '@/components/SiteHeader';
 import { site } from '@/lib/site';
 
+/** Runs in <head> before first paint. Kept tiny and free of user input. */
+const inlineScript = [
+  "var root = document.documentElement; root.classList.add('js');",
+  "function smooth() { root.classList.add('smooth-scroll'); }",
+  "addEventListener('pointerdown', smooth, { once: true });",
+  "addEventListener('keydown', smooth, { once: true });",
+].join(' ');
+
 /** Default title, title template and description for every page. */
 export const metadata: Metadata = {
   metadataBase: new URL(`https://${site.domain}`),
@@ -42,12 +50,12 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   return (
     // The inline script adds `js` to <html> before first paint, so blocks start lying down only
-    // when JavaScript is there to stand them up. suppressHydrationWarning covers that class.
+    // when JavaScript is there to stand them up. It also turns on smooth scrolling at the
+    // visitor's first click, tap or key press (see globals.css). suppressHydrationWarning covers
+    // both classes.
     <html lang="en" suppressHydrationWarning>
       <head>
-        <script
-          dangerouslySetInnerHTML={{ __html: "document.documentElement.classList.add('js')" }}
-        />
+        <script dangerouslySetInnerHTML={{ __html: inlineScript }} />
       </head>
       <body>
         <a href="#main" className="skip-link">
