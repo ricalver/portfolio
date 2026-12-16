@@ -1,10 +1,10 @@
 'use client';
 
 /**
- * Header colour pickers for the page background and the company boxes, built on the
- * vanilla-colorful web components, and the light/dark mode toggle beside them. The background
- * is a radial gradient, so its button opens two pickers: the colour at the centre of the glow
- * and the colour at the edge, with the page blending between them.
+ * The header's background colour picker, built on the vanilla-colorful web components, and the
+ * light/dark mode toggle beside it. The background is a radial gradient, so its button opens
+ * two pickers: the colour at the centre of the glow and the colour at the edge, with the page
+ * blending between them. The company boxes take the centre colour.
  *
  * Each mode keeps its own picked colours. A colour picked in one mode carries over to the
  * other as its light or dark counterpart (same hue, lightness flipped) until a colour is
@@ -36,7 +36,7 @@ export interface ColorTarget {
   variable: `--${string}`;
 }
 
-/** Every colour a visitor can change: the backdrop's two ends and the company boxes. */
+/** Every colour a visitor can change: the backdrop's two ends. */
 export const colorTargets: readonly ColorTarget[] = [
   { id: 'background', label: 'Background centre colour', part: 'Centre', variable: '--paper' },
   {
@@ -45,7 +45,6 @@ export const colorTargets: readonly ColorTarget[] = [
     part: 'Edge',
     variable: '--paper-edge',
   },
-  { id: 'card', label: 'Company box colour', variable: '--card' },
 ];
 
 /** One header button and the colours its panel changes. */
@@ -58,11 +57,13 @@ export interface ColorGroup {
   targets: readonly ColorTarget[];
 }
 
-/** The two buttons in the header: the background (two colours) and the company boxes. */
+/** The colour button in the header: the background, with its two colours. */
 export const colorGroups: readonly ColorGroup[] = [
-  { id: 'background', label: 'Background colour', targets: colorTargets.slice(0, 2) },
-  { id: 'card', label: 'Company box colour', targets: colorTargets.slice(2) },
+  { id: 'background', label: 'Background colour', targets: colorTargets },
 ];
+
+/** Company box colours kept by an earlier version, which had a picker for them. */
+const retiredKeys = ['card', 'card:light', 'card:dark'].map((key) => `portfolio:color:${key}`);
 
 /** Light or dark mode. */
 export type Theme = 'light' | 'dark';
@@ -168,32 +169,28 @@ function migrateLegacyColors(): void {
     if (readStored(key) === null) writeStored(key, toHex(legacy));
     writeStored(legacyKey(target), null);
   }
+  for (const key of retiredKeys) writeStored(key, null);
 }
 
-/** Every token the background sets, and the ones the company box sets for its own text. */
+/** Every token the background sets. */
 const pageTokens: readonly Token[] = [...textTokens, 'surface', 'rule', 'signal-wash'];
-const cardTokens: readonly Token[] = [...textTokens, 'rule'];
 
 /**
  * Keeps all text readable after a colour change. With no picked colours it removes every
  * override, so the stylesheet's light and dark designs apply. A picked background colour (either
  * end of the gradient) switches the page to the light or dark palette, whichever reads better
  * on the whole gradient, and nudges each text colour only as far as it must go to reach 4.5:1
- * on both ends. The company boxes get their own text colours, as
- * `--card-*` variables, worked out against the box colour (picked, or the palette's surface).
+ * on both ends. The company boxes are the centre colour, so the same text reads on them.
  */
 export function applyContrast(): void {
   const root = document.documentElement;
   for (const token of pageTokens) root.style.removeProperty(`--${token}`);
-  for (const token of cardTokens) root.style.removeProperty(`--card-${token}`);
   root.style.removeProperty('color-scheme');
-  root.classList.remove('custom-card');
 
   // Text must read on the whole backdrop, so on both ends of its gradient. An end that was not
   // picked is the stylesheet's, read back from the page.
   const paper = parseHex(root.style.getPropertyValue('--paper'));
   const edge = parseHex(root.style.getPropertyValue('--paper-edge'));
-  const card = parseHex(root.style.getPropertyValue('--card'));
   if (paper || edge) {
     // If the stylesheet's end cannot be read, the picked end stands for both.
     const centre = paper ?? parseHex(currentColor('--paper')) ?? edge!;
@@ -202,18 +199,10 @@ export function applyContrast(): void {
     for (const token of pageTokens) root.style.setProperty(`--${token}`, palette[token]);
     root.style.setProperty('color-scheme', scheme);
   }
-  if (paper || edge || card) {
-    // With no picked box colour, the box is the palette's surface, read back from the page.
-    const box = card ?? parseHex(currentColor('--card'));
-    if (!box) return;
-    const { palette } = paletteFor(box);
-    for (const token of cardTokens) root.style.setProperty(`--card-${token}`, palette[token]);
-    root.classList.add('custom-card');
-  }
 }
 
 /**
- * The two pickers, side by side, for the header. Loads the vanilla-colorful elements once the
+ * The mode switch and the background picker, side by side, for the header. Loads the vanilla-colorful elements once the
  * page is running (they need `window`), so they are ready before the first panel opens.
  */
 export function ColorPickers() {

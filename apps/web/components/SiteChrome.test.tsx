@@ -30,10 +30,9 @@ describe('SiteHeader', () => {
     expect(screen.getByRole('banner').querySelector('img')).toBeNull();
   });
 
-  it('has the two colour pickers', () => {
+  it('has the background colour picker', () => {
     render(<SiteHeader />);
     expect(screen.getByRole('button', { name: 'Background colour' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Company box colour' })).toBeInTheDocument();
   });
 
   it('points Experience and Projects at home page sections', () => {

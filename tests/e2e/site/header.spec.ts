@@ -27,14 +27,12 @@ function rootVariable(page: Page, name: string) {
 const fields = {
   centre: 'Background centre colour',
   edge: 'Background edge colour',
-  card: 'Company box colour',
 } as const;
 
 /** The header button that opens each colour's panel. */
 const buttons = {
   centre: 'Background colour',
   edge: 'Background colour',
-  card: 'Company box colour',
 } as const;
 
 /**
@@ -154,11 +152,13 @@ test.describe('header', () => {
 
   /**
    * Steps:
-   * 1. Choose #fdf2e9 as the company box colour through the hex field.
-   * 2. Check the first company box on the timeline now has that background.
+   * 1. Check the header has no company box picker.
+   * 2. Choose #fdf2e9 as the background centre colour through the hex field.
+   * 3. Check the first and last company boxes on the timeline now have that background.
    */
-  test('the company box colour applies to every box', async ({ page }) => {
-    await chooseColor(page, 'card', 'fdf2e9');
+  test('the company boxes follow the background centre colour', async ({ page }) => {
+    await expect(page.getByRole('button', { name: 'Company box colour' })).toHaveCount(0);
+    await chooseColor(page, 'centre', 'fdf2e9');
     const boxes = page.locator('.employer-card');
     await expect(boxes.first()).toHaveCSS('background-color', 'rgb(253, 242, 233)');
     await expect(boxes.last()).toHaveCSS('background-color', 'rgb(253, 242, 233)');
@@ -169,7 +169,7 @@ test.describe('header', () => {
    * 1. Choose a near-black background centre, #101010, through the hex field.
    * 2. Check the edge followed it to a dark colour, and the body text is now light: its
    *    contrast with both ends of the backdrop is at least 4.5:1.
-   * 3. Check the company boxes, still the default colour, kept readable text too.
+   * 3. Check the company boxes, which take the centre colour, kept readable text too.
    */
   test('text turns light on a dark background and stays readable in the boxes', async ({
     page,

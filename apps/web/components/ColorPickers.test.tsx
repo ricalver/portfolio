@@ -13,8 +13,7 @@ import { ColorPickers, colorGroups, colorTargets, storageKey, themeKey } from '.
 vi.mock('vanilla-colorful/hex-color-picker.js', () => ({}));
 vi.mock('vanilla-colorful/hex-input.js', () => ({}));
 
-const [background, edge, card] = colorTargets as [
-  (typeof colorTargets)[number],
+const [background, edge] = colorTargets as [
   (typeof colorTargets)[number],
   (typeof colorTargets)[number],
 ];
@@ -71,20 +70,20 @@ describe('ColorPickers', () => {
   it('sets the CSS variable and remembers the colour when the picker changes', async () => {
     const user = userEvent.setup();
     render(<ColorPickers />);
-    await user.click(screen.getByRole('button', { name: card.label }));
+    await user.click(screen.getByRole('button', { name: backgroundButton }));
     pick(document.querySelector('hex-color-picker')!, '#123456');
 
-    expect(root.style.getPropertyValue(card.variable)).toBe('#123456');
-    expect(localStorage.getItem(storageKey(card, 'light'))).toBe('#123456');
+    expect(root.style.getPropertyValue(background.variable)).toBe('#123456');
+    expect(localStorage.getItem(storageKey(background, 'light'))).toBe('#123456');
   });
 
   it('ignores a value that is not a six-digit hex colour', async () => {
     const user = userEvent.setup();
     render(<ColorPickers />);
-    await user.click(screen.getByRole('button', { name: card.label }));
+    await user.click(screen.getByRole('button', { name: backgroundButton }));
     pick(document.querySelector('hex-color-picker')!, 'red; background: url(x)');
 
-    expect(root.style.getPropertyValue(card.variable)).toBe('');
+    expect(root.style.getPropertyValue(background.variable)).toBe('');
   });
 
   it('applies a colour saved on an earlier visit', () => {
@@ -140,15 +139,19 @@ describe('ColorPickers', () => {
     }
   });
 
-  it('gives the company boxes their own readable text colours', async () => {
-    const user = userEvent.setup();
+  it('has no company box picker: the boxes take the centre colour', () => {
     render(<ColorPickers />);
-    await user.click(screen.getByRole('button', { name: card.label }));
-    pick(document.querySelector('hex-color-picker')!, '#1e3a8a');
+    expect(screen.queryByRole('button', { name: 'Company box colour' })).toBeNull();
+    expect(colorGroups).toHaveLength(1);
+  });
 
-    expect(root).toHaveClass('custom-card');
-    expect(rootContrast('--card-ink', '--card')).toBeGreaterThanOrEqual(4.5);
-    expect(rootContrast('--card-muted', '--card')).toBeGreaterThanOrEqual(4.5);
+  it('forgets a company box colour saved by the old box picker', () => {
+    localStorage.setItem('portfolio:color:card:light', '#fef08a');
+    localStorage.setItem('portfolio:color:card', '#1e3a8a');
+    render(<ColorPickers />);
+    expect(localStorage.getItem('portfolio:color:card:light')).toBeNull();
+    expect(localStorage.getItem('portfolio:color:card')).toBeNull();
+    expect(root.style.getPropertyValue('--card')).toBe('');
   });
 
   it('removes every text colour override once both colours are reset', async () => {
@@ -161,7 +164,6 @@ describe('ColorPickers', () => {
     await user.click(screen.getByRole('button', { name: 'Reset' }));
     expect(root.style.getPropertyValue('--ink')).toBe('');
     expect(root.style.getPropertyValue('color-scheme')).toBe('');
-    expect(root).not.toHaveClass('custom-card');
   });
 
   it('puts an eye-dropper on each swatch, hidden from screen readers', () => {
@@ -229,19 +231,6 @@ describe('ColorPickers', () => {
     expect(localStorage.getItem(storageKey(background, 'light'))).toBeNull();
   });
 
-  it('Reset clears the colour in both modes', async () => {
-    const user = userEvent.setup();
-    localStorage.setItem(storageKey(card, 'light'), '#fef08a');
-    localStorage.setItem(storageKey(card, 'dark'), '#1e3a8a');
-    render(<ColorPickers />);
-    await user.click(screen.getByRole('button', { name: card.label }));
-    await user.click(screen.getByRole('button', { name: 'Reset' }));
-
-    expect(localStorage.getItem(storageKey(card, 'light'))).toBeNull();
-    expect(localStorage.getItem(storageKey(card, 'dark'))).toBeNull();
-    expect(root.style.getPropertyValue('--card')).toBe('');
-  });
-
   it('moves a colour saved before modes had their own colours', () => {
     localStorage.setItem('portfolio:color:background', '#101010');
     render(<ColorPickers />);
@@ -263,15 +252,6 @@ describe('ColorPickers', () => {
       screen.getByLabelText(`${edge.label}, hex value`),
     );
     expect(screen.getAllByRole('button', { name: 'Reset' })).toHaveLength(1);
-  });
-
-  it('gives the company box panel one picker, with no heading', async () => {
-    const user = userEvent.setup();
-    render(<ColorPickers />);
-    await user.click(screen.getByRole('button', { name: card.label }));
-
-    expect(document.querySelectorAll('hex-color-picker')).toHaveLength(1);
-    expect(screen.queryByText('Centre')).toBeNull();
   });
 
   it('sets and remembers the edge colour from the second picker', async () => {

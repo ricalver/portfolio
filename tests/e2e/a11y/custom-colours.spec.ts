@@ -1,6 +1,6 @@
 /**
  * Accessibility with colours a visitor picked: whatever backdrop gradient (centre and edge)
- * and company box colour are chosen in the header, axe must find no colour contrast failures
+ * is chosen in the header (the company boxes take the centre colour), axe must find no colour contrast failures
  * (or any other serious or critical violation), because the text colours adjust to keep 4.5:1.
  * Axe measures text against the page colour behind the gradient layer (the edge), so each
  * test also checks the body text against both ends of the gradient itself. Each pair keeps
@@ -22,12 +22,12 @@ import type { Page } from '@playwright/test';
 import { expect, test } from '../fixtures';
 
 const pairs = [
-  { background: '#000000', edge: '#1a1a1a', card: '#ffffff' },
-  { background: '#ffffff', edge: '#d0d0d0', card: '#000000' },
-  { background: '#777777', edge: '#777777', card: '#777777' },
-  { background: '#ff0000', edge: '#ff6060', card: '#00ff00' },
-  { background: '#1e3a8a', edge: '#0b1020', card: '#fef08a' },
-  { background: '#fef08a', edge: '#f3c64a', card: '#1e3a8a' },
+  { background: '#000000', edge: '#1a1a1a' },
+  { background: '#ffffff', edge: '#d0d0d0' },
+  { background: '#777777', edge: '#777777' },
+  { background: '#ff0000', edge: '#ff6060' },
+  { background: '#1e3a8a', edge: '#0b1020' },
+  { background: '#fef08a', edge: '#f3c64a' },
 ] as const;
 
 /** Home in both modes; /contact in light mode only, to keep the run short. */
@@ -43,21 +43,14 @@ const blocking = new Set(['serious', 'critical']);
  * Saves the mode and the colours for that mode where the toggle and pickers keep them,
  * before any page script runs.
  */
-async function savePicks(
-  page: Page,
-  theme: string,
-  background: string,
-  edge: string,
-  card: string,
-) {
+async function savePicks(page: Page, theme: string, background: string, edge: string) {
   await page.addInitScript(
-    ([mode, bg, end, box]) => {
+    ([mode, bg, end]) => {
       localStorage.setItem('portfolio:theme', mode);
       localStorage.setItem(`portfolio:color:background:${mode}`, bg);
       localStorage.setItem(`portfolio:color:background-edge:${mode}`, end);
-      localStorage.setItem(`portfolio:color:card:${mode}`, box);
     },
-    [theme, background, edge, card] as const,
+    [theme, background, edge] as const,
   );
 }
 
@@ -86,22 +79,22 @@ function worstBackdropContrast(page: Page) {
 }
 
 test.describe('accessibility with picked colours', () => {
-  for (const { background, edge, card } of pairs) {
+  for (const { background, edge } of pairs) {
     for (const sitePage of runs) {
       /**
        * Steps (once per colour pair, page and mode):
-       * 1. Save the mode and its backdrop and box colours in localStorage, turn on reduced
+       * 1. Save the mode and its backdrop colours in localStorage, turn on reduced
        *    motion, open the page.
        * 2. Wait until the page has applied the backdrop (`--paper-edge` on <html>).
        * 3. Check the body text reaches 4.5:1 on both ends of the gradient, and wait for the
        *    colour transitions to finish.
        * 4. Run axe and check there are no serious or critical violations.
        */
-      test(`${sitePage.name} in ${sitePage.theme} mode on ${background} to ${edge} with ${card} boxes has no contrast failures`, async ({
+      test(`${sitePage.name} in ${sitePage.theme} mode on ${background} to ${edge} has no contrast failures`, async ({
         page,
         makeAxeBuilder,
       }) => {
-        await savePicks(page, sitePage.theme, background, edge, card);
+        await savePicks(page, sitePage.theme, background, edge);
         await page.emulateMedia({ reducedMotion: 'reduce' });
         await page.goto(sitePage.path);
         await expect

@@ -53,8 +53,8 @@
   /* Height of the sticky header, so in-page jumps land below it. Two rows on narrow screens. */
   --header-height: 4rem; /* Replaced with the measured height once the page runs. */
 
-  /* Company boxes on the timeline. --card can be changed live with the picker in the header. */
-  --card: var(--surface);
+  /* Company boxes on the timeline: the backdrop's centre colour, picked or not. */
+  --card: var(--paper);
   --card-radius: 16px;
   --card-pad: var(--space-3);
 }
@@ -638,7 +638,7 @@ a:hover {
   background: transparent;
 }
 
-/* The background swatch is a circle; the company box swatch is a rounded box, like a card. */
+/* The background swatch: a circle painted with the gradient. */
 .swatch {
   display: grid;
   place-items: center;
@@ -647,13 +647,6 @@ a:hover {
   border-radius: 50%;
   border: 2px solid var(--ink);
   color: var(--ink);
-}
-
-.swatch-card {
-  width: 2rem;
-  height: 1.5rem;
-  border-radius: 6px;
-  color: var(--card-ink, var(--ink));
 }
 
 /*
@@ -979,17 +972,6 @@ a:hover {
   border-radius: var(--card-radius);
   background: var(--card);
   color: var(--ink);
-}
-
-/* Once a colour is picked, the boxes use text colours worked out for the box colour. */
-html.custom-card .employer-card {
-  --ink: var(--card-ink);
-  --muted: var(--card-muted);
-  --rule: var(--card-rule);
-  --signal: var(--card-signal);
-  --signal-strong: var(--card-signal-strong);
-  --provisional: var(--card-provisional);
-  --danger: var(--card-danger);
 }
 
 /* A ring on the line, open in the middle; the short break above it (the first segment stops
