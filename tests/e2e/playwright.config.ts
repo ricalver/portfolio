@@ -31,9 +31,10 @@ export default defineConfig({
     video: 'retain-on-failure',
   },
   expect: {
-    // No pixel tolerance: baselines and CI render in the same image, so any diff is a real change.
-    // A 1% ratio let a whole new footer link through unnoticed.
-    toHaveScreenshot: { animations: 'disabled' },
+    // No tolerance at all: baselines and CI render in the same image, so any diff is a real change.
+    // maxDiffPixelRatio 0.01 let a whole new footer link through, and the default per-pixel
+    // colour threshold (0.2) missed a 6px break in a light grey line.
+    toHaveScreenshot: { animations: 'disabled', threshold: 0 },
   },
   snapshotPathTemplate: '{testDir}/__screenshots__/{testFileName}/{projectName}/{arg}{ext}',
   projects: [
