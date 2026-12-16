@@ -588,16 +588,14 @@ a:hover {
   border-radius: 50%;
 }
 
-.share-actions,
-.color-panel-row {
+.share-actions {
   display: flex;
   align-items: center;
   gap: var(--space-1);
   margin-top: var(--space-1);
 }
 
-.share-text-button,
-.color-reset {
+.share-text-button {
   min-height: 44px;
   padding: 0 var(--space-2);
   border: 1px solid var(--rule);
@@ -721,6 +719,47 @@ a:hover {
 
 .color-panel {
   right: 0;
+  /* Room in the top-right corner for the reset icon. */
+  padding-right: calc(var(--space-2) + 2.25rem);
+}
+
+/* Reset: a small refresh icon in the panel's top-right corner, with a 44px tap target. */
+.color-reset {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.color-reset::after {
+  content: '';
+  position: absolute;
+  inset: -6px;
+}
+
+.color-reset:hover {
+  background: var(--signal-wash);
+  color: var(--ink);
+}
+
+.color-reset svg {
+  width: 1.1rem;
+  height: 1.1rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.25;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 /* The background panel holds two pickers: side by side where there is room, else stacked. */

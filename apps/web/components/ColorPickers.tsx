@@ -284,7 +284,7 @@ export function ThemeToggle() {
 /**
  * A swatch button showing the current colour (for the background, its gradient), with an
  * eye-dropper on it. Pressing it opens a small panel with a vanilla-colorful picker and a hex
- * field for each of the group's colours, and one Reset button. A choice applies at once, as
+ * field for each of the group's colours, and a small reset icon in its top-right corner. A choice applies at once, as
  * the CSS variable on <html>, and is remembered in localStorage for the current mode. Escape
  * or a click outside closes the panel.
  */
@@ -376,6 +376,18 @@ function ColorPicker({ group }: { group: ColorGroup }) {
       </button>
       {open ? (
         <div id={panelId} className="color-panel" role="group" aria-label={group.label}>
+          <button
+            type="button"
+            className="color-reset"
+            aria-label="Reset colors"
+            title="Reset colors"
+            onClick={reset}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M3 12a9 9 0 1 0 2.6-6.4L3 8" />
+              <path d="M3 3v5h5" />
+            </svg>
+          </button>
           <div className="color-panel-stops">
             {group.targets.map((target) => (
               <ColorStop
@@ -386,11 +398,6 @@ function ColorPicker({ group }: { group: ColorGroup }) {
                 {...(group.targets.length > 1 && target.part ? { heading: target.part } : {})}
               />
             ))}
-          </div>
-          <div className="color-panel-row">
-            <button type="button" className="color-reset" onClick={reset}>
-              Reset
-            </button>
           </div>
         </div>
       ) : null}

@@ -51,7 +51,7 @@ describe('ColorPickers', () => {
     expect(document.querySelector('hex-color-picker')).toBeNull();
   });
 
-  it('opens a panel with the picker, a hex field and Reset', async () => {
+  it('opens a panel with the picker, a hex field and a reset icon', async () => {
     const user = userEvent.setup();
     render(<ColorPickers />);
     await user.click(screen.getByRole('button', { name: backgroundButton }));
@@ -64,7 +64,11 @@ describe('ColorPickers', () => {
     expect(document.querySelector('hex-color-picker')).not.toBeNull();
     expect(screen.getByLabelText(`${edge.label}, hex value`)).toBeInTheDocument();
     expect(screen.getByLabelText(`${background.label}, hex value`)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Reset' })).toBeInTheDocument();
+    const reset = screen.getByRole('button', { name: 'Reset colors' });
+    // An icon, not a word: its name comes from aria-label, and the drawing is hidden.
+    expect(reset).toHaveTextContent('');
+    expect(reset.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
+    expect(reset).toHaveAttribute('title', 'Reset colors');
   });
 
   it('sets the CSS variable and remembers the colour when the picker changes', async () => {
@@ -97,7 +101,7 @@ describe('ColorPickers', () => {
     localStorage.setItem(storageKey(background, 'light'), '#abcdef');
     render(<ColorPickers />);
     await user.click(screen.getByRole('button', { name: backgroundButton }));
-    await user.click(screen.getByRole('button', { name: 'Reset' }));
+    await user.click(screen.getByRole('button', { name: 'Reset colors' }));
 
     expect(root.style.getPropertyValue(background.variable)).toBe('');
     expect(localStorage.getItem(storageKey(background, 'light'))).toBeNull();
@@ -161,7 +165,7 @@ describe('ColorPickers', () => {
     expect(root.style.getPropertyValue('--ink')).not.toBe('');
 
     await user.click(screen.getByRole('button', { name: backgroundButton }));
-    await user.click(screen.getByRole('button', { name: 'Reset' }));
+    await user.click(screen.getByRole('button', { name: 'Reset colors' }));
     expect(root.style.getPropertyValue('--ink')).toBe('');
     expect(root.style.getPropertyValue('color-scheme')).toBe('');
   });
@@ -251,7 +255,7 @@ describe('ColorPickers', () => {
     expect(screen.getByRole('group', { name: 'Edge' })).toContainElement(
       screen.getByLabelText(`${edge.label}, hex value`),
     );
-    expect(screen.getAllByRole('button', { name: 'Reset' })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: 'Reset colors' })).toHaveLength(1);
   });
 
   it('sets and remembers the edge colour from the second picker', async () => {
@@ -302,7 +306,7 @@ describe('ColorPickers', () => {
     }
     render(<ColorPickers />);
     await user.click(screen.getByRole('button', { name: backgroundButton }));
-    await user.click(screen.getByRole('button', { name: 'Reset' }));
+    await user.click(screen.getByRole('button', { name: 'Reset colors' }));
 
     for (const target of [background, edge]) {
       expect(localStorage.getItem(storageKey(target, 'light'))).toBeNull();

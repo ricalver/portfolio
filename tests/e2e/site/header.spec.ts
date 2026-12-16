@@ -76,8 +76,9 @@ test.describe('header', () => {
   /**
    * Steps:
    * 1. Press the "Background colour" button and check it reports itself as expanded.
-   * 2. Check the panel shows two colour squares (`hex-color-picker` elements), headed Centre
-   *    and Edge, each with its hex field.
+   * 2. Check the reset icon sits in the panel's top-right corner, and the panel shows two
+   *    colour squares (`hex-color-picker` elements), headed Centre and Edge, each with its
+   *    hex field.
    * 3. Press Escape and check the panel closes and focus returns to the button.
    */
   test('the background picker opens with Centre and Edge, and closes from the keyboard', async ({
@@ -86,6 +87,11 @@ test.describe('header', () => {
     const button = page.getByRole('button', { name: 'Background colour' });
     await button.click();
     await expect(button).toHaveAttribute('aria-expanded', 'true');
+    // The reset icon sits in the panel's top-right corner.
+    const panel = await page.getByRole('group', { name: 'Background colour' }).boundingBox();
+    const reset = await page.getByRole('button', { name: 'Reset colors' }).boundingBox();
+    expect(panel!.x + panel!.width - (reset!.x + reset!.width)).toBeLessThan(16);
+    expect(reset!.y - panel!.y).toBeLessThan(16);
     const centre = page.getByRole('group', { name: 'Centre' });
     const edge = page.getByRole('group', { name: 'Edge' });
     await expect(centre.locator('hex-color-picker')).toBeVisible();
@@ -106,7 +112,7 @@ test.describe('header', () => {
    * 2. Check `--paper` and `--paper-edge` on <html> are those colours, the backdrop's gradient
    *    runs between them, and the page behind it is the edge colour.
    * 3. Reload and check both stayed (they are saved in localStorage).
-   * 4. Open the panel again, press Reset, and check both are back to the page's own colours.
+   * 4. Open the panel again, press the reset icon, and check both are back to the page's own colours.
    */
   test('the background gradient colours apply, persist and reset', async ({ page }) => {
     const original = [
@@ -126,7 +132,7 @@ test.describe('header', () => {
     await expect.poll(() => rootVariable(page, '--paper-edge')).toBe('#0c1014');
 
     await page.getByRole('button', { name: 'Background colour' }).click();
-    await page.getByRole('button', { name: 'Reset' }).click();
+    await page.getByRole('button', { name: 'Reset colors' }).click();
     await expect.poll(() => rootVariable(page, '--paper')).toBe(original[0]);
     await expect.poll(() => rootVariable(page, '--paper-edge')).toBe(original[1]);
   });
