@@ -2,6 +2,7 @@
   "$comment": "Request and response logging for the API and security tests (tests/e2e/fixtures/api-logging.ts). Environment variables override each setting; see docs/local-testing.md.",
   "console": {
     "level": "full",
+    "style": "table",
     "maxBodyChars": 500
   },
   "file": {

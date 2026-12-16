@@ -7,6 +7,9 @@
  * Settings come from `tests/logging.config.json`, and environment variables override them:
  *
  * - `API_LOG_CONSOLE`: `full` (default), `summary` (one line per call) or `off`.
+ * - `API_LOG_STYLE`: `table` (default) lays headers out in a box for terminals; `list` writes
+ *   `name: 'value'` lines, which stay readable in proportional fonts such as UI mode's
+ *   console pane.
  * - `API_LOG_FILE`: `1` to also write the log to disk (off by default).
  * - `API_LOG_DIR`: where the files go, relative to the test package (default `logs`).
  * - `API_LOG_MAX_SIZE_KB`, `API_LOG_MAX_FILES`: rollover. When a file would pass the size,
@@ -38,12 +41,21 @@ export { expect } from '@playwright/test';
 /** How much the console shows: every detail, one line per call, or nothing. */
 export type ConsoleLevel = 'full' | 'summary' | 'off';
 
+/**
+ * How headers are laid out in a full entry: a boxed table, which lines up only in a
+ * fixed-width font (a terminal), or a plain `name: value` list, which reads well anywhere,
+ * such as the proportional font of the console pane in Playwright's UI mode.
+ */
+export type HeaderStyle = 'table' | 'list';
+
 /** The logging settings, after the environment has been applied to the config file. */
 export interface LogConfig {
   /** Console output. */
   console: {
     /** How much to show. */
     level: ConsoleLevel;
+    /** How headers are laid out in full entries. */
+    style: HeaderStyle;
     /** Longer bodies are cut on the console (never in the file) and marked as cut. */
     maxBodyChars: number;
   };
@@ -76,8 +88,16 @@ export function loadLogConfig(env: NodeJS.ProcessEnv = process.env): LogConfig {
   if (!['full', 'summary', 'off'].includes(level)) {
     throw new Error(`API_LOG_CONSOLE must be full, summary or off, not "${level}".`);
   }
+  const style = env.API_LOG_STYLE ?? file.console.style;
+  if (!['table', 'list'].includes(style)) {
+    throw new Error(`API_LOG_STYLE must be table or list, not "${style}".`);
+  }
   return {
-    console: { level: level as ConsoleLevel, maxBodyChars: file.console.maxBodyChars },
+    console: {
+      level: level as ConsoleLevel,
+      style: style as HeaderStyle,
+      maxBodyChars: file.console.maxBodyChars,
+    },
     file: {
       enabled: env.API_LOG_FILE === undefined ? file.file.enabled : env.API_LOG_FILE === '1',
       dir: env.API_LOG_DIR ?? file.file.dir,
@@ -191,8 +211,20 @@ export class HttpLogger {
    */
   log(exchange: HttpExchange): void {
     const clean = this.redact(exchange);
-    if (this.config.console.level !== 'off') this.print(this.format(clean));
+    const { level, style } = this.config.console;
+    if (level !== 'off') this.print(this.format(clean, level, style));
     this.file?.write(JSON.stringify(clean));
+  }
+
+  /**
+   * The full entry for one exchange as a table, redacted, whatever the console settings.
+   * The fixture attaches these to each test, where reports show them in a fixed-width font.
+   *
+   * @param exchange - The call to describe.
+   * @returns The entry's text.
+   */
+  describe(exchange: HttpExchange): string {
+    return this.format(this.redact(exchange), 'full', 'table');
   }
 
   private redact(exchange: HttpExchange): HttpExchange {
@@ -233,22 +265,27 @@ export class HttpLogger {
    * The time is until the whole response arrived: Playwright's request API does not report
    * when the first byte came, so a true time to first byte cannot be shown.
    */
-  private format({ time, request, response, ms, test }: HttpExchange): string {
+  private format(
+    { time, request, response, ms, test }: HttpExchange,
+    level: ConsoleLevel,
+    style: HeaderStyle,
+  ): string {
+    const headers = style === 'table' ? headerTable : headerList;
     const outcome =
       'error' in response
         ? `failed: ${response.error}`
         : `${response.status} ${response.statusText}`;
-    if (this.config.console.level === 'summary') {
+    if (level === 'summary') {
       return `[${time}]: ${request.method} ${request.url} -> ${outcome} (${ms} ms)`;
     }
 
     const lines = [`[${time}]: ${test}`, `  ${request.method} ${request.url}`];
-    lines.push(`  Body: ${this.cut(request.body)}`, ...headerTable(request.headers));
+    lines.push(`  Body: ${this.cut(request.body)}`, ...headers(request.headers));
     if ('error' in response) {
       lines.push(`->Response: ${outcome} (${ms} ms)`);
     } else {
       lines.push(`->Response: ${outcome} (${ms} ms)`);
-      lines.push(`  Body: ${this.cut(response.body)}`, ...headerTable(response.headers));
+      lines.push(`  Body: ${this.cut(response.body)}`, ...headers(response.headers));
     }
     return lines.join('\n');
   }
@@ -260,6 +297,13 @@ export class HttpLogger {
       ? body
       : `${body.slice(0, max)}... [${body.length - max} more characters]`;
   }
+}
+
+/** Headers as an indented `name: 'value'` list, sorted by name, for proportional fonts. */
+function headerList(headers: Record<string, string>): string[] {
+  const names = Object.keys(headers).sort();
+  if (names.length === 0) return ['  Headers: (none)'];
+  return ['  Headers:', ...names.map((name) => `    ${name}: '${headers[name] ?? ''}'`)];
 }
 
 /** Header values wider than this wrap onto the next row of the table. */
@@ -352,7 +396,7 @@ function describeRequest(options: CallOptions | undefined): {
  */
 export function withLogging(
   request: APIRequestContext,
-  logger: HttpLogger,
+  logger: Pick<HttpLogger, 'log'>,
   testTitle: string,
 ): APIRequestContext {
   return new Proxy(request, {
@@ -406,7 +450,9 @@ function titleOf(testInfo: TestInfo): string {
 
 /**
  * Playwright's `test` with a logging `request` fixture, and a worker-scoped logger so each
- * worker writes its own file.
+ * worker writes its own file. Each test also gets its calls attached as `api-log.txt`, which
+ * the HTML report and UI mode's Attachments tab show in a fixed-width font, so the header
+ * tables line up there even when the console pane does not.
  */
 export const test = base.extend<object, { httpLogger: HttpLogger }>({
   httpLogger: [
@@ -417,6 +463,19 @@ export const test = base.extend<object, { httpLogger: HttpLogger }>({
     { scope: 'worker' },
   ],
   request: async ({ request, httpLogger }, use, testInfo) => {
-    await use(withLogging(request, httpLogger, titleOf(testInfo)));
+    const entries: string[] = [];
+    const sink = {
+      log(exchange: HttpExchange) {
+        httpLogger.log(exchange);
+        entries.push(httpLogger.describe(exchange));
+      },
+    };
+    await use(withLogging(request, sink, titleOf(testInfo)));
+    if (entries.length > 0) {
+      await testInfo.attach('api-log.txt', {
+        body: entries.join('\n\n'),
+        contentType: 'text/plain',
+      });
+    }
   },
 });

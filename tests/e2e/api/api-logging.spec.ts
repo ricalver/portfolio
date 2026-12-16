@@ -15,9 +15,13 @@ import { HttpLogger, RotatingFile, loadLogConfig, withLogging } from '../fixture
 import type { HttpExchange, LogConfig } from '../fixtures/api-logging';
 
 /** Settings for a test: console as given, files in `dir` when one is passed. */
-function config(level: LogConfig['console']['level'], dir?: string): LogConfig {
+function config(
+  level: LogConfig['console']['level'],
+  dir?: string,
+  style: LogConfig['console']['style'] = 'table',
+): LogConfig {
   return {
-    console: { level, maxBodyChars: 20 },
+    console: { level, style, maxBodyChars: 20 },
     file: { enabled: dir !== undefined, dir: dir ?? 'unused', maxSizeKb: 1, maxFiles: 3 },
     redactHeaders: ['authorization', 'set-cookie'],
   };
@@ -95,6 +99,24 @@ test.describe('API test logger: console', () => {
     const text = printed.join('\n');
     expect(text).toContain(`│ vary    │ '${'x'.repeat(59)} │`);
     expect(text).toContain(`│         │ ${'x'.repeat(11)}'${' '.repeat(48)} │`);
+  });
+
+  /**
+   * Steps:
+   * 1. Log one exchange in the `list` style, for proportional fonts.
+   * 2. Check headers come as `name: 'value'` lines with no box characters.
+   */
+  test('the list style writes headers as plain lines', () => {
+    const printed: string[] = [];
+    new HttpLogger(config('full', undefined, 'list'), 'x.log', (t) => printed.push(t)).log(
+      exchange,
+    );
+    const text = printed.join('\n');
+    expect(text).toContain(
+      "  Headers:\n    authorization: '[redacted]'\n    content-type: 'application/json'",
+    );
+    expect(text).toContain("    cache-control: 'no-store'");
+    expect(text).not.toMatch(/[│┌└─]/);
   });
 
   /**
@@ -213,33 +235,37 @@ test.describe('API test logger: settings', () => {
   /**
    * Steps:
    * 1. Load the settings with no environment variables: check the defaults are console
-   *    `full` and files off.
+   *    `full` in the `table` style, and files off.
    * 2. Load them with every `API_LOG_*` variable set: check each one wins.
    */
   test('the config file gives the defaults and the environment overrides them', () => {
     const defaults = loadLogConfig({});
     expect(defaults.console.level).toBe('full');
+    expect(defaults.console.style).toBe('table');
     expect(defaults.file.enabled).toBe(false);
 
     const set = loadLogConfig({
       API_LOG_CONSOLE: 'summary',
+      API_LOG_STYLE: 'list',
       API_LOG_FILE: '1',
       API_LOG_DIR: 'elsewhere',
       API_LOG_MAX_SIZE_KB: '64',
       API_LOG_MAX_FILES: '9',
     });
     expect(set.console.level).toBe('summary');
+    expect(set.console.style).toBe('list');
     expect(set.file).toEqual({ enabled: true, dir: 'elsewhere', maxSizeKb: 64, maxFiles: 9 });
   });
 
   /**
    * Steps:
-   * 1. Load the settings with a misspelt level, a zero file count and a size that is not a
+   * 1. Load the settings with a misspelt level or style, a zero file count and a size that is not a
    *    number.
    * 2. Check each fails with a message naming the variable, instead of logging oddly.
    */
   test('a bad setting fails loudly', () => {
     expect(() => loadLogConfig({ API_LOG_CONSOLE: 'verbose' })).toThrow(/API_LOG_CONSOLE/);
+    expect(() => loadLogConfig({ API_LOG_STYLE: 'grid' })).toThrow(/API_LOG_STYLE/);
     expect(() => loadLogConfig({ API_LOG_MAX_FILES: '0' })).toThrow(/API_LOG_MAX_FILES/);
     expect(() => loadLogConfig({ API_LOG_MAX_SIZE_KB: 'big' })).toThrow(/API_LOG_MAX_SIZE_KB/);
   });
@@ -285,3 +311,20 @@ test.describe('API test logger: wrapping a request', () => {
 function makeDir(dir: string) {
   mkdirSync(dir, { recursive: true });
 }
+
+test.describe('API test logger: test attachment', () => {
+  /**
+   * Steps:
+   * 1. Describe an exchange with a logger whose console is `off` and in the `list` style.
+   * 2. Check the text, which the fixture attaches to each test as `api-log.txt`, is still
+   *    the full entry with header tables and redacted secrets: attachments show in a
+   *    fixed-width font, so tables line up there whatever the console uses.
+   */
+  test('the attached log is the full table layout whatever the console shows', () => {
+    const text = new HttpLogger(config('off', undefined, 'list'), 'x.log').describe(exchange);
+    expect(text).toContain('[2026-12-16T12:00:00.000Z]: api › example');
+    expect(text).toMatch(/│ authorization +│ '\[redacted\]' +│/);
+    expect(text).toContain('->Response: 422 Unprocessable Entity (12 ms)');
+    expect(text).not.toContain('secret');
+  });
+});

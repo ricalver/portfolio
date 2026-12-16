@@ -179,10 +179,17 @@ The endpoint tests (`pnpm e2e -- --project=api`) and the security tests (`pnpm s
 | Variable              | Values                                  | Default |
 | --------------------- | --------------------------------------- | ------- |
 | `API_LOG_CONSOLE`     | `full`, `summary` (one line), `off`     | `full`  |
+| `API_LOG_STYLE`       | `table` (boxes) or `list` (plain lines) | `table` |
 | `API_LOG_FILE`        | `1` to also write files                 | off     |
 | `API_LOG_DIR`         | folder, relative to the test package    | `logs`  |
 | `API_LOG_MAX_SIZE_KB` | roll a file over before it passes this  | `1024`  |
 | `API_LOG_MAX_FILES`   | files kept per worker, current included | `5`     |
+
+Where to read it:
+
+- **Terminal** (`pnpm e2e -- --project=api`, `pnpm security`): the default `table` style; the boxes line up in the terminal's fixed-width font.
+- **UI mode** (`pnpm e2e -- --ui`): its console pane uses a proportional font, so the boxes do not line up there. Open the test's **Attachments** tab and the `api-log.txt` file instead, which shows the same tables in a fixed-width font, or start UI mode with `$env:API_LOG_STYLE='list'` for plain `name: 'value'` header lines in the console pane.
+- **HTML report** (`pnpm --filter @portfolio/e2e exec playwright show-report`): open a test and expand `api-log.txt` under Attachments.
 
 The security tests make about 6,000 calls, so one line each is easier to read:
 
