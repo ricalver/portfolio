@@ -25,12 +25,9 @@ describe('SiteHeader', () => {
     ).toEqual(['Experience', 'Projects', 'Contact']);
   });
 
-  it('shows the site icon as decoration beside the name', () => {
+  it('has no image: the site icon is the favicon, not part of the page', () => {
     render(<SiteHeader />);
-    const home = screen.getByRole('link', { name: site.name });
-    const icon = home.querySelector('img');
-    expect(icon).toHaveAttribute('alt', '');
-    expect(icon?.getAttribute('src')).toContain('site-icon.png');
+    expect(screen.getByRole('banner').querySelector('img')).toBeNull();
   });
 
   it('has the two colour pickers', () => {

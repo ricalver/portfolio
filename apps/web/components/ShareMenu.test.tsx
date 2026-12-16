@@ -6,7 +6,7 @@
 
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { ShareMenu, shareUrl } from './ShareMenu';
+import { ShareMenu, shareEmail, shareUrl } from './ShareMenu';
 
 describe('ShareMenu', () => {
   it('starts closed', () => {
@@ -33,6 +33,15 @@ describe('ShareMenu', () => {
 
   it('shares the live site address', () => {
     expect(shareUrl).toBe('https://rcalvert.dev/');
+  });
+
+  it('writes an email that says who and why, before the link', () => {
+    expect(shareEmail.subject).toBe('Worth a look: Richard Calvert, senior QA automation engineer');
+    expect(shareEmail.body).toMatch(/^I came across Richard Calvert's portfolio/);
+    expect(shareEmail.separator).toBe('\n\n');
+    // Names the owner, never a pronoun, and leaves the link for react-share to add.
+    expect(`${shareEmail.subject} ${shareEmail.body}`).not.toMatch(/\b(he|him|his|she|her|guy)\b/i);
+    expect(shareEmail.body).not.toContain(shareUrl);
   });
 
   it('copies the link and says so', async () => {

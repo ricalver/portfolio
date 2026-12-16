@@ -93,9 +93,9 @@ Each test's comment lists its steps, and multi-step tests also show `test.step()
 
 ### Colours and sharing
 
-The two round buttons at the right of the header open colour pickers ([vanilla-colorful](https://github.com/web-padawan/vanilla-colorful)): the circle sets the page background (`--paper`) and the rounded box sets the company boxes (`--card`). A choice applies at once and is saved in your browser's localStorage, so it survives a reload; Reset puts the stylesheet's colour back. To change the defaults for everyone, edit `--paper` and `--card` in `globals.css`.
+The two round buttons at the right of the header open colour pickers ([vanilla-colorful](https://github.com/web-padawan/vanilla-colorful)): the circle sets the page background (`--paper`) and the rounded box sets the company boxes (`--card`). A choice applies at once and is saved in your browser's localStorage, so it survives a reload; Reset puts the stylesheet's colour back. The text follows the colour: on a background where white text stands out more than black, the page switches to its dark palette, and each text colour (body, muted, links, errors) is nudged only as far as it must go to reach the WCAG 4.5:1 contrast ratio. The company boxes work out their own text colours the same way. `tests/e2e/a11y/custom-colours.spec.ts` runs axe on extreme and mid-grey picks to prove it. To change the defaults for everyone, edit `--paper` and `--card` in `globals.css`.
 
-The small button on the photo opens share links from [react-share](https://github.com/nygardk/react-share): LinkedIn, X, Facebook, email and Copy link. They always share `https://rcalvert.dev/`, not the address you are browsing, and nothing loads from those networks until a button is pressed.
+The small button on the photo opens share links from [react-share](https://github.com/nygardk/react-share): LinkedIn, X, Facebook, email and Copy link. They always share `https://rcalvert.dev/`, not the address you are browsing. The email button opens your mail app with a subject and a short note ("I came across Richard Calvert's portfolio...") ahead of the link, which you can edit before sending, and nothing loads from those networks until a button is pressed.
 
 ## 3. Unit tests (Vitest and Testing Library)
 

@@ -7,6 +7,7 @@
 
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { contrastRatio, parseHex } from '@/lib/contrast';
 import { ColorPickers, colorTargets, storageKey } from './ColorPickers';
 
 vi.mock('vanilla-colorful/hex-color-picker.js', () => ({}));
@@ -27,7 +28,16 @@ describe('ColorPickers', () => {
   beforeEach(() => {
     localStorage.clear();
     root.removeAttribute('style');
+    root.removeAttribute('class');
   });
+
+  /** The contrast between two of the variables set on <html>. */
+  function rootContrast(text: string, background: string) {
+    return contrastRatio(
+      parseHex(root.style.getPropertyValue(text))!,
+      parseHex(root.style.getPropertyValue(background))!,
+    );
+  }
 
   it('starts closed, with a labelled button for each colour', () => {
     render(<ColorPickers />);
@@ -111,5 +121,49 @@ describe('ColorPickers', () => {
     await user.click(screen.getByRole('button', { name: background.label }));
     await user.click(screen.getByText('Elsewhere'));
     expect(screen.queryByRole('group', { name: background.label })).toBeNull();
+  });
+
+  it('switches the text to light colours on a dark background', async () => {
+    const user = userEvent.setup();
+    render(<ColorPickers />);
+    await user.click(screen.getByRole('button', { name: background.label }));
+    pick(document.querySelector('hex-color-picker')!, '#101010');
+
+    expect(root.style.getPropertyValue('color-scheme')).toBe('dark');
+    for (const token of ['--ink', '--muted', '--signal', '--danger']) {
+      expect(rootContrast(token, '--paper')).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it('gives the company boxes their own readable text colours', async () => {
+    const user = userEvent.setup();
+    render(<ColorPickers />);
+    await user.click(screen.getByRole('button', { name: card.label }));
+    pick(document.querySelector('hex-color-picker')!, '#1e3a8a');
+
+    expect(root).toHaveClass('custom-card');
+    expect(rootContrast('--card-ink', '--card')).toBeGreaterThanOrEqual(4.5);
+    expect(rootContrast('--card-muted', '--card')).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('removes every text colour override once both colours are reset', async () => {
+    const user = userEvent.setup();
+    localStorage.setItem(storageKey(background), '#101010');
+    render(<ColorPickers />);
+    expect(root.style.getPropertyValue('--ink')).not.toBe('');
+
+    await user.click(screen.getByRole('button', { name: background.label }));
+    await user.click(screen.getByRole('button', { name: 'Reset' }));
+    expect(root.style.getPropertyValue('--ink')).toBe('');
+    expect(root.style.getPropertyValue('color-scheme')).toBe('');
+    expect(root).not.toHaveClass('custom-card');
+  });
+
+  it('puts an eye-dropper on each swatch, hidden from screen readers', () => {
+    render(<ColorPickers />);
+    for (const target of colorTargets) {
+      const svg = screen.getByRole('button', { name: target.label }).querySelector('svg');
+      expect(svg).toHaveAttribute('aria-hidden', 'true');
+    }
   });
 });

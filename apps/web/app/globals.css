@@ -199,15 +199,6 @@ a:hover {
 
 .wordmark {
   grid-area: mark;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.6rem;
-}
-
-.wordmark-icon {
-  display: block;
-  width: 2rem;
-  height: 2rem;
 }
 
 .site-nav {
@@ -525,16 +516,30 @@ a:hover {
 
 /* The background swatch is a circle; the company box swatch is a rounded box, like a card. */
 .swatch {
-  width: 1.5rem;
-  height: 1.5rem;
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
   border-radius: 50%;
   border: 2px solid var(--ink);
+  color: var(--ink);
 }
 
 .swatch-card {
-  width: 1.6rem;
-  height: 1.25rem;
-  border-radius: 5px;
+  width: 2rem;
+  height: 1.5rem;
+  border-radius: 6px;
+  color: var(--card-ink, var(--ink));
+}
+
+.swatch svg {
+  width: 0.9rem;
+  height: 0.9rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.25;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .color-panel {
@@ -737,7 +742,7 @@ a:hover {
   level with the company name inside the box: box padding plus half the name's line.
 */
 .employer {
-  --dot-top: calc(var(--card-pad) + 0.95rem);
+  --dot-top: calc(var(--card-pad) + 0.7rem);
   position: relative;
   padding: 0 0 var(--space-4) var(--space-4);
   border-left: 2px solid var(--rule);
@@ -748,6 +753,18 @@ a:hover {
   border: 1px solid var(--rule);
   border-radius: var(--card-radius);
   background: var(--card);
+  color: var(--ink);
+}
+
+/* Once a colour is picked, the boxes use text colours worked out for the box colour. */
+html.custom-card .employer-card {
+  --ink: var(--card-ink);
+  --muted: var(--card-muted);
+  --rule: var(--card-rule);
+  --signal: var(--card-signal);
+  --signal-strong: var(--card-signal-strong);
+  --provisional: var(--card-provisional);
+  --danger: var(--card-danger);
 }
 
 .employer::before {
