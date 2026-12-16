@@ -10,13 +10,17 @@
  * 3. A 422 names only the field the string went into.
  * 4. The answer never repeats the string back, so nothing sent can be reflected into a page.
  *
+ * Every request and response is logged by the shared fixture in
+ * `tests/e2e/fixtures/api-logging.ts`; with 6,000 calls, `API_LOG_CONSOLE=summary` keeps the
+ * console readable.
+ *
  * What an accepted value may contain is checked in `apps/web/lib/contact/naughty-strings.test.ts`,
  * which can see the cleaned value; this suite checks the server as a black box.
  *
  * @packageDocumentation
  */
 
-import { expect, test } from '@playwright/test';
+import { expect, test } from '../../e2e/fixtures/api-logging';
 import type { APIRequestContext } from '@playwright/test';
 import naughtyStrings from '../data/naughty-strings.json' with { type: 'json' };
 

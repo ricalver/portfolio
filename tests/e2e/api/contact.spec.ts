@@ -3,14 +3,15 @@
  * and no form: the endpoint must apply every rule itself.
  *
  * These tests use Playwright's `request` fixture, an HTTP client that shares the config's
- * `baseURL`. Each sends one request and checks the status code and JSON body.
+ * `baseURL`. Each sends one request and checks the status code and JSON body. Every request
+ * and response is logged (see `fixtures/api-logging.ts`).
  *
  * Variations: they run once, in the `api` project, since no browser is involved.
  *
  * @packageDocumentation
  */
 
-import { expect, test } from '@playwright/test';
+import { expect, test } from '../fixtures/api-logging';
 
 const valid = {
   name: 'Jane Smith',
