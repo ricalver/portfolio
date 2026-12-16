@@ -2,7 +2,9 @@
 
 /**
  * Header colour pickers for the page background and the company boxes, built on the
- * vanilla-colorful web components, and the light/dark mode toggle beside them.
+ * vanilla-colorful web components, and the light/dark mode toggle beside them. The background
+ * is a radial gradient, so its button opens two pickers: the colour at the centre of the glow
+ * and the colour at the edge, with the page blending between them.
  *
  * Each mode keeps its own picked colours. A colour picked in one mode carries over to the
  * other as its light or dark counterpart (same hue, lightness flipped) until a colour is
@@ -11,22 +13,55 @@
  * @packageDocumentation
  */
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
-import { flipLightness, paletteFor, parseHex, textTokens, toHex, type Token } from '@/lib/contrast';
+import {
+  flipLightness,
+  gradientPartner,
+  paletteFor,
+  paletteForGradient,
+  parseHex,
+  textTokens,
+  toHex,
+  type Token,
+} from '@/lib/contrast';
 
 /** One colour a visitor can change: the CSS variable it sets and how it is labelled. */
 export interface ColorTarget {
-  /** Short id, used in the storage key and the swatch's shape class. */
+  /** Short id, used in the storage key. */
   id: string;
-  /** The button's accessible name. */
+  /** The colour's full name, for its hex field and its picker. */
   label: string;
+  /** The heading over its picker when a panel holds more than one, such as "Centre". */
+  part?: string;
   /** The CSS custom property on <html> that the colour sets. */
   variable: `--${string}`;
 }
 
-/** The two colours in the header: the page background and the company boxes. */
+/** Every colour a visitor can change: the backdrop's two ends and the company boxes. */
 export const colorTargets: readonly ColorTarget[] = [
-  { id: 'background', label: 'Background colour', variable: '--paper' },
+  { id: 'background', label: 'Background centre colour', part: 'Centre', variable: '--paper' },
+  {
+    id: 'background-edge',
+    label: 'Background edge colour',
+    part: 'Edge',
+    variable: '--paper-edge',
+  },
   { id: 'card', label: 'Company box colour', variable: '--card' },
+];
+
+/** One header button and the colours its panel changes. */
+export interface ColorGroup {
+  /** Short id, used in the swatch's shape class. */
+  id: string;
+  /** The button's and the panel's accessible name. */
+  label: string;
+  /** The colours, in the order their pickers appear. */
+  targets: readonly ColorTarget[];
+}
+
+/** The two buttons in the header: the background (two colours) and the company boxes. */
+export const colorGroups: readonly ColorGroup[] = [
+  { id: 'background', label: 'Background colour', targets: colorTargets.slice(0, 2) },
+  { id: 'card', label: 'Company box colour', targets: colorTargets.slice(2) },
 ];
 
 /** Light or dark mode. */
@@ -103,12 +138,21 @@ export function colorFor(target: ColorTarget, theme: Theme): string | null {
 
 /**
  * Sets each target's colour for the current mode on <html> (or removes it, for the
- * stylesheet's colour), then makes the text readable on it.
+ * stylesheet's colour), then makes the text readable on it. When only one end of the
+ * backdrop's gradient is picked, the other follows it (see {@link gradientPartner}): a dark
+ * centre on the stylesheet's pale edge could not carry readable text across the page.
  */
 export function applyColors(): void {
   const theme = currentTheme();
-  for (const target of colorTargets) {
-    const color = colorFor(target, theme);
+  const colors = new Map(colorTargets.map((target) => [target, colorFor(target, theme)]));
+  const [centre, edge] = colorTargets;
+  if (centre && edge) {
+    const c = colors.get(centre) ?? null;
+    const e = colors.get(edge) ?? null;
+    if (c && !e) colors.set(edge, toHex(gradientPartner(parseHex(c)!, 'centre')));
+    if (e && !c) colors.set(centre, toHex(gradientPartner(parseHex(e)!, 'edge')));
+  }
+  for (const [target, color] of colors) {
     if (color) document.documentElement.style.setProperty(target.variable, color);
     else document.documentElement.style.removeProperty(target.variable);
   }
@@ -132,9 +176,10 @@ const cardTokens: readonly Token[] = [...textTokens, 'rule'];
 
 /**
  * Keeps all text readable after a colour change. With no picked colours it removes every
- * override, so the stylesheet's light and dark designs apply. A picked background switches the
- * page to the light or dark palette, whichever reads better on it, and nudges each text colour
- * only as far as it must go to reach 4.5:1. The company boxes get their own text colours, as
+ * override, so the stylesheet's light and dark designs apply. A picked background colour (either
+ * end of the gradient) switches the page to the light or dark palette, whichever reads better
+ * on the whole gradient, and nudges each text colour only as far as it must go to reach 4.5:1
+ * on both ends. The company boxes get their own text colours, as
  * `--card-*` variables, worked out against the box colour (picked, or the palette's surface).
  */
 export function applyContrast(): void {
@@ -144,14 +189,20 @@ export function applyContrast(): void {
   root.style.removeProperty('color-scheme');
   root.classList.remove('custom-card');
 
+  // Text must read on the whole backdrop, so on both ends of its gradient. An end that was not
+  // picked is the stylesheet's, read back from the page.
   const paper = parseHex(root.style.getPropertyValue('--paper'));
+  const edge = parseHex(root.style.getPropertyValue('--paper-edge'));
   const card = parseHex(root.style.getPropertyValue('--card'));
-  if (paper) {
-    const { scheme, palette } = paletteFor(paper);
+  if (paper || edge) {
+    // If the stylesheet's end cannot be read, the picked end stands for both.
+    const centre = paper ?? parseHex(currentColor('--paper')) ?? edge!;
+    const outer = edge ?? parseHex(currentColor('--paper-edge')) ?? centre;
+    const { scheme, palette } = paletteForGradient(centre, outer);
     for (const token of pageTokens) root.style.setProperty(`--${token}`, palette[token]);
     root.style.setProperty('color-scheme', scheme);
   }
-  if (paper || card) {
+  if (paper || edge || card) {
     // With no picked box colour, the box is the palette's surface, read back from the page.
     const box = card ?? parseHex(currentColor('--card'));
     if (!box) return;
@@ -190,8 +241,8 @@ export function ColorPickers() {
   return (
     <div className="color-pickers">
       <ThemeToggle />
-      {colorTargets.map((target) => (
-        <ColorPicker key={target.id} target={target} />
+      {colorGroups.map((group) => (
+        <ColorPicker key={group.id} group={group} />
       ))}
     </div>
   );
@@ -242,50 +293,37 @@ export function ThemeToggle() {
 }
 
 /**
- * A swatch button showing the current colour, with an eye-dropper on it. Pressing it opens a
- * small panel with the vanilla-colorful picker, a hex field and a reset button. The choice
- * applies at once, as the CSS variable on <html>, and is remembered in localStorage for the
- * current mode. Escape or a click outside closes
- * the panel.
+ * A swatch button showing the current colour (for the background, its gradient), with an
+ * eye-dropper on it. Pressing it opens a small panel with a vanilla-colorful picker and a hex
+ * field for each of the group's colours, and one Reset button. A choice applies at once, as
+ * the CSS variable on <html>, and is remembered in localStorage for the current mode. Escape
+ * or a click outside closes the panel.
  */
-function ColorPicker({ target }: { target: ColorTarget }) {
+function ColorPicker({ group }: { group: ColorGroup }) {
   const [open, setOpen] = useState(false);
-  const [color, setColor] = useState<string | null>(null);
+  const [colors, setColors] = useState<Record<string, string>>({});
   const panelId = useId();
   const wrapper = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
-  const picker = useRef<HTMLElement>(null);
-  const input = useRef<HTMLElement>(null);
+
+  const readColors = useCallback(
+    () => Object.fromEntries(group.targets.map((t) => [t.id, currentColor(t.variable)] as const)),
+    [group],
+  );
 
   const apply = useCallback(
-    (value: string) => {
+    (target: ColorTarget, value: string) => {
       writeStored(storageKey(target, currentTheme()), value);
       applyColors();
-      setColor(value);
+      setColors(readColors());
     },
-    [target],
+    [readColors],
   );
 
   function toggle() {
-    if (!open) setColor(currentColor(target.variable));
+    if (!open) setColors(readColors());
     setOpen(!open);
   }
-
-  // Listen for changes from both components.
-  useEffect(() => {
-    if (!open) return;
-    const elements = [picker.current, input.current].filter(
-      (element): element is HTMLElement => element !== null,
-    );
-    const onChange = (event: Event) => {
-      const value = (event as CustomEvent<{ value: string }>).detail.value;
-      if (hexPattern.test(value)) apply(value);
-    };
-    for (const element of elements) element.addEventListener('color-changed', onChange);
-    return () => {
-      for (const element of elements) element.removeEventListener('color-changed', onChange);
-    };
-  }, [open, apply]);
 
   // A click or tap anywhere outside closes the panel, and so does Escape. Escape is heard on
   // the whole document: Safari does not focus a button when it is clicked, so focus may not
@@ -309,12 +347,22 @@ function ColorPicker({ target }: { target: ColorTarget }) {
   }, [open]);
 
   function reset() {
-    // Reset clears the colour in both modes, so the other mode's pick does not carry back.
-    writeStored(storageKey(target, 'light'), null);
-    writeStored(storageKey(target, 'dark'), null);
+    // Reset clears the group's colours in both modes, so the other mode's pick does not carry
+    // back.
+    for (const target of group.targets) {
+      writeStored(storageKey(target, 'light'), null);
+      writeStored(storageKey(target, 'dark'), null);
+    }
     applyColors();
-    setColor(currentColor(target.variable));
+    setColors(readColors());
   }
+
+  // The swatch paints the variables themselves, so it always shows the live colours.
+  const [first, second] = group.targets;
+  const swatch =
+    second && first
+      ? `radial-gradient(circle at 50% 25%, var(${first.variable}) 15%, var(${second.variable}) 90%)`
+      : `var(${first?.variable ?? '--paper'})`;
 
   return (
     <div className="color-picker" ref={wrapper}>
@@ -322,18 +370,14 @@ function ColorPicker({ target }: { target: ColorTarget }) {
         ref={button}
         type="button"
         className="swatch-button"
-        aria-label={target.label}
-        title={target.label}
+        aria-label={group.label}
+        title={group.label}
         aria-expanded={open}
         aria-controls={panelId}
         onClick={toggle}
       >
-        {/* The swatch paints the variable itself, so it always shows the live colour. The
-            eye-dropper on it takes the text colour that goes with that colour. */}
-        <span
-          className={`swatch swatch-${target.id}`}
-          style={{ background: `var(${target.variable})` }}
-        >
+        {/* The eye-dropper on the swatch takes the text colour that goes with it. */}
+        <span className={`swatch swatch-${group.id}`} style={{ background: swatch }}>
           <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
             <path d="m2 22 1-1h3l9-9" />
             <path d="M3 21v-3l9-9" />
@@ -342,18 +386,76 @@ function ColorPicker({ target }: { target: ColorTarget }) {
         </span>
       </button>
       {open ? (
-        <div id={panelId} className="color-panel" role="group" aria-label={target.label}>
-          <hex-color-picker ref={picker} color={color ?? undefined} />
+        <div id={panelId} className="color-panel" role="group" aria-label={group.label}>
+          <div className="color-panel-stops">
+            {group.targets.map((target) => (
+              <ColorStop
+                key={target.id}
+                target={target}
+                color={colors[target.id] ?? null}
+                onPick={apply}
+                {...(group.targets.length > 1 && target.part ? { heading: target.part } : {})}
+              />
+            ))}
+          </div>
           <div className="color-panel-row">
-            <hex-input ref={input} color={color ?? undefined} prefixed>
-              <input aria-label={`${target.label}, hex value`} spellCheck={false} />
-            </hex-input>
             <button type="button" className="color-reset" onClick={reset}>
               Reset
             </button>
           </div>
         </div>
       ) : null}
+    </div>
+  );
+}
+
+/**
+ * One colour in a panel: an optional heading (such as "Centre"), the picker and the hex field.
+ * Either control reports a change through `color-changed`; only six-digit hex values apply.
+ */
+function ColorStop({
+  target,
+  color,
+  heading,
+  onPick,
+}: {
+  target: ColorTarget;
+  color: string | null;
+  heading?: string;
+  onPick: (target: ColorTarget, value: string) => void;
+}) {
+  const picker = useRef<HTMLElement>(null);
+  const input = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    const elements = [picker.current, input.current].filter(
+      (element): element is HTMLElement => element !== null,
+    );
+    const onChange = (event: Event) => {
+      const value = (event as CustomEvent<{ value: string }>).detail.value;
+      if (hexPattern.test(value)) onPick(target, value);
+    };
+    for (const element of elements) element.addEventListener('color-changed', onChange);
+    return () => {
+      for (const element of elements) element.removeEventListener('color-changed', onChange);
+    };
+  }, [target, onPick]);
+
+  const headingId = useId();
+  return (
+    <div
+      className="color-stop"
+      {...(heading ? { role: 'group', 'aria-labelledby': headingId } : {})}
+    >
+      {heading ? (
+        <p className="color-stop-heading" id={headingId}>
+          {heading}
+        </p>
+      ) : null}
+      <hex-color-picker ref={picker} color={color ?? undefined} />
+      <hex-input ref={input} color={color ?? undefined} prefixed>
+        <input aria-label={`${target.label}, hex value`} spellCheck={false} />
+      </hex-input>
     </div>
   );
 }

@@ -730,6 +730,40 @@ a:hover {
   right: 0;
 }
 
+/* The background panel holds two pickers: side by side where there is room, else stacked. */
+.color-panel-stops {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.color-stop {
+  display: grid;
+  gap: var(--space-1);
+  justify-items: start;
+}
+
+.color-stop-heading {
+  margin: 0;
+  font-size: var(--step--1);
+  font-weight: 650;
+}
+
+.color-panel-stops:has(> .color-stop + .color-stop) hex-color-picker {
+  width: 160px;
+  height: 160px;
+}
+
+@media (max-width: 30rem) {
+  .color-panel-stops {
+    flex-direction: column;
+  }
+
+  .color-panel-stops:has(> .color-stop + .color-stop) hex-color-picker {
+    width: 200px;
+    height: 120px;
+  }
+}
+
 .color-panel hex-input input {
   width: 6.5rem;
   min-height: 44px;
