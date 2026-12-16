@@ -1,3 +1,10 @@
+/**
+ * Playwright configuration: browser projects, the production web server, and failure
+ * artifacts (traces, screenshots and video, kept only when a test fails).
+ *
+ * @packageDocumentation
+ */
+
 import { defineConfig, devices } from '@playwright/test';
 
 const ci = Boolean(process.env.CI);

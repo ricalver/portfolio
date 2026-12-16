@@ -27,6 +27,7 @@ pnpm py:test        # pytest for tests/sip
 
 - **TypeScript strict** everywhere, including `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes`. No `any` without a comment explaining why.
 - **Imports:** `@/` maps to `apps/web/`. Use `import type` for types.
+- **Docs:** every export in `apps/` and `tests/e2e` has a TSDoc comment and every file a `@packageDocumentation` summary. `pnpm docs:api` (TypeDoc) fails on gaps.
 - **Formatting:** Prettier (100 cols, single quotes). Python uses Ruff format.
 - **Commits:** Conventional Commits, enforced by commitlint. Scopes: `web`, `sip-bridge`, `voice`, `deploy`, `tests`, `docs`, `ci`, `claude`, `deps`, `repo`.
 - **Line endings:** LF only (see `.gitattributes`). CRLF breaks shell scripts and Asterisk configs inside containers.

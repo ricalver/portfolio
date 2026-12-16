@@ -1,3 +1,10 @@
+/**
+ * The scroll reveal: blocks wait below the fold, stand up when scrolled to, take their time
+ * from `--reveal-duration`, and stay put with reduced motion or without JavaScript.
+ *
+ * @packageDocumentation
+ */
+
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from '../fixtures';
 

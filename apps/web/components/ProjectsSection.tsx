@@ -1,5 +1,12 @@
+/**
+ * Home page section `#projects`.
+ *
+ * @packageDocumentation
+ */
+
 import { site } from '@/lib/site';
 
+/** Projects in display order. Status is shown as a word, not by colour alone. */
 export const projects = [
   {
     id: 'portfolio',
@@ -24,6 +31,7 @@ export const projects = [
   },
 ] as const;
 
+/** The Projects section of the home page. */
 export function ProjectsSection() {
   return (
     <section id="projects" className="shell band section" aria-labelledby="projects-title">

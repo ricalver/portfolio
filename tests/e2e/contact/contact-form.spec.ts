@@ -1,3 +1,10 @@
+/**
+ * The contact form with and without JavaScript: labels and input types, inline errors and
+ * focus, clearing errors, success and reset, and keeping text after a rejected send.
+ *
+ * @packageDocumentation
+ */
+
 import { expect, test, validMessage } from '../fixtures';
 
 test.describe('contact form', () => {

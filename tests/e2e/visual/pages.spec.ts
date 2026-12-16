@@ -1,3 +1,10 @@
+/**
+ * Visual `@visual`: full-page screenshots of every page, light and dark, compared with the
+ * baselines in `__screenshots__`. Linux only; refresh with `pnpm e2e:docker --update-snapshots`.
+ *
+ * @packageDocumentation
+ */
+
 import { expect, sitePages, test } from '../fixtures';
 
 test.describe('visual @visual', () => {

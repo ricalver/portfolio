@@ -1,3 +1,10 @@
+/**
+ * Privacy `@smoke`: no page shows an email address, a phone number, or a `mailto:` or `tel:`
+ * link. Guards against copying contact details from the resume.
+ *
+ * @packageDocumentation
+ */
+
 import { expect, sitePages, test } from '../fixtures';
 
 // CLAUDE.md privacy rule: the site never shows the owner's email address or phone number.

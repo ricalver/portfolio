@@ -2,6 +2,7 @@ import { defineConfig, globalIgnores } from 'eslint/config';
 import nextVitals from 'eslint-config-next/core-web-vitals';
 import nextTs from 'eslint-config-next/typescript';
 import prettier from 'eslint-config-prettier/flat';
+import tsdoc from 'eslint-plugin-tsdoc';
 
 export default defineConfig([
   globalIgnores([
@@ -11,6 +12,7 @@ export default defineConfig([
     '**/next-env.d.ts',
     '**/playwright-report/**',
     '**/test-results/**',
+    'docs/api/**',
   ]),
   ...nextVitals,
   ...nextTs,
@@ -28,6 +30,12 @@ export default defineConfig([
   {
     files: ['.claude/hooks/**', 'scripts/**', '*.config.{js,mjs}'],
     rules: { 'no-console': 'off', 'import/no-anonymous-default-export': 'off' },
+  },
+  {
+    // Doc comments must be valid TSDoc, so TypeDoc renders them as written (pnpm docs:api).
+    files: ['apps/**/*.{ts,tsx}', 'tests/e2e/**/*.ts'],
+    plugins: { tsdoc },
+    rules: { 'tsdoc/syntax': 'error' },
   },
   {
     // Playwright fixtures call a parameter named `use`; it is not the React hook.

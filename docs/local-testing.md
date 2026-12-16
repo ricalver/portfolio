@@ -148,7 +148,17 @@ pnpm e2e:docker --update-snapshots
 
 The first run downloads the image and installs packages into Docker volumes, so it is slow; later runs take about two minutes.
 
-## 6. Before you push
+## 6. API docs (TypeDoc)
+
+Every exported function, component, type and constant in `apps/web` and `tests/e2e` carries a TSDoc comment, and each file starts with a short summary of what it holds or tests.
+
+```powershell
+pnpm docs:api
+```
+
+That writes HTML docs to `docs/api` (open `docs/api/index.html`). It fails if any export is undocumented or a `{@link}` is broken, and CI runs it on every change. ESLint checks the comment syntax (`tsdoc/syntax`).
+
+## 7. Before you push
 
 ```powershell
 pnpm check

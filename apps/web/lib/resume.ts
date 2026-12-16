@@ -1,26 +1,51 @@
-// Site copy drawn from Richard's resume. Dates are ISO year-month strings so the
-// page can format them with Intl and tests can check ordering.
+/**
+ * Site copy drawn from Richard's resume: experience, skills and education.
+ *
+ * @packageDocumentation
+ */
 
+/**
+ * An ISO 8601 year and month, such as `2022-07`. Kept as a string so it sorts correctly and
+ * can go straight into a `<time dateTime>` attribute.
+ */
 export type YearMonth = `${number}-${number}`;
 
+/** One job title held at an employer, with its dates and achievements. */
 export interface Role {
+  /** Job title as it appears on the resume. */
   title: string;
+  /** First month in the role. */
   start: YearMonth;
+  /** Last month in the role. */
   end: YearMonth;
+  /** Achievements, one sentence each, most important first. */
   highlights: readonly string[];
 }
 
+/** A company on the timeline and the roles held there. */
 export interface Employer {
+  /** Unique slug, used as the employer heading's fragment id. */
   id: string;
+  /** Company name. */
   company: string;
+  /** Short aside shown after the name, such as an acquisition or closure. */
   note?: string;
+  /** One line on what the company does. */
   summary: string;
+  /** Roles held, most recent first. */
   roles: readonly Role[];
 }
 
+/** The professional summary shown at the top of the Experience section. */
 export const summary =
   'QA automation engineer with 14 years of experience testing real-time communications and CDN platforms, from SIP and WebRTC telephony to HTTP/2 edge services. I build test frameworks from the ground up, chase defects down to the packet, and make pipelines faster.';
 
+/**
+ * Employers, most recent first. Tests check the order and that roles never overlap.
+ *
+ * @remarks
+ * The career break and the trustee role are left off on purpose (owner's decision).
+ */
 export const experience: readonly Employer[] = [
   {
     id: 'stackpath',
@@ -135,6 +160,7 @@ export const experience: readonly Employer[] = [
   },
 ];
 
+/** Skills grouped by area, in display order. */
 export const skills: readonly { group: string; items: readonly string[] }[] = [
   {
     group: 'Languages',
@@ -187,6 +213,7 @@ export const skills: readonly { group: string; items: readonly string[] }[] = [
   },
 ];
 
+/** Degree shown at the end of the Experience section. */
 export const education = {
   school: 'University of Central Florida',
   degree: 'B.S. in Civil Engineering, minor in Mathematics',
@@ -199,7 +226,19 @@ const monthYear = new Intl.DateTimeFormat('en-US', {
   timeZone: 'UTC',
 });
 
-/** Formats an ISO year-month such as 2022-07 as "Jul 2022". */
+/**
+ * Formats an ISO year-month for display.
+ *
+ * @param value - A year-month such as `2022-07`.
+ * @returns The short month and year, such as `Jul 2022`, always in UTC so the month never
+ *   shifts with the visitor's time zone.
+ * @throws Error if `value` is not a year-month.
+ *
+ * @example
+ * ```ts
+ * formatYearMonth('2019-12'); // 'Dec 2019'
+ * ```
+ */
 export function formatYearMonth(value: YearMonth): string {
   const [year, month] = value.split('-').map(Number);
   if (!year || !month) throw new Error(`Invalid year-month: ${value}`);

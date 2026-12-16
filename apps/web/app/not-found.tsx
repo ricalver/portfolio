@@ -1,10 +1,18 @@
+/**
+ * The 404 page.
+ *
+ * @packageDocumentation
+ */
+
 import type { Metadata } from 'next';
 import Link from 'next/link';
 
+/** Title for the 404 page. */
 export const metadata: Metadata = {
   title: 'Page not found',
 };
 
+/** Shown for any unknown address, with a way back home and a way to report the link. */
 export default function NotFound() {
   return (
     <div className="shell page">

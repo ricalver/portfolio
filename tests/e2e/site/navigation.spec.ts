@@ -1,3 +1,10 @@
+/**
+ * Navigation `@smoke`: titles, one h1 per page, repo and profile links in the header and
+ * footer, header links to home page sections, old addresses, the skip link and the 404 page.
+ *
+ * @packageDocumentation
+ */
+
 import {
   expect,
   githubUrl,

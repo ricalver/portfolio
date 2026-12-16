@@ -1,3 +1,9 @@
+/**
+ * Unit tests for the scroll reveal, using a fake IntersectionObserver to play out scrolling.
+ *
+ * @packageDocumentation
+ */
+
 import { act, render } from '@testing-library/react';
 import { RevealOnScroll } from './RevealOnScroll';
 

@@ -1,8 +1,15 @@
+/**
+ * Route `/`, the one-page portfolio.
+ *
+ * @packageDocumentation
+ */
+
 import Link from 'next/link';
 import { CallFlow } from '@/components/CallFlow';
 import { ExperienceSection } from '@/components/ExperienceSection';
 import { ProjectsSection } from '@/components/ProjectsSection';
 
+/** The "How I work" points, each backed by something from the resume. */
 const practices = [
   {
     title: 'Build the framework first',
@@ -22,6 +29,10 @@ const practices = [
   },
 ] as const;
 
+/**
+ * The home page: the hero with the call ladder, How I work, Experience and Projects.
+ * Every block below the hero is marked `data-reveal` for the scroll animation.
+ */
 export default function HomePage() {
   return (
     <>

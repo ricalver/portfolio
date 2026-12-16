@@ -1,7 +1,14 @@
+/**
+ * Site header.
+ *
+ * @packageDocumentation
+ */
+
 import Link from 'next/link';
 import { site } from '@/lib/site';
 import { NavLinks } from './NavLinks';
 
+/** Header on every page: the name linking home, main navigation and the repo link. */
 export function SiteHeader() {
   return (
     <header className="site-header">

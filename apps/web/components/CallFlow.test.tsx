@@ -1,3 +1,10 @@
+/**
+ * Unit tests for the call ladder: an accessible description in message order, and a valid
+ * SIP dialog.
+ *
+ * @packageDocumentation
+ */
+
 import { render, screen } from '@testing-library/react';
 import { CallFlow, callMessages } from './CallFlow';
 

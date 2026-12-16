@@ -1,5 +1,10 @@
 'use client';
 
+/**
+ * Drives the scroll reveal animation on `[data-reveal]` blocks.
+ *
+ * @packageDocumentation
+ */
 import { usePathname } from 'next/navigation';
 import { useEffect } from 'react';
 

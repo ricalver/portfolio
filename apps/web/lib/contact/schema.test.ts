@@ -1,3 +1,10 @@
+/**
+ * Unit tests for the contact schema: required fields, limits, trimming and the shape of
+ * the errors.
+ *
+ * @packageDocumentation
+ */
+
 import { contactFields, parseContact, readContactForm } from './schema';
 
 const valid = {

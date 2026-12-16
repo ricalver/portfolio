@@ -1,3 +1,9 @@
+/**
+ * Root layout shared by every route.
+ *
+ * @packageDocumentation
+ */
+
 import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
 import '@fontsource-variable/schibsted-grotesk';
@@ -8,6 +14,7 @@ import { RevealOnScroll } from '@/components/RevealOnScroll';
 import { SiteHeader } from '@/components/SiteHeader';
 import { site } from '@/lib/site';
 
+/** Default title, title template and description for every page. */
 export const metadata: Metadata = {
   metadataBase: new URL(`https://${site.domain}`),
   title: {
@@ -18,6 +25,7 @@ export const metadata: Metadata = {
     'Senior QA automation engineer with 14 years testing SIP, WebRTC, IVR and CDN platforms. Portfolio, experience and a public test suite.',
 };
 
+/** Colour scheme support and the browser UI colour for light and dark mode. */
 export const viewport: Viewport = {
   colorScheme: 'light dark',
   themeColor: [
@@ -26,6 +34,11 @@ export const viewport: Viewport = {
   ],
 };
 
+/**
+ * The shell around every page: skip link, header, main content, footer and the scroll reveal.
+ *
+ * @param props - `children` is the page being rendered.
+ */
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   return (
     // The inline script adds `js` to <html> before first paint, so blocks start lying down only

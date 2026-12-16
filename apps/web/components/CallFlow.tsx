@@ -1,12 +1,20 @@
-// The hero picture: a SIP call ladder, the diagram this line of work is drawn in.
-// Each message carries a pass mark, because each one is a step a test can assert on.
+/**
+ * The SIP call ladder in the home page hero.
+ *
+ * @packageDocumentation
+ */
 
-interface Message {
+/** One arrow on the ladder. */
+export interface Message {
+  /** Method or status line, such as `INVITE` or `180 Ringing`. */
   label: string;
+  /** Which side sends it. */
   from: 'caller' | 'ivr';
+  /** Requests and final responses are solid; provisional (1xx) responses are dashed. */
   kind: 'request' | 'provisional' | 'final';
 }
 
+/** The messages of one complete call, in order, from INVITE to the 200 OK for BYE. */
 export const callMessages: readonly Message[] = [
   { label: 'INVITE', from: 'caller', kind: 'request' },
   { label: '100 Trying', from: 'ivr', kind: 'provisional' },
@@ -23,10 +31,15 @@ const firstY = 92;
 const step = 40;
 const mediaAfter = 4; // RTP audio flows after ACK, before BYE
 
+/** Vertical position of message `index`, leaving room for the audio band after ACK. */
 function yFor(index: number) {
   return firstY + index * step + (index > mediaAfter ? 40 : 0);
 }
 
+/**
+ * The hero picture: a SIP call ladder between a caller and an IVR, with a pass mark beside
+ * each message. Screen readers get the whole call as one image description.
+ */
 export function CallFlow() {
   const bottom = yFor(callMessages.length - 1) + 36;
   return (

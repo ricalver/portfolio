@@ -1,3 +1,10 @@
+/**
+ * Unit tests for the contact form, driven like a user with `userEvent`. The server action
+ * is mocked so each response can be set per test.
+ *
+ * @packageDocumentation
+ */
+
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ContactForm } from './ContactForm';
