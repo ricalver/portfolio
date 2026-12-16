@@ -79,6 +79,50 @@ test.describe('site navigation @smoke', () => {
 
   /**
    * Steps:
+   * 1. Open the home page and scroll down to the footer.
+   * 2. Check the header is still on screen, pinned to the top of the window.
+   */
+  test('the header stays at the top while scrolling', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('contentinfo').scrollIntoViewIfNeeded();
+    await expect(page.getByRole('contentinfo')).toBeInViewport();
+
+    const header = page.getByRole('banner');
+    await expect(header).toBeInViewport();
+    await expect.poll(async () => (await header.boundingBox())?.y).toBe(0);
+  });
+
+  /**
+   * Steps:
+   * 1. Turn on reduced motion (no smooth scrolling) and open /contact.
+   * 2. For each home page section: click its link in the main navigation and check the
+   *    section starts below the sticky header, not underneath it.
+   */
+  test('section links land below the sticky header', async ({ page }) => {
+    // Reduced motion turns smooth scrolling off, so the jump is instant: mid-way through a
+    // smooth scroll the section would still be lower down and pass for the wrong reason.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/contact');
+    const header = page.getByRole('banner');
+    const mainNav = page.getByRole('navigation', { name: 'Main' });
+
+    for (const section of homeSections) {
+      await mainNav.getByRole('link', { name: section.link, exact: true }).click();
+      await expect(page).toHaveURL(`/#${section.id}`);
+      // The section itself, the jump target, must start below the header: its heading sits
+      // a little lower, so checking the heading alone would pass even with no allowance.
+      const target = page.locator(`#${section.id}`);
+      await expect
+        .poll(async () => {
+          const [h, t] = await Promise.all([header.boundingBox(), target.boundingBox()]);
+          return h && t ? t.y - (h.y + h.height) : -1;
+        })
+        .toBeGreaterThanOrEqual(0);
+    }
+  });
+
+  /**
+   * Steps:
    * 1. Open the home page and check no navigation link is marked as the current page.
    * 2. Click Contact and check that link now has `aria-current="page"`.
    * 3. Click the site name to go home and check the mark is gone again.

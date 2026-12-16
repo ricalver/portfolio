@@ -48,6 +48,9 @@
   /* Experience timeline: the break in the line just above each employer's circle. */
   --timeline-gap: 12px;
 
+  /* Height of the sticky header, so in-page jumps land below it. Two rows on narrow screens. */
+  --header-height: 4rem;
+
   /* Company boxes on the timeline. --card can be changed live with the picker in the header. */
   --card: var(--surface);
   --card-radius: 16px;
@@ -98,6 +101,8 @@
 html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
+  /* Jumps to a #section stop below the sticky header instead of under it. */
+  scroll-padding-top: var(--header-height);
 }
 
 /*
@@ -204,8 +209,18 @@ a:hover {
 
 /* Header and footer */
 
+/*
+  The header stays at the top while the page scrolls. It sits on the surface colour with a
+  band of the signal colour along its bottom edge and a soft shadow, so it reads as a bar
+  above the page rather than part of it.
+*/
 .site-header {
-  border-bottom: 1px solid var(--rule);
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: var(--surface);
+  border-bottom: 3px solid var(--signal);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.12);
 }
 
 .header-row {
@@ -1077,6 +1092,10 @@ html.custom-card .employer-card {
   .page,
   .band {
     padding-top: var(--space-4);
+  }
+
+  :root {
+    --header-height: 6.25rem;
   }
 
   .employer {
