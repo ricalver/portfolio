@@ -54,8 +54,9 @@
   --card-pad: var(--space-3);
 }
 
+/* Dark palette: from the system setting, unless the header toggle chose light. */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme='light']) {
     --paper: #0d141c;
     --surface: #141e29;
     --ink: #e3eaf2;
@@ -67,6 +68,25 @@
     --provisional: #e9b250;
     --danger: #ff8a85;
   }
+}
+
+/* Dark palette chosen with the header toggle. Keep in step with the block above. */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --paper: #0d141c;
+  --surface: #141e29;
+  --ink: #e3eaf2;
+  --muted: #a2b0bf;
+  --rule: #2b3847;
+  --signal: #5ec6cf;
+  --signal-strong: #8adbe1;
+  --signal-wash: #12303a;
+  --provisional: #e9b250;
+  --danger: #ff8a85;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
 }
 
 *,
@@ -530,6 +550,24 @@ a:hover {
   height: 1.5rem;
   border-radius: 6px;
   color: var(--card-ink, var(--ink));
+}
+
+.theme-toggle {
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  width: 1.75rem;
+  height: 1.75rem;
+  margin: 0.25rem;
+}
+
+.theme-toggle svg {
+  width: 1rem;
+  height: 1rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.25;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .swatch svg {

@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import {
   contrastRatio,
   ensureContrast,
+  flipLightness,
   minimumContrast,
   paletteFor,
   palettes,
@@ -82,12 +83,27 @@ describe('contrast', () => {
     expect(paletteFor(parseHex('#0d141c')!).palette).toEqual(palettes.dark);
   });
 
+  it('flips lightness but keeps the hue', () => {
+    expect(flipLightness([255, 255, 255])).toEqual([0, 0, 0]);
+    expect(flipLightness([0, 0, 0])).toEqual([255, 255, 255]);
+    // Pale blue becomes deep blue: still bluest, now dark.
+    const [r, g, b] = flipLightness(parseHex('#dbeafe')!);
+    expect(b).toBeGreaterThan(g);
+    expect(g).toBeGreaterThan(r);
+    expect(paletteFor([r, g, b]).scheme).toBe('dark');
+    for (const colour of grid) {
+      const back = flipLightness(flipLightness(colour));
+      back.forEach((channel, i) => expect(Math.abs(channel - colour[i]!)).toBeLessThanOrEqual(2));
+    }
+  });
+
   it('matches the palettes in globals.css', () => {
     const css = readFileSync(join(process.cwd(), 'app/globals.css'), 'utf8');
     const [light, dark] = [
       css.slice(css.indexOf(':root {'), css.indexOf('}', css.indexOf(':root {'))),
       css.slice(css.indexOf('@media (prefers-color-scheme: dark)')),
     ];
+    const toggled = css.slice(css.indexOf(":root[data-theme='dark'] {"));
     for (const [scheme, block] of [
       ['light', light],
       ['dark', dark],
@@ -95,6 +111,12 @@ describe('contrast', () => {
       for (const [token, value] of Object.entries(palettes[scheme])) {
         expect(block, `${scheme} --${token}`).toMatch(new RegExp(`--${token}: ${value};`));
       }
+    }
+    // The toggle's dark block repeats the system dark block.
+    for (const [token, value] of Object.entries(palettes.dark)) {
+      expect(toggled.slice(0, toggled.indexOf('}')), `toggle --${token}`).toMatch(
+        new RegExp(`--${token}: ${value};`),
+      );
     }
   });
 });

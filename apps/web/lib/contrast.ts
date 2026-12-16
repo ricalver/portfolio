@@ -201,3 +201,44 @@ export function paletteFor(background: Rgb): { scheme: 'light' | 'dark'; palette
   }
   return { scheme, palette };
 }
+
+/**
+ * The same colour for the other mode: hue and saturation kept, lightness turned upside down
+ * (HSL lightness L becomes 1 - L). A pale blue becomes a deep blue and back again; mid tones
+ * stay mid. Flipping twice returns the original, give or take rounding.
+ *
+ * @param rgb - The colour.
+ * @returns Its light-for-dark (or dark-for-light) counterpart.
+ */
+export function flipLightness(rgb: Rgb): Rgb {
+  const [r, g, b] = rgb.map((channel) => channel / 255) as [number, number, number];
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const lightness = (max + min) / 2;
+  const delta = max - min;
+  const saturation = delta === 0 ? 0 : delta / (1 - Math.abs(2 * lightness - 1));
+  let hue = 0;
+  if (delta !== 0) {
+    if (max === r) hue = ((g - b) / delta) % 6;
+    else if (max === g) hue = (b - r) / delta + 2;
+    else hue = (r - g) / delta + 4;
+  }
+  hue = (hue * 60 + 360) % 360;
+
+  const flipped = 1 - lightness;
+  const chroma = (1 - Math.abs(2 * flipped - 1)) * saturation;
+  const x = chroma * (1 - Math.abs(((hue / 60) % 2) - 1));
+  const m = flipped - chroma / 2;
+  const sector = Math.floor(hue / 60) % 6;
+  const [r1, g1, b1] = (
+    [
+      [chroma, x, 0],
+      [x, chroma, 0],
+      [0, chroma, x],
+      [0, x, chroma],
+      [x, 0, chroma],
+      [chroma, 0, x],
+    ] as const
+  )[sector]!;
+  return round([(r1 + m) * 255, (g1 + m) * 255, (b1 + m) * 255]);
+}

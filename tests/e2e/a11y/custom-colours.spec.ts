@@ -6,7 +6,8 @@
  * The colours are saved in localStorage before the page loads, the same way the pickers save
  * them, so each test starts on its colours without driving the picker.
  *
- * Variations: each pair below runs on the home page and /contact, in all five functional
+ * Variations: each pair below runs on the home page in light and dark mode (set with the
+ * header toggle's saved choice) and on /contact in light mode, in all five functional
  * projects. The pairs cover the extremes (black and white), mid grey on mid grey (the hardest
  * case: neither light nor dark text is far from it), saturated primaries and a dark/light mix.
  *
@@ -25,39 +26,45 @@ const pairs = [
   { background: '#fef08a', card: '#1e3a8a' },
 ] as const;
 
-const pages = [
-  { name: 'home', path: '/' },
-  { name: 'contact', path: '/contact' },
+/** Home in both modes; /contact in light mode only, to keep the run short. */
+const runs = [
+  { name: 'home', path: '/', theme: 'light' },
+  { name: 'home', path: '/', theme: 'dark' },
+  { name: 'contact', path: '/contact', theme: 'light' },
 ] as const;
 
 const blocking = new Set(['serious', 'critical']);
 
-/** Saves the colours where the pickers keep them, before any page script runs. */
-async function savePicks(page: Page, background: string, card: string) {
+/**
+ * Saves the mode and the colours for that mode where the toggle and pickers keep them,
+ * before any page script runs.
+ */
+async function savePicks(page: Page, theme: string, background: string, card: string) {
   await page.addInitScript(
-    ([bg, box]) => {
-      localStorage.setItem('portfolio:color:background', bg);
-      localStorage.setItem('portfolio:color:card', box);
+    ([mode, bg, box]) => {
+      localStorage.setItem('portfolio:theme', mode);
+      localStorage.setItem(`portfolio:color:background:${mode}`, bg);
+      localStorage.setItem(`portfolio:color:card:${mode}`, box);
     },
-    [background, card] as const,
+    [theme, background, card] as const,
   );
 }
 
 test.describe('accessibility with picked colours', () => {
   for (const { background, card } of pairs) {
-    for (const sitePage of pages) {
+    for (const sitePage of runs) {
       /**
-       * Steps (once per colour pair and page):
-       * 1. Save the background and box colours in localStorage, turn on reduced motion, open
-       *    the page.
+       * Steps (once per colour pair, page and mode):
+       * 1. Save the mode and its background and box colours in localStorage, turn on reduced
+       *    motion, open the page.
        * 2. Wait until the page has applied the background (`--paper` on <html>).
        * 3. Run axe and check there are no serious or critical violations.
        */
-      test(`${sitePage.name} on ${background} with ${card} boxes has no contrast failures`, async ({
+      test(`${sitePage.name} in ${sitePage.theme} mode on ${background} with ${card} boxes has no contrast failures`, async ({
         page,
         makeAxeBuilder,
       }) => {
-        await savePicks(page, background, card);
+        await savePicks(page, sitePage.theme, background, card);
         await page.emulateMedia({ reducedMotion: 'reduce' });
         await page.goto(sitePage.path);
         await expect

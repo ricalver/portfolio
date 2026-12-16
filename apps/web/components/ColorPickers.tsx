@@ -2,12 +2,16 @@
 
 /**
  * Header colour pickers for the page background and the company boxes, built on the
- * vanilla-colorful web components.
+ * vanilla-colorful web components, and the light/dark mode toggle beside them.
+ *
+ * Each mode keeps its own picked colours. A colour picked in one mode carries over to the
+ * other as its light or dark counterpart (same hue, lightness flipped) until a colour is
+ * picked there too.
  *
  * @packageDocumentation
  */
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { paletteFor, parseHex, textTokens, type Token } from '@/lib/contrast';
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
+import { flipLightness, paletteFor, parseHex, textTokens, toHex, type Token } from '@/lib/contrast';
 
 /** One colour a visitor can change: the CSS variable it sets and how it is labelled. */
 export interface ColorTarget {
@@ -25,17 +29,102 @@ export const colorTargets: readonly ColorTarget[] = [
   { id: 'card', label: 'Company box colour', variable: '--card' },
 ];
 
+/** Light or dark mode. */
+export type Theme = 'light' | 'dark';
+
+/** Where the visitor's light or dark choice is kept, in localStorage. */
+export const themeKey = 'portfolio:theme';
+
 /**
- * Where a chosen colour is kept between visits, in localStorage.
+ * Where a colour picked in one mode is kept between visits, in localStorage.
  *
  * @param target - The colour.
+ * @param theme - The mode it was picked in.
  * @returns The storage key.
  */
-export function storageKey(target: ColorTarget): string {
+export function storageKey(target: ColorTarget, theme: Theme): string {
+  return `portfolio:color:${target.id}:${theme}`;
+}
+
+/** The key used before each mode had its own colours. Read once, then moved. */
+function legacyKey(target: ColorTarget): string {
   return `portfolio:color:${target.id}`;
 }
 
 const hexPattern = /^#[0-9a-f]{6}$/i;
+const themeEvent = 'portfolio:theme-change';
+
+function opposite(theme: Theme): Theme {
+  return theme === 'dark' ? 'light' : 'dark';
+}
+
+function readStored(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeStored(key: string, value: string | null): void {
+  try {
+    if (value === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, value);
+  } catch {
+    // Storage can be full or blocked; the choice still applies for this visit.
+  }
+}
+
+/**
+ * The mode in use: the visitor's choice from the toggle, or else the system setting.
+ *
+ * @returns Light or dark.
+ */
+export function currentTheme(): Theme {
+  const chosen = document.documentElement.dataset.theme;
+  if (chosen === 'light' || chosen === 'dark') return chosen;
+  return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+}
+
+/**
+ * The colour a target shows in a mode: the one picked in that mode, else the counterpart of
+ * the one picked in the other mode, else null for the stylesheet's own colour.
+ *
+ * @param target - The colour.
+ * @param theme - The mode.
+ * @returns A six-digit hex colour, or null.
+ */
+export function colorFor(target: ColorTarget, theme: Theme): string | null {
+  const own = readStored(storageKey(target, theme));
+  if (own && hexPattern.test(own)) return own;
+  const other = parseHex(readStored(storageKey(target, opposite(theme))) ?? '');
+  return other ? toHex(flipLightness(other)) : null;
+}
+
+/**
+ * Sets each target's colour for the current mode on <html> (or removes it, for the
+ * stylesheet's colour), then makes the text readable on it.
+ */
+export function applyColors(): void {
+  const theme = currentTheme();
+  for (const target of colorTargets) {
+    const color = colorFor(target, theme);
+    if (color) document.documentElement.style.setProperty(target.variable, color);
+    else document.documentElement.style.removeProperty(target.variable);
+  }
+  applyContrast();
+}
+
+/** Moves colours saved under the old single key to the mode they read as. */
+function migrateLegacyColors(): void {
+  for (const target of colorTargets) {
+    const legacy = parseHex(readStored(legacyKey(target)) ?? '');
+    if (!legacy) continue;
+    const key = storageKey(target, paletteFor(legacy).scheme);
+    if (readStored(key) === null) writeStored(key, toHex(legacy));
+    writeStored(legacyKey(target), null);
+  }
+}
 
 /** Every token the background sets, and the ones the company box sets for its own text. */
 const pageTokens: readonly Token[] = [...textTokens, 'surface', 'rule', 'signal-wash'];
@@ -82,24 +171,20 @@ export function ColorPickers() {
     void import('vanilla-colorful/hex-input.js');
   }, []);
 
-  // Apply colours saved on an earlier visit, and redo the text colours when the system
-  // switches between light and dark (the default box colour changes with it).
+  // Apply the mode and colours saved on an earlier visit, and redo them when the system
+  // switches between light and dark (which matters when the visitor has not chosen a mode).
   useEffect(() => {
-    for (const target of colorTargets) {
-      let saved: string | null = null;
-      try {
-        saved = localStorage.getItem(storageKey(target));
-      } catch {
-        saved = null;
-      }
-      if (saved && hexPattern.test(saved)) {
-        document.documentElement.style.setProperty(target.variable, saved);
-      }
-    }
-    applyContrast();
+    const saved = readStored(themeKey);
+    if (saved === 'light' || saved === 'dark') document.documentElement.dataset.theme = saved;
+    migrateLegacyColors();
+    applyColors();
     const scheme = window.matchMedia?.('(prefers-color-scheme: dark)');
-    scheme?.addEventListener('change', applyContrast);
-    return () => scheme?.removeEventListener('change', applyContrast);
+    const onSystemChange = () => {
+      applyColors();
+      window.dispatchEvent(new Event(themeEvent));
+    };
+    scheme?.addEventListener('change', onSystemChange);
+    return () => scheme?.removeEventListener('change', onSystemChange);
   }, []);
 
   return (
@@ -107,14 +192,61 @@ export function ColorPickers() {
       {colorTargets.map((target) => (
         <ColorPicker key={target.id} target={target} />
       ))}
+      <ThemeToggle />
     </div>
   );
 }
 
+function subscribeTheme(onChange: () => void): () => void {
+  window.addEventListener(themeEvent, onChange);
+  return () => window.removeEventListener(themeEvent, onChange);
+}
+
 /**
- * A swatch button showing the current colour, with an eye-dropper on it. Pressing it opens a small panel with the
- * vanilla-colorful picker, a hex field and a reset button. The choice applies at once, as the
- * CSS variable on <html>, and is remembered in localStorage. Escape or a click outside closes
+ * The light/dark mode toggle: a button that is pressed in dark mode. Switching mode keeps
+ * the visitor's picked colours (see the file summary) and is remembered in localStorage.
+ * Until it is first pressed, the page follows the system setting.
+ */
+export function ThemeToggle() {
+  const theme = useSyncExternalStore(subscribeTheme, currentTheme, () => 'light' as const);
+  const dark = theme === 'dark';
+
+  function toggle() {
+    const next = opposite(currentTheme());
+    document.documentElement.dataset.theme = next;
+    writeStored(themeKey, next);
+    applyColors();
+    window.dispatchEvent(new Event(themeEvent));
+  }
+
+  return (
+    <button
+      type="button"
+      className="swatch-button theme-toggle"
+      aria-label="Dark mode"
+      title={dark ? 'Switch to light mode' : 'Switch to dark mode'}
+      aria-pressed={dark}
+      onClick={toggle}
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        {dark ? (
+          <>
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+          </>
+        ) : (
+          <path d="M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a7 7 0 0 0 11 11Z" />
+        )}
+      </svg>
+    </button>
+  );
+}
+
+/**
+ * A swatch button showing the current colour, with an eye-dropper on it. Pressing it opens a
+ * small panel with the vanilla-colorful picker, a hex field and a reset button. The choice
+ * applies at once, as the CSS variable on <html>, and is remembered in localStorage for the
+ * current mode. Escape or a click outside closes
  * the panel.
  */
 function ColorPicker({ target }: { target: ColorTarget }) {
@@ -128,14 +260,9 @@ function ColorPicker({ target }: { target: ColorTarget }) {
 
   const apply = useCallback(
     (value: string) => {
-      document.documentElement.style.setProperty(target.variable, value);
-      applyContrast();
+      writeStored(storageKey(target, currentTheme()), value);
+      applyColors();
       setColor(value);
-      try {
-        localStorage.setItem(storageKey(target), value);
-      } catch {
-        // Storage can be full or blocked; the colour still applies for this visit.
-      }
     },
     [target],
   );
@@ -183,13 +310,10 @@ function ColorPicker({ target }: { target: ColorTarget }) {
   }, [open]);
 
   function reset() {
-    document.documentElement.style.removeProperty(target.variable);
-    applyContrast();
-    try {
-      localStorage.removeItem(storageKey(target));
-    } catch {
-      // Nothing saved to remove.
-    }
+    // Reset clears the colour in both modes, so the other mode's pick does not carry back.
+    writeStored(storageKey(target, 'light'), null);
+    writeStored(storageKey(target, 'dark'), null);
+    applyColors();
     setColor(currentColor(target.variable));
   }
 

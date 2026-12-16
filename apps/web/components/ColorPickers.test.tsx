@@ -7,8 +7,8 @@
 
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { contrastRatio, parseHex } from '@/lib/contrast';
-import { ColorPickers, colorTargets, storageKey } from './ColorPickers';
+import { contrastRatio, flipLightness, parseHex, toHex } from '@/lib/contrast';
+import { ColorPickers, colorTargets, storageKey, themeKey } from './ColorPickers';
 
 vi.mock('vanilla-colorful/hex-color-picker.js', () => ({}));
 vi.mock('vanilla-colorful/hex-input.js', () => ({}));
@@ -29,6 +29,7 @@ describe('ColorPickers', () => {
     localStorage.clear();
     root.removeAttribute('style');
     root.removeAttribute('class');
+    root.removeAttribute('data-theme');
   });
 
   /** The contrast between two of the variables set on <html>. */
@@ -70,7 +71,7 @@ describe('ColorPickers', () => {
     pick(document.querySelector('hex-color-picker')!, '#123456');
 
     expect(root.style.getPropertyValue(card.variable)).toBe('#123456');
-    expect(localStorage.getItem(storageKey(card))).toBe('#123456');
+    expect(localStorage.getItem(storageKey(card, 'light'))).toBe('#123456');
   });
 
   it('ignores a value that is not a six-digit hex colour', async () => {
@@ -83,20 +84,20 @@ describe('ColorPickers', () => {
   });
 
   it('applies a colour saved on an earlier visit', () => {
-    localStorage.setItem(storageKey(background), '#abcdef');
+    localStorage.setItem(storageKey(background, 'light'), '#abcdef');
     render(<ColorPickers />);
     expect(root.style.getPropertyValue(background.variable)).toBe('#abcdef');
   });
 
   it('Reset clears the colour and forgets it', async () => {
     const user = userEvent.setup();
-    localStorage.setItem(storageKey(background), '#abcdef');
+    localStorage.setItem(storageKey(background, 'light'), '#abcdef');
     render(<ColorPickers />);
     await user.click(screen.getByRole('button', { name: background.label }));
     await user.click(screen.getByRole('button', { name: 'Reset' }));
 
     expect(root.style.getPropertyValue(background.variable)).toBe('');
-    expect(localStorage.getItem(storageKey(background))).toBeNull();
+    expect(localStorage.getItem(storageKey(background, 'light'))).toBeNull();
   });
 
   it('closes on Escape and returns focus to its button', async () => {
@@ -148,7 +149,7 @@ describe('ColorPickers', () => {
 
   it('removes every text colour override once both colours are reset', async () => {
     const user = userEvent.setup();
-    localStorage.setItem(storageKey(background), '#101010');
+    localStorage.setItem(storageKey(background, 'light'), '#101010');
     render(<ColorPickers />);
     expect(root.style.getPropertyValue('--ink')).not.toBe('');
 
@@ -165,5 +166,79 @@ describe('ColorPickers', () => {
       const svg = screen.getByRole('button', { name: target.label }).querySelector('svg');
       expect(svg).toHaveAttribute('aria-hidden', 'true');
     }
+  });
+
+  it('has a dark mode toggle beside the pickers that starts off in light mode', () => {
+    render(<ColorPickers />);
+    expect(screen.getByRole('button', { name: 'Dark mode' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+  });
+
+  it('switches to dark mode and back, and remembers the choice', async () => {
+    const user = userEvent.setup();
+    render(<ColorPickers />);
+    const toggle = screen.getByRole('button', { name: 'Dark mode' });
+
+    await user.click(toggle);
+    expect(root.dataset.theme).toBe('dark');
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    expect(localStorage.getItem(themeKey)).toBe('dark');
+
+    await user.click(toggle);
+    expect(root.dataset.theme).toBe('light');
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('applies a mode saved on an earlier visit', () => {
+    localStorage.setItem(themeKey, 'dark');
+    render(<ColorPickers />);
+    expect(root.dataset.theme).toBe('dark');
+  });
+
+  it('carries a picked colour into dark mode as its dark counterpart, and back unchanged', async () => {
+    const user = userEvent.setup();
+    localStorage.setItem(storageKey(background, 'light'), '#dbeafe');
+    render(<ColorPickers />);
+    expect(root.style.getPropertyValue('--paper')).toBe('#dbeafe');
+
+    await user.click(screen.getByRole('button', { name: 'Dark mode' }));
+    expect(root.style.getPropertyValue('--paper')).toBe(toHex(flipLightness(parseHex('#dbeafe')!)));
+    expect(root.style.getPropertyValue('color-scheme')).toBe('dark');
+
+    await user.click(screen.getByRole('button', { name: 'Dark mode' }));
+    expect(root.style.getPropertyValue('--paper')).toBe('#dbeafe');
+  });
+
+  it('keeps a colour picked in dark mode for dark mode only', async () => {
+    const user = userEvent.setup();
+    render(<ColorPickers />);
+    await user.click(screen.getByRole('button', { name: 'Dark mode' }));
+    await user.click(screen.getByRole('button', { name: background.label }));
+    pick(document.querySelector('hex-color-picker')!, '#2a0a3a');
+
+    expect(localStorage.getItem(storageKey(background, 'dark'))).toBe('#2a0a3a');
+    expect(localStorage.getItem(storageKey(background, 'light'))).toBeNull();
+  });
+
+  it('Reset clears the colour in both modes', async () => {
+    const user = userEvent.setup();
+    localStorage.setItem(storageKey(card, 'light'), '#fef08a');
+    localStorage.setItem(storageKey(card, 'dark'), '#1e3a8a');
+    render(<ColorPickers />);
+    await user.click(screen.getByRole('button', { name: card.label }));
+    await user.click(screen.getByRole('button', { name: 'Reset' }));
+
+    expect(localStorage.getItem(storageKey(card, 'light'))).toBeNull();
+    expect(localStorage.getItem(storageKey(card, 'dark'))).toBeNull();
+    expect(root.style.getPropertyValue('--card')).toBe('');
+  });
+
+  it('moves a colour saved before modes had their own colours', () => {
+    localStorage.setItem('portfolio:color:background', '#101010');
+    render(<ColorPickers />);
+    expect(localStorage.getItem(storageKey(background, 'dark'))).toBe('#101010');
+    expect(localStorage.getItem('portfolio:color:background')).toBeNull();
   });
 });
