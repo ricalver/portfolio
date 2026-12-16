@@ -67,8 +67,14 @@ function isJobUrl(value: string): boolean {
   ) {
     return false;
   }
-  const host = new URL(value).hostname.replace(/^\[|\]$/g, '');
-  return !isIP(host);
+  // validator.js and the WHATWG URL parser could one day disagree; a link the parser cannot
+  // read is refused rather than allowed to throw out of validation.
+  try {
+    const host = new URL(value).hostname.replace(/^\[|\]$/g, '');
+    return !isIP(host);
+  } catch {
+    return false;
+  }
 }
 
 /** The error for each rule. Exported so the form and the tests can tell the kinds apart. */

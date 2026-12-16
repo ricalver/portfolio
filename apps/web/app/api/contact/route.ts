@@ -24,6 +24,8 @@ const headers = { 'Cache-Control': 'no-store' };
  * 0.0.0.0 inside a container).
  */
 function sameSite(request: Request): boolean {
+  // Modern browsers also say outright when a request crosses sites.
+  if (request.headers.get('sec-fetch-site') === 'cross-site') return false;
   const origin = request.headers.get('origin');
   if (origin === null) return true;
   const host = request.headers.get('host');
@@ -34,6 +36,35 @@ function sameSite(request: Request): boolean {
   }
 }
 
+/**
+ * Reads the request body as UTF-8 text, giving up once it is longer than `limit` bytes.
+ *
+ * @returns The text, or null when the body is too large.
+ */
+async function readLimited(request: Request, limit: number): Promise<string | null> {
+  if (!request.body) return '';
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > limit) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(bytes);
+}
+
 function reply(status: number, body: unknown): Response {
   return Response.json(body, { status, headers });
 }
@@ -42,7 +73,7 @@ function reply(status: number, body: unknown): Response {
  * Handles one submission.
  *
  * Checks, in order: the request comes from this site's own pages when the browser says where
- * it comes from (Origin), the body is JSON (a JSON content type also means a cross-site page
+ * it comes from (Origin and Sec-Fetch-Site), the body is JSON (a JSON content type also means a cross-site page
  * cannot post here without a CORS preflight, which this endpoint never grants), the body is
  * not too large, and it is a JSON object. Then the shared validation runs.
  *
@@ -57,12 +88,14 @@ export async function POST(request: Request): Promise<Response> {
     return reply(415, { status: 'unsupported', reason: 'Send the form as application/json.' });
   }
 
-  const declared = Number(request.headers.get('content-length') ?? '0');
-  if (declared > maxBodyBytes) return reply(413, { status: 'too-large' });
-  const text = await request.text();
-  if (new TextEncoder().encode(text).byteLength > maxBodyBytes) {
+  const declared = request.headers.get('content-length');
+  if (declared !== null && (!/^\d+$/.test(declared) || Number(declared) > maxBodyBytes)) {
     return reply(413, { status: 'too-large' });
   }
+  // The declared length is only a claim (a chunked request has none), so the body is read in
+  // pieces and reading stops as soon as it passes the limit.
+  const text = await readLimited(request, maxBodyBytes);
+  if (text === null) return reply(413, { status: 'too-large' });
 
   let body: unknown;
   try {

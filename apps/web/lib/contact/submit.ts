@@ -15,8 +15,12 @@ export type SubmitResult =
 
 /**
  * Validates a submission with the shared rules, whatever the browser already checked, and
- * hands a valid one to delivery. A delivery error is logged on the server and reported to the
- * visitor only as "failed", so no internal detail leaks.
+ * hands a valid one to delivery. A delivery error is logged on the server by its name only
+ * (no message text, so no personal data reaches the log) and reported to the visitor only as
+ * "failed", so no internal detail leaks.
+ *
+ * Both entry points (the endpoint and the no-JavaScript server action) come through here, so
+ * any future rate limit or bot check belongs here, not in only one of them.
  *
  * @param input - The raw field values; anything that is not a string is rejected.
  * @returns Sent, invalid with one error per field, or failed.
@@ -28,7 +32,8 @@ export async function submitContact(input: Record<ContactField, unknown>): Promi
     await delivery.send(parsed.data);
     return { status: 'sent' };
   } catch (error) {
-    console.error('Contact delivery failed', error);
+    // Only the error's name: a mail provider's error text can quote addresses or the message.
+    console.error('Contact delivery failed:', error instanceof Error ? error.name : 'unknown');
     return { status: 'failed' };
   }
 }

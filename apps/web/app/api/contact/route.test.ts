@@ -123,6 +123,17 @@ describe('POST /api/contact', () => {
     expect(send).not.toHaveBeenCalled();
   });
 
+  it('refuses a request the browser marks as cross-site, even with no Origin', async () => {
+    const response = await POST(
+      new Request(`${site}/api/contact`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'sec-fetch-site': 'cross-site' },
+        body: JSON.stringify(valid),
+      }),
+    );
+    expect(response.status).toBe(403);
+  });
+
   it.each(['null', 'not a url', 'http://localhost:3000.evil.example'])(
     'refuses the Origin %j',
     async (origin) => {
@@ -151,6 +162,35 @@ describe('POST /api/contact', () => {
     },
   );
 
+  it('refuses a streamed body over the limit without reading all of it', async () => {
+    // A chunked upload has no Content-Length, so the size is only known by reading it.
+    let pulled = 0;
+    const chunk = new TextEncoder().encode('x'.repeat(8 * 1024));
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulled += 1;
+        if (pulled > 100) controller.close();
+        else controller.enqueue(chunk);
+      },
+    });
+    const response = await POST(
+      new Request(`${site}/api/contact`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body,
+        duplex: 'half',
+      } as RequestInit),
+    );
+    expect(response.status).toBe(413);
+    // 32 KB is four 8 KB chunks, so reading stopped long before the 100th.
+    expect(pulled).toBeLessThan(10);
+  });
+
+  it.each(['abc', '-1', '1e9'])('refuses the Content-Length %j with 413', async (length) => {
+    const response = await post(valid, { headers: { 'content-length': length } });
+    expect(response.status).toBe(413);
+  });
+
   it('refuses a body over the size limit with 413', async () => {
     const response = await post(null, {
       raw: JSON.stringify({ ...valid, message: 'x'.repeat(maxBodyBytes) }),
@@ -176,6 +216,8 @@ describe('POST /api/contact', () => {
     expect(response.status).toBe(500);
     expect(await response.text()).not.toMatch(/SES|secret/);
     expect(log).toHaveBeenCalledOnce();
+    // The log gets the error's name only, never its message.
+    expect(JSON.stringify(log.mock.calls)).not.toMatch(/secret/);
   });
 });
 
