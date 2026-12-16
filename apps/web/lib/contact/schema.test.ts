@@ -125,7 +125,7 @@ describe('liveFieldError', () => {
 });
 
 describe('readContactForm', () => {
-  it('reads the three fields and treats missing ones as empty', () => {
+  it('reads every field and treats missing ones as empty', () => {
     const form = new FormData();
     form.set('name', 'Jane');
     expect(readContactForm(form)).toEqual({ name: 'Jane', email: '', message: '' });
@@ -223,5 +223,25 @@ describe('injection guards', () => {
       ok: false,
       errors: { message: 'Remove HTML tags such as <b> or <a>; send plain text.' },
     });
+  });
+});
+
+// The field checks come from validator.js; these pin the options chosen.
+describe('email checks from validator.js', () => {
+  it.each([
+    ['a display name', 'Jane <jane@example.com>'],
+    ['an IP domain', 'jane@[127.0.0.1]'],
+    ['no top-level domain', 'jane@localhost'],
+    ['HTML', '<b>jane</b>@example.com'],
+  ])('rejects %s', (_label, email) => {
+    expect(parseContact({ ...valid, email })).toEqual({
+      ok: false,
+      errors: { email: contactMessages.emailFormat },
+    });
+  });
+
+  it('counts characters, not UTF-16 units, towards the message limit', () => {
+    // 5,000 emoji are 10,000 UTF-16 units but 5,000 characters: still within the limit.
+    expect(parseContact({ ...valid, message: '\u{1F600}'.repeat(5000) }).ok).toBe(true);
   });
 });

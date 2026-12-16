@@ -1,13 +1,21 @@
 /**
- * Validation rules for the contact form, shared by the browser and the server action.
+ * Validation rules for the contact form, shared by the browser and the server action. The field checks use validator.js; zod holds them
+ * together and reports one message per field.
  *
  * @packageDocumentation
  */
 
+import isEmail from 'validator/es/lib/isEmail';
+import isLength from 'validator/es/lib/isLength';
 import { z } from 'zod';
 
 /** Field limits, shared by the form, the server action and the tests. */
-export const contactLimits = { name: 100, email: 254, message: 5000, messageMin: 10 } as const;
+export const contactLimits = {
+  name: 100,
+  email: 254,
+  message: 5000,
+  messageMin: 10,
+} as const;
 
 // Injection guards. These are validation only: output encoding and header handling on the server
 // (M1b) are the real defence, and the security suite (M3) checks those.
@@ -23,6 +31,13 @@ const bidiControls = /[\u202A-\u202E\u2066-\u2069]/;
 
 /** Anything shaped like an HTML tag or comment: `<b>`, `</p>`, `<img src=x>`, `<!-- -->`. */
 const htmlTag = /<\s*\/?\s*[a-z!][^>]*>/i;
+
+/**
+ * A plain address: validator.js accepts the full email grammar, including quoted local parts
+ * such as `"jane smith"@example.com`, which can carry spaces, quotes and angle brackets. A
+ * reply address never needs those, so they are refused before isEmail runs.
+ */
+const plainAddress = /^[^\s"'<>()[\]\\,;:@]+@[^\s"'<>()[\]\\,;:@]+$/;
 
 /** The error for each rule. Exported so the form and the tests can tell the kinds apart. */
 export const contactMessages = {
@@ -40,8 +55,8 @@ export const contactMessages = {
 } as const;
 
 /**
- * Errors that only mean "not finished yet": a field that is empty, short, or an email still
- * being typed. The form holds these back until the visitor leaves the field, so it does not
+ * Errors that only mean "not finished yet": a field that is empty, short, or an email or link
+ * still being typed. The form holds these back until the visitor leaves the field, so it does not
  * complain while they type. Every other error (a character or tag that is not allowed, or
  * text that is too long) shows the moment it appears.
  */
@@ -57,26 +72,45 @@ export const unfinishedMessages: ReadonlySet<string> = new Set([
  * them again as the source of truth, so the two can never disagree.
  */
 export const contactSchema = z.object({
+  // isLength counts characters as a reader sees them (an emoji is one), not UTF-16 units.
   name: z
     .string()
     .trim()
     .normalize('NFC')
-    .min(1, contactMessages.nameMissing)
-    .max(contactLimits.name, contactMessages.nameTooLong)
+    .refine((value) => value !== '', contactMessages.nameMissing)
+    .refine((value) => isLength(value, { max: contactLimits.name }), contactMessages.nameTooLong)
     // An empty name is "missing", not "wrong characters", so the pattern skips it.
     .refine((value) => value === '' || namePattern.test(value), contactMessages.nameCharacters),
   email: z
     .string()
     .trim()
-    .min(1, contactMessages.emailMissing)
-    .max(contactLimits.email, contactMessages.emailTooLong)
-    .pipe(z.email(contactMessages.emailFormat)),
+    .refine((value) => value !== '', contactMessages.emailMissing)
+    .refine((value) => isLength(value, { max: contactLimits.email }), contactMessages.emailTooLong)
+    .refine(
+      (value) =>
+        value === '' ||
+        !isLength(value, { max: contactLimits.email }) ||
+        (plainAddress.test(value) &&
+          isEmail(value, {
+            allow_display_name: false,
+            allow_ip_domain: false,
+            allow_utf8_local_part: false,
+            require_tld: true,
+          })),
+      contactMessages.emailFormat,
+    ),
   message: z
     .string()
     .trim()
     .normalize('NFC')
-    .min(contactLimits.messageMin, contactMessages.messageTooShort)
-    .max(contactLimits.message, contactMessages.messageTooLong)
+    .refine(
+      (value) => isLength(value, { min: contactLimits.messageMin }),
+      contactMessages.messageTooShort,
+    )
+    .refine(
+      (value) => isLength(value, { max: contactLimits.message }),
+      contactMessages.messageTooLong,
+    )
     .refine((value) => !controlChars.test(value), contactMessages.messageControl)
     .refine((value) => !bidiControls.test(value), contactMessages.messageBidi)
     .refine((value) => !htmlTag.test(value), contactMessages.messageHtml),
@@ -141,7 +175,7 @@ export function liveFieldError(
 }
 
 /**
- * Reads the three contact fields from submitted form data.
+ * Reads the contact fields from submitted form data.
  *
  * @param formData - The submitted form.
  * @returns Each field's raw value, or an empty string where the field is missing.
