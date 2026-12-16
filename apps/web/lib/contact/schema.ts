@@ -1,5 +1,6 @@
 /**
- * Validation rules for the contact form, shared by the browser and the server action. The field checks use validator.js; zod holds them
+ * Validation rules for the contact form, shared by the browser, the `/api/contact` endpoint
+ * and the no-JavaScript server action. The field checks use validator.js; zod holds them
  * together and reports one message per field.
  *
  * @packageDocumentation
@@ -11,7 +12,7 @@ import isLength from 'validator/es/lib/isLength';
 import isURL from 'validator/es/lib/isURL';
 import { z } from 'zod';
 
-/** Field limits, shared by the form, the server action and the tests. */
+/** Field limits, shared by the form, the endpoint and the tests. */
 export const contactLimits = {
   name: 100,
   email: 254,

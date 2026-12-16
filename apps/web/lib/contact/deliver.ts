@@ -18,8 +18,9 @@ export interface Delivery {
 }
 
 /**
- * M1a stub: accepts a valid message and drops it. Nothing leaves the server.
- * M1b replaces this with the spam checks, submission log and an SES adapter behind this interface.
+ * Stub: accepts a valid message and drops it, so nothing leaves the server yet. Sending the
+ * email (with spam checks, a submission log and an SES adapter behind this interface) comes
+ * once the owner approves the AWS side.
  */
 export const delivery: Delivery = {
   async send() {},

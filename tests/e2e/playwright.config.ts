@@ -20,6 +20,8 @@ const runVisual = process.platform === 'linux' || Boolean(process.env.PW_VISUAL)
 
 const functional = /(site|contact|a11y)\/.*\.spec\.ts/;
 const visual = /visual\/.*\.spec\.ts/;
+// Endpoint tests send HTTP requests directly, with no browser, so they run once.
+const api = /api\/.*\.spec\.ts/;
 
 export default defineConfig({
   testDir: '.',
@@ -50,6 +52,7 @@ export default defineConfig({
     { name: 'webkit', testMatch: functional, use: { ...devices['Desktop Safari'] } },
     { name: 'mobile-chrome', testMatch: functional, use: { ...devices['Pixel 7'] } },
     { name: 'mobile-safari', testMatch: functional, use: { ...devices['iPhone 15'] } },
+    { name: 'api', testMatch: api },
     ...(runVisual
       ? [
           { name: 'visual-desktop', testMatch: visual, use: { ...devices['Desktop Chrome'] } },

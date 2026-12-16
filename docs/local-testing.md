@@ -97,6 +97,16 @@ The two round buttons at the right of the header open colour pickers ([vanilla-c
 
 The small button on the photo opens share links from [react-share](https://github.com/nygardk/react-share): LinkedIn, X, Facebook, email and Copy link. They always share `https://rcalvert.dev/`, not the address you are browsing. The email button opens your mail app with a subject and a short note ("I came across Richard Calvert's portfolio...") ahead of the link, which you can edit before sending, and nothing loads from those networks until a button is pressed.
 
+### The contact endpoint
+
+The form posts JSON to `POST /api/contact`, which validates everything again (ADR 0011). Nothing is emailed yet: a valid message is accepted and dropped. Try it by hand against the dev server:
+
+```powershell
+Invoke-RestMethod -Method Post -Uri http://localhost:3000/api/contact -ContentType 'application/json' -Body '{"name":"Jane Smith","email":"jane@example.com","jobUrl":"https://example.com/jobs/1","message":"We have a senior SDET role."}'
+```
+
+Change a field to see a 422 with its error, for example `"name":"<b>Jane</b>"` or `"jobUrl":"javascript:alert(1)"`. `Invoke-RestMethod` throws on non-2xx answers; use `Invoke-WebRequest -SkipHttpErrorCheck` to see the status and body instead. The Playwright `api` project runs these checks without a browser: `pnpm e2e -- --project=api`.
+
 ## 3. Unit tests (Vitest and Testing Library)
 
 Unit tests sit next to the code they test, as `*.test.ts` or `*.test.tsx` in `apps/web`.

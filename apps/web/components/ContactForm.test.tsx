@@ -1,6 +1,7 @@
 /**
- * Unit tests for the contact form, driven like a user with `userEvent`. The server action
- * is mocked so each response can be set per test.
+ * Unit tests for the contact form, driven like a user with `userEvent`. `fetch` is stubbed so
+ * each answer from `/api/contact` can be set per test; the no-JavaScript server action is
+ * mocked so it is never called.
  *
  * @packageDocumentation
  */
@@ -28,9 +29,22 @@ function setup() {
 }
 
 describe('ContactForm', () => {
+  const fetchMock = vi.fn<typeof fetch>();
+
   beforeEach(() => {
     sendMessage.mockReset();
+    fetchMock.mockReset();
+    vi.stubGlobal('fetch', fetchMock);
   });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  /** Answers the next POST with this status and JSON body. */
+  function answer(status: number, body: unknown) {
+    fetchMock.mockResolvedValueOnce(Response.json(body, { status }));
+  }
 
   it('keeps submit enabled before the first attempt', () => {
     const { submit } = setup();
@@ -105,7 +119,43 @@ describe('ContactForm', () => {
     });
   });
 
-  it('flags a job link that is not a web address, before sending', async () => {
+  it('posts the form as JSON to /api/contact and announces success', async () => {
+    answer(200, { status: 'sent' });
+    const { user, name, email, jobUrl, message, submit } = setup();
+    await user.type(name, 'Jane Smith');
+    await user.type(email, 'jane@example.com');
+    await user.type(jobUrl, 'https://example.com/jobs/1');
+    await user.type(message, 'We have a senior SDET role.');
+    await user.click(submit);
+
+    expect(await screen.findByRole('status')).toHaveTextContent(/on its way/);
+    expect(fetchMock).toHaveBeenCalledOnce();
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(url).toBe('/api/contact');
+    expect(init?.method).toBe('POST');
+    expect(new Headers(init?.headers).get('content-type')).toBe('application/json');
+    expect(JSON.parse(String(init?.body))).toEqual({
+      name: 'Jane Smith',
+      email: 'jane@example.com',
+      jobUrl: 'https://example.com/jobs/1',
+      message: 'We have a senior SDET role.',
+    });
+    expect(sendMessage).not.toHaveBeenCalled();
+    expect(name).toHaveValue('');
+  });
+
+  it('sends with the job link left empty: it is optional', async () => {
+    answer(200, { status: 'sent' });
+    const { user, name, email, message, submit } = setup();
+    await user.type(name, 'Jane Smith');
+    await user.type(email, 'jane@example.com');
+    await user.type(message, 'We have a senior SDET role.');
+    await user.click(submit);
+
+    expect(await screen.findByRole('status')).toHaveTextContent(/on its way/);
+  });
+
+  it('flags a job link that is not a web address, without posting', async () => {
     const { user, name, email, jobUrl, message, submit } = setup();
     await user.type(name, 'Jane Smith');
     await user.type(email, 'jane@example.com');
@@ -115,27 +165,11 @@ describe('ContactForm', () => {
 
     expect(jobUrl).toHaveAttribute('aria-invalid', 'true');
     expect(jobUrl).toHaveFocus();
-    expect(sendMessage).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('sends a valid form to the server action and announces success', async () => {
-    sendMessage.mockResolvedValue({ status: 'sent' });
-    const { user, name, email, message, submit } = setup();
-    await user.type(name, 'Jane Smith');
-    await user.type(email, 'jane@example.com');
-    await user.type(message, 'We have a senior SDET role.');
-    await user.click(submit);
-
-    expect(await screen.findByRole('status')).toHaveTextContent(/on its way/);
-    expect(sendMessage).toHaveBeenCalledOnce();
-    expect(name).toHaveValue('');
-  });
-
-  it('shows server-side errors and focuses the field the server rejected', async () => {
-    sendMessage.mockResolvedValue({
-      status: 'invalid',
-      errors: { message: 'Write at least 10 characters.' },
-    });
+  it('shows the endpoint errors and focuses the field it rejected', async () => {
+    answer(422, { status: 'invalid', errors: { message: 'Write at least 10 characters.' } });
     const { user, name, email, message, submit } = setup();
     await user.type(name, 'Jane Smith');
     await user.type(email, 'jane@example.com');
@@ -146,8 +180,12 @@ describe('ContactForm', () => {
     expect(message).toHaveFocus();
   });
 
-  it('tells the visitor what to do when delivery fails', async () => {
-    sendMessage.mockResolvedValue({ status: 'failed' });
+  it.each([
+    ['a 500', () => answer(500, { status: 'failed' })],
+    ['a 403', () => answer(403, { status: 'forbidden' })],
+    ['no answer at all', () => fetchMock.mockRejectedValueOnce(new TypeError('offline'))],
+  ])('tells the visitor what to do after %s, keeping their text', async (_label, respond) => {
+    respond();
     const { user, name, email, message, submit } = setup();
     await user.type(name, 'Jane Smith');
     await user.type(email, 'jane@example.com');

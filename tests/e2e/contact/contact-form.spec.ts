@@ -105,18 +105,47 @@ test.describe('contact form', () => {
 
   /**
    * Steps:
+   * 1. Fill every field, including a job posting link, and start listening for the request
+   *    to `/api/contact`.
+   * 2. Press Send.
+   * 3. Check the browser posted JSON with exactly the four fields, and the endpoint answered
+   *    200. (The endpoint's JSON answers are checked in `api/contact.spec.ts`; Chromium does
+   *    not always hand a test the body of a fetch the page has already read.)
+   */
+  test('Send posts the form as JSON to the contact endpoint', async ({ contactPage, page }) => {
+    const jobUrl = 'https://example.com/jobs/123';
+    await contactPage.fill({ ...validMessage, jobUrl });
+    const [response] = await Promise.all([
+      page.waitForResponse((r) => r.url().endsWith('/api/contact')),
+      contactPage.submit.click(),
+    ]);
+
+    const request = response.request();
+    expect(request.method()).toBe('POST');
+    expect(request.headers()['content-type']).toBe('application/json');
+    expect(request.postDataJSON()).toEqual({ ...validMessage, jobUrl });
+    expect(response.status()).toBe(200);
+    await expect(contactPage.status).toHaveText(/on its way/);
+  });
+
+  /**
+   * Steps:
    * 1. Fill a valid form with a `javascript:` job link and press Send.
-   * 2. Check the link field is flagged and focused, and nothing was sent.
+   * 2. Check the link field is flagged and focused, and nothing was posted.
    * 3. Clear the link (it is optional) and press Send again; check it is sent.
    */
-  test('a job link must be a web address, and can be left empty', async ({ contactPage }) => {
+  test('a job link must be a web address, and can be left empty', async ({ contactPage, page }) => {
+    const posts: string[] = [];
+    page.on('request', (r) => {
+      if (r.url().endsWith('/api/contact')) posts.push(r.url());
+    });
     await contactPage.fill({ ...validMessage, jobUrl: 'javascript:alert(1)' });
     await contactPage.submit.click();
 
     await expect(contactPage.jobUrl).toHaveAttribute('aria-invalid', 'true');
     await expect(contactPage.jobUrl).toBeFocused();
     await expect(contactPage.jobUrl).toHaveAccessibleDescription(/starts with https:\/\//);
-    await expect(contactPage.status).not.toHaveText(/on its way/);
+    expect(posts).toEqual([]);
 
     await contactPage.jobUrl.fill('');
     await contactPage.submit.click();
@@ -155,6 +184,32 @@ test.describe('contact form', () => {
 });
 
 // Live checking: errors appear while the visitor types, before they press Send.
+test.describe('contact form when sending fails', () => {
+  // The browser logs the 500 answer itself as a console error; that one is expected.
+  test.use({ allowedConsoleErrors: [/status of 500/] });
+
+  test.beforeEach(async ({ contactPage }) => {
+    await contactPage.goto();
+  });
+
+  /**
+   * Steps:
+   * 1. Answer the next post to `/api/contact` with a 500, as if delivery failed.
+   * 2. Send a valid message.
+   * 3. Check the visitor is told to try again and their text is still there.
+   */
+  test('a failed send keeps the text and says what to do', async ({ contactPage, page }) => {
+    await page.route('**/api/contact', (route) =>
+      route.fulfill({ status: 500, json: { status: 'failed' } }),
+    );
+    await contactPage.fill(validMessage);
+    await contactPage.submit.click();
+
+    await expect(contactPage.status).toHaveText(/did not send\. Try again/);
+    await expect(contactPage.message).toHaveValue(validMessage.message);
+  });
+});
+
 test.describe('contact form live checking', () => {
   test.beforeEach(async ({ contactPage }) => {
     await contactPage.goto();

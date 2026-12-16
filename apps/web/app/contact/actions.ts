@@ -1,13 +1,13 @@
 'use server';
 
 /**
- * The contact form's server action.
+ * The contact form's no-JavaScript fallback.
  *
  * @packageDocumentation
  */
-import { delivery } from '@/lib/contact/deliver';
-import { parseContact, readContactForm } from '@/lib/contact/schema';
+import { readContactForm } from '@/lib/contact/schema';
 import type { ContactField, FieldErrors } from '@/lib/contact/schema';
+import { submitContact } from '@/lib/contact/submit';
 
 /** What the visitor typed, echoed back so a failed or rejected send never loses their text. */
 export type ContactValues = Record<ContactField, string>;
@@ -23,8 +23,9 @@ export type ContactState =
   | { status: 'failed'; values: ContactValues };
 
 /**
- * Server action behind the contact form. Validates again on the server, whatever the browser
- * said, then hands the message to delivery.
+ * Server action used only when the browser runs no JavaScript: the form posts here and the
+ * page re-renders with the result. With JavaScript the form posts JSON to `/api/contact`
+ * instead. Both go through {@link submitContact}, so the rules and delivery are the same.
  *
  * @param _prev - The previous state; unused, required by `useActionState`.
  * @param formData - The submitted form.
@@ -32,25 +33,11 @@ export type ContactState =
  */
 export async function sendMessage(_prev: ContactState, formData: FormData): Promise<ContactState> {
   const input = readContactForm(formData);
-  const values: ContactValues = {
-    name: asText(input.name),
-    email: asText(input.email),
-    jobUrl: asText(input.jobUrl),
-    message: asText(input.message),
-  };
-  const parsed = parseContact(input);
-  if (!parsed.ok) return { status: 'invalid', errors: parsed.errors, values };
-
-  try {
-    await delivery.send(parsed.data);
-    return { status: 'sent' };
-  } catch (error) {
-    console.error('Contact delivery failed', error);
-    return { status: 'failed', values };
-  }
-}
-
-/** Returns the value when it is a string, else an empty string. */
-function asText(value: unknown): string {
-  return typeof value === 'string' ? value : '';
+  const values = Object.fromEntries(
+    Object.entries(input).map(([field, value]) => [field, typeof value === 'string' ? value : '']),
+  ) as ContactValues;
+  const result = await submitContact(input);
+  if (result.status === 'invalid') return { ...result, values };
+  if (result.status === 'failed') return { ...result, values };
+  return result;
 }

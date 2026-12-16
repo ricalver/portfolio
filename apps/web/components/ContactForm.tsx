@@ -5,10 +5,10 @@
  *
  * @packageDocumentation
  */
-import { startTransition, useActionState, useEffect, useRef, useState } from 'react';
+import { useActionState, useEffect, useRef, useState } from 'react';
 import type { FormEvent, InputHTMLAttributes, KeyboardEvent } from 'react';
 import { sendMessage } from '@/app/contact/actions';
-import type { ContactState } from '@/app/contact/actions';
+import type { ContactState, ContactValues } from '@/app/contact/actions';
 import { contactFields, liveFieldError, parseContact, readContactForm } from '@/lib/contact/schema';
 import type { ContactField, FieldErrors } from '@/lib/contact/schema';
 
@@ -18,8 +18,10 @@ const initialState: ContactState = { status: 'idle' };
 type ClientErrors = Partial<Record<ContactField, string | undefined>>;
 
 /**
- * The contact form. Checks each field as the visitor types, then submits to the
- * {@link sendMessage} server action, which validates again. Errors sit beside their fields.
+ * The contact form. Checks each field as the visitor types, then posts JSON to
+ * `/api/contact`, which validates again. Errors sit beside their fields. Without JavaScript
+ * the form posts to the {@link sendMessage} server action instead, which runs the same
+ * server-side path.
  *
  * Live checking: a character or tag that is not allowed, or text that is too long, shows
  * an error at once. "Not finished" errors (empty, too short, an email still being typed) wait
@@ -28,7 +30,13 @@ type ClientErrors = Partial<Record<ContactField, string | undefined>>;
  * keeps what the visitor typed.
  */
 export function ContactForm() {
-  const [state, formAction, pending] = useActionState(sendMessage, initialState);
+  // The server action's state is used only without JavaScript; with it, `posted` holds the
+  // endpoint's answer and wins.
+  const [actionState, formAction, actionPending] = useActionState(sendMessage, initialState);
+  const [posted, setPosted] = useState<ContactState | null>(null);
+  const [sending, setSending] = useState(false);
+  const state = posted ?? actionState;
+  const pending = sending || actionPending;
   const [clientErrors, setClientErrors] = useState<ClientErrors>({});
   const formRef = useRef<HTMLFormElement>(null);
   // Fields the visitor has typed in, and fields they have typed in and then left.
@@ -57,13 +65,14 @@ export function ContactForm() {
     }
   }, [state]);
 
-  // With JavaScript, submit is handled here rather than through the form's action prop: React
-  // resets a form after its action runs, which would wipe the visitor's text on a failed send.
-  // The action prop stays for visitors without JavaScript.
+  // With JavaScript, submit is handled here: the form posts JSON to the endpoint and keeps
+  // what the visitor typed until it is sent. The action prop stays for visitors without it.
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (sending) return;
     const formData = new FormData(event.currentTarget);
-    const parsed = parseContact(readContactForm(formData));
+    const input = readContactForm(formData);
+    const parsed = parseContact(input);
     for (const field of contactFields) finished.current.add(field);
     if (!parsed.ok) {
       setClientErrors(
@@ -73,7 +82,13 @@ export function ContactForm() {
       return;
     }
     setClientErrors({});
-    startTransition(() => formAction(formData));
+    const values = Object.fromEntries(
+      contactFields.map((field) => [field, String(input[field] ?? '')]),
+    ) as ContactValues;
+    setSending(true);
+    void postContact(values)
+      .then(setPosted)
+      .finally(() => setSending(false));
   }
 
   /** Re-checks one field against the whole form's current values. */
@@ -263,6 +278,29 @@ function statusText(state: ContactState, pending: boolean): string {
     default:
       return '';
   }
+}
+
+/**
+ * Posts the form to the endpoint and turns its answer into the form's state. Field errors
+ * come back with a 422; anything else that is not a 200, or no answer at all, is a failure
+ * that keeps the visitor's text.
+ */
+async function postContact(values: ContactValues): Promise<ContactState> {
+  try {
+    const response = await fetch('/api/contact', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(values),
+    });
+    if (response.ok) return { status: 'sent' };
+    if (response.status === 422) {
+      const body = (await response.json()) as { errors?: FieldErrors };
+      return { status: 'invalid', errors: body.errors ?? {}, values };
+    }
+  } catch {
+    // Offline or the request was cut off: report it as a failed send below.
+  }
+  return { status: 'failed', values };
 }
 
 /** Moves focus to the first field, in page order, that has an error. */

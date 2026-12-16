@@ -1,5 +1,5 @@
 /**
- * Unit tests for the contact server action: server-side validation, delivery success and
+ * Unit tests for the no-JavaScript contact server action: server-side validation, delivery success and
  * failure, and keeping what the visitor typed.
  *
  * @packageDocumentation
