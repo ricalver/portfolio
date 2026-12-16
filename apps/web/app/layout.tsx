@@ -4,6 +4,7 @@ import '@fontsource-variable/schibsted-grotesk';
 import '@fontsource/ibm-plex-mono/500.css';
 import './globals.css';
 import { SiteFooter } from '@/components/SiteFooter';
+import { RevealOnScroll } from '@/components/RevealOnScroll';
 import { SiteHeader } from '@/components/SiteHeader';
 import { site } from '@/lib/site';
 
@@ -27,7 +28,14 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   return (
-    <html lang="en">
+    // The inline script adds `js` to <html> before first paint, so blocks start lying down only
+    // when JavaScript is there to stand them up. suppressHydrationWarning covers that class.
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        <script
+          dangerouslySetInnerHTML={{ __html: "document.documentElement.classList.add('js')" }}
+        />
+      </head>
       <body>
         <a href="#main" className="skip-link">
           Skip to content
@@ -37,6 +45,7 @@ export default function RootLayout({ children }: Readonly<{ children: ReactNode 
           {children}
         </main>
         <SiteFooter />
+        <RevealOnScroll />
       </body>
     </html>
   );

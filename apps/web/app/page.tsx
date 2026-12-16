@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { CallFlow } from '@/components/CallFlow';
-import { site } from '@/lib/site';
+import { ExperienceSection } from '@/components/ExperienceSection';
+import { ProjectsSection } from '@/components/ProjectsSection';
 
 const practices = [
   {
@@ -28,13 +29,13 @@ export default function HomePage() {
         <div className="hero-copy">
           <h1 id="hero-title">I test the systems that carry calls and content.</h1>
           <p className="lede">
-            I am {site.name}, a senior QA automation engineer. For 14 years I have tested real-time
-            communications at Voxeo, Aspect and Cisco, and CDN edge services at StackPath.
+            I am Richard Calvert, a senior QA automation engineer. For 14 years I have tested
+            real-time communications at Voxeo, Aspect and Cisco, and CDN edge services at StackPath.
           </p>
           <div className="actions">
-            <Link href="/experience" className="button button-primary">
+            <a href="#experience" className="button button-primary">
               See my experience
-            </Link>
+            </a>
             <Link href="/contact" className="button button-secondary">
               Send a message
             </Link>
@@ -43,11 +44,13 @@ export default function HomePage() {
         <CallFlow />
       </section>
 
-      <section className="shell band" aria-labelledby="practice-title">
-        <h2 id="practice-title">How I work</h2>
+      <section className="shell band section" aria-labelledby="practice-title">
+        <h2 id="practice-title" data-reveal>
+          How I work
+        </h2>
         <dl className="practice-list">
           {practices.map((item) => (
-            <div key={item.title} className="practice">
+            <div key={item.title} className="practice" data-reveal>
               <dt>{item.title}</dt>
               <dd>{item.body}</dd>
             </div>
@@ -55,24 +58,8 @@ export default function HomePage() {
         </dl>
       </section>
 
-      <section className="shell band repo-band" aria-labelledby="repo-title">
-        <h2 id="repo-title">This site is the work sample</h2>
-        <div className="prose">
-          <p>
-            Everything here is public: the Next.js app, its unit, end-to-end, accessibility and
-            visual tests, and the CI pipeline that runs them on every change. A browser phone that
-            calls a live sample IVR is next, with SIP tests to match.
-          </p>
-          <p className="actions">
-            <a href={site.repoUrl} className="button button-secondary">
-              Read the source on GitHub
-            </a>
-            <Link href="/projects" className="text-link">
-              What is built and what is next
-            </Link>
-          </p>
-        </div>
-      </section>
+      <ExperienceSection />
+      <ProjectsSection />
     </>
   );
 }

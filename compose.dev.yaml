@@ -1,0 +1,39 @@
+# Local dev server in Docker, with hot reload. Not the production stack (that is compose.yaml, M2).
+#   docker compose -f compose.dev.yaml up -d     then open http://localhost:3000
+name: portfolio-dev
+
+services:
+  web:
+    image: node:26-alpine
+    working_dir: /repo
+    command: >
+      sh -c "npm install -g pnpm@12.29.0 --silent &&
+             pnpm install --frozen-lockfile --ignore-scripts &&
+             pnpm --filter @portfolio/web exec next dev --webpack --hostname 0.0.0.0 --port 3000"
+    ports:
+      # Bound to this machine only.
+      - '127.0.0.1:3000:3000'
+    environment:
+      NEXT_TELEMETRY_DISABLED: '1'
+      # File events from a Windows folder do not reach the container, so poll for changes.
+      # Turbopack cannot poll, which is why the command above runs the dev server with --webpack.
+      WATCHPACK_POLLING: 'true'
+      CHOKIDAR_USEPOLLING: 'true'
+    volumes:
+      - .:/repo
+      # Linux packages and build output stay in volumes so they never mix with the host's.
+      - node_modules:/repo/node_modules
+      - web_node_modules:/repo/apps/web/node_modules
+      - e2e_node_modules:/repo/tests/e2e/node_modules
+      - web_next:/repo/apps/web/.next
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:3000/']
+      interval: 10s
+      timeout: 5s
+      start_period: 120s
+
+volumes:
+  node_modules:
+  web_node_modules:
+  e2e_node_modules:
+  web_next:

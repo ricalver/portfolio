@@ -57,6 +57,8 @@ pnpm install
 pnpm dev          # http://localhost:3000
 ```
 
+Or run the dev server in Docker with `pnpm dev:docker` (see [docs/local-testing.md](docs/local-testing.md)).
+
 The full local stack (`docker compose up`) arrives with M2.
 
 ## Running the checks

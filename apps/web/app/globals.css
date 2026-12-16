@@ -34,6 +34,11 @@
   --shell: 72rem;
   --measure: 40rem;
   --radius: 6px;
+
+  /* Scroll reveal: how long each block takes to stand up. Tweak freely. */
+  --reveal-duration: 200ms;
+  /* How far back each block lies before it stands (90deg would be flat). */
+  --reveal-tilt: 80deg;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -60,6 +65,12 @@
 html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
 }
 
 body {
@@ -472,6 +483,54 @@ a:hover {
   font-size: var(--step-1);
 }
 
+/* Sections on the home page */
+
+.section {
+  scroll-margin-top: var(--space-2);
+}
+
+.section-header {
+  max-width: var(--measure);
+  margin-bottom: var(--space-4);
+}
+
+.subsection {
+  margin-top: var(--space-5);
+}
+
+/*
+  Scroll reveal. Each [data-reveal] block lies back, hinged at its bottom edge, and stands up
+  when RevealOnScroll marks it .is-revealed. Only applies when the inline script has set .js,
+  so the page reads normally without JavaScript.
+*/
+@media (prefers-reduced-motion: no-preference) {
+  .js [data-reveal] {
+    opacity: 0;
+    transform: perspective(900px) rotateX(var(--reveal-tilt));
+    transform-origin: 50% 100%;
+    transition:
+      transform var(--reveal-duration) cubic-bezier(0.2, 0.7, 0.3, 1),
+      opacity var(--reveal-duration) ease-out;
+  }
+
+  .js [data-reveal].is-revealed {
+    opacity: 1;
+    transform: none;
+  }
+
+  /* Failsafe: if the script that reveals blocks never starts, show everything after 2s. */
+  .js:not(.reveal-ready) [data-reveal] {
+    animation: reveal-failsafe 0s 2s forwards;
+  }
+}
+
+@keyframes reveal-failsafe {
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 /* Experience */
 
 .timeline {
@@ -503,7 +562,10 @@ a:hover {
   padding-bottom: 0;
 }
 
-.employer h2 {
+.employer-name {
+  font-size: var(--step-2);
+  font-weight: 750;
+  letter-spacing: -0.015em;
   margin-bottom: var(--space-1);
 }
 
@@ -522,6 +584,12 @@ a:hover {
   margin-top: var(--space-3);
 }
 
+.role h4 {
+  font-size: var(--step-1);
+  font-weight: 650;
+  margin: 0 0 var(--space-1);
+}
+
 .role-dates {
   color: var(--muted);
   font-size: var(--step--1);
@@ -536,6 +604,11 @@ a:hover {
 
 .role-highlights li + li {
   margin-top: 0.4rem;
+}
+
+.subsection h3 {
+  font-size: var(--step-1);
+  margin-bottom: var(--space-2);
 }
 
 .skills {
@@ -595,7 +668,7 @@ a:hover {
   gap: var(--space-1) var(--space-3);
 }
 
-.project-head h2 {
+.project-head h3 {
   font-size: var(--step-1);
   margin-bottom: var(--space-1);
 }

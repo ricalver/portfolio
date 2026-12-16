@@ -16,13 +16,38 @@ The second command downloads the browsers Playwright drives. Firefox may be bloc
 
 ## 2. Look at the site
 
+### In Docker (recommended)
+
+```powershell
+pnpm dev:docker
+```
+
+Open <http://localhost:3000>. The first start takes about a minute while the container installs packages; watch it with `pnpm dev:docker:logs` until it prints `Ready`. Edits you save in Windows reload in the browser within a few seconds. Stop it with:
+
+```powershell
+pnpm dev:docker:down
+```
+
+| Command                                          | What it does                                                  |
+| ------------------------------------------------ | ------------------------------------------------------------- |
+| `pnpm dev:docker:logs`                           | Follow the dev server output (Ctrl+C to stop following)       |
+| `docker compose -f compose.dev.yaml restart web` | Restart the dev server                                        |
+| `docker compose -f compose.dev.yaml down -v`     | Stop it and delete its package volumes, for a clean reinstall |
+| `docker compose -f compose.dev.yaml exec web sh` | A shell inside the container                                  |
+
+The container polls for file changes, because change events from a Windows folder do not reach Docker. That is also why it runs the dev server with webpack rather than Turbopack.
+
+### Without Docker
+
 ```powershell
 pnpm dev
 ```
 
-Open <http://localhost:3000>. Edits reload in the browser. Stop with Ctrl+C.
+Same URL. Only one of the two can use port 3000 at a time.
 
-To see the production build, the one the tests and the Docker image use:
+### The production build
+
+The tests and the Docker image use the production build:
 
 ```powershell
 pnpm build
@@ -32,7 +57,18 @@ pnpm build
 pnpm --filter @portfolio/web start:standalone
 ```
 
-That serves on <http://localhost:3000>. Switch your OS between light and dark mode to see both themes.
+Switch your OS between light and dark mode to see both themes, and turn on "reduce motion" (Windows: Settings, Accessibility, Visual effects, Animation effects off) to see the page without the scroll animation.
+
+### Tweaking the scroll animation
+
+Each block marked `data-reveal` lies back and stands up as it scrolls into view. Two variables at the top of `apps/web/app/globals.css` control it:
+
+| Variable            | Default | Effect                                  |
+| ------------------- | ------- | --------------------------------------- |
+| `--reveal-duration` | `200ms` | How long a block takes to stand up      |
+| `--reveal-tilt`     | `80deg` | How far back it lies first (90 is flat) |
+
+Save the file and reload the page. You can also try values live: in the browser dev tools, select `<html>` and edit the variable under Styles. If you change the default, update the `200` in `tests/e2e/site/reveal.spec.ts` too, or that test will tell you.
 
 ## 3. Unit tests (Vitest and Testing Library)
 
@@ -75,7 +111,7 @@ pnpm build
 | `pnpm e2e --project=chromium --debug contact`                                 | Opens the inspector and pauses on each step                                    |
 | `pnpm --filter @portfolio/e2e exec playwright show-report`                    | The HTML report from the last run                                              |
 | `pnpm --filter @portfolio/e2e exec playwright show-trace <path to trace.zip>` | Replays a failed test; the path is printed in the failure output               |
-| `pnpm --filter @portfolio/e2e exec playwright codegen http://localhost:3000`  | Records your clicks as test code (run `pnpm dev` first)                        |
+| `pnpm --filter @portfolio/e2e exec playwright codegen http://localhost:3000`  | Records your clicks as test code (start the dev server first)                  |
 
 Codegen is good for finding locators, but rewrite what it records in the house style before committing: role and label locators, no fixed waits, shared setup in fixtures. See `.claude/skills/playwright-tests/SKILL.md`.
 
@@ -93,7 +129,8 @@ Some exercises to try:
 
 1. Break something on purpose, for example change "Send message" to "Submit" in `apps/web/components/ContactForm.tsx`. Rebuild, run `pnpm e2e contact`, read the failure, then open its trace.
 2. In UI mode, pick "an empty submit shows each error beside its field" and step through it with the DOM snapshot open.
-3. Write a new test in `tests/e2e/site/` that checks the Experience page lists StackPath before Cisco. Run it alone with `--grep`.
+3. Open `tests/e2e/site/reveal.spec.ts` in UI mode and watch the last project stand up when the test scrolls to it.
+4. Write a new test in `tests/e2e/site/` that checks the Experience section lists StackPath before Cisco. Run it alone with `--grep`.
 
 ## 5. Visual tests and the full CI run (Docker)
 

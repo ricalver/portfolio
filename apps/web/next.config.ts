@@ -5,6 +5,13 @@ const nextConfig: NextConfig = {
   output: 'standalone',
   poweredByHeader: false,
   reactStrictMode: true,
+  // Experience and Projects moved onto the home page; keep old links working.
+  async redirects() {
+    return [
+      { source: '/experience', destination: '/#experience', permanent: false },
+      { source: '/projects', destination: '/#projects', permanent: false },
+    ];
+  },
 };
 
 export default nextConfig;

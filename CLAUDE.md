@@ -15,6 +15,7 @@ All commands run from the repo root. On Windows use PowerShell; `make` is option
 ```sh
 pnpm install        # also installs git hooks (lefthook)
 pnpm dev            # Next.js dev server on :3000
+pnpm dev:docker     # same, in Docker with hot reload (compose.dev.yaml); the owner reviews design here
 pnpm check          # lint, typecheck, unit tests, build: run before saying a change is done
 pnpm e2e            # Playwright against the production build (run pnpm build first)
 pnpm e2e:docker     # Playwright in the CI Linux image; add --update-snapshots to refresh visuals

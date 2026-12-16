@@ -3,7 +3,7 @@ import { site } from '@/lib/site';
 import { SiteFooter } from './SiteFooter';
 import { SiteHeader } from './SiteHeader';
 
-vi.mock('next/navigation', () => ({ usePathname: () => '/projects' }));
+vi.mock('next/navigation', () => ({ usePathname: () => '/contact' }));
 
 describe('SiteHeader', () => {
   it('links home, each section and the source repo', () => {
@@ -22,10 +22,20 @@ describe('SiteHeader', () => {
     ).toEqual(['Experience', 'Projects', 'Contact']);
   });
 
-  it('marks only the current section', () => {
+  it('points Experience and Projects at home page sections', () => {
     render(<SiteHeader />);
-    expect(screen.getByRole('link', { name: 'Projects' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('link', { name: 'Experience' })).toHaveAttribute(
+      'href',
+      '/#experience',
+    );
+    expect(screen.getByRole('link', { name: 'Projects' })).toHaveAttribute('href', '/#projects');
+  });
+
+  it('marks only the current page, never a section link', () => {
+    render(<SiteHeader />);
+    expect(screen.getByRole('link', { name: 'Contact' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('link', { name: 'Experience' })).not.toHaveAttribute('aria-current');
+    expect(screen.getByRole('link', { name: 'Projects' })).not.toHaveAttribute('aria-current');
   });
 });
 

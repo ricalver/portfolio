@@ -1,18 +1,12 @@
-import type { Metadata } from 'next';
 import { site } from '@/lib/site';
 
-export const metadata: Metadata = {
-  title: 'Projects',
-  description: 'This portfolio repo, its test suite, and the browser SIP phone coming next.',
-};
-
-const projects = [
+export const projects = [
   {
     id: 'portfolio',
     name: 'This portfolio and its test suite',
     status: 'Live',
-    body: 'A Next.js site in a pnpm monorepo. Every change runs lint, type checks, Vitest unit tests, Playwright end-to-end tests on Chromium, Firefox, WebKit and a phone viewport, an axe accessibility gate and visual comparisons.',
-    link: { href: site.repoUrl, label: 'Source on GitHub' },
+    body: 'A Next.js site in a pnpm monorepo. Every change runs lint, type checks, Vitest unit tests, Playwright end-to-end tests on Chromium, Firefox, WebKit and two phones, an axe accessibility gate and visual comparisons.',
+    link: { href: site.repoUrl, label: 'Read the source on GitHub' },
   },
   {
     id: 'sip-phone',
@@ -30,11 +24,11 @@ const projects = [
   },
 ] as const;
 
-export default function ProjectsPage() {
+export function ProjectsSection() {
   return (
-    <div className="shell page">
-      <header className="page-header">
-        <h1>Projects</h1>
+    <section id="projects" className="shell band section" aria-labelledby="projects-title">
+      <header className="section-header" data-reveal>
+        <h2 id="projects-title">Projects</h2>
         <p className="lede">
           The repo behind this site is the project. It grows in milestones, and each one adds a
           capability and the tests that prove it.
@@ -43,9 +37,9 @@ export default function ProjectsPage() {
 
       <ul className="project-list">
         {projects.map((project) => (
-          <li key={project.id} className="project">
+          <li key={project.id} className="project" data-reveal>
             <div className="project-head">
-              <h2 id={`${project.id}-title`}>{project.name}</h2>
+              <h3 id={`${project.id}-title`}>{project.name}</h3>
               <p className={`status status-${project.status.toLowerCase()}`}>
                 <span className="status-dot" aria-hidden="true" />
                 {project.status}
@@ -60,6 +54,6 @@ export default function ProjectsPage() {
           </li>
         ))}
       </ul>
-    </div>
+    </section>
   );
 }

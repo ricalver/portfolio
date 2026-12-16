@@ -1,30 +1,26 @@
-import type { Metadata } from 'next';
 import { education, experience, formatYearMonth, skills, summary } from '@/lib/resume';
 
-export const metadata: Metadata = {
-  title: 'Experience',
-  description: 'Fourteen years of QA automation across SIP, WebRTC, IVR and CDN platforms.',
-};
-
-export default function ExperiencePage() {
+export function ExperienceSection() {
   return (
-    <div className="shell page">
-      <header className="page-header">
-        <h1>Experience</h1>
+    <section id="experience" className="shell band section" aria-labelledby="experience-title">
+      <header className="section-header" data-reveal>
+        <h2 id="experience-title">Experience</h2>
         <p className="lede">{summary}</p>
       </header>
 
       <ol className="timeline" aria-label="Employers, most recent first">
         {experience.map((employer) => (
           <li key={employer.id} className="employer">
-            <h2 id={employer.id}>
-              {employer.company}
-              {employer.note ? <span className="employer-note"> ({employer.note})</span> : null}
-            </h2>
-            <p className="employer-summary">{employer.summary}</p>
+            <div data-reveal>
+              <h3 id={employer.id} className="employer-name">
+                {employer.company}
+                {employer.note ? <span className="employer-note"> ({employer.note})</span> : null}
+              </h3>
+              <p className="employer-summary">{employer.summary}</p>
+            </div>
             {employer.roles.map((role) => (
-              <article key={`${role.title}-${role.start}`} className="role">
-                <h3>{role.title}</h3>
+              <article key={`${role.title}-${role.start}`} className="role" data-reveal>
+                <h4>{role.title}</h4>
                 <p className="role-dates">
                   <time dateTime={role.start}>{formatYearMonth(role.start)}</time>
                   {' to '}
@@ -41,11 +37,13 @@ export default function ExperiencePage() {
         ))}
       </ol>
 
-      <section className="band" aria-labelledby="skills-title">
-        <h2 id="skills-title">Skills</h2>
-        <dl className="skills">
+      <div className="subsection">
+        <h3 id="skills-title" data-reveal>
+          Skills
+        </h3>
+        <dl className="skills" aria-labelledby="skills-title">
           {skills.map((group) => (
-            <div key={group.group} className="skill-group">
+            <div key={group.group} className="skill-group" data-reveal>
               <dt>{group.group}</dt>
               <dd>
                 <ul className="tag-list">
@@ -57,15 +55,15 @@ export default function ExperiencePage() {
             </div>
           ))}
         </dl>
-      </section>
+      </div>
 
-      <section className="band" aria-labelledby="education-title">
-        <h2 id="education-title">Education</h2>
+      <div className="subsection" data-reveal>
+        <h3 id="education-title">Education</h3>
         <p>
           {education.degree}, {education.school},{' '}
           <time dateTime={education.graduated}>{formatYearMonth(education.graduated)}</time>.
         </p>
-      </section>
-    </div>
+      </div>
+    </section>
   );
 }

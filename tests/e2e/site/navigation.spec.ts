@@ -1,4 +1,12 @@
-import { expect, githubUrl, linkedinUrl, repoUrl, sitePages, test } from '../fixtures';
+import {
+  expect,
+  githubUrl,
+  homeSections,
+  linkedinUrl,
+  repoUrl,
+  sitePages,
+  test,
+} from '../fixtures';
 
 test.describe('site navigation @smoke', () => {
   for (const sitePage of sitePages) {
@@ -32,23 +40,45 @@ test.describe('site navigation @smoke', () => {
     });
   }
 
-  test('main navigation reaches each page and marks the current one', async ({ page }) => {
-    await page.goto('/');
+  test('header links scroll to each home page section', async ({ page }) => {
+    await page.goto('/contact');
     const mainNav = page.getByRole('navigation', { name: 'Main' });
 
-    for (const sitePage of sitePages.filter((p) => p.path !== '/')) {
-      const link = mainNav.getByRole('link', { name: new RegExp(`^${sitePage.name}$`, 'i') });
-      await link.click();
-      await expect(page).toHaveURL(sitePage.path);
-      await expect(page.getByRole('heading', { level: 1 })).toHaveText(sitePage.heading);
-      await expect(link).toHaveAttribute('aria-current', 'page');
-      await expect(mainNav.locator('[aria-current="page"]')).toHaveCount(1);
+    for (const section of homeSections) {
+      await mainNav.getByRole('link', { name: section.link, exact: true }).click();
+      await expect(page).toHaveURL(`/#${section.id}`);
+      await expect(
+        page.getByRole('heading', { level: 2, name: section.heading, exact: true }),
+      ).toBeInViewport();
     }
+  });
+
+  test('Contact is marked as the current page only on /contact', async ({ page }) => {
+    const mainNav = page.getByRole('navigation', { name: 'Main' });
+    await page.goto('/');
+    await expect(mainNav.locator('[aria-current="page"]')).toHaveCount(0);
+
+    await mainNav.getByRole('link', { name: 'Contact' }).click();
+    await expect(page).toHaveURL('/contact');
+    await expect(mainNav.getByRole('link', { name: 'Contact' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
 
     await page.getByRole('link', { name: 'Richard Calvert' }).click();
     await expect(page).toHaveURL('/');
     await expect(mainNav.locator('[aria-current="page"]')).toHaveCount(0);
   });
+
+  for (const section of homeSections) {
+    test(`the old /${section.id} address lands on its section`, async ({ page }) => {
+      await page.goto(`/${section.id}`);
+      await expect(page).toHaveURL(`/#${section.id}`);
+      await expect(
+        page.getByRole('heading', { level: 2, name: section.heading, exact: true }),
+      ).toBeInViewport();
+    });
+  }
 
   test('skip link moves focus to the main content', async ({ page, browserName, isMobile }) => {
     test.skip(isMobile, 'Skip links are a keyboard feature; phones have no Tab key.');
@@ -56,7 +86,7 @@ test.describe('site navigation @smoke', () => {
     // Playwright WebKit build follows that default on every platform.
     test.skip(browserName === 'webkit', 'WebKit does not Tab to links by default.');
 
-    await page.goto('/experience');
+    await page.goto('/contact');
     await page.keyboard.press('Tab');
     const skip = page.getByRole('link', { name: 'Skip to content' });
     await expect(skip).toBeFocused();
