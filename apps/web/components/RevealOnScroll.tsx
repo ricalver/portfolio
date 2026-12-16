@@ -79,6 +79,13 @@ export function readRevealLines(): RevealLines {
  * `--reveal-start` and `--reveal-end` where it starts and stops rising).
  * Marks <html> with `reveal-ready` so the CSS failsafe knows the script is running.
  *
+ * A block can name a hinge: a direct child marked `data-reveal-hinge`. The block then rises
+ * in step with that child, not its own full height, but still pivots on its own bottom edge.
+ * Each company box uses its name and summary as the hinge, so the whole box stands up with the
+ * company name while the roles inside it rise on their own after. (Pivoting on the hinge
+ * instead would swing the rest of a tall box towards the viewer, where the perspective blows
+ * it up far wider than the screen.)
+ *
  * Positions come from the page layout (`offsetTop`, `offsetHeight`), not from
  * `getBoundingClientRect` or an IntersectionObserver: both of those see the tilted, squashed
  * box, so the progress would feed back on itself.
@@ -98,8 +105,10 @@ export function RevealOnScroll() {
       const viewportHeight = window.innerHeight;
       const lines = readRevealLines();
       for (const block of blocks) {
-        const top = layoutTop(block) - window.scrollY;
-        const progress = revealProgress(top, block.offsetHeight, viewportHeight, lines);
+        const hinge = block.querySelector<HTMLElement>(':scope > [data-reveal-hinge]');
+        const measured = hinge ?? block;
+        const top = layoutTop(measured) - window.scrollY;
+        const progress = revealProgress(top, measured.offsetHeight, viewportHeight, lines);
         block.style.setProperty('--reveal-progress', progress.toFixed(3));
       }
     };

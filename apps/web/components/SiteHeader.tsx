@@ -7,6 +7,7 @@
 import Link from 'next/link';
 import { site } from '@/lib/site';
 import { ColorPickers } from './ColorPickers';
+import { HeaderHeight } from './HeaderHeight';
 import { NavLinks } from './NavLinks';
 
 /**
@@ -26,6 +27,7 @@ export function SiteHeader() {
         <div className="header-tools">
           <ColorPickers />
         </div>
+        <HeaderHeight />
       </div>
     </header>
   );

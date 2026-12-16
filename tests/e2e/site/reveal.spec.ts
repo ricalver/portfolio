@@ -42,12 +42,15 @@ function opacity(locator: Locator) {
 /**
  * Scrolls so the block is `share` of the way through its rise: 0 puts its top edge on the
  * start line (`--reveal-start`), 1 puts its bottom edge on the end line (`--reveal-end`).
- * Mirrors the site's own formula, including the cap for blocks too tall to fit. Uses layout
+ * Mirrors the site's own formula, including the cap for blocks too tall to fit, and a block
+ * with a hinge child (a company box) is measured by its hinge, as the site does. Uses layout
  * offsets, which ignore the block's tilt.
  */
 async function enter(block: Locator, share: number) {
   await block.evaluate((element, by) => {
-    const target = element as HTMLElement;
+    const target =
+      element.querySelector<HTMLElement>(':scope > [data-reveal-hinge]') ??
+      (element as HTMLElement);
     let top = 0;
     for (let node: HTMLElement | null = target; node;) {
       top += node.offsetTop;
@@ -60,6 +63,11 @@ async function enter(block: Locator, share: number) {
     const distance = Math.min(startY - endY + target.offsetHeight, startY);
     window.scrollTo({ top: top - startY + distance * by, behavior: 'instant' });
   }, share);
+}
+
+/** The first company box on the timeline (StackPath). */
+function firstCompanyBox(page: Page) {
+  return page.locator('.employer-card').first();
 }
 
 /** Resolves after the browser has drawn two more frames, so any pending update has run. */
@@ -101,6 +109,50 @@ test.describe('scroll reveal', () => {
         await expect.poll(() => opacity(block)).toBeCloseTo(share, 1);
       });
     }
+  });
+
+  /**
+   * Steps:
+   * 1. Open the home page at the top, with the blocks below the fold lying back.
+   * 2. Check the page is no wider than the window, so it cannot scroll sideways.
+   *
+   * Regression: WebKit counted the tilted blocks' projected size as page width, and the
+   * iPhone page could be dragged sideways by 200px.
+   */
+  test('tilted blocks never make the page scroll sideways', async ({ page }) => {
+    for (const top of [0, 2000]) {
+      await page.evaluate((y) => window.scrollTo({ top: y, behavior: 'instant' }), top);
+      await nextFrames(page);
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+      ).toBe(true);
+    }
+  });
+
+  /**
+   * Steps (on the first company box, StackPath):
+   * 1. Scroll so the company name and summary (the box's hinge) are half way in.
+   * 2. Check the whole box is half way up, while the name inside has no tilt of its own
+   *    (opacity 1): the name rides on the box instead of rising separately.
+   * 3. Check the tilted box does not make the page wider than the window.
+   * 4. Scroll the name all the way in and check the box is upright.
+   */
+  test('a company box stands up with its name', async ({ page }) => {
+    const box = firstCompanyBox(page);
+    const name = box.getByRole('heading', { level: 3 });
+
+    await enter(box, 0.5);
+    await expect.poll(() => opacity(box)).toBeCloseTo(0.5, 1);
+    expect(await opacity(name)).toBe(1);
+
+    // The tilted box must not spill past the sides of the window (it once did on Pixel 7,
+    // when it pivoted on the name and the rest of the box swung out towards the viewer).
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true);
+
+    await enter(box, 1);
+    await expect.poll(() => opacity(box)).toBeCloseTo(1, 2);
   });
 
   /**

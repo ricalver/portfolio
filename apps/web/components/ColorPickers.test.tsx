@@ -168,27 +168,30 @@ describe('ColorPickers', () => {
     }
   });
 
-  it('has a dark mode toggle beside the pickers that starts off in light mode', () => {
+  it('has a dark mode switch before the pickers that starts off in light mode', () => {
     render(<ColorPickers />);
-    expect(screen.getByRole('button', { name: 'Dark mode' })).toHaveAttribute(
-      'aria-pressed',
+    expect(screen.getByRole('switch', { name: 'Dark mode' })).toHaveAttribute(
+      'aria-checked',
       'false',
     );
+    // First in the row, so it sits to the left of the two colour buttons.
+    const row = screen.getByRole('switch', { name: 'Dark mode' }).parentElement!;
+    expect(row.firstElementChild).toBe(screen.getByRole('switch', { name: 'Dark mode' }));
   });
 
   it('switches to dark mode and back, and remembers the choice', async () => {
     const user = userEvent.setup();
     render(<ColorPickers />);
-    const toggle = screen.getByRole('button', { name: 'Dark mode' });
+    const toggle = screen.getByRole('switch', { name: 'Dark mode' });
 
     await user.click(toggle);
     expect(root.dataset.theme).toBe('dark');
-    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    expect(toggle).toHaveAttribute('aria-checked', 'true');
     expect(localStorage.getItem(themeKey)).toBe('dark');
 
     await user.click(toggle);
     expect(root.dataset.theme).toBe('light');
-    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    expect(toggle).toHaveAttribute('aria-checked', 'false');
   });
 
   it('applies a mode saved on an earlier visit', () => {
@@ -203,18 +206,18 @@ describe('ColorPickers', () => {
     render(<ColorPickers />);
     expect(root.style.getPropertyValue('--paper')).toBe('#dbeafe');
 
-    await user.click(screen.getByRole('button', { name: 'Dark mode' }));
+    await user.click(screen.getByRole('switch', { name: 'Dark mode' }));
     expect(root.style.getPropertyValue('--paper')).toBe(toHex(flipLightness(parseHex('#dbeafe')!)));
     expect(root.style.getPropertyValue('color-scheme')).toBe('dark');
 
-    await user.click(screen.getByRole('button', { name: 'Dark mode' }));
+    await user.click(screen.getByRole('switch', { name: 'Dark mode' }));
     expect(root.style.getPropertyValue('--paper')).toBe('#dbeafe');
   });
 
   it('keeps a colour picked in dark mode for dark mode only', async () => {
     const user = userEvent.setup();
     render(<ColorPickers />);
-    await user.click(screen.getByRole('button', { name: 'Dark mode' }));
+    await user.click(screen.getByRole('switch', { name: 'Dark mode' }));
     await user.click(screen.getByRole('button', { name: background.label }));
     pick(document.querySelector('hex-color-picker')!, '#2a0a3a');
 

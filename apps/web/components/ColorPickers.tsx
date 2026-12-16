@@ -189,10 +189,10 @@ export function ColorPickers() {
 
   return (
     <div className="color-pickers">
+      <ThemeToggle />
       {colorTargets.map((target) => (
         <ColorPicker key={target.id} target={target} />
       ))}
-      <ThemeToggle />
     </div>
   );
 }
@@ -203,9 +203,9 @@ function subscribeTheme(onChange: () => void): () => void {
 }
 
 /**
- * The light/dark mode toggle: a button that is pressed in dark mode. Switching mode keeps
- * the visitor's picked colours (see the file summary) and is remembered in localStorage.
- * Until it is first pressed, the page follows the system setting.
+ * The light/dark mode switch: a left-right switch (sun on the left, moon on the right) that is
+ * on in dark mode. Switching mode keeps the visitor's picked colours (see the file summary) and
+ * is remembered in localStorage. Until it is first used, the page follows the system setting.
  */
 export function ThemeToggle() {
   const theme = useSyncExternalStore(subscribeTheme, currentTheme, () => 'light' as const);
@@ -222,22 +222,21 @@ export function ThemeToggle() {
   return (
     <button
       type="button"
-      className="swatch-button theme-toggle"
+      role="switch"
+      className="theme-switch"
       aria-label="Dark mode"
+      aria-checked={dark}
       title={dark ? 'Switch to light mode' : 'Switch to dark mode'}
-      aria-pressed={dark}
       onClick={toggle}
     >
-      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-        {dark ? (
-          <>
-            <circle cx="12" cy="12" r="4" />
-            <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
-          </>
-        ) : (
-          <path d="M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a7 7 0 0 0 11 11Z" />
-        )}
+      <svg className="theme-switch-sun" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <circle cx="12" cy="12" r="4" />
+        <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
       </svg>
+      <svg className="theme-switch-moon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <path d="M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a7 7 0 0 0 11 11Z" />
+      </svg>
+      <span className="theme-switch-knob" />
     </button>
   );
 }

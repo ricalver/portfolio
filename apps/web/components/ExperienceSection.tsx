@@ -21,8 +21,10 @@ export function ExperienceSection() {
       <ol className="timeline" aria-label="Employers, most recent first">
         {experience.map((employer) => (
           <li key={employer.id} className="employer">
-            <div className="employer-card">
-              <div data-reveal>
+            {/* The box rises as one with its name: the name is the hinge, the roles inside
+                rise on their own once the box is up. */}
+            <div className="employer-card" data-reveal>
+              <div data-reveal-hinge>
                 <h3 id={employer.id} className="employer-name">
                   {employer.company}
                   {employer.note ? <span className="employer-note"> ({employer.note})</span> : null}

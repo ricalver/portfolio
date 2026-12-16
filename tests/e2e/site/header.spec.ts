@@ -126,23 +126,29 @@ test.describe('header', () => {
 
   /**
    * Steps:
-   * 1. Start in light mode and press "Dark mode"; check it reports itself as pressed.
+   * 1. Start in light mode, check the "Dark mode" switch sits left of the colour pickers, then
+   *    switch it on and check it reports itself as on.
    * 2. Check the page background is the dark palette's (#0d141c).
    * 3. Reload and check dark mode stayed.
    * 4. Press it again and check the light palette's background (#f4f6f9) is back.
    */
   test('the dark mode toggle switches palettes and is remembered', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'light' });
-    const toggle = page.getByRole('button', { name: 'Dark mode' });
-    await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    const toggle = page.getByRole('switch', { name: 'Dark mode' });
+    await expect(toggle).toHaveAttribute('aria-checked', 'false');
+    const [switchBox, pickerBox] = await Promise.all([
+      toggle.boundingBox(),
+      page.getByRole('button', { name: 'Background colour' }).boundingBox(),
+    ]);
+    expect(switchBox!.x + switchBox!.width).toBeLessThanOrEqual(pickerBox!.x);
 
     await toggle.click();
-    await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    await expect(toggle).toHaveAttribute('aria-checked', 'true');
     await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(13, 20, 28)');
 
     await page.reload();
     await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(13, 20, 28)');
-    await page.getByRole('button', { name: 'Dark mode' }).click();
+    await page.getByRole('switch', { name: 'Dark mode' }).click();
     await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(244, 246, 249)');
   });
 
@@ -159,7 +165,7 @@ test.describe('header', () => {
     await expect.poll(() => rootVariable(page, '--paper')).toBe('#dbeafe');
     await page.keyboard.press('Escape');
 
-    await page.getByRole('button', { name: 'Dark mode' }).click();
+    await page.getByRole('switch', { name: 'Dark mode' }).click();
     const dark = await rootVariable(page, '--paper');
     expect(dark).not.toBe('#dbeafe');
     expect(dark).not.toBe('#0d141c');
@@ -172,7 +178,7 @@ test.describe('header', () => {
     expect(b).toBeGreaterThan(g);
     expect(await contrastOf(page, 'body')).toBeGreaterThanOrEqual(4.5);
 
-    await page.getByRole('button', { name: 'Dark mode' }).click();
+    await page.getByRole('switch', { name: 'Dark mode' }).click();
     await expect.poll(() => rootVariable(page, '--paper')).toBe('#dbeafe');
   });
 });
