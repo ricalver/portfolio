@@ -75,3 +75,97 @@ describe('readContactForm', () => {
     expect(readContactForm(form)).toEqual({ name: 'Jane', email: '', message: '' });
   });
 });
+
+// Injection guards. Each payload is a classic way to smuggle something through a contact form.
+// These tests cover validation only; how the server encodes output is the security suite's job.
+describe('injection guards', () => {
+  it.each([
+    ['CRLF header injection', 'Jane\r\nBcc: victim@example.com'],
+    ['bare line feed', 'Jane\nSmith'],
+    ['HTML tag', '<b>Jane</b>'],
+    ['script tag', '<script>alert(1)</script>'],
+    ['SQL fragment', "Robert'); DROP TABLE students;--"],
+    ['template expression', '{{7*7}}'],
+    ['null byte', 'Jane\u0000Smith'],
+    ['zero-width space', 'Jane​Smith'],
+    ['right-to-left override', 'Jane‮txt.exe'],
+    ['digits', 'Agent 47'],
+    ['only punctuation', "'-."],
+  ])('rejects a name with a %s', (_label, name) => {
+    const result = parseContact({ ...valid, name });
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(Object.keys(result.errors)).toEqual(['name']);
+  });
+
+  it.each([
+    'Jane Smith',
+    'Seán O’Brien',
+    "D'Arcy Smith-Jones",
+    'José Núñez',
+    'Zoë Brontë',
+    'Martin Luther King Jr.',
+    '李小龙',
+    'Øyvind Ågren',
+    'Nguyễn Văn An',
+  ])('accepts the real name %j', (name) => {
+    expect(parseContact({ ...valid, name }).ok).toBe(true);
+  });
+
+  it('treats a name typed with a combining accent the same as the precomposed one', () => {
+    const combining = parseContact({ ...valid, name: 'José' });
+    expect(combining).toEqual({ ok: true, data: { ...valid, name: 'José' } });
+  });
+
+  it.each([
+    ['CRLF header injection', 'jane@example.com\r\nBcc: victim@example.com'],
+    ['line feed', 'jane@example.com\nCc: victim@example.com'],
+    ['two addresses', 'jane@example.com, victim@example.com'],
+    ['display name', 'Jane <jane@example.com>'],
+    ['angle brackets', '<jane@example.com>'],
+    ['null byte', 'jane\u0000@example.com'],
+    ['script tag', '<script>@example.com'],
+    ['quoted local part', '"jane smith"@example.com'],
+  ])('rejects an email with a %s', (_label, email) => {
+    const result = parseContact({ ...valid, email });
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(Object.keys(result.errors)).toEqual(['email']);
+  });
+
+  it.each([
+    ['script tag', 'Hello <script>alert(1)</script> there'],
+    ['image with onerror', 'Look <img src=x onerror=alert(1)> here'],
+    ['link', 'Visit <a href="https://example.com">this</a> please'],
+    ['closing tag', 'Text that ends badly </div>'],
+    ['HTML comment', 'Hidden <!-- comment --> words here'],
+    ['null byte', 'A message with a \u0000 null byte'],
+    ['escape character', 'Colour \u001b[31mred\u001b[0m text in a terminal'],
+    ['right-to-left override', 'Invoice attached: report‮fdp.exe'],
+    ['left-to-right isolate', 'Some text ⁦hidden⁩ here'],
+  ])('rejects a message with a %s', (_label, message) => {
+    const result = parseContact({ ...valid, message });
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(Object.keys(result.errors)).toEqual(['message']);
+  });
+
+  it.each([
+    ['line breaks and tabs', 'Hi Richard,\r\n\r\nWe have a role.\n\tThanks!'],
+    ['a heart', 'I <3 your test suite, can we talk?'],
+    ['maths', 'If 2 < 3 and 5 > 4, we should talk.'],
+    ['SQL as text', "Our stack runs SELECT * FROM jobs WHERE role = 'SDET'; interested?"],
+    ['a plain URL', 'Details at https://example.com/jobs/123 if you want them.'],
+    ['emoji', 'Great site 👏 let us talk about a role.'],
+  ])('accepts a message with %s', (_label, message) => {
+    expect(parseContact({ ...valid, message }).ok).toBe(true);
+  });
+
+  it('explains how to fix an HTML message', () => {
+    const result = parseContact({ ...valid, message: 'Hello <b>there</b> friend' });
+    expect(result).toEqual({
+      ok: false,
+      errors: { message: 'Remove HTML tags such as <b> or <a>; send plain text.' },
+    });
+  });
+});

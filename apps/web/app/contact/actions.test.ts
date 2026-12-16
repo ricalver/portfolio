@@ -1,4 +1,5 @@
 import { delivery } from '@/lib/contact/deliver';
+import { parseContact } from '@/lib/contact/schema';
 import { sendMessage } from './actions';
 
 function form(values: Record<string, string>) {
@@ -62,5 +63,40 @@ describe('sendMessage keeps what the visitor typed', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const state = await sendMessage({ status: 'idle' }, form(valid));
     expect(state).toEqual({ status: 'failed', values: valid });
+  });
+});
+
+// The form and the server action share one schema, so a payload the browser rejects must be
+// rejected by the server with the same message, and the other way round. This is the check that
+// someone bypassing the form (curl, a disabled script) gets no further than a visitor would.
+describe('client and server validation agree', () => {
+  const payloads = [
+    { name: 'Jane\r\nBcc: victim@example.com' },
+    { name: '<b>Jane</b>' },
+    { name: 'Jane‮txt.exe' },
+    { email: 'jane@example.com\r\nBcc: victim@example.com' },
+    { email: 'Jane <jane@example.com>' },
+    { message: 'Hello <script>alert(1)</script> there' },
+    { message: 'Invoice attached: report‮fdp.exe' },
+    { message: 'A message with a \u0000 null byte' },
+    { message: 'I <3 your test suite, can we talk?' },
+    { name: 'Seán O’Brien' },
+  ];
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it.each(payloads)('agrees on %j', async (override) => {
+    vi.spyOn(delivery, 'send').mockResolvedValue();
+    const input = { ...valid, ...override };
+    const client = parseContact(input);
+    const server = await sendMessage({ status: 'idle' }, form(input));
+
+    if (client.ok) {
+      expect(server).toEqual({ status: 'sent' });
+    } else {
+      expect(server).toMatchObject({ status: 'invalid', errors: client.errors });
+    }
   });
 });

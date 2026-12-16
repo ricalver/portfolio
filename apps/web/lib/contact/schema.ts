@@ -1,23 +1,51 @@
 import { z } from 'zod';
 
-// One schema, used by the form for instant feedback and by the server action as the source of truth.
+/** Field limits, shared by the form, the server action and the tests. */
+export const contactLimits = { name: 100, email: 254, message: 5000, messageMin: 10 } as const;
+
+// Injection guards. These are validation only: output encoding and header handling on the server
+// (M1b) are the real defence, and the security suite (M3) checks those.
+
+/** Letters and marks from any script, plus space, ' and \u2019 apostrophes, period and hyphen. */
+const namePattern = /^[\p{L}\p{M}](?:[\p{L}\p{M} '\u2019.-]*[\p{L}\p{M}.])?$/u;
+
+/** C0 control characters and DEL, except tab, line feed and carriage return. */
+const controlChars = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/;
+
+/** Bidirectional overrides and isolates, which can make text read differently from what it is. */
+const bidiControls = /[\u202A-\u202E\u2066-\u2069]/;
+
+/** Anything shaped like an HTML tag or comment: <b>, </p>, <img src=x>, <!-- -->. */
+const htmlTag = /<\s*\/?\s*[a-z!][^>]*>/i;
+
+// One schema, used by the form for instant feedback and by the server action as the source of
+// truth, so the client and the server can never disagree about what is valid.
 export const contactSchema = z.object({
   name: z
     .string()
     .trim()
+    .normalize('NFC')
     .min(1, 'Enter your name.')
-    .max(100, 'Keep your name under 100 characters.'),
+    .max(contactLimits.name, `Keep your name under ${contactLimits.name} characters.`)
+    .regex(namePattern, 'Use letters, spaces, hyphens, apostrophes and periods only.'),
   email: z
     .string()
     .trim()
     .min(1, 'Enter your email address so I can reply.')
-    .max(254, 'That email address is too long.')
+    .max(contactLimits.email, 'That email address is too long.')
     .pipe(z.email('Enter an email address like name@example.com.')),
   message: z
     .string()
     .trim()
-    .min(10, 'Write at least 10 characters.')
-    .max(5000, 'Keep your message under 5,000 characters.'),
+    .normalize('NFC')
+    .min(contactLimits.messageMin, `Write at least ${contactLimits.messageMin} characters.`)
+    .max(contactLimits.message, 'Keep your message under 5,000 characters.')
+    .refine((value) => !controlChars.test(value), 'Remove hidden control characters.')
+    .refine((value) => !bidiControls.test(value), 'Remove hidden text direction characters.')
+    .refine(
+      (value) => !htmlTag.test(value),
+      'Remove HTML tags such as <b> or <a>; send plain text.',
+    ),
 });
 
 export type ContactInput = z.infer<typeof contactSchema>;
