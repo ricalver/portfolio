@@ -3,6 +3,8 @@ import { RevealOnScroll } from './RevealOnScroll';
 
 vi.mock('next/navigation', () => ({ usePathname: () => '/' }));
 
+const viewportHeight = 800;
+
 type Callback = (entries: Partial<IntersectionObserverEntry>[]) => void;
 
 class FakeObserver {
@@ -23,6 +25,20 @@ class FakeObserver {
   /** Simulates the browser reporting that an element scrolled into view. */
   enter(element: Element) {
     act(() => this.callback([{ target: element, isIntersecting: true }]));
+  }
+  /** Simulates an element leaving the viewport, past its bottom or top edge. */
+  leave(element: Element, through: 'bottom' | 'top') {
+    const top = through === 'bottom' ? viewportHeight + 50 : -500;
+    act(() =>
+      this.callback([
+        {
+          target: element,
+          isIntersecting: false,
+          boundingClientRect: { top } as DOMRectReadOnly,
+          rootBounds: { bottom: viewportHeight } as DOMRectReadOnly,
+        },
+      ]),
+    );
   }
 }
 
@@ -56,7 +72,7 @@ describe('RevealOnScroll', () => {
     expect(FakeObserver.last?.observed.size).toBe(2);
   });
 
-  it('stands a block up once it scrolls into view, and stops watching it', () => {
+  it('stands a block up when it scrolls into view', () => {
     const { getByText } = render(
       <>
         {blocks()}
@@ -68,7 +84,50 @@ describe('RevealOnScroll', () => {
 
     expect(one).toHaveClass('is-revealed');
     expect(getByText('Two')).not.toHaveClass('is-revealed');
-    expect(FakeObserver.last?.observed.has(one)).toBe(false);
+  });
+
+  it('lays a block back down when scrolling up moves it below the viewport', () => {
+    const { getByText } = render(
+      <>
+        {blocks()}
+        <RevealOnScroll />
+      </>,
+    );
+    const one = getByText('One');
+    FakeObserver.last?.enter(one);
+    FakeObserver.last?.leave(one, 'bottom');
+
+    expect(one).not.toHaveClass('is-revealed');
+    expect(FakeObserver.last?.observed.has(one)).toBe(true);
+  });
+
+  it('keeps a block standing when scrolling down moves it above the viewport', () => {
+    const { getByText } = render(
+      <>
+        {blocks()}
+        <RevealOnScroll />
+      </>,
+    );
+    const one = getByText('One');
+    FakeObserver.last?.enter(one);
+    FakeObserver.last?.leave(one, 'top');
+
+    expect(one).toHaveClass('is-revealed');
+  });
+
+  it('stands a block up again on the next pass down', () => {
+    const { getByText } = render(
+      <>
+        {blocks()}
+        <RevealOnScroll />
+      </>,
+    );
+    const one = getByText('One');
+    FakeObserver.last?.enter(one);
+    FakeObserver.last?.leave(one, 'bottom');
+    FakeObserver.last?.enter(one);
+
+    expect(one).toHaveClass('is-revealed');
   });
 
   it('shows everything at once where IntersectionObserver is missing', () => {
