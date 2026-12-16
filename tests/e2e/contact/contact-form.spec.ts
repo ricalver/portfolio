@@ -1,17 +1,35 @@
 /**
- * The contact form with and without JavaScript: labels and input types, inline errors and
- * focus, clearing errors, success and reset, and keeping text after a rejected send.
+ * The contact form with and without JavaScript: labels and input types, live errors as the
+ * visitor types, errors and focus on Send, success and reset, injection guards, and keeping
+ * text after a rejected send.
+ *
+ * Every test opens `/contact` first and drives the form through the {@link ContactPage} page
+ * object, which finds fields by their labels the way a visitor or screen reader would.
+ * Errors are checked through each field's accessible description (the text a screen reader
+ * reads with the field), so a test fails if the error is not wired to its field.
+ *
+ * Variations: every test runs in all five functional projects (desktop Chromium, Firefox and
+ * WebKit; Pixel 7 and iPhone 15 emulation). The last group runs with JavaScript turned off,
+ * where the server does all the checking.
  *
  * @packageDocumentation
  */
 
 import { expect, test, validMessage } from '../fixtures';
+import type { ContactPage } from '../fixtures/contact-page';
 
 test.describe('contact form', () => {
   test.beforeEach(async ({ contactPage }) => {
     await contactPage.goto();
   });
 
+  /**
+   * Steps:
+   * 1. Find each field by its label.
+   * 2. Check the name and email fields' autocomplete hints and the email input type, which
+   *    give phones the right keyboard and let browsers fill them in.
+   * 3. Check the message box is visible and Send is enabled.
+   */
   test('every field has a visible label and the right input type', async ({ contactPage }) => {
     await expect(contactPage.name).toHaveAttribute('autocomplete', 'name');
     await expect(contactPage.email).toHaveAttribute('type', 'email');
@@ -20,6 +38,12 @@ test.describe('contact form', () => {
     await expect(contactPage.submit).toBeEnabled();
   });
 
+  /**
+   * Steps:
+   * 1. Press Send with every field empty.
+   * 2. Check focus moved to the name field and it is marked invalid.
+   * 3. Check each field's description carries its own error.
+   */
   test('an empty submit shows each error beside its field and focuses the first', async ({
     contactPage,
   }) => {
@@ -32,6 +56,12 @@ test.describe('contact form', () => {
     await expect(contactPage.message).toHaveAccessibleDescription(/at least 10 characters/);
   });
 
+  /**
+   * Steps:
+   * 1. Fill a valid name and an invalid email, leave the message empty.
+   * 2. Press Send.
+   * 3. Check focus skips the valid name and lands on the email, which shows its error.
+   */
   test('focus goes to the first field that is still wrong', async ({ contactPage }) => {
     await contactPage.fill({ name: validMessage.name, email: 'not-an-email' });
     await contactPage.submit.click();
@@ -41,6 +71,12 @@ test.describe('contact form', () => {
     await expect(contactPage.name).not.toHaveAttribute('aria-invalid');
   });
 
+  /**
+   * Steps:
+   * 1. Press Send on the empty form so every field shows an error.
+   * 2. Fill the name with a valid value.
+   * 3. Check the name error clears straight away while the email error stays.
+   */
   test('fixing a field clears its error', async ({ contactPage }) => {
     await contactPage.submit.click();
     await expect(contactPage.name).toHaveAttribute('aria-invalid', 'true');
@@ -50,6 +86,12 @@ test.describe('contact form', () => {
     await expect(contactPage.email).toHaveAttribute('aria-invalid', 'true');
   });
 
+  /**
+   * Steps:
+   * 1. Fill all three fields with valid text and press Send.
+   * 2. Check the status line announces the message is on its way.
+   * 3. Check the fields are empty again.
+   */
   test('a valid message is accepted and the form resets', async ({ contactPage }) => {
     await contactPage.fill(validMessage);
     await contactPage.submit.click();
@@ -59,6 +101,14 @@ test.describe('contact form', () => {
     await expect(contactPage.message).toHaveValue('');
   });
 
+  /**
+   * Steps:
+   * 1. Fill the form with valid text.
+   * 2. Press Ctrl+Enter in the message box.
+   * 3. Check the message is sent.
+   *
+   * Skipped on the two phone projects, which have no Ctrl key.
+   */
   test('Ctrl+Enter in the message sends the form', async ({ contactPage, isMobile }) => {
     test.skip(isMobile, 'Phones have no Ctrl key.');
     await contactPage.fill(validMessage);
@@ -67,12 +117,90 @@ test.describe('contact form', () => {
     await expect(contactPage.status).toHaveText(/your message is on its way/i);
   });
 
+  /**
+   * Steps:
+   * 1. Fill a message that is only long enough because of its leading and trailing spaces.
+   * 2. Press Send.
+   * 3. Check the message is rejected as too short and gets focus.
+   */
   test('surrounding spaces do not count towards the minimum length', async ({ contactPage }) => {
     await contactPage.fill({ ...validMessage, message: '   short    ' });
     await contactPage.submit.click();
 
     await expect(contactPage.message).toBeFocused();
     await expect(contactPage.message).toHaveAccessibleDescription(/at least 10 characters/);
+  });
+});
+
+// Live checking: errors appear while the visitor types, before they press Send.
+test.describe('contact form live checking', () => {
+  test.beforeEach(async ({ contactPage }) => {
+    await contactPage.goto();
+  });
+
+  /** Types text key by key, as a visitor would, so the form reacts to each keystroke. */
+  async function typeInto(
+    contactPage: ContactPage,
+    field: 'name' | 'email' | 'message',
+    text: string,
+  ) {
+    await contactPage[field].pressSequentially(text);
+  }
+
+  /**
+   * Steps:
+   * 1. Type "Jane1" into the name, one key at a time.
+   * 2. Without pressing Send or leaving the field, check the characters error is showing.
+   * 3. Press Backspace and check the error clears.
+   */
+  test('a character that is not allowed is flagged as it is typed', async ({ contactPage }) => {
+    await typeInto(contactPage, 'name', 'Jane1');
+    await expect(contactPage.name).toHaveAttribute('aria-invalid', 'true');
+    await expect(contactPage.name).toHaveAccessibleDescription(/letters, spaces, hyphens/);
+
+    await contactPage.name.press('Backspace');
+    await expect(contactPage.name).not.toHaveAttribute('aria-invalid');
+  });
+
+  /**
+   * Steps:
+   * 1. Type "<b>hi</b>" into the message.
+   * 2. Check the HTML error shows at once, even though the message is also still too short.
+   */
+  test('an HTML tag in the message is flagged as it is typed', async ({ contactPage }) => {
+    await typeInto(contactPage, 'message', '<b>hi</b>');
+    await expect(contactPage.message).toHaveAccessibleDescription(/Remove HTML tags/);
+  });
+
+  /**
+   * Steps:
+   * 1. Type `jane@` into the email and check there is no error yet: it is still being typed.
+   * 2. Press Tab to leave the field and check the address error appears.
+   * 3. Go back, type "example.com", and check the error clears as soon as the address is valid.
+   */
+  test('an unfinished email waits until the field is left, then updates live', async ({
+    contactPage,
+  }) => {
+    await typeInto(contactPage, 'email', 'jane@');
+    await expect(contactPage.email).not.toHaveAttribute('aria-invalid');
+
+    await contactPage.email.press('Tab');
+    await expect(contactPage.email).toHaveAttribute('aria-invalid', 'true');
+    await expect(contactPage.email).toHaveAccessibleDescription(/name@example\.com/);
+
+    await typeInto(contactPage, 'email', 'example.com');
+    await expect(contactPage.email).not.toHaveAttribute('aria-invalid');
+  });
+
+  /**
+   * Steps:
+   * 1. Click into the name and press Tab without typing anything.
+   * 2. Check the name shows no error: passing through a field is not a mistake.
+   */
+  test('tabbing through an empty field stays quiet', async ({ contactPage }) => {
+    await contactPage.name.click();
+    await contactPage.name.press('Tab');
+    await expect(contactPage.name).not.toHaveAttribute('aria-invalid');
   });
 });
 
@@ -83,6 +211,12 @@ test.describe('contact form injection guards', () => {
     await contactPage.goto();
   });
 
+  /**
+   * Steps:
+   * 1. Fill a valid form, but with an `<img onerror>` payload as the name.
+   * 2. Press Send.
+   * 3. Check the name gets focus and the characters error, and nothing was sent.
+   */
   test('a name carrying HTML is rejected beside the name field', async ({ contactPage }) => {
     await contactPage.fill({ ...validMessage, name: '<img src=x onerror=alert(1)>' });
     await contactPage.submit.click();
@@ -92,6 +226,12 @@ test.describe('contact form injection guards', () => {
     await expect(contactPage.status).not.toHaveText(/on its way/);
   });
 
+  /**
+   * Steps:
+   * 1. Fill the email with an address followed by a line break and a `Bcc:` header.
+   * 2. Check the browser stripped the line break but kept the rest.
+   * 3. Press Send and check the email is rejected as an invalid address.
+   */
   test('an email with a pasted header line never reaches the server intact', async ({
     contactPage,
   }) => {
@@ -110,6 +250,13 @@ test.describe('contact form injection guards', () => {
     await expect(contactPage.email).toHaveAccessibleDescription(/name@example\.com/);
   });
 
+  /**
+   * Steps:
+   * 1. Listen for any alert dialog, which would mean a script ran.
+   * 2. Fill a message containing a `<script>` tag and press Send.
+   * 3. Check the message shows the exact HTML error text, with `<b>` and `<a>` as text.
+   * 4. Check no dialog opened.
+   */
   test('a message with a script tag is rejected and the error shows as plain text', async ({
     contactPage,
     page,
@@ -129,6 +276,12 @@ test.describe('contact form injection guards', () => {
     expect(dialogs).toEqual([]);
   });
 
+  /**
+   * Steps:
+   * 1. Fill a message with a right-to-left override (U+202E) that disguises `.exe` as `.pdf`.
+   * 2. Press Send.
+   * 3. Check the message shows the text direction error.
+   */
   test('a message with a hidden text direction character is rejected', async ({ contactPage }) => {
     await contactPage.fill({ ...validMessage, message: 'Invoice attached: report\u202Efdp.exe' });
     await contactPage.submit.click();
@@ -136,6 +289,13 @@ test.describe('contact form injection guards', () => {
     await expect(contactPage.message).toHaveAccessibleDescription(/text direction/);
   });
 
+  /**
+   * Steps:
+   * 1. Fill a name with an accent and a curly apostrophe, and a message using `<` and `>`
+   *    as maths, not tags.
+   * 2. Press Send.
+   * 3. Check it is sent: the guards must not block ordinary text.
+   */
   test('names from other languages and plain-text maths are accepted', async ({ contactPage }) => {
     await contactPage.fill({
       name: 'Seán O’Brien',
@@ -151,6 +311,12 @@ test.describe('contact form injection guards', () => {
 test.describe('contact form without JavaScript', () => {
   test.use({ javaScriptEnabled: false });
 
+  /**
+   * Steps:
+   * 1. With JavaScript off, fill a valid name, an invalid email and a short message.
+   * 2. Press Send, which posts the form to the server and reloads the page.
+   * 3. Check the server's errors sit beside the email and message, and the name is fine.
+   */
   test('the server validates and shows the same errors', async ({ contactPage }) => {
     await contactPage.goto();
     await contactPage.fill({ name: validMessage.name, email: 'not-an-email', message: 'hi' });
@@ -161,6 +327,12 @@ test.describe('contact form without JavaScript', () => {
     await expect(contactPage.name).not.toHaveAttribute('aria-invalid');
   });
 
+  /**
+   * Steps:
+   * 1. With JavaScript off, fill a valid form except for the email.
+   * 2. Press Send.
+   * 3. Check the error shows and all three fields still hold what was typed.
+   */
   test('a rejected send keeps what the visitor typed', async ({ contactPage }) => {
     await contactPage.goto();
     await contactPage.fill({ ...validMessage, email: 'not-an-email' });
@@ -172,6 +344,12 @@ test.describe('contact form without JavaScript', () => {
     await expect(contactPage.message).toHaveValue(validMessage.message);
   });
 
+  /**
+   * Steps:
+   * 1. With JavaScript off, fill an HTML name and a message with a script tag.
+   * 2. Press Send.
+   * 3. Check the server shows the same errors the browser would.
+   */
   test('the server rejects the same injection payloads', async ({ contactPage }) => {
     await contactPage.goto();
     await contactPage.fill({
@@ -185,6 +363,11 @@ test.describe('contact form without JavaScript', () => {
     await expect(contactPage.message).toHaveAccessibleDescription(/Remove HTML tags/);
   });
 
+  /**
+   * Steps:
+   * 1. With JavaScript off, fill a valid form and press Send.
+   * 2. Check the status line says the message is on its way.
+   */
   test('the server accepts a valid message', async ({ contactPage }) => {
     await contactPage.goto();
     await contactPage.fill(validMessage);

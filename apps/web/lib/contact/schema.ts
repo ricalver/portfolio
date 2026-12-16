@@ -24,6 +24,34 @@ const bidiControls = /[\u202A-\u202E\u2066-\u2069]/;
 /** Anything shaped like an HTML tag or comment: `<b>`, `</p>`, `<img src=x>`, `<!-- -->`. */
 const htmlTag = /<\s*\/?\s*[a-z!][^>]*>/i;
 
+/** The error for each rule. Exported so the form and the tests can tell the kinds apart. */
+export const contactMessages = {
+  nameMissing: 'Enter your name.',
+  nameTooLong: `Keep your name under ${contactLimits.name} characters.`,
+  nameCharacters: 'Use letters, spaces, hyphens, apostrophes and periods only.',
+  emailMissing: 'Enter your email address so I can reply.',
+  emailTooLong: 'That email address is too long.',
+  emailFormat: 'Enter an email address like name@example.com.',
+  messageTooShort: `Write at least ${contactLimits.messageMin} characters.`,
+  messageTooLong: 'Keep your message under 5,000 characters.',
+  messageControl: 'Remove hidden control characters.',
+  messageBidi: 'Remove hidden text direction characters.',
+  messageHtml: 'Remove HTML tags such as <b> or <a>; send plain text.',
+} as const;
+
+/**
+ * Errors that only mean "not finished yet": a field that is empty, short, or an email still
+ * being typed. The form holds these back until the visitor leaves the field, so it does not
+ * complain while they type. Every other error (a character or tag that is not allowed, or
+ * text that is too long) shows the moment it appears.
+ */
+export const unfinishedMessages: ReadonlySet<string> = new Set([
+  contactMessages.nameMissing,
+  contactMessages.emailMissing,
+  contactMessages.emailFormat,
+  contactMessages.messageTooShort,
+]);
+
 /**
  * The contact form's rules. The form runs them for instant feedback and the server action runs
  * them again as the source of truth, so the two can never disagree.
@@ -33,27 +61,25 @@ export const contactSchema = z.object({
     .string()
     .trim()
     .normalize('NFC')
-    .min(1, 'Enter your name.')
-    .max(contactLimits.name, `Keep your name under ${contactLimits.name} characters.`)
-    .regex(namePattern, 'Use letters, spaces, hyphens, apostrophes and periods only.'),
+    .min(1, contactMessages.nameMissing)
+    .max(contactLimits.name, contactMessages.nameTooLong)
+    // An empty name is "missing", not "wrong characters", so the pattern skips it.
+    .refine((value) => value === '' || namePattern.test(value), contactMessages.nameCharacters),
   email: z
     .string()
     .trim()
-    .min(1, 'Enter your email address so I can reply.')
-    .max(contactLimits.email, 'That email address is too long.')
-    .pipe(z.email('Enter an email address like name@example.com.')),
+    .min(1, contactMessages.emailMissing)
+    .max(contactLimits.email, contactMessages.emailTooLong)
+    .pipe(z.email(contactMessages.emailFormat)),
   message: z
     .string()
     .trim()
     .normalize('NFC')
-    .min(contactLimits.messageMin, `Write at least ${contactLimits.messageMin} characters.`)
-    .max(contactLimits.message, 'Keep your message under 5,000 characters.')
-    .refine((value) => !controlChars.test(value), 'Remove hidden control characters.')
-    .refine((value) => !bidiControls.test(value), 'Remove hidden text direction characters.')
-    .refine(
-      (value) => !htmlTag.test(value),
-      'Remove HTML tags such as <b> or <a>; send plain text.',
-    ),
+    .min(contactLimits.messageMin, contactMessages.messageTooShort)
+    .max(contactLimits.message, contactMessages.messageTooLong)
+    .refine((value) => !controlChars.test(value), contactMessages.messageControl)
+    .refine((value) => !bidiControls.test(value), contactMessages.messageBidi)
+    .refine((value) => !htmlTag.test(value), contactMessages.messageHtml),
 });
 
 /** A contact message after validation: trimmed, NFC-normalised and safe to hand to delivery. */
@@ -90,6 +116,28 @@ export function parseContact(input: Record<ContactField, unknown>): ParseResult 
     }
   }
   return { ok: false, errors };
+}
+
+/**
+ * The error to show for one field while the visitor is still filling the form in.
+ *
+ * @param input - The whole form's current values.
+ * @param field - The field to check.
+ * @param finished - True once the visitor has typed in the field and left it. Until then,
+ *   errors in {@link unfinishedMessages} are held back.
+ * @returns The first error to show, or undefined if there is nothing to show yet.
+ */
+export function liveFieldError(
+  input: Record<ContactField, unknown>,
+  field: ContactField,
+  finished: boolean,
+): string | undefined {
+  const result = contactSchema.safeParse(input);
+  if (result.success) return undefined;
+  const messages = result.error.issues
+    .filter((issue) => issue.path[0] === field)
+    .map((issue) => issue.message);
+  return finished ? messages[0] : messages.find((message) => !unfinishedMessages.has(message));
 }
 
 /**

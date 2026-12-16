@@ -55,6 +55,55 @@ describe('ContactForm', () => {
     expect(name).not.toHaveAttribute('aria-invalid');
   });
 
+  describe('live checking as the visitor types', () => {
+    it('flags a character that is not allowed in the name at once', async () => {
+      const { user, name } = setup();
+      await user.type(name, 'Jane1');
+      expect(name).toHaveAttribute('aria-invalid', 'true');
+      expect(name).toHaveAccessibleDescription(/letters, spaces, hyphens/);
+    });
+
+    it('flags an HTML tag in the message at once, before it is long enough', async () => {
+      const { user, message } = setup();
+      await user.type(message, '<b>hi</b>');
+      expect(message).toHaveAccessibleDescription(/Remove HTML tags/);
+    });
+
+    it('waits until the visitor leaves a field before saying it is unfinished', async () => {
+      const { user, email, message } = setup();
+      await user.type(email, 'jane@');
+      expect(email).not.toHaveAttribute('aria-invalid');
+
+      await user.click(message);
+      expect(email).toHaveAttribute('aria-invalid', 'true');
+      expect(email).toHaveAccessibleDescription(/like name@example\.com/);
+    });
+
+    it('updates a left field with every keystroke once it has an error', async () => {
+      const { user, email, message } = setup();
+      await user.type(email, 'jane@');
+      await user.click(message);
+      await user.click(email);
+      await user.type(email, 'example.com');
+      expect(email).not.toHaveAttribute('aria-invalid');
+    });
+
+    it('stays quiet when the visitor tabs through without typing', async () => {
+      const { user, name, email } = setup();
+      await user.click(name);
+      await user.tab();
+      expect(name).not.toHaveAttribute('aria-invalid');
+      expect(email).toHaveFocus();
+    });
+
+    it('clears an error the moment the field becomes valid', async () => {
+      const { user, name } = setup();
+      await user.type(name, 'Jane1');
+      await user.type(name, '{Backspace}');
+      expect(name).not.toHaveAttribute('aria-invalid');
+    });
+  });
+
   it('sends a valid form to the server action and announces success', async () => {
     sendMessage.mockResolvedValue({ status: 'sent' });
     const { user, name, email, message, submit } = setup();

@@ -9,30 +9,52 @@ import { startTransition, useActionState, useEffect, useRef, useState } from 're
 import type { FormEvent, InputHTMLAttributes, KeyboardEvent } from 'react';
 import { sendMessage } from '@/app/contact/actions';
 import type { ContactState } from '@/app/contact/actions';
-import { contactFields, parseContact, readContactForm } from '@/lib/contact/schema';
+import { contactFields, liveFieldError, parseContact, readContactForm } from '@/lib/contact/schema';
 import type { ContactField, FieldErrors } from '@/lib/contact/schema';
 
 const initialState: ContactState = { status: 'idle' };
 
+/** Errors the browser has worked out, per field. A field set to undefined was checked and is fine. */
+type ClientErrors = Partial<Record<ContactField, string | undefined>>;
+
 /**
- * The contact form. Validates in the browser for instant feedback, then submits to the
- * {@link sendMessage} server action, which validates again. Errors sit beside their fields
- * and focus moves to the first one. A rejected or failed send keeps what the visitor typed.
+ * The contact form. Checks each field as the visitor types, then submits to the
+ * {@link sendMessage} server action, which validates again. Errors sit beside their fields.
+ *
+ * Live checking: a character or tag that is not allowed, or text that is too long, shows
+ * an error at once. "Not finished" errors (empty, too short, an email still being typed) wait
+ * until the visitor has typed in the field and left it, then update with every keystroke.
+ * Sending checks everything and moves focus to the first error. A rejected or failed send
+ * keeps what the visitor typed.
  */
 export function ContactForm() {
   const [state, formAction, pending] = useActionState(sendMessage, initialState);
-  const [clientErrors, setClientErrors] = useState<FieldErrors>({});
+  const [clientErrors, setClientErrors] = useState<ClientErrors>({});
   const formRef = useRef<HTMLFormElement>(null);
+  // Fields the visitor has typed in, and fields they have typed in and then left.
+  const typed = useRef(new Set<ContactField>());
+  const finished = useRef(new Set<ContactField>());
+  // True while a pointer is held down on Send. See handleBlur.
+  const pressingSend = useRef(false);
 
   const serverErrors = state.status === 'invalid' ? state.errors : {};
   // Without JavaScript the page re-renders from the server, so typed text comes back as defaults.
   const values = state.status === 'invalid' || state.status === 'failed' ? state.values : null;
-  const errors: FieldErrors = { ...serverErrors, ...clientErrors };
+  // The browser's latest check wins; a field it has not checked shows the server's error.
+  const errors: FieldErrors = {};
+  for (const field of contactFields) {
+    const error = field in clientErrors ? clientErrors[field] : serverErrors[field];
+    if (error) errors[field] = error;
+  }
 
   // Server-side errors arrive after a round trip; move focus to the first one, as on the client.
   useEffect(() => {
     if (state.status === 'invalid') focusFirstError(formRef.current, state.errors);
-    if (state.status === 'sent') formRef.current?.reset();
+    if (state.status === 'sent') {
+      formRef.current?.reset();
+      typed.current.clear();
+      finished.current.clear();
+    }
   }, [state]);
 
   // With JavaScript, submit is handled here rather than through the form's action prop: React
@@ -42,8 +64,11 @@ export function ContactForm() {
     event.preventDefault();
     const formData = new FormData(event.currentTarget);
     const parsed = parseContact(readContactForm(formData));
+    for (const field of contactFields) finished.current.add(field);
     if (!parsed.ok) {
-      setClientErrors(parsed.errors);
+      setClientErrors(
+        Object.fromEntries(contactFields.map((field) => [field, parsed.errors[field]])),
+      );
       focusFirstError(event.currentTarget, parsed.errors);
       return;
     }
@@ -51,9 +76,36 @@ export function ContactForm() {
     startTransition(() => formAction(formData));
   }
 
-  function clearError(field: ContactField) {
-    if (!clientErrors[field]) return;
-    setClientErrors(({ [field]: _removed, ...rest }) => rest);
+  /** Re-checks one field against the whole form's current values. */
+  function check(field: ContactField) {
+    const form = formRef.current;
+    if (!form) return;
+    const error = liveFieldError(
+      readContactForm(new FormData(form)),
+      field,
+      finished.current.has(field),
+    );
+    setClientErrors((previous) => ({ ...previous, [field]: error }));
+  }
+
+  function handleInput(field: ContactField) {
+    typed.current.add(field);
+    check(field);
+  }
+
+  // Leaving a field the visitor never typed in stays quiet; Send still catches it.
+  // Pressing Send also leaves the field. Showing its error then would push Send down the page
+  // between press and release, so the click would miss and nothing would happen. Send checks
+  // every field anyway, so the check is left to it.
+  function handleBlur(field: ContactField) {
+    if (!typed.current.has(field)) return;
+    finished.current.add(field);
+    if (!pressingSend.current) check(field);
+  }
+
+  function handleSendPointerDown() {
+    pressingSend.current = true;
+    window.addEventListener('pointerup', () => (pressingSend.current = false), { once: true });
   }
 
   function handleMessageKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
@@ -77,7 +129,8 @@ export function ContactForm() {
         label="Your name"
         error={errors.name}
         defaultValue={values?.name}
-        onInput={() => clearError('name')}
+        onInput={() => handleInput('name')}
+        onBlur={() => handleBlur('name')}
         input={{ type: 'text', autoComplete: 'name', placeholder: 'Jane Smith…' }}
       />
       <Field
@@ -86,7 +139,8 @@ export function ContactForm() {
         hint="Used only to reply to you."
         error={errors.email}
         defaultValue={values?.email}
-        onInput={() => clearError('email')}
+        onInput={() => handleInput('email')}
+        onBlur={() => handleBlur('email')}
         input={{
           type: 'email',
           autoComplete: 'email',
@@ -104,14 +158,20 @@ export function ContactForm() {
           defaultValue={values?.message}
           aria-invalid={errors.message ? true : undefined}
           aria-describedby={errors.message ? 'message-error' : undefined}
-          onInput={() => clearError('message')}
+          onInput={() => handleInput('message')}
+          onBlur={() => handleBlur('message')}
           onKeyDown={handleMessageKeyDown}
         />
         {errors.message ? <FieldError id="message-error" text={errors.message} /> : null}
       </div>
 
       <div className="form-actions">
-        <button type="submit" className="button button-primary" disabled={pending}>
+        <button
+          type="submit"
+          className="button button-primary"
+          disabled={pending}
+          onPointerDown={handleSendPointerDown}
+        >
           {pending ? 'Sending…' : 'Send message'}
         </button>
         <p id="contact-status" role="status" aria-live="polite" className="form-status">
@@ -130,11 +190,12 @@ interface FieldProps {
   error: string | undefined;
   defaultValue: string | undefined;
   onInput: () => void;
+  onBlur: () => void;
   input: InputHTMLAttributes<HTMLInputElement>;
 }
 
 /** A labelled input with its optional hint and inline error, wired up with aria-describedby. */
-function Field({ name, label, hint, error, defaultValue, onInput, input }: FieldProps) {
+function Field({ name, label, hint, error, defaultValue, onInput, onBlur, input }: FieldProps) {
   const describedBy = [hint ? `${name}-hint` : null, error ? `${name}-error` : null]
     .filter(Boolean)
     .join(' ');
@@ -154,6 +215,7 @@ function Field({ name, label, hint, error, defaultValue, onInput, input }: Field
         aria-invalid={error ? true : undefined}
         aria-describedby={describedBy || undefined}
         onInput={onInput}
+        onBlur={onBlur}
       />
       {error ? <FieldError id={`${name}-error`} text={error} /> : null}
     </div>

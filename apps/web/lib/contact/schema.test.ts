@@ -5,7 +5,14 @@
  * @packageDocumentation
  */
 
-import { contactFields, parseContact, readContactForm } from './schema';
+import {
+  contactFields,
+  contactMessages,
+  liveFieldError,
+  parseContact,
+  readContactForm,
+  unfinishedMessages,
+} from './schema';
 
 const valid = {
   name: 'Jane Smith',
@@ -72,6 +79,48 @@ describe('parseContact', () => {
   it('rejects non-string input instead of coercing it', () => {
     const result = parseContact({ name: 42, email: null, message: undefined });
     expect(result.ok).toBe(false);
+  });
+});
+
+describe('liveFieldError', () => {
+  const blank = { name: '', email: '', message: '' };
+
+  it.each([
+    { field: 'name', value: '', why: 'an empty name' },
+    { field: 'email', value: 'jane@', why: 'an email still being typed' },
+    { field: 'message', value: 'Hi', why: 'a short message' },
+  ] as const)('holds back $why until the field is finished', ({ field, value }) => {
+    const input = { ...blank, [field]: value };
+    expect(liveFieldError(input, field, false)).toBeUndefined();
+    expect(liveFieldError(input, field, true)).toBeDefined();
+  });
+
+  it.each([
+    { field: 'name', value: 'Jane1', error: contactMessages.nameCharacters },
+    { field: 'name', value: 'J'.repeat(101), error: contactMessages.nameTooLong },
+    { field: 'message', value: '<b>hi</b>', error: contactMessages.messageHtml },
+    { field: 'message', value: 'Hi\u202E', error: contactMessages.messageBidi },
+  ] as const)('shows "$error" at once for $value', ({ field, value, error }) => {
+    expect(liveFieldError({ ...blank, [field]: value }, field, false)).toBe(error);
+  });
+
+  it('only reports the field asked about', () => {
+    expect(liveFieldError({ ...blank, name: 'Jane1' }, 'email', false)).toBeUndefined();
+  });
+
+  it('returns nothing for a valid field', () => {
+    expect(liveFieldError({ ...blank, name: 'Jane Smith' }, 'name', true)).toBeUndefined();
+  });
+
+  it('holds back exactly the not-finished messages', () => {
+    expect([...unfinishedMessages].sort()).toEqual(
+      [
+        contactMessages.nameMissing,
+        contactMessages.emailMissing,
+        contactMessages.emailFormat,
+        contactMessages.messageTooShort,
+      ].sort(),
+    );
   });
 });
 
