@@ -18,3 +18,17 @@ Status: placeholder for M0. The full model is written in M3 and M4; the `securit
 | Call abuse and cost         | Short-lived tokens, per-IP rate limit, 3-minute cap, concurrency limit                |
 | Leaked credentials          | OIDC deploys, no stored AWS keys, gitleaks in CI                                      |
 | Vulnerable dependencies     | Dependabot, dependency review, Trivy, CodeQL                                          |
+| Contact endpoint DoS        | JSON only, 32 KB body read in pieces, same limit on the server action                 |
+| Cross-site posts (CSRF)     | Origin host must match Host; `Sec-Fetch-Site: cross-site` refused; JSON content type  |
+| Phishing via the job link   | http(s) and a real domain only; shown as unverified text; never fetched by the server |
+| Personal data in logs       | Delivery errors logged by name only; no message, address or link in logs              |
+
+## Before the contact form sends real email
+
+The endpoint and server action are in place with delivery stubbed (ADR 0011). A review on 2026-12-16 listed what must exist before SES sending is switched on:
+
+- Spam and abuse controls on the shared `submitContact` path (both entry points): honeypot, minimum time-to-submit, per-IP rate limit keyed on the client address Caddy sets, a link filter, and a global daily send cap.
+- Fixed recipient and From; the visitor's address only in Reply-To, built with the mail library's address type; a fixed or encoded Subject; a CR/LF check in the adapter as well.
+- The email sent as text/plain, or every field HTML-escaped: the HTML-tag check is a filter, not an encoder.
+- The job link shown as visible, unverified text with its punycode host; never fetched or previewed by the server.
+- A decision on what the submission log keeps and for how long.
