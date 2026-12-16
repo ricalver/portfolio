@@ -1,6 +1,6 @@
 /**
- * Navigation `@smoke`: titles, one h1 per page, repo and profile links in the header and
- * footer, header links to home page sections, old addresses, smooth scrolling, the skip link
+ * Navigation `@smoke`: titles, one h1 per page, repo and profile links in the footer,
+ * header links to home page sections, old addresses, smooth scrolling, the skip link
  * and the 404 page.
  *
  * Variations: every test runs in all five functional projects (desktop Chromium, Firefox and
@@ -28,10 +28,10 @@ test.describe('site navigation @smoke', () => {
      * Steps (once per page):
      * 1. Open the page.
      * 2. Check the browser tab title and that there is exactly one h1 with the right text.
-     * 3. Check the "Source on GitHub" link in both header and footer points at the repo.
+     * 3. Check the header has no "Source on GitHub" link and the footer's points at the repo.
      * 4. Check the footer's GitHub profile and LinkedIn links.
      */
-    test(`${sitePage.name} has its title, one h1, the repo link in header and footer, and profile links`, async ({
+    test(`${sitePage.name} has its title, one h1, the repo link in the footer only, and profile links`, async ({
       page,
     }) => {
       await page.goto(sitePage.path);
@@ -42,10 +42,7 @@ test.describe('site navigation @smoke', () => {
 
       const header = page.getByRole('banner');
       const footer = page.getByRole('contentinfo');
-      await expect(header.getByRole('link', { name: 'Source on GitHub' })).toHaveAttribute(
-        'href',
-        repoUrl,
-      );
+      await expect(header.getByRole('link', { name: 'Source on GitHub' })).toHaveCount(0);
       await expect(footer.getByRole('link', { name: 'Source on GitHub' })).toHaveAttribute(
         'href',
         repoUrl,

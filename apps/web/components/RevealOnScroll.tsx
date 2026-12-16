@@ -48,7 +48,11 @@ export function revealProgress(
   const endY = lines.end * viewportHeight;
   // Scroll distance from "top edge on the start line" to "bottom edge on the end line".
   const distance = Math.max(1, Math.min(startY - endY + blockHeight, startY));
-  return Math.min(1, Math.max(0, (startY - blockTop) / distance));
+  const risen = startY - blockTop;
+  // Within a pixel of the end counts as upright: the lines sit at fractions of the window
+  // height, and a block left a fraction of a degree off upright renders its text blurred.
+  if (risen >= distance - 1) return 1;
+  return Math.max(0, risen / distance);
 }
 
 /**

@@ -6,7 +6,10 @@
 
 import { education, experience, formatYearMonth, skills, summary } from '@/lib/resume';
 
-/** The Experience section of the home page: summary, timeline, skills and education. */
+/**
+ * The Experience section of the home page: summary, timeline, skills and education. Each
+ * employer is a box on the timeline; the line and its circles sit outside the box.
+ */
 export function ExperienceSection() {
   return (
     <section id="experience" className="shell band section" aria-labelledby="experience-title">
@@ -18,28 +21,30 @@ export function ExperienceSection() {
       <ol className="timeline" aria-label="Employers, most recent first">
         {experience.map((employer) => (
           <li key={employer.id} className="employer">
-            <div data-reveal>
-              <h3 id={employer.id} className="employer-name">
-                {employer.company}
-                {employer.note ? <span className="employer-note"> ({employer.note})</span> : null}
-              </h3>
-              <p className="employer-summary">{employer.summary}</p>
+            <div className="employer-card">
+              <div data-reveal>
+                <h3 id={employer.id} className="employer-name">
+                  {employer.company}
+                  {employer.note ? <span className="employer-note"> ({employer.note})</span> : null}
+                </h3>
+                <p className="employer-summary">{employer.summary}</p>
+              </div>
+              {employer.roles.map((role) => (
+                <article key={`${role.title}-${role.start}`} className="role" data-reveal>
+                  <h4>{role.title}</h4>
+                  <p className="role-dates">
+                    <time dateTime={role.start}>{formatYearMonth(role.start)}</time>
+                    {' to '}
+                    <time dateTime={role.end}>{formatYearMonth(role.end)}</time>
+                  </p>
+                  <ul className="role-highlights">
+                    {role.highlights.map((line) => (
+                      <li key={line}>{line}</li>
+                    ))}
+                  </ul>
+                </article>
+              ))}
             </div>
-            {employer.roles.map((role) => (
-              <article key={`${role.title}-${role.start}`} className="role" data-reveal>
-                <h4>{role.title}</h4>
-                <p className="role-dates">
-                  <time dateTime={role.start}>{formatYearMonth(role.start)}</time>
-                  {' to '}
-                  <time dateTime={role.end}>{formatYearMonth(role.end)}</time>
-                </p>
-                <ul className="role-highlights">
-                  {role.highlights.map((line) => (
-                    <li key={line}>{line}</li>
-                  ))}
-                </ul>
-              </article>
-            ))}
           </li>
         ))}
       </ol>

@@ -12,20 +12,31 @@ import { SiteHeader } from './SiteHeader';
 vi.mock('next/navigation', () => ({ usePathname: () => '/contact' }));
 
 describe('SiteHeader', () => {
-  it('links home, each section and the source repo', () => {
+  it('links home and each section, and leaves the repo link to the footer', () => {
     render(<SiteHeader />);
     const header = screen.getByRole('banner');
     expect(within(header).getByRole('link', { name: site.name })).toHaveAttribute('href', '/');
-    expect(within(header).getByRole('link', { name: 'Source on GitHub' })).toHaveAttribute(
-      'href',
-      site.repoUrl,
-    );
+    expect(within(header).queryByRole('link', { name: 'Source on GitHub' })).toBeNull();
     const nav = within(header).getByRole('navigation', { name: 'Main' });
     expect(
       within(nav)
         .getAllByRole('link')
         .map((link) => link.textContent),
     ).toEqual(['Experience', 'Projects', 'Contact']);
+  });
+
+  it('shows the site icon as decoration beside the name', () => {
+    render(<SiteHeader />);
+    const home = screen.getByRole('link', { name: site.name });
+    const icon = home.querySelector('img');
+    expect(icon).toHaveAttribute('alt', '');
+    expect(icon?.getAttribute('src')).toContain('site-icon.png');
+  });
+
+  it('has the two colour pickers', () => {
+    render(<SiteHeader />);
+    expect(screen.getByRole('button', { name: 'Background colour' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Company box colour' })).toBeInTheDocument();
   });
 
   it('points Experience and Projects at home page sections', () => {

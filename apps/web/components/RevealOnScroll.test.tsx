@@ -81,6 +81,11 @@ describe('revealProgress', () => {
     });
   });
 
+  it('counts a block within a pixel of the end as upright', () => {
+    expect(revealProgress(600.6, 200, viewportHeight)).toBe(1);
+    expect(revealProgress(602, 200, viewportHeight)).toBe(0.99);
+  });
+
   it('does not divide by zero for an empty block', () => {
     expect(revealProgress(799, 0, viewportHeight)).toBe(1);
   });

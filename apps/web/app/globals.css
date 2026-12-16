@@ -37,16 +37,21 @@
 
   /* Scroll reveal: how far back each block lies before it stands (90deg would be flat).
      The angle follows the scroll position, so there is no duration to set. */
-  --reveal-tilt: 80deg;
+  --reveal-tilt: 40deg;
   /* Where it starts rising: the line, measured down from the top of the window, that the
      block's top edge crosses. 100% is the bottom of the window. */
-  --reveal-start: 100%;
+  --reveal-start: 85%;
   /* Where it is upright: the line the block's bottom edge has reached. Lower it (say 80%)
      to finish rising further up the screen; it should not be more than --reveal-start. */
-  --reveal-end: 100%;
+  --reveal-end: 85%;
 
   /* Experience timeline: the break in the line just above each employer's circle. */
-  --timeline-gap: 6px;
+  --timeline-gap: 12px;
+
+  /* Company boxes on the timeline. --card can be changed live with the picker in the header. */
+  --card: var(--surface);
+  --card-radius: 16px;
+  --card-pad: var(--space-3);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -186,7 +191,7 @@ a:hover {
 .header-row {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
-  grid-template-areas: 'mark nav source';
+  grid-template-areas: 'mark nav tools';
   align-items: center;
   gap: 0 var(--space-4);
   padding-block: var(--space-1);
@@ -194,14 +199,23 @@ a:hover {
 
 .wordmark {
   grid-area: mark;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.wordmark-icon {
+  display: block;
+  width: 2rem;
+  height: 2rem;
 }
 
 .site-nav {
   grid-area: nav;
 }
 
-.source-link {
-  grid-area: source;
+.header-tools {
+  grid-area: tools;
 }
 
 .wordmark {
@@ -223,7 +237,6 @@ a:hover {
 }
 
 .nav-list a,
-.source-link,
 .footer-links a {
   display: inline-flex;
   align-items: center;
@@ -233,7 +246,6 @@ a:hover {
 }
 
 .nav-list a:hover,
-.source-link:hover,
 .footer-links a:hover {
   color: var(--signal-strong);
   text-decoration: underline;
@@ -244,10 +256,6 @@ a:hover {
   text-decoration-thickness: 2px;
   text-decoration-color: var(--signal);
   font-weight: 650;
-}
-
-.source-link {
-  font-weight: 600;
 }
 
 .site-footer {
@@ -368,18 +376,180 @@ a:hover {
   max-width: 13ch;
 }
 
+/* The photo and its share button, pinned to the photo's bottom-right edge. */
+.portrait-wrap {
+  position: relative;
+  width: 7rem;
+  margin-bottom: var(--space-3);
+}
+
 /* The profile photo: a circle with a thin signal-coloured ring, set above the headline. */
 .portrait {
   display: block;
   width: 7rem;
   height: 7rem;
-  margin-bottom: var(--space-3);
   border-radius: 50%;
   object-fit: cover;
   background: var(--signal-wash);
   box-shadow:
     0 0 0 3px var(--paper),
     0 0 0 5px var(--signal);
+}
+
+.share {
+  position: absolute;
+  right: -0.25rem;
+  bottom: -0.25rem;
+}
+
+.share-button,
+.swatch-button {
+  display: grid;
+  place-items: center;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.share-button {
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 50%;
+  color: var(--paper);
+  background: var(--signal);
+  box-shadow: 0 0 0 3px var(--paper);
+}
+
+/* A 44px tap target around the 36px button. */
+.share-button::after,
+.swatch-button::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+}
+
+.share-button svg {
+  fill: currentColor;
+  stroke: currentColor;
+  stroke-width: 2;
+}
+
+.share-button:hover {
+  background: var(--signal-strong);
+}
+
+.share-panel,
+.color-panel {
+  position: absolute;
+  z-index: 10;
+  top: calc(100% + 0.5rem);
+  padding: var(--space-2);
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.18);
+}
+
+.share-panel {
+  left: 0;
+  width: max-content;
+}
+
+.share-list {
+  display: flex;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.share-list button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+}
+
+.share-actions,
+.color-panel-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-top: var(--space-1);
+}
+
+.share-text-button,
+.color-reset {
+  min-height: 44px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--step--1);
+  cursor: pointer;
+}
+
+.share-status:empty {
+  display: none;
+}
+
+.share-status {
+  margin: var(--space-1) 0 0;
+  color: var(--muted);
+  font-size: var(--step--1);
+}
+
+/* Header colour pickers */
+
+.color-pickers {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.color-picker {
+  position: relative;
+}
+
+.swatch-button {
+  position: relative;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 50%;
+  background: transparent;
+}
+
+/* The background swatch is a circle; the company box swatch is a rounded box, like a card. */
+.swatch {
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  border: 2px solid var(--ink);
+}
+
+.swatch-card {
+  width: 1.6rem;
+  height: 1.25rem;
+  border-radius: 5px;
+}
+
+.color-panel {
+  right: 0;
+}
+
+.color-panel hex-input input {
+  width: 6.5rem;
+  min-height: 44px;
+  padding: 0 0.5rem;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-mono);
 }
 
 .call-flow {
@@ -562,17 +732,29 @@ a:hover {
   max-width: 48rem;
 }
 
+/*
+  The timeline is the left border of each list item, outside the company box. The circle sits
+  level with the company name inside the box: box padding plus half the name's line.
+*/
 .employer {
+  --dot-top: calc(var(--card-pad) + 0.95rem);
   position: relative;
   padding: 0 0 var(--space-4) var(--space-4);
   border-left: 2px solid var(--rule);
+}
+
+.employer-card {
+  padding: var(--card-pad) calc(var(--card-pad) + 0.5rem);
+  border: 1px solid var(--rule);
+  border-radius: var(--card-radius);
+  background: var(--card);
 }
 
 .employer::before {
   content: '';
   position: absolute;
   left: -7px;
-  top: 0.55em;
+  top: var(--dot-top);
   width: 12px;
   height: 12px;
   border-radius: 50%;
@@ -585,7 +767,7 @@ a:hover {
   content: '';
   position: absolute;
   left: -2px;
-  top: calc(0.55em - var(--timeline-gap));
+  top: calc(var(--dot-top) - var(--timeline-gap));
   width: 2px;
   height: var(--timeline-gap);
   background: var(--paper);
@@ -819,7 +1001,7 @@ a:hover {
   .header-row {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas:
-      'mark source'
+      'mark tools'
       'nav nav';
   }
 
@@ -843,6 +1025,7 @@ a:hover {
   }
 
   .employer {
+    --card-pad: var(--space-2);
     padding-left: var(--space-3);
   }
 }

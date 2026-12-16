@@ -16,8 +16,8 @@ export interface Fixtures {
   /** Returns an axe scanner preset to the WCAG 2.2 A and AA rules. */
   makeAxeBuilder: () => AxeBuilder;
   /**
-   * Runs automatically in every test: answers the site's image requests with a local
-   * placeholder instead of the live GitHub photo, so no test depends on the network or on
+   * Runs automatically in every test: answers requests for the GitHub profile photo with a
+   * local placeholder, so no test depends on the network or on
    * whatever photo is on GitHub today (the visual baselines would break every time it changed).
    */
   stubPhoto: void;
@@ -47,8 +47,12 @@ export const test = base.extend<Fixtures>({
   },
   stubPhoto: [
     async ({ page }, use) => {
-      await page.route('**/_next/image?**', (route) =>
-        route.fulfill({ path: placeholderPhoto, contentType: 'image/png' }),
+      // Only the GitHub photo; the site's own images (the header icon) load as normal.
+      await page.route(
+        (url) =>
+          url.pathname === '/_next/image' &&
+          (url.searchParams.get('url') ?? '').startsWith('https://avatars.githubusercontent.com/'),
+        (route) => route.fulfill({ path: placeholderPhoto, contentType: 'image/png' }),
       );
       await use();
     },

@@ -10,7 +10,9 @@
  * which is what a visitor sees, and expects it to match how far the block has entered.
  *
  * Scrolling is done with `window.scrollTo`, set to `instant`, so each step lands on an exact
- * position instead of easing there with the page's smooth scrolling.
+ * position instead of easing there with the page's smooth scrolling. The lines sit at a
+ * percentage of the window height, which can fall between whole pixels, so checks at a line
+ * use `toBeCloseTo` (within 0.005) rather than an exact value.
  *
  * Variations: every test runs in all five functional projects (desktop Chromium, Firefox and
  * WebKit; Pixel 7 and iPhone 15 emulation). Motion settings and JavaScript are set per test.
@@ -125,7 +127,7 @@ test.describe('scroll reveal', () => {
   test('scrolling back up lays a block down in step', async ({ page }) => {
     const block = stackPathRole(page);
     await enter(block, 1);
-    await expect.poll(() => opacity(block)).toBe(1);
+    await expect.poll(() => opacity(block)).toBeCloseTo(1, 2);
 
     await test.step('back to half way', async () => {
       await enter(block, 0.5);
@@ -133,7 +135,7 @@ test.describe('scroll reveal', () => {
     });
     await test.step('back to the bottom edge', async () => {
       await enter(block, 0);
-      await expect.poll(() => opacity(block)).toBe(0);
+      await expect.poll(() => opacity(block)).toBeCloseTo(0, 2);
     });
   });
 
@@ -190,7 +192,7 @@ test.describe('scroll reveal', () => {
       const block = blocks.nth(index);
       await test.step(`block ${index + 1} of ${count}`, async () => {
         await enter(block, 1);
-        await expect.poll(() => opacity(block)).toBe(1);
+        await expect.poll(() => opacity(block)).toBeCloseTo(1, 2);
         await expect(block).toBeInViewport();
       });
     }
@@ -198,19 +200,19 @@ test.describe('scroll reveal', () => {
 
   /**
    * Steps:
-   * 1. Scroll the "How I work" heading fully into view, so it is upright.
-   * 2. Scroll down to the footer, which takes the heading above the viewport.
-   * 3. Check the heading is still upright: blocks only lie down below the viewport.
+   * 1. Scroll the StackPath role fully into view, so it is upright.
+   * 2. Scroll down to the footer, which takes the role above the viewport.
+   * 3. Check it is exactly upright: blocks only lie down below the viewport.
    */
   test('scrolling on down past a block leaves it standing', async ({ page }) => {
-    const heading = page.getByRole('heading', { level: 2, name: 'How I work' });
-    await enter(heading, 1);
-    await expect.poll(() => opacity(heading)).toBe(1);
+    const block = stackPathRole(page);
+    await enter(block, 1);
+    await expect.poll(() => opacity(block)).toBeCloseTo(1, 2);
 
     await page.getByRole('contentinfo').scrollIntoViewIfNeeded();
     await expect(page.getByRole('contentinfo')).toBeInViewport();
     await nextFrames(page);
-    expect(await opacity(heading)).toBe(1);
+    expect(await opacity(block)).toBe(1);
   });
 });
 

@@ -65,13 +65,14 @@ Each block marked `data-reveal` lies back, hinged at its bottom edge, and stands
 
 | Variable         | Default | Effect                                                                    |
 | ---------------- | ------- | ------------------------------------------------------------------------- |
-| `--reveal-tilt`  | `80deg` | How far back it lies first (90 is flat)                                   |
-| `--reveal-start` | `100%`  | The line, measured down from the window top, where the top edge starts it |
-| `--reveal-end`   | `100%`  | The line the bottom edge must reach for the block to be upright           |
+| `--reveal-tilt`  | `40deg` | How far back it lies first (90 is flat)                                   |
+| `--reveal-start` | `85%`   | The line, measured down from the window top, where the top edge starts it |
+| `--reveal-end`   | `85%`   | The line the bottom edge must reach for the block to be upright           |
 
 Both lines are percentages of the window height from its top, so `100%` is the bottom edge of the window and `50%` the middle. Some settings to try:
 
-- `--reveal-start: 100%; --reveal-end: 100%;` (the default): rises over exactly the block's own height as it comes on screen.
+- `--reveal-start: 85%; --reveal-end: 85%;` (the current setting): rises over the block's own height, starting once its top is 15% of the way up the window.
+- `--reveal-start: 100%; --reveal-end: 100%;`: rises over the block's own height as it comes on screen.
 - `--reveal-start: 100%; --reveal-end: 75%;`: rises over a longer scroll, finishing when the bottom edge is a quarter of the way up the window.
 - `--reveal-start: 90%; --reveal-end: 90%;`: waits until the block is a little way on screen before it starts.
 
@@ -89,6 +90,12 @@ With a scroll-linked animation there is nothing timed to catch. The script sets 
 4. **Every Experience block** is upright and on screen once fully in view.
 
 Each test's comment lists its steps, and multi-step tests also show `test.step()` entries in UI mode and in the HTML report.
+
+### Colours and sharing
+
+The two round buttons at the right of the header open colour pickers ([vanilla-colorful](https://github.com/web-padawan/vanilla-colorful)): the circle sets the page background (`--paper`) and the rounded box sets the company boxes (`--card`). A choice applies at once and is saved in your browser's localStorage, so it survives a reload; Reset puts the stylesheet's colour back. To change the defaults for everyone, edit `--paper` and `--card` in `globals.css`.
+
+The small button on the photo opens share links from [react-share](https://github.com/nygardk/react-share): LinkedIn, X, Facebook, email and Copy link. They always share `https://rcalvert.dev/`, not the address you are browsing, and nothing loads from those networks until a button is pressed.
 
 ## 3. Unit tests (Vitest and Testing Library)
 

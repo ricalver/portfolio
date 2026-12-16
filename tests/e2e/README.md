@@ -2,13 +2,13 @@
 
 Playwright UI, accessibility and visual tests, with WebRTC call tests to come in M2. See the `playwright-tests` skill in `.claude/skills/` for the house style.
 
-| Folder      | Specs                                                                                        |
-| ----------- | -------------------------------------------------------------------------------------------- |
-| `site/`     | Navigation, titles, repo links, 404, skip link, privacy, scroll reveal, photo, console guard |
-| `contact/`  | Contact form with and without JavaScript                                                     |
-| `a11y/`     | axe scans of every page in light and dark mode                                               |
-| `visual/`   | Screenshot comparisons (Linux only)                                                          |
-| `fixtures/` | The extended `test`, page list and the contact page object                                   |
+| Folder      | Specs                                                                                                                    |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `site/`     | Navigation, titles, repo links, 404, skip link, privacy, scroll reveal, photo, header pickers, share menu, console guard |
+| `contact/`  | Contact form with and without JavaScript                                                                                 |
+| `a11y/`     | axe scans of every page in light and dark mode                                                                           |
+| `visual/`   | Screenshot comparisons (Linux only)                                                                                      |
+| `fixtures/` | The extended `test`, page list and the contact page object                                                               |
 
 Every test also gets two automatic fixtures from `fixtures/index.ts`: `stubPhoto` serves a placeholder for the profile photo, and `failOnConsoleErrors` fails any test that logs a console error or throws an uncaught error. A test that expects one lists it with `test.use({ allowedConsoleErrors: [/pattern/] })`.
 
