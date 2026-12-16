@@ -7,7 +7,7 @@
  */
 
 import isEmail from 'validator/es/lib/isEmail';
-import isIP from 'validator/es/lib/isIP';
+import isFQDN from 'validator/es/lib/isFQDN';
 import isLength from 'validator/es/lib/isLength';
 import isURL from 'validator/es/lib/isURL';
 import { z } from 'zod';
@@ -67,11 +67,18 @@ function isJobUrl(value: string): boolean {
   ) {
     return false;
   }
-  // validator.js and the WHATWG URL parser could one day disagree; a link the parser cannot
-  // read is refused rather than allowed to throw out of validation.
+  // isURL accepts an IP address as the host, so the host is checked again on its own: it must
+  // be a fully qualified domain name. It is taken from the WHATWG URL parser, the one browsers
+  // use, so an IP written in a disguised form (2130706433, 0x7f.1) is seen as the browser
+  // would see it. A link the parser cannot read is refused rather than allowed to throw.
   try {
-    const host = new URL(value).hostname.replace(/^\[|\]$/g, '');
-    return !isIP(host);
+    return isFQDN(new URL(value).hostname, {
+      require_tld: true,
+      allow_underscores: false,
+      allow_trailing_dot: false,
+      allow_numeric_tld: false,
+      allow_wildcard: false,
+    });
   } catch {
     return false;
   }

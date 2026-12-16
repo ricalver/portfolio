@@ -238,6 +238,7 @@ describe('job posting link', () => {
     'https://example.com/jobs/123',
     'http://careers.example.co.uk/role?id=42#apply',
     'https://boards.greenhouse.io/acme/jobs/4012345',
+    'https://jobs.bücher.de/123',
   ])('accepts %j', (jobUrl) => {
     expect(parseContact({ ...valid, jobUrl })).toMatchObject({ ok: true, data: { jobUrl } });
   });
@@ -251,6 +252,11 @@ describe('job posting link', () => {
     ['an IP address', 'http://169.254.169.254/latest/meta-data'],
     ['an IPv6 address', 'http://[::1]/jobs'],
     ['localhost', 'http://localhost:3000/admin'],
+    ['an IP written as one number', 'http://2130706433/jobs'],
+    ['an IP written in hex', 'http://0x7f.0.0.1/jobs'],
+    ['a numeric top-level domain', 'https://example.123/jobs'],
+    ['an underscore in the host', 'https://my_host.example.com/jobs'],
+    ['a trailing dot on the host', 'https://example.com./jobs'],
     ['HTML in the link', 'https://example.com/<script>alert(1)</script>'],
     ['a quote breaking out of an attribute', 'https://example.com/"onmouseover="alert(1)'],
     ['spaces', 'https://example.com/a job'],
