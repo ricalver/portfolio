@@ -18,6 +18,12 @@ export const site = {
   repoUrl: 'https://github.com/ricalver/portfolio',
   githubUrl: 'https://github.com/ricalver',
   linkedinUrl: 'https://www.linkedin.com/in/richard-calvert-qa/',
+  /**
+   * The GitHub profile photo, by account id so a username change cannot break it. GitHub
+   * serves the current photo at this address, so changing it on GitHub updates the site.
+   * LinkedIn photo URLs expire and LinkedIn's terms forbid fetching them automatically.
+   */
+  photoUrl: 'https://avatars.githubusercontent.com/u/26770808?s=480',
 } as const;
 
 /**

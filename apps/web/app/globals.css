@@ -366,6 +366,20 @@ a:hover {
   max-width: 13ch;
 }
 
+/* The profile photo: a circle with a thin signal-coloured ring, set above the headline. */
+.portrait {
+  display: block;
+  width: 7rem;
+  height: 7rem;
+  margin-bottom: var(--space-3);
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--signal-wash);
+  box-shadow:
+    0 0 0 3px var(--paper),
+    0 0 0 5px var(--signal);
+}
+
 .call-flow {
   margin: 0;
 }

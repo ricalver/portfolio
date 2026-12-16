@@ -4,10 +4,12 @@
  * @packageDocumentation
  */
 
+import Image from 'next/image';
 import Link from 'next/link';
 import { CallFlow } from '@/components/CallFlow';
 import { ExperienceSection } from '@/components/ExperienceSection';
 import { ProjectsSection } from '@/components/ProjectsSection';
+import { site } from '@/lib/site';
 
 /** The "How I work" points, each backed by something from the resume. */
 const practices = [
@@ -38,6 +40,14 @@ export default function HomePage() {
     <>
       <section className="hero shell" aria-labelledby="hero-title">
         <div className="hero-copy">
+          <Image
+            className="portrait"
+            src={site.photoUrl}
+            alt={`Photo of ${site.name}`}
+            width={112}
+            height={112}
+            priority
+          />
           <h1 id="hero-title">I test the systems that carry calls and content.</h1>
           <p className="lede">
             I am Richard Calvert, a senior QA automation engineer. For 14 years I have tested
