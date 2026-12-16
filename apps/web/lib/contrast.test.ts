@@ -10,8 +10,11 @@ import {
   contrastRatio,
   ensureContrast,
   flipLightness,
+  gradientPartner,
   minimumContrast,
   paletteFor,
+  paletteForGradient,
+  luminance,
   palettes,
   parseHex,
   textTokens,
@@ -123,5 +126,67 @@ describe('contrast', () => {
         new RegExp(`--${token}: ${value};`),
       );
     }
+  });
+});
+
+describe('palette for a gradient', () => {
+  // Pairs of ends that are both light or both dark (luminance on the same side of the point
+  // where black and white stand out equally): every text token must read on both ends.
+  const middle = 0.179;
+  const pairs: [Rgb, Rgb][] = [];
+  for (let i = 0; i < grid.length; i += 37) {
+    for (let j = 0; j < grid.length; j += 211) {
+      const a = grid[i]!;
+      const b = grid[j]!;
+      if (luminance(a) > middle === luminance(b) > middle) pairs.push([a, b]);
+    }
+  }
+
+  it('reads at 4.5:1 or more on both ends of any light-light or dark-dark gradient', () => {
+    expect(pairs.length).toBeGreaterThan(500);
+    for (const [a, b] of pairs) {
+      const { palette } = paletteForGradient(a, b);
+      for (const token of textTokens) {
+        const text = parseHex(palette[token])!;
+        expect(contrastRatio(text, a), `${token} on ${toHex(a)}`).toBeGreaterThanOrEqual(4.5);
+        expect(contrastRatio(text, b), `${token} on ${toHex(b)}`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+
+  it('is the same as the single-colour palette when both ends match', () => {
+    for (const colour of grid.filter((_, i) => i % 97 === 0)) {
+      expect(paletteForGradient(colour, colour)).toEqual(paletteFor(colour));
+    }
+  });
+
+  it('picks the scheme that reads better on the harder end', () => {
+    // Pale centre, deep edge: white text fails on the pale end, black on the deep one;
+    // the scheme follows whichever end leaves more contrast.
+    expect(paletteForGradient(parseHex('#7a3cff')!, parseHex('#120826')!).scheme).toBe('dark');
+    expect(paletteForGradient(parseHex('#ffffff')!, parseHex('#b8c4d4')!).scheme).toBe('light');
+  });
+});
+
+describe('gradient partner', () => {
+  it('scales the stylesheet-like way: 90% for light, 50% for dark, keeping the hue', () => {
+    expect(toHex(gradientPartner(parseHex('#ffffff')!, 'centre'))).toBe('#e6e6e6');
+    expect(toHex(gradientPartner(parseHex('#204060')!, 'centre'))).toBe('#102030');
+    expect(toHex(gradientPartner(parseHex('#102030')!, 'edge'))).toBe('#204060');
+  });
+
+  it('always stays in the picked colour scheme, so text can read on both ends', () => {
+    for (const colour of grid.filter((_, i) => i % 7 === 0)) {
+      for (const end of ['centre', 'edge'] as const) {
+        const partner = gradientPartner(colour, end);
+        expect(paletteFor(partner).scheme).toBe(paletteFor(colour).scheme);
+      }
+    }
+  });
+
+  it('falls back to a flat backdrop when scaling would cross into the other scheme', () => {
+    // Mid grey that reads as dark: doubled it would read as light.
+    const grey = parseHex('#707070')!;
+    expect(gradientPartner(grey, 'edge')).toEqual(grey);
   });
 });

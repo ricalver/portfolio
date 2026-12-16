@@ -191,15 +191,53 @@ function round(rgb: Rgb): Rgb {
  * @returns The colour scheme it reads as, and the full palette for it.
  */
 export function paletteFor(background: Rgb): { scheme: 'light' | 'dark'; palette: Palette } {
-  const towards = bestExtreme(background);
+  return paletteForGradient(background, background);
+}
+
+/**
+ * The palette for text on a gradient between two colours. The gradient's colours lie between
+ * its ends, so text readable on both ends is readable all the way across. The scheme is the
+ * one whose extreme (black or white) stands out better from the harder of the two ends; each
+ * text token then moves towards it until it reaches 4.5:1 on both ends. When the ends are
+ * far apart (one very light, one very dark) no colour reads well on both, and the token goes
+ * all the way to black or white, the best there is.
+ *
+ * @param centre - One end of the gradient.
+ * @param edge - The other end.
+ * @returns The colour scheme the gradient reads as, and the full palette for it.
+ */
+export function paletteForGradient(
+  centre: Rgb,
+  edge: Rgb,
+): { scheme: 'light' | 'dark'; palette: Palette } {
+  const worst = (text: Rgb) => Math.min(contrastRatio(text, centre), contrastRatio(text, edge));
+  const towards = worst(black) >= worst(white) ? 'black' : 'white';
   const scheme = towards === 'black' ? 'light' : 'dark';
   const palette = { ...palettes[scheme] };
   for (const token of textTokens) {
-    palette[token] = toHex(
-      ensureContrast(parseHex(palette[token])!, background, minimumContrast, towards),
-    );
+    const onCentre = ensureContrast(parseHex(palette[token])!, centre, minimumContrast, towards);
+    palette[token] = toHex(ensureContrast(onCentre, edge, minimumContrast, towards));
   }
   return { scheme, palette };
+}
+
+/**
+ * The other end of the backdrop's gradient when a visitor has picked only one. Its edge is the
+ * centre scaled down (to 90% in a light scheme, 50% in a dark one, as the stylesheet's own
+ * gradients are), and its centre the edge scaled up, so the glow keeps the picked hue. Should
+ * scaling carry it into the other scheme, where no text could read on both ends, the picked
+ * colour is used for both and the backdrop is flat.
+ *
+ * @param picked - The colour the visitor chose.
+ * @param end - Which end was picked.
+ * @returns The colour for the other end.
+ */
+export function gradientPartner(picked: Rgb, end: 'centre' | 'edge'): Rgb {
+  const { scheme } = paletteFor(picked);
+  const factor = scheme === 'light' ? 0.9 : 0.5;
+  const scale = end === 'centre' ? factor : 1 / factor;
+  const partner = round(picked.map((c) => Math.min(255, c * scale)) as unknown as Rgb);
+  return paletteFor(partner).scheme === scheme ? partner : picked;
 }
 
 /**
