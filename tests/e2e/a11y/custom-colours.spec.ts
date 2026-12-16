@@ -93,7 +93,8 @@ test.describe('accessibility with picked colours', () => {
        * 1. Save the mode and its backdrop and box colours in localStorage, turn on reduced
        *    motion, open the page.
        * 2. Wait until the page has applied the backdrop (`--paper-edge` on <html>).
-       * 3. Check the body text reaches 4.5:1 on both ends of the gradient.
+       * 3. Check the body text reaches 4.5:1 on both ends of the gradient, and wait for the
+       *    colour transitions to finish.
        * 4. Run axe and check there are no serious or critical violations.
        */
       test(`${sitePage.name} in ${sitePage.theme} mode on ${background} to ${edge} with ${card} boxes has no contrast failures`, async ({
@@ -109,6 +110,9 @@ test.describe('accessibility with picked colours', () => {
           )
           .toBe(edge);
         expect(await worstBackdropContrast(page)).toBeGreaterThanOrEqual(4.5);
+        // The new text colours fade in (buttons have a short colour transition): let them
+        // finish, or axe can read a colour half way.
+        await page.waitForFunction(() => document.getAnimations().length === 0);
 
         const results = await makeAxeBuilder().analyze();
         const violations = results.violations
