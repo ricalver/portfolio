@@ -12,6 +12,8 @@ pnpm install
 pnpm --filter @portfolio/e2e exec playwright install chromium firefox webkit
 ```
 
+Run `pnpm install` again whenever you pull or switch to changes that add a dependency or a new package (a new `package.json` under `apps/` or `tests/`). Until then that package's tools are missing and its commands fail, often with only a short pnpm error.
+
 The second command downloads the browsers Playwright drives. Firefox may be blocked from starting by Windows application control on some machines; use the Docker run in section 5 for Firefox when that happens.
 
 ## 2. Look at the site
@@ -219,4 +221,5 @@ That runs lint, type checks, unit tests and the build, in the order CI does.
 
 - **A page returns 500 right after a rebuild.** An old server is still running on port 3100 and Playwright is reusing it. Stop it, or close the terminal that started it, and run again.
 - **"No standalone build found".** Run `pnpm build`. If the build fails on Windows with a locked file, stop any running `start:standalone` server first.
+- **`ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL` from `pnpm security`, `pnpm e2e` or another script.** The package's dependencies are not installed yet, usually after pulling a change that added them. Run `pnpm install` and try again.
 - **Firefox fails with `spawn UNKNOWN`.** Windows is blocking the Playwright Firefox build. Use `pnpm e2e:docker` for Firefox.
