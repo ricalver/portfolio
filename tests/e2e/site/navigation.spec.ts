@@ -5,7 +5,7 @@
  *
  * Variations: every test runs in all five functional projects (desktop Chromium, Firefox and
  * WebKit; Pixel 7 and iPhone 15 emulation).
- * The first test repeats for every page in `sitePages` (home and contact), and the old-address
+ * The first test repeats for every page in `sitePages` (home, contact, terms and privacy), and the old-address
  * test for every home page section. The `@smoke` tag means this file can also run against the
  * live site: `BASE_URL=https://rcalvert.dev pnpm e2e --grep @smoke`.
  *

@@ -18,6 +18,18 @@ export const sitePages = [
     title: /^Contact \| Richard Calvert$/,
     heading: /^Send a message$/,
   },
+  {
+    path: '/terms',
+    name: 'terms',
+    title: /^Terms of use \| Richard Calvert$/,
+    heading: /^Terms of use$/,
+  },
+  {
+    path: '/privacy',
+    name: 'privacy',
+    title: /^Privacy notice \| Richard Calvert$/,
+    heading: /^Privacy notice$/,
+  },
 ] as const;
 
 /** Home page sections the header links to. */

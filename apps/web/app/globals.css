@@ -1156,3 +1156,16 @@ html.custom-card .employer-card {
     overscroll-behavior: none;
   }
 }
+
+/* Legal pages */
+
+.legal-updated {
+  margin: var(--space-2) 0 0;
+  color: var(--muted);
+  font-size: var(--step--1);
+}
+
+.legal-page .prose h2 {
+  margin-top: var(--space-4);
+  font-size: var(--step-1);
+}

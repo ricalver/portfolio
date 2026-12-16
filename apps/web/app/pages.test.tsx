@@ -8,7 +8,10 @@
 import { render, screen, within } from '@testing-library/react';
 import ContactPage from './contact/page';
 import NotFound from './not-found';
+import PrivacyPage from './privacy/page';
+import TermsPage from './terms/page';
 import HomePage from './page';
+import { legalUpdated } from '@/lib/legal';
 import { experience } from '@/lib/resume';
 import { site } from '@/lib/site';
 
@@ -18,6 +21,8 @@ describe.each([
   ['home', HomePage, /I test the systems that carry calls and content/],
   ['contact', ContactPage, /^Send a message$/],
   ['not found', NotFound, /^404 Not Found$/],
+  ['terms', TermsPage, /^Terms of use$/],
+  ['privacy', PrivacyPage, /^Privacy notice$/],
 ])('%s page', (_name, Page, heading) => {
   it('has exactly one h1 with the expected text', () => {
     render(<Page />);
@@ -76,5 +81,26 @@ describe('home page sections', () => {
     const { container } = render(<HomePage />);
     expect(container.querySelectorAll('[data-reveal]').length).toBeGreaterThan(10);
     expect(container.querySelector('.hero [data-reveal], .hero[data-reveal]')).toBeNull();
+  });
+});
+
+describe.each([
+  ['terms of use', TermsPage],
+  ['privacy notice', PrivacyPage],
+])('%s', (_name, Page) => {
+  it('says when it last changed, as a machine-readable date', () => {
+    render(<Page />);
+    const time = screen.getByText(legalUpdated.label);
+    expect(time.tagName).toBe('TIME');
+    expect(time).toHaveAttribute('datetime', legalUpdated.iso);
+  });
+
+  it('points questions to the contact form, never an email address', () => {
+    const { container } = render(<Page />);
+    expect(screen.getAllByRole('link', { name: /contact form/i })[0]).toHaveAttribute(
+      'href',
+      '/contact',
+    );
+    expect(container.querySelector('a[href^="mailto:"]')).toBeNull();
   });
 });
