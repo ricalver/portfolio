@@ -1,8 +1,10 @@
 // Serves the production standalone build, the same server the Docker image runs.
 // Next.js leaves static assets out of .next/standalone, so copy them in first (as the Dockerfile does).
-import { spawn } from 'node:child_process';
+//
+// The server runs in this process rather than a child process: on Windows, when Playwright stops
+// its web server, a child would be left running and keep serving a stale build on the port.
 import { cpSync, existsSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const app = fileURLToPath(new URL('..', import.meta.url));
 const standalone = `${app}.next/standalone/apps/web`;
@@ -16,9 +18,6 @@ if (!existsSync(server)) {
 cpSync(`${app}.next/static`, `${standalone}/.next/static`, { recursive: true });
 if (existsSync(`${app}public`)) cpSync(`${app}public`, `${standalone}/public`, { recursive: true });
 
-const child = spawn(process.execPath, [server], {
-  stdio: 'inherit',
-  env: { ...process.env, PORT: process.env.PORT ?? '3000', HOSTNAME: '127.0.0.1' },
-});
-child.on('exit', (code) => process.exit(code ?? 0));
-for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => child.kill(signal));
+process.env.PORT ??= '3000';
+process.env.HOSTNAME ??= '127.0.0.1';
+await import(pathToFileURL(server).href);

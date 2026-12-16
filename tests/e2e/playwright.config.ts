@@ -53,7 +53,8 @@ export default defineConfig({
     ? {}
     : {
         webServer: {
-          command: 'pnpm --filter @portfolio/web start:standalone',
+          // Node directly, not through pnpm, so stopping the command stops the server too.
+          command: 'node ../../apps/web/scripts/serve-standalone.mjs',
           env: { PORT: String(port) },
           url: baseURL,
           reuseExistingServer: !ci,
