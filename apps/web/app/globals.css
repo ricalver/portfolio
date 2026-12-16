@@ -39,6 +39,9 @@
   --reveal-duration: 200ms;
   /* How far back each block lies before it stands (90deg would be flat). */
   --reveal-tilt: 80deg;
+
+  /* Experience timeline: the break in the line just above each employer's circle. */
+  --timeline-gap: 6px;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -556,6 +559,17 @@ a:hover {
   border-radius: 50%;
   background: var(--paper);
   border: 2px solid var(--signal);
+}
+
+/* A short break in the line above each circle, so the circles read as stops, not beads. */
+.employer::after {
+  content: '';
+  position: absolute;
+  left: -2px;
+  top: calc(0.55em - var(--timeline-gap));
+  width: 2px;
+  height: var(--timeline-gap);
+  background: var(--paper);
 }
 
 .employer:last-child {
