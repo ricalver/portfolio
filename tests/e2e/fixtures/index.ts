@@ -22,6 +22,11 @@ export interface Fixtures {
    */
   stubPhoto: void;
   /**
+   * Runs automatically in every test: answers `/badges/ci.svg` with a fixed SVG, so tests
+   * never depend on GitHub or on the latest CI result, and screenshots stay the same.
+   */
+  stubBadge: void;
+  /**
    * Console errors a test expects, such as the browser's own "404" line on the not-found
    * page. Set it for a group of tests with `test.use({ allowedConsoleErrors: [/404/] })`.
    */
@@ -33,6 +38,9 @@ export interface Fixtures {
    */
   failOnConsoleErrors: void;
 }
+
+/** The fixed badge served in place of the CI status badge. */
+export const placeholderBadge = fileURLToPath(new URL('./ci-badge.svg', import.meta.url));
 
 /** The placeholder served in place of the profile photo. */
 export const placeholderPhoto = fileURLToPath(new URL('./portrait.png', import.meta.url));
@@ -53,6 +61,15 @@ export const test = base.extend<Fixtures>({
           url.pathname === '/_next/image' &&
           (url.searchParams.get('url') ?? '').startsWith('https://avatars.githubusercontent.com/'),
         (route) => route.fulfill({ path: placeholderPhoto, contentType: 'image/png' }),
+      );
+      await use();
+    },
+    { auto: true },
+  ],
+  stubBadge: [
+    async ({ page }, use) => {
+      await page.route('**/badges/ci.svg', (route) =>
+        route.fulfill({ path: placeholderBadge, contentType: 'image/svg+xml' }),
       );
       await use();
     },

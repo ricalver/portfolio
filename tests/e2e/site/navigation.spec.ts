@@ -1,5 +1,6 @@
 /**
- * Navigation `@smoke`: titles, one h1 per page, repo and profile links in the footer,
+ * Navigation `@smoke`: titles, one h1 per page, repo, profile and legal links and the CI
+ * badge in the footer,
  * header links to home page sections, old addresses, smooth scrolling, the skip link
  * and the 404 page.
  *
@@ -57,6 +58,43 @@ test.describe('site navigation @smoke', () => {
       );
     });
   }
+
+  /**
+   * Steps:
+   * 1. Open the home page.
+   * 2. In the footer, click "terms of use": check the Terms of use page opens.
+   * 3. Back in the footer, click "privacy notice": check the Privacy notice page opens.
+   */
+  test('the footer links the terms of use and privacy notice', async ({ page }) => {
+    await page.goto('/');
+    const footer = page.getByRole('contentinfo');
+
+    await footer.getByRole('link', { name: 'terms of use' }).click();
+    await expect(page).toHaveURL('/terms');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Terms of use');
+
+    await footer.getByRole('link', { name: 'privacy notice' }).click();
+    await expect(page).toHaveURL('/privacy');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Privacy notice');
+  });
+
+  /**
+   * Steps:
+   * 1. Open the home page (the `stubBadge` fixture answers the badge request).
+   * 2. Check the footer's CI badge is served by the site, has loaded, and links to the
+   *    workflow's runs on GitHub.
+   */
+  test('the footer shows the CI badge from the site, linked to the CI runs', async ({ page }) => {
+    await page.goto('/');
+    const badge = page.getByRole('contentinfo').getByRole('img', { name: 'CI build status' });
+
+    await expect(badge).toHaveAttribute('src', '/badges/ci.svg');
+    await expect.poll(() => badge.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(90);
+    await expect(page.getByRole('link', { name: 'CI build status' })).toHaveAttribute(
+      'href',
+      `${repoUrl}/actions/workflows/ci.yml`,
+    );
+  });
 
   /**
    * Steps:

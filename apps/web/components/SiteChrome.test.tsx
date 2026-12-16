@@ -74,3 +74,40 @@ describe('SiteFooter', () => {
     }
   });
 });
+
+describe('SiteFooter layout', () => {
+  it('puts the profile links first, then the repo icon and CI badge', () => {
+    render(<SiteFooter />);
+    const lists = within(screen.getByRole('contentinfo')).getAllByRole('list');
+    expect(lists.map((list) => list.getAttribute('aria-label'))).toEqual([
+      'Elsewhere',
+      "This site's code",
+    ]);
+    const code = within(lists[1]!);
+    expect(
+      code.getByRole('link', { name: 'Source on GitHub' }).querySelector('svg'),
+    ).not.toBeNull();
+    const badge = code.getByRole('img', { name: 'CI build status' });
+    expect(badge).toHaveAttribute('src', '/badges/ci.svg');
+    expect(badge.closest('a')).toHaveAttribute(
+      'href',
+      'https://github.com/ricalver/portfolio/actions/workflows/ci.yml',
+    );
+  });
+
+  it('links the terms of use and privacy notice under the links', () => {
+    render(<SiteFooter />);
+    const footer = within(screen.getByRole('contentinfo'));
+    expect(footer.getByRole('link', { name: 'terms of use' })).toHaveAttribute('href', '/terms');
+    expect(footer.getByRole('link', { name: 'privacy notice' })).toHaveAttribute(
+      'href',
+      '/privacy',
+    );
+    expect(footer.getByText(/© 2026 Richard Calvert/)).toBeInTheDocument();
+  });
+
+  it('no longer carries the "working sample" note', () => {
+    render(<SiteFooter />);
+    expect(screen.queryByText(/working sample/)).toBeNull();
+  });
+});
