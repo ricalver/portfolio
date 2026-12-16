@@ -5,7 +5,9 @@
 :root {
   color-scheme: light dark;
 
-  --paper: #f4f6f9;
+  /* The page background: a radial gradient from --paper at the top to --paper-edge. */
+  --paper: #ffffff;
+  --paper-edge: #e4eaf2;
   --surface: #ffffff;
   --ink: #16202c;
   --muted: #4a5767;
@@ -60,7 +62,8 @@
 /* Dark palette: from the system setting, unless the header toggle chose light. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
-    --paper: #0d141c;
+    --paper: #163049;
+    --paper-edge: #0a1118;
     --surface: #141e29;
     --ink: #e3eaf2;
     --muted: #a2b0bf;
@@ -76,7 +79,8 @@
 /* Dark palette chosen with the header toggle. Keep in step with the block above. */
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --paper: #0d141c;
+  --paper: #163049;
+  --paper-edge: #0a1118;
   --surface: #141e29;
   --ink: #e3eaf2;
   --muted: #a2b0bf;
@@ -116,18 +120,59 @@ html {
   }
 }
 
+/*
+  The backdrop: a soft radial glow of --paper from the top of the window, fading to
+  --paper-edge, with faint grid lines that fade out away from the glow. Both are fixed
+  layers behind the page, so they stay put while the page scrolls (background-attachment:
+  fixed is ignored on iOS). The grid takes its colour from the text, so it suits any
+  picked background.
+*/
+html {
+  background: var(--paper-edge);
+}
+
 body {
+  --grid-line: color-mix(in srgb, var(--ink) 7%, transparent);
+  --grid-size: 56px;
+  position: relative;
+  isolation: isolate;
   margin: 0;
   min-height: 100dvh;
   display: flex;
   flex-direction: column;
-  background: var(--paper);
   color: var(--ink);
   font-family: var(--font-sans);
   font-size: var(--step-0);
   line-height: 1.55;
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
+}
+
+body::before,
+body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+
+body::before {
+  background: radial-gradient(
+    ellipse 110% 80% at 50% 0%,
+    var(--paper) 0%,
+    color-mix(in srgb, var(--paper) 45%, var(--paper-edge)) 45%,
+    var(--paper-edge) 100%
+  );
+}
+
+body::after {
+  background-image:
+    linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+  background-size: var(--grid-size) var(--grid-size);
+  background-position: center top;
+  mask-image: radial-gradient(ellipse 90% 70% at 50% 0%, #000 30%, transparent 100%);
 }
 
 main {
@@ -877,14 +922,21 @@ a:hover {
 }
 
 /*
-  The timeline is the left border of each list item, outside the company box. The circle sits
+  The timeline is a line down the left of each list item, outside the company box. The circle sits
   level with the company name inside the box: box padding plus half the name's line.
 */
 .employer {
   --dot-top: calc(var(--card-pad) + 0.7rem);
   position: relative;
-  padding: 0 0 var(--space-4) var(--space-4);
-  border-left: 2px solid var(--rule);
+  --line: 2px;
+  --dot-size: 12px;
+  padding: 0 0 var(--space-4) calc(var(--space-4) + var(--line));
+  /* Two segments, so the gap above the circle and the circle itself show the backdrop. */
+  background:
+    linear-gradient(var(--rule), var(--rule)) left top / var(--line)
+      calc(var(--dot-top) - var(--timeline-gap)) no-repeat,
+    linear-gradient(var(--rule), var(--rule)) left 0 top calc(var(--dot-top) + var(--dot-size)) /
+      var(--line) calc(100% - var(--dot-top) - var(--dot-size)) no-repeat;
 }
 
 .employer-card {
@@ -906,27 +958,17 @@ html.custom-card .employer-card {
   --danger: var(--card-danger);
 }
 
+/* A ring on the line, open in the middle; the short break above it (the first segment stops
+   --timeline-gap early) makes the circles read as stops, not beads. */
 .employer::before {
   content: '';
   position: absolute;
-  left: -7px;
+  left: calc((var(--line) - var(--dot-size)) / 2);
   top: var(--dot-top);
-  width: 12px;
-  height: 12px;
+  width: var(--dot-size);
+  height: var(--dot-size);
   border-radius: 50%;
-  background: var(--paper);
   border: 2px solid var(--signal);
-}
-
-/* A short break in the line above each circle, so the circles read as stops, not beads. */
-.employer::after {
-  content: '';
-  position: absolute;
-  left: -2px;
-  top: calc(var(--dot-top) - var(--timeline-gap));
-  width: 2px;
-  height: var(--timeline-gap);
-  background: var(--paper);
 }
 
 .employer:last-child {
@@ -1187,7 +1229,7 @@ html.custom-card .employer-card {
 
   .employer {
     --card-pad: var(--space-2);
-    padding-left: var(--space-3);
+    padding-left: calc(var(--space-3) + var(--line));
   }
 }
 

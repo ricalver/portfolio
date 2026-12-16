@@ -78,9 +78,14 @@ describe('contrast', () => {
     expect(paletteFor([254, 240, 138]).scheme).toBe('light');
   });
 
-  it('keeps the design colours on the default backgrounds', () => {
-    expect(paletteFor(parseHex('#f4f6f9')!).palette).toEqual(palettes.light);
-    expect(paletteFor(parseHex('#0d141c')!).palette).toEqual(palettes.dark);
+  // The default backdrop is a gradient from --paper to --paper-edge (globals.css): the design
+  // colours must already be readable at both ends, so nothing is nudged until a pick.
+  it.each([
+    ['light', '#ffffff', '#e4eaf2'],
+    ['dark', '#163049', '#0a1118'],
+  ] as const)('keeps the %s design colours across the default gradient', (scheme, centre, edge) => {
+    expect(paletteFor(parseHex(centre)!).palette).toEqual(palettes[scheme]);
+    expect(paletteFor(parseHex(edge)!).palette).toEqual(palettes[scheme]);
   });
 
   it('flips lightness but keeps the hue', () => {
