@@ -69,6 +69,78 @@ test.describe('contact form', () => {
   });
 });
 
+// Injection payloads typed into the real form. The unit tests cover the full list; these prove the
+// rules reach the page and that error text is shown as text, never run as HTML.
+test.describe('contact form injection guards', () => {
+  test.beforeEach(async ({ contactPage }) => {
+    await contactPage.goto();
+  });
+
+  test('a name carrying HTML is rejected beside the name field', async ({ contactPage }) => {
+    await contactPage.fill({ ...validMessage, name: '<img src=x onerror=alert(1)>' });
+    await contactPage.submit.click();
+
+    await expect(contactPage.name).toBeFocused();
+    await expect(contactPage.name).toHaveAccessibleDescription(/letters, spaces, hyphens/);
+    await expect(contactPage.status).not.toHaveText(/on its way/);
+  });
+
+  test('an email with a pasted header line never reaches the server intact', async ({
+    contactPage,
+  }) => {
+    // Browsers strip line breaks from single-line inputs (exactly how differs by engine), so a
+    // pasted "Bcc:" line collapses into one invalid address. Requests that skip the browser are
+    // covered by the server action tests.
+    await contactPage.fill({
+      ...validMessage,
+      email: 'jane@example.com\r\nBcc: victim@example.com',
+    });
+    await expect(contactPage.email).not.toHaveValue(/[\r\n]/);
+    await expect(contactPage.email).toHaveValue(/Bcc: victim/);
+    await contactPage.submit.click();
+
+    await expect(contactPage.email).toBeFocused();
+    await expect(contactPage.email).toHaveAccessibleDescription(/name@example\.com/);
+  });
+
+  test('a message with a script tag is rejected and the error shows as plain text', async ({
+    contactPage,
+    page,
+  }) => {
+    const dialogs: string[] = [];
+    page.on('dialog', (dialog) => {
+      dialogs.push(dialog.message());
+      void dialog.dismiss();
+    });
+    await contactPage.fill({ ...validMessage, message: 'Hello <script>alert(1)</script> there' });
+    await contactPage.submit.click();
+
+    await expect(contactPage.message).toBeFocused();
+    await expect(contactPage.message).toHaveAccessibleDescription(
+      'Remove HTML tags such as <b> or <a>; send plain text.',
+    );
+    expect(dialogs).toEqual([]);
+  });
+
+  test('a message with a hidden text direction character is rejected', async ({ contactPage }) => {
+    await contactPage.fill({ ...validMessage, message: 'Invoice attached: report\u202Efdp.exe' });
+    await contactPage.submit.click();
+
+    await expect(contactPage.message).toHaveAccessibleDescription(/text direction/);
+  });
+
+  test('names from other languages and plain-text maths are accepted', async ({ contactPage }) => {
+    await contactPage.fill({
+      name: 'Seán O’Brien',
+      email: validMessage.email,
+      message: 'If 2 < 3 and 5 > 4, I <3 your test suite.',
+    });
+    await contactPage.submit.click();
+
+    await expect(contactPage.status).toHaveText(/on its way/);
+  });
+});
+
 test.describe('contact form without JavaScript', () => {
   test.use({ javaScriptEnabled: false });
 
@@ -91,6 +163,19 @@ test.describe('contact form without JavaScript', () => {
     await expect(contactPage.name).toHaveValue(validMessage.name);
     await expect(contactPage.email).toHaveValue('not-an-email');
     await expect(contactPage.message).toHaveValue(validMessage.message);
+  });
+
+  test('the server rejects the same injection payloads', async ({ contactPage }) => {
+    await contactPage.goto();
+    await contactPage.fill({
+      name: '<b>Jane</b>',
+      email: validMessage.email,
+      message: 'Hello <script>alert(1)</script> there',
+    });
+    await contactPage.submit.click();
+
+    await expect(contactPage.name).toHaveAccessibleDescription(/letters, spaces, hyphens/);
+    await expect(contactPage.message).toHaveAccessibleDescription(/Remove HTML tags/);
   });
 
   test('the server accepts a valid message', async ({ contactPage }) => {
