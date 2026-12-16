@@ -1,7 +1,8 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from '../fixtures';
 
-// The scroll reveal: each [data-reveal] block lies back and stands up as it scrolls into view.
+// The scroll reveal: each [data-reveal] block lies back and stands up as it scrolls into view,
+// and lies down again when the visitor scrolls back up past it.
 // These tests check behaviour a visitor would notice, through classes and computed styles,
 // because the animation itself is a CSS transition.
 
@@ -34,15 +35,30 @@ test.describe('scroll reveal', () => {
     await expect.poll(() => opacity(block)).toBe(1);
   });
 
-  test('revealed blocks stay up after scrolling away', async ({ page }) => {
+  test('scrolling back up lays a block down again', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.goto('/');
     const block = lastProject(page);
     await block.scrollIntoViewIfNeeded();
     await expect(block).toHaveClass(/is-revealed/);
 
+    // Back to the top: the block is now below the viewport.
     await page.getByRole('heading', { level: 1 }).scrollIntoViewIfNeeded();
-    await expect(block).toHaveClass(/is-revealed/);
+    await expect(block).not.toHaveClass(/is-revealed/);
+    await expect.poll(() => opacity(block)).toBe(0);
+  });
+
+  test('scrolling on down past a block leaves it standing', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.goto('/');
+    const heading = page.getByRole('heading', { level: 2, name: 'How I work' });
+    await heading.scrollIntoViewIfNeeded();
+    await expect(heading).toHaveClass(/is-revealed/);
+
+    // Down to the footer: the heading is now above the viewport.
+    await page.getByRole('contentinfo').scrollIntoViewIfNeeded();
+    await expect(page.getByRole('contentinfo')).toBeInViewport();
+    await expect(heading).toHaveClass(/is-revealed/);
   });
 
   test('the duration comes from the --reveal-duration variable', async ({ page }) => {
