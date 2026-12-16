@@ -1,4 +1,10 @@
-/** Every public page, with the title and heading a visitor should see. */
+/**
+ * Test data: the site's pages, sections and public links, kept apart from the specs.
+ *
+ * @packageDocumentation
+ */
+
+/** Every public page, with the title and heading a visitor should see. Specs loop over it. */
 export const sitePages = [
   {
     path: '/',
@@ -20,8 +26,12 @@ export const homeSections = [
   { id: 'projects', link: 'Projects', heading: 'Projects' },
 ] as const;
 
+/** One entry of {@link sitePages}. */
 export type SitePage = (typeof sitePages)[number];
 
+/** The source repository; every page links it in the header and footer. */
 export const repoUrl = 'https://github.com/ricalver/portfolio';
+/** The owner's GitHub profile, linked in the footer. */
 export const githubUrl = 'https://github.com/ricalver';
+/** The owner's LinkedIn profile, linked in the footer. */
 export const linkedinUrl = 'https://www.linkedin.com/in/richard-calvert-qa/';

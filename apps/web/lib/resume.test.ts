@@ -1,3 +1,9 @@
+/**
+ * Unit tests for the resume data and date formatting.
+ *
+ * @packageDocumentation
+ */
+
 import { experience, formatYearMonth, summary } from './resume';
 
 describe('formatYearMonth', () => {

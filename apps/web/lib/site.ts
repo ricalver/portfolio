@@ -1,5 +1,16 @@
-// Single source for the owner's public identity and links.
-// Privacy rule (CLAUDE.md): no email address or phone number anywhere. Contact goes through the form.
+/**
+ * Site-wide identity, links and navigation.
+ *
+ * @packageDocumentation
+ */
+
+/**
+ * The owner's public identity and links, used by the header, footer and metadata.
+ *
+ * @remarks
+ * Privacy rule (CLAUDE.md): no email address or phone number belongs here or anywhere else.
+ * Visitors reach the owner through the contact form.
+ */
 export const site = {
   name: 'Richard Calvert',
   role: 'Senior QA automation engineer',
@@ -9,6 +20,10 @@ export const site = {
   linkedinUrl: 'https://www.linkedin.com/in/richard-calvert-qa/',
 } as const;
 
+/**
+ * Main navigation, in display order. Experience and Projects are sections of the home page,
+ * so their links carry a fragment; Contact is a page of its own.
+ */
 export const nav = [
   { href: '/#experience', label: 'Experience' },
   { href: '/#projects', label: 'Projects' },

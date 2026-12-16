@@ -1,12 +1,20 @@
+/**
+ * Route `/contact`.
+ *
+ * @packageDocumentation
+ */
+
 import type { Metadata } from 'next';
 import { ContactForm } from '@/components/ContactForm';
 import { site } from '@/lib/site';
 
+/** Page title and description for search results and link previews. */
 export const metadata: Metadata = {
   title: 'Contact',
   description: `Send ${site.name} a message about a role or a project.`,
 };
 
+/** The contact page: a short invitation and the form. */
 export default function ContactPage() {
   return (
     <div className="shell page contact-page">

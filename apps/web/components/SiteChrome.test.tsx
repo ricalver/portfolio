@@ -1,3 +1,9 @@
+/**
+ * Unit tests for the header and footer links.
+ *
+ * @packageDocumentation
+ */
+
 import { render, screen, within } from '@testing-library/react';
 import { site } from '@/lib/site';
 import { SiteFooter } from './SiteFooter';

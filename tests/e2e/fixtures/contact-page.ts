@@ -1,14 +1,29 @@
+/**
+ * Page object and sample data for the contact form specs.
+ *
+ * @packageDocumentation
+ */
+
 import { expect } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 
-/** Page object for /contact. Locators are role- and label-based, like a visitor would find them. */
+/**
+ * Page object for `/contact`. Locators are role- and label-based, the way a visitor (or a
+ * screen reader) finds things, so a broken label fails the test.
+ */
 export class ContactPage {
+  /** The "Your name" field. */
   readonly name: Locator;
+  /** The "Your email" field. */
   readonly email: Locator;
+  /** The "Message" field. */
   readonly message: Locator;
+  /** The submit button, matched in both its idle and "Sending…" states. */
   readonly submit: Locator;
+  /** The polite live region that announces the result. */
   readonly status: Locator;
 
+  /** @param page - The Playwright page to drive. */
   constructor(readonly page: Page) {
     this.name = page.getByLabel('Your name');
     this.email = page.getByLabel('Your email');
@@ -17,11 +32,17 @@ export class ContactPage {
     this.status = page.getByRole('status');
   }
 
+  /** Opens `/contact` and waits for its heading. */
   async goto() {
     await this.page.goto('/contact');
     await expect(this.page.getByRole('heading', { level: 1 })).toBeVisible();
   }
 
+  /**
+   * Fills the given fields and leaves the others as they are.
+   *
+   * @param values - Text for any of the three fields.
+   */
   async fill(values: { name?: string; email?: string; message?: string }) {
     if (values.name !== undefined) await this.name.fill(values.name);
     if (values.email !== undefined) await this.email.fill(values.email);
@@ -29,6 +50,7 @@ export class ContactPage {
   }
 }
 
+/** A message that passes every rule; spread it and override one field to test that field. */
 export const validMessage = {
   name: 'Jane Smith',
   email: 'jane@example.com',

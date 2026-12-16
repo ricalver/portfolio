@@ -37,6 +37,8 @@ jobs:
         run: pnpm lint:md
       - name: Typecheck
         run: pnpm typecheck
+      - name: API docs (fails on any undocumented export)
+        run: pnpm docs:api
       - name: Unit tests with coverage
         run: pnpm test:coverage
       - name: Build

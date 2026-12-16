@@ -1,6 +1,13 @@
+/**
+ * Site footer.
+ *
+ * @packageDocumentation
+ */
+
 import Link from 'next/link';
 import { site } from '@/lib/site';
 
+/** Footer on every page: the repo link, GitHub and LinkedIn profiles, and the contact link. */
 export function SiteFooter() {
   return (
     <footer className="site-footer">

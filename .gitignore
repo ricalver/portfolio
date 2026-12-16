@@ -10,6 +10,9 @@ build/
 *.tsbuildinfo
 next-env.d.ts
 
+# Generated API docs (pnpm docs:api)
+docs/api/
+
 # Tests and reports
 coverage/
 playwright-report/

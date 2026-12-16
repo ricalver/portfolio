@@ -1,5 +1,12 @@
+/**
+ * Home page section `#experience`.
+ *
+ * @packageDocumentation
+ */
+
 import { education, experience, formatYearMonth, skills, summary } from '@/lib/resume';
 
+/** The Experience section of the home page: summary, timeline, skills and education. */
 export function ExperienceSection() {
   return (
     <section id="experience" className="shell band section" aria-labelledby="experience-title">

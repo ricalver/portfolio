@@ -1,5 +1,10 @@
 'use client';
 
+/**
+ * The contact form component.
+ *
+ * @packageDocumentation
+ */
 import { startTransition, useActionState, useEffect, useRef, useState } from 'react';
 import type { FormEvent, InputHTMLAttributes, KeyboardEvent } from 'react';
 import { sendMessage } from '@/app/contact/actions';
@@ -9,6 +14,11 @@ import type { ContactField, FieldErrors } from '@/lib/contact/schema';
 
 const initialState: ContactState = { status: 'idle' };
 
+/**
+ * The contact form. Validates in the browser for instant feedback, then submits to the
+ * {@link sendMessage} server action, which validates again. Errors sit beside their fields
+ * and focus moves to the first one. A rejected or failed send keeps what the visitor typed.
+ */
 export function ContactForm() {
   const [state, formAction, pending] = useActionState(sendMessage, initialState);
   const [clientErrors, setClientErrors] = useState<FieldErrors>({});
@@ -112,6 +122,7 @@ export function ContactForm() {
   );
 }
 
+/** Props for one labelled single-line field. */
 interface FieldProps {
   name: ContactField;
   label: string;
@@ -122,6 +133,7 @@ interface FieldProps {
   input: InputHTMLAttributes<HTMLInputElement>;
 }
 
+/** A labelled input with its optional hint and inline error, wired up with aria-describedby. */
 function Field({ name, label, hint, error, defaultValue, onInput, input }: FieldProps) {
   const describedBy = [hint ? `${name}-hint` : null, error ? `${name}-error` : null]
     .filter(Boolean)
@@ -160,6 +172,7 @@ function FieldError({ id, text }: { id: string; text: string }) {
   );
 }
 
+/** The message for the live status region after a submit. */
 function statusText(state: ContactState, pending: boolean): string {
   if (pending) return 'Sending your message…';
   switch (state.status) {
@@ -174,6 +187,7 @@ function statusText(state: ContactState, pending: boolean): string {
   }
 }
 
+/** Moves focus to the first field, in page order, that has an error. */
 function focusFirstError(form: HTMLFormElement | null, errors: FieldErrors) {
   const first = contactFields.find((field) => errors[field]);
   if (!form || !first) return;

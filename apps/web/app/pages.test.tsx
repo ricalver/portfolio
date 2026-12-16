@@ -1,3 +1,10 @@
+/**
+ * Unit tests for the routes: one h1 each, the home page sections and their heading outline,
+ * project statuses and the scroll reveal markers.
+ *
+ * @packageDocumentation
+ */
+
 import { render, screen, within } from '@testing-library/react';
 import ContactPage from './contact/page';
 import NotFound from './not-found';

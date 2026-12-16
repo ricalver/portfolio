@@ -1,3 +1,10 @@
+/**
+ * Accessibility: an axe scan of every page in light and dark mode, and of the form showing
+ * errors, must find no serious or critical violations.
+ *
+ * @packageDocumentation
+ */
+
 import type { Page } from '@playwright/test';
 import { expect, sitePages, test } from '../fixtures';
 import type AxeBuilder from '@axe-core/playwright';
