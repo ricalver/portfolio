@@ -45,18 +45,56 @@ test.describe('API test logger: console', () => {
   /**
    * Steps:
    * 1. Log one exchange at the `full` level, capturing what is printed.
-   * 2. Check it shows the URL, request headers and body, status, response headers and body.
+   * 2. Check the whole layout: a timestamp and test title, the method and URL, the request
+   *    body, the request headers as a table, then the response status and time, its body
+   *    and its headers as a table.
    */
   test('full shows the request and the response', () => {
     const printed: string[] = [];
-    new HttpLogger(config('full'), 'x.log', (text) => printed.push(text)).log(exchange);
+    const short = { ...exchange, request: { ...exchange.request, body: '{"a":1}' } };
+    new HttpLogger(config('full'), 'x.log', (text) => printed.push(text)).log(short);
+
+    expect(printed.join('\n')).toBe(
+      [
+        '[2026-12-16T12:00:00.000Z]: api › example',
+        '  POST http://127.0.0.1:3100/api/contact',
+        '  Body: {"a":1}',
+        '  Headers:',
+        '    ┌───────────────┬────────────────────┐',
+        '    │ (index)       │ Value              │',
+        '    ├───────────────┼────────────────────┤',
+        "    │ authorization │ '[redacted]'       │",
+        "    │ content-type  │ 'application/json' │",
+        '    └───────────────┴────────────────────┘',
+        '->Response: 422 Unprocessable Entity (12 ms)',
+        '  Body: {"status":"invalid"}',
+        '  Headers:',
+        '    ┌───────────────┬──────────────┐',
+        '    │ (index)       │ Value        │',
+        '    ├───────────────┼──────────────┤',
+        "    │ cache-control │ 'no-store'   │",
+        "    │ set-cookie    │ '[redacted]' │",
+        '    └───────────────┴──────────────┘',
+      ].join('\n'),
+    );
+  });
+
+  /**
+   * Steps:
+   * 1. Log an exchange with a header value longer than the table's 60-character column.
+   * 2. Check the value wraps onto a second row with an empty name cell.
+   */
+  test('long header values wrap inside the table', () => {
+    const printed: string[] = [];
+    const long = {
+      ...exchange,
+      response: { ...exchange.response, headers: { vary: 'x'.repeat(70) } },
+    } as HttpExchange;
+    new HttpLogger(config('full'), 'x.log', (text) => printed.push(text)).log(long);
 
     const text = printed.join('\n');
-    expect(text).toContain('>>> POST http://127.0.0.1:3100/api/contact');
-    expect(text).toContain('>>>   content-type: application/json');
-    expect(text).toContain('<<< 422 Unprocessable Entity (12 ms)');
-    expect(text).toContain('<<<   cache-control: no-store');
-    expect(text).toContain('<<< body: {"status":"invalid"}');
+    expect(text).toContain(`│ vary    │ '${'x'.repeat(59)} │`);
+    expect(text).toContain(`│         │ ${'x'.repeat(11)}'${' '.repeat(48)} │`);
   });
 
   /**
@@ -67,7 +105,7 @@ test.describe('API test logger: console', () => {
   test('long bodies are cut on the console and say so', () => {
     const printed: string[] = [];
     new HttpLogger(config('full'), 'x.log', (text) => printed.push(text)).log(exchange);
-    expect(printed.join('\n')).toContain('>>> body: {"name":"Jane Smith"... [50 more characters]');
+    expect(printed.join('\n')).toContain('  Body: {"name":"Jane Smith"... [50 more characters]');
   });
 
   /**
@@ -79,21 +117,22 @@ test.describe('API test logger: console', () => {
     const printed: string[] = [];
     new HttpLogger(config('full'), 'x.log', (text) => printed.push(text)).log(exchange);
     const text = printed.join('\n');
-    expect(text).toContain('>>>   authorization: [redacted]');
-    expect(text).toContain('<<<   set-cookie: [redacted]');
+    expect(text).toMatch(/│ authorization +│ '\[redacted\]' +│/);
+    expect(text).toMatch(/│ set-cookie +│ '\[redacted\]' +│/);
     expect(text).not.toContain('secret');
   });
 
   /**
    * Steps:
    * 1. Log at `summary`, then at `off`.
-   * 2. Check summary prints one line with method, URL, status and time, and off prints nothing.
+   * 2. Check summary prints one line with timestamp, method, URL, status and time, and off
+   *    prints nothing.
    */
   test('summary prints one line, off prints nothing', () => {
     const summary: string[] = [];
     new HttpLogger(config('summary'), 'x.log', (text) => summary.push(text)).log(exchange);
     expect(summary).toEqual([
-      'POST http://127.0.0.1:3100/api/contact -> 422 Unprocessable Entity (12 ms)',
+      '[2026-12-16T12:00:00.000Z]: POST http://127.0.0.1:3100/api/contact -> 422 Unprocessable Entity (12 ms)',
     ]);
 
     const off: string[] = [];

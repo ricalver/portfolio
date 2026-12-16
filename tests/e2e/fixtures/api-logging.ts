@@ -211,21 +211,44 @@ export class HttpLogger {
     };
   }
 
-  private format({ request, response, ms, test }: HttpExchange): string {
+  /**
+   * The console layout:
+   *
+   * ```text
+   * [2026-12-16T21:45:57.123Z]: api › contact endpoint › accepts a valid message
+   *   POST http://127.0.0.1:3100/api/contact
+   *   Body: {"name":"Jane Smith", ...}
+   *   Headers:
+   *     ┌──────────────┬────────────────────┐
+   *     │ (index)      │ Value              │
+   *     ├──────────────┼────────────────────┤
+   *     │ content-type │ 'application/json' │
+   *     └──────────────┴────────────────────┘
+   * ->Response: 200 OK (14 ms)
+   *   Body: {"status":"sent"}
+   *   Headers:
+   *     ...
+   * ```
+   *
+   * The time is until the whole response arrived: Playwright's request API does not report
+   * when the first byte came, so a true time to first byte cannot be shown.
+   */
+  private format({ time, request, response, ms, test }: HttpExchange): string {
     const outcome =
       'error' in response
         ? `failed: ${response.error}`
         : `${response.status} ${response.statusText}`;
-    const summary = `${request.method} ${request.url} -> ${outcome} (${ms} ms)`;
-    if (this.config.console.level === 'summary') return summary;
+    if (this.config.console.level === 'summary') {
+      return `[${time}]: ${request.method} ${request.url} -> ${outcome} (${ms} ms)`;
+    }
 
-    const lines = [`--- ${test}`, `>>> ${request.method} ${request.url}`];
-    lines.push(...headerLines('>>>', request.headers), `>>> body: ${this.cut(request.body)}`);
+    const lines = [`[${time}]: ${test}`, `  ${request.method} ${request.url}`];
+    lines.push(`  Body: ${this.cut(request.body)}`, ...headerTable(request.headers));
     if ('error' in response) {
-      lines.push(`<<< failed after ${ms} ms: ${response.error}`);
+      lines.push(`->Response: ${outcome} (${ms} ms)`);
     } else {
-      lines.push(`<<< ${response.status} ${response.statusText} (${ms} ms)`);
-      lines.push(...headerLines('<<<', response.headers), `<<< body: ${this.cut(response.body)}`);
+      lines.push(`->Response: ${outcome} (${ms} ms)`);
+      lines.push(`  Body: ${this.cut(response.body)}`, ...headerTable(response.headers));
     }
     return lines.join('\n');
   }
@@ -239,12 +262,40 @@ export class HttpLogger {
   }
 }
 
-function headerLines(arrow: string, headers: Record<string, string>): string[] {
+/** Header values wider than this wrap onto the next row of the table. */
+const maxValueWidth = 60;
+
+/**
+ * Headers as a boxed table in the style of `console.table`, sorted by name, values quoted.
+ * Long values wrap within their column so the table stays readable in a terminal.
+ */
+function headerTable(headers: Record<string, string>): string[] {
   const names = Object.keys(headers).sort();
-  if (names.length === 0) return [`${arrow} headers: (none)`];
+  if (names.length === 0) return ['  Headers: (none)'];
+
+  const rows = names.flatMap((name) => {
+    const value = `'${headers[name] ?? ''}'`;
+    const pieces: string[] = [];
+    for (let at = 0; at < value.length; at += maxValueWidth) {
+      pieces.push(value.slice(at, at + maxValueWidth));
+    }
+    return pieces.map((piece, i) => [i === 0 ? name : '', piece] as const);
+  });
+  const width = (column: 0 | 1, title: string) =>
+    Math.max(title.length, ...rows.map((row) => row[column].length));
+  const a = width(0, '(index)');
+  const b = width(1, 'Value');
+  const line = (left: string, middle: string, right: string) =>
+    `    ${left}${'─'.repeat(a + 2)}${middle}${'─'.repeat(b + 2)}${right}`;
+  const row = (first: string, second: string) => `    │ ${first.padEnd(a)} │ ${second.padEnd(b)} │`;
+
   return [
-    `${arrow} headers:`,
-    ...names.map((name) => `${arrow}   ${name}: ${headers[name] ?? ''}`),
+    '  Headers:',
+    line('┌', '┬', '┐'),
+    row('(index)', 'Value'),
+    line('├', '┼', '┤'),
+    ...rows.map(([name, value]) => row(name, value)),
+    line('└', '┴', '┘'),
   ];
 }
 
