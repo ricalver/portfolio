@@ -10,10 +10,10 @@ import { site } from '@/lib/site';
 export const projects = [
   {
     id: 'portfolio',
-    name: 'This portfolio and its test suite',
+    name: 'This site and its test pipeline',
     status: 'Live',
-    body: 'A Next.js site in a pnpm monorepo. Every change runs lint, type checks, Vitest unit tests, Playwright end-to-end tests on Chromium, Firefox, WebKit and two phones, an axe accessibility gate and visual comparisons.',
-    link: { href: site.repoUrl, label: 'Read the source on GitHub' },
+    body: 'Every change to this site runs lint, type checks, Vitest unit tests, Playwright end-to-end tests on Chromium, Firefox, WebKit and two phones, an axe accessibility gate and visual comparisons. Built with Next.js.',
+    link: { href: site.repoUrl, label: 'See the code and CI runs' },
   },
   {
     id: 'sip-phone',
@@ -38,8 +38,7 @@ export function ProjectsSection() {
       <header className="section-header" data-reveal>
         <h2 id="projects-title">Projects</h2>
         <p className="lede">
-          The repo behind this site is the project. It grows in milestones, and each one adds a
-          capability and the tests that prove it.
+          Work in public. Each project ships with the tests that prove it works.
         </p>
       </header>
 

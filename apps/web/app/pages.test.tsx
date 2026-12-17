@@ -18,8 +18,8 @@ import { site } from '@/lib/site';
 vi.mock('@/app/contact/actions', () => ({ sendMessage: vi.fn() }));
 
 describe.each([
-  ['home', HomePage, /I test the systems that carry calls and content/],
-  ['contact', ContactPage, /^Send a message$/],
+  ['home', HomePage, /Senior QA automation for hosted communication and content platforms/],
+  ['contact', ContactPage, /^Let’s talk$/],
   ['not found', NotFound, /^404 Not Found$/],
   ['terms', TermsPage, /^Terms of use$/],
   ['privacy', PrivacyPage, /^Privacy notice$/],
@@ -73,7 +73,7 @@ describe('home page sections', () => {
     expect(within(projects).getByText('Live')).toBeVisible();
     expect(within(projects).getAllByText('Planned')).toHaveLength(2);
     expect(
-      within(projects).getByRole('link', { name: 'Read the source on GitHub' }),
+      within(projects).getByRole('link', { name: 'See the code and CI runs' }),
     ).toHaveAttribute('href', site.repoUrl);
   });
 

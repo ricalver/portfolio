@@ -41,7 +41,7 @@ test.describe('call diagram', () => {
       await page.setViewportSize(size);
       await page.goto('/');
       await expect(page.getByRole('img', { name: diagramName })).toBeHidden();
-      await expect(page.getByText('A SIP call, message by message.')).toBeHidden();
+      await expect(page.getByText('Every interaction gets a test.')).toBeHidden();
     }
   });
 });

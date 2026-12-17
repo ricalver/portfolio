@@ -19,10 +19,10 @@ export default function ContactPage() {
   return (
     <div className="shell page contact-page">
       <header className="page-header">
-        <h1>Send a message</h1>
+        <h1>Let’s talk</h1>
         <p className="lede">
           Hiring for QA automation, SIP and WebRTC testing, or test infrastructure? Tell me about
-          the role and I will reply by email.
+          the role and I’ll get back to you by email.
         </p>
       </header>
       <ContactForm />
