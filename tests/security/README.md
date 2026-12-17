@@ -1,6 +1,6 @@
 # Security tests
 
-Tests that attack this project's own contact endpoint. They only ever target this project's own stack: the local production build, or another deployment of this site given as `BASE_URL`. ZAP rules, SIP scan scripts and header checks join them in M3.
+Tests that attack this project's own site: the contact endpoint, and the probes real scanners send to a Next.js site. They only ever target this project's own stack: the local production build, or another deployment of this site given as `BASE_URL`. ZAP rules, SIP scan scripts and header checks join them in M3.
 
 ## Run them
 
@@ -11,9 +11,32 @@ pnpm security
 
 `pnpm security` starts the production build on port 3100 (or reuses one already running there) and sends the requests with Playwright's HTTP client; no browser opens. Add a filter to run part of it, for example `pnpm security -- -g "Script Injection"`.
 
-Every request and response is logged to the console; `API_LOG_CONSOLE=summary` cuts that to one line per call, and `API_LOG_FILE=1` also writes rolling log files. See "API test logs" in [docs/local-testing.md](../../docs/local-testing.md).
+Every request and response is logged to the console: in full locally, and one compact line per call in CI or against a deployed site. `API_LOG_CONSOLE=summary` cuts it to one line per call anywhere, and `API_LOG_FILE=1` also writes rolling log files. See "API test logs" in [docs/local-testing.md](../../docs/local-testing.md).
 
 The rules themselves are also tested against the same list, much faster, in `apps/web/lib/contact/naughty-strings.test.ts`, which runs with the unit tests (`pnpm test`). That one can see the value the rules accept, and checks it by parsing it as HTML: anything accepted must come out as plain text.
+
+## Scanner probes
+
+These come from a real scan of this site: one IP sent about 270 requests looking for leaked secrets. Only the probes that fit this stack (Node, Next.js and React, an `.env` file, git, AWS) are kept. The PHP, WordPress, Laravel, Google Cloud and Firebase paths are left out because nothing here uses them.
+
+| Spec                            | What it checks                                                                                                                                   |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `exposure/secret-files.spec.ts` | `.env` variants at the root and under stack folders (`next/`, `api/`, `docker/`, `aws/`...), `.git/config`, credential files, `.aws/credentials` |
+| `next/server-actions.spec.ts`   | `POST /` and `/contact` with fake `Next-Action` IDs and crafted React Flight payloads get a clean 4xx: no 5xx, stack trace or echoed input       |
+| `next/image-optimizer.spec.ts`  | `/_next/image` refuses every source except this account's GitHub avatar, including the AWS metadata address and look-alike hosts                 |
+| `next/static-files.spec.ts`     | No source maps are served, and encoded `../` paths cannot climb out of `/_next/static`                                                           |
+
+Each probe must get a 404 (or 400 for the image optimizer). Against the deployed site Cloudflare may block a probe first with a 403, which also passes. To run only these:
+
+```sh
+pnpm security -- exposure next
+```
+
+Against the live site, with few workers:
+
+```sh
+BASE_URL=https://rcalvert.dev pnpm security -- exposure next --workers 2
+```
 
 ## The naughty strings list
 

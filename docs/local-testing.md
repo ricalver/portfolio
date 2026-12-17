@@ -95,7 +95,7 @@ Each test's comment lists its steps, and multi-step tests also show `test.step()
 
 ### Colors and sharing
 
-The page background is a radial gradient (a glow from `--paper` at its center fading to `--paper-edge`) with faint grid lines drawn in the text color. The round button at the right of the header opens the background panel ([vanilla-colorful](https://github.com/web-padawan/vanilla-colorful) pickers): **Center** and **Edge** set the two ends of the gradient, each with a hex field; if you pick only one, the other follows it with the same hue. Below them, drag the handle in the small picture of the backdrop (or focus it and use the arrow keys, Shift for bigger steps, Home to put it back) to move the glow's center, and the **Radius** slider sizes it from 50% to 200%. The refresh icon in the panel's top-right corner resets everything. The company boxes take the center color. A choice applies at once and is saved in your browser's localStorage, so it survives a reload. The text follows the colors. Text on the page follows the edge color, which fills most of the window: the page switches to its light or dark palette, whichever reads better on the edge, and each text color (body, muted, links, errors) is nudged only as far as it must go to reach the WCAG 4.5:1 contrast ratio on it. Text in the company boxes follows the center color they are painted with, worked out the same way. `tests/e2e/a11y/custom-colors.spec.ts` runs axe on extreme and mid-gray picks to prove it. To the left is a light/dark switch (sun on the left, moon on the right). Until you use it the page follows your system setting; after that your choice is remembered. Each mode keeps its own picked colors: a gradient picked in light mode carries into dark mode with its ends swapped and each turned into its dark counterpart (same hue, lightness flipped), so the center stays the brighter end, until you pick colors there too; switching back restores your original. The glow's center and radius are shared by both modes. To try it from a clean slate, clear the site's storage in DevTools (Application, Local storage). To change the defaults for everyone, edit `--paper`, `--paper-edge`, `--glow-x`, `--glow-y` and `--glow-size` in `globals.css`.
+The page background is a radial gradient (a glow from `--paper` at its center fading to `--paper-edge`) with faint grid lines drawn in the text color. The round button at the right of the header opens the background panel ([vanilla-colorful](https://github.com/web-padawan/vanilla-colorful) pickers): **Center** and **Edge** set the two ends of the gradient, each with a hex field; each end keeps its own color, so picking one never moves the other. Below them, drag the handle in the small picture of the backdrop (or focus it and use the arrow keys, Shift for bigger steps, Home to put it back) to move the glow's center, and the **Radius** slider sizes it from 50% to 200%. The refresh icon in the panel's top-right corner resets everything. The company boxes take the center color. A choice applies at once and is saved in your browser's localStorage, so it survives a reload. The text follows the colors. Text on the page follows the edge color, which fills most of the window: the page switches to its light or dark palette, whichever reads better on the edge, and each text color (body, muted, links, errors) is nudged only as far as it must go to reach the WCAG 4.5:1 contrast ratio on it. Text in the company boxes follows the center color they are painted with, worked out the same way. `tests/e2e/a11y/custom-colors.spec.ts` runs axe on extreme and mid-gray picks to prove it. To the left is a light/dark switch (sun on the left, moon on the right). Until you use it the page follows your system setting; after that your choice is remembered. Each mode keeps its own picked colors: a gradient picked in light mode carries into dark mode with its ends swapped and each turned into its dark counterpart (same hue, lightness flipped), so the center stays the brighter end, until you pick colors there too; switching back restores your original. The glow's center and radius are shared by both modes. To try it from a clean slate, clear the site's storage in DevTools (Application, Local storage). To change the defaults for everyone, edit `--paper`, `--paper-edge`, `--glow-x`, `--glow-y` and `--glow-size` in `globals.css`.
 
 The small button on the photo opens share links from [react-share](https://github.com/nygardk/react-share): LinkedIn, X, Facebook, email and Copy link. They always share `https://rcalvert.dev/`, not the address you are browsing. The email button opens your mail app with a subject and a short note ("I came across Richard Calvert's portfolio...") ahead of the link, which you can edit before sending, and nothing loads from those networks until a button is pressed.
 
@@ -174,16 +174,30 @@ Some exercises to try:
 
 ### API test logs
 
-The endpoint tests (`pnpm e2e -- --project=api`) and the security tests (`pnpm security`) log every call they make: the method and URL, the request headers and payload, then the response status, headers and body, and how long it took. Authorization and cookie headers are shown as `[redacted]`. By default the log goes to the console in full; the settings live in `tests/logging.config.json`, and environment variables override them for one run:
+The endpoint tests (`pnpm e2e -- --project=api`) and the security tests (`pnpm security`) log every call they make: the method and URL, the request headers and payload, then the response status, headers and body, and how long it took. Authorization and cookie headers are shown as `[redacted]`. On your machine the log goes to the console in full. In CI (`CI` set) and against a deployed site (`BASE_URL` set, such as the `@smoke` run against rcalvert.dev after a deploy), it switches to one compact line per call with no header tables: the time, method, URL, request data and outcome. Set `API_LOG_CONSOLE` to pick a level yourself in either place; the settings live in `tests/logging.config.json`, and environment variables override them for one run:
 
-| Variable              | Values                                  | Default |
-| --------------------- | --------------------------------------- | ------- |
-| `API_LOG_CONSOLE`     | `full`, `summary` (one line), `off`     | `full`  |
-| `API_LOG_STYLE`       | `table` (boxes) or `list` (plain lines) | `table` |
-| `API_LOG_FILE`        | `1` to also write files                 | off     |
-| `API_LOG_DIR`         | folder, relative to the test package    | `logs`  |
-| `API_LOG_MAX_SIZE_KB` | roll a file over before it passes this  | `1024`  |
-| `API_LOG_MAX_FILES`   | files kept per worker, current included | `5`     |
+| Variable              | Values                                      | Default |
+| --------------------- | ------------------------------------------- | ------- |
+| `API_LOG_CONSOLE`     | `auto`, `full`, `compact`, `summary`, `off` | `auto`  |
+| `API_LOG_STYLE`       | `table` (boxes) or `list` (plain lines)     | `table` |
+| `API_LOG_FILE`        | `1` to also write files                     | off     |
+| `API_LOG_DIR`         | folder, relative to the test package        | `logs`  |
+| `API_LOG_MAX_SIZE_KB` | roll a file over before it passes this      | `1024`  |
+| `API_LOG_MAX_FILES`   | files kept per worker, current included     | `5`     |
+
+The levels:
+
+- `full`: the test name, method and URL, request body and headers table, then the response status, time, body and headers table.
+- `compact`: one line, `[time]: POST https://.../api/contact {"name":...} -> 200 OK (71 ms)`. No headers.
+- `summary`: the same line without the request data.
+- `off`: nothing on the console (files and attachments are still written).
+- `auto`: `compact` when `CI` or `BASE_URL` is set, otherwise `full`.
+
+To see the CI layout locally, or the full layout in CI:
+
+```powershell
+$env:API_LOG_CONSOLE='compact'; pnpm e2e -- --project=api; Remove-Item Env:API_LOG_CONSOLE
+```
 
 Where to read it:
 

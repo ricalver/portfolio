@@ -12,12 +12,12 @@ export interface Glow {
   x: number;
   /** The center's distance from the top of the window, in percent (0 to 100). */
   y: number;
-  /** The glow's size, as a share of the stylesheet's (0.5 to 2; 1 is the stylesheet's). */
+  /** The glow's size, as a share of the stylesheet's (0.5 to 2; 1 is the gradient as drawn). */
   size: number;
 }
 
-/** The stylesheet's glow: 10% across and 30% down the window, at its own size. */
-export const defaultGlow: Readonly<Glow> = { x: 10, y: 30, size: 1 };
+/** The stylesheet's glow: 10% across and 30% down the window, at 80% of the size drawn. */
+export const defaultGlow: Readonly<Glow> = { x: 10, y: 30, size: 0.8 };
 
 /** The smallest and largest glow size the panel offers. */
 export const glowSizeRange = { min: 0.5, max: 2 } as const;

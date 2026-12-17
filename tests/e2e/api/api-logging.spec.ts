@@ -161,6 +161,24 @@ test.describe('API test logger: console', () => {
     new HttpLogger(config('off'), 'x.log', (text) => off.push(text)).log(exchange);
     expect(off).toEqual([]);
   });
+
+  /**
+   * Steps:
+   * 1. Log a call with a body and a call with none at `compact`.
+   * 2. Check each is one line with timestamp, method, URL, the request data (cut to the
+   *    console limit) and the outcome, with no headers, and that an empty body adds nothing.
+   */
+  test('compact prints one line with the data and no headers', () => {
+    const printed: string[] = [];
+    const logger = new HttpLogger(config('compact'), 'x.log', (text) => printed.push(text));
+    logger.log(exchange);
+    logger.log({ ...exchange, request: { ...exchange.request, method: 'GET', body: '' } });
+    expect(printed).toEqual([
+      '[2026-12-16T12:00:00.000Z]: POST http://127.0.0.1:3100/api/contact {"name":"Jane Smith"... [50 more characters] -> 422 Unprocessable Entity (12 ms)',
+      '[2026-12-16T12:00:00.000Z]: GET http://127.0.0.1:3100/api/contact -> 422 Unprocessable Entity (12 ms)',
+    ]);
+    expect(printed.join('\n')).not.toMatch(/Headers|content-type|│/);
+  });
 });
 
 test.describe('API test logger: files', () => {
@@ -235,7 +253,7 @@ test.describe('API test logger: settings', () => {
   /**
    * Steps:
    * 1. Load the settings with no environment variables: check the defaults are console
-   *    `full` in the `table` style, and files off.
+   *    `full` (what `auto` means locally) in the `table` style, and files off.
    * 2. Load them with every `API_LOG_*` variable set: check each one wins.
    */
   test('the config file gives the defaults and the environment overrides them', () => {
@@ -255,6 +273,20 @@ test.describe('API test logger: settings', () => {
     expect(set.console.level).toBe('summary');
     expect(set.console.style).toBe('list');
     expect(set.file).toEqual({ enabled: true, dir: 'elsewhere', maxSizeKb: 64, maxFiles: 9 });
+  });
+
+  /**
+   * Steps:
+   * 1. Load the settings as CI does (`CI` set) and as the `@smoke` run against production does
+   *    (`BASE_URL` set): check `auto` turns into `compact`.
+   * 2. Load them with `API_LOG_CONSOLE` also set: check it wins in CI, and that `auto` can
+   *    be asked for by name.
+   */
+  test('auto is compact in CI and against a deployed site, unless overridden', () => {
+    expect(loadLogConfig({ CI: 'true' }).console.level).toBe('compact');
+    expect(loadLogConfig({ BASE_URL: 'https://example.com' }).console.level).toBe('compact');
+    expect(loadLogConfig({ CI: 'true', API_LOG_CONSOLE: 'full' }).console.level).toBe('full');
+    expect(loadLogConfig({ API_LOG_CONSOLE: 'auto' }).console.level).toBe('full');
   });
 
   /**

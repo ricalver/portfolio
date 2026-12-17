@@ -11,7 +11,7 @@
   /* The glow's center on the window and its size (1 = as drawn); the background panel sets them. */
   --glow-x: 10%;
   --glow-y: 30%;
-  --glow-size: 1;
+  --glow-size: 0.8;
   --surface: #ffffff;
   --ink: #16202c;
   --muted: #4a5767;
@@ -74,8 +74,8 @@
 /* Dark palette: from the system setting, unless the header toggle chose light. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
-    --paper: #6887a6;
-    --paper-edge: #242d36;
+    --paper: #264d73;
+    --paper-edge: #11273b;
     --surface: #141e29;
     --ink: #e3eaf2;
     --muted: #a2b0bf;
@@ -85,23 +85,23 @@
     --signal-wash: #12303a;
     --provisional: #e9b250;
     --danger: #ff8a85;
-    /* The center is a mid blue that dark text reads better on: the boxes, painted with it,
-       get the light palette's text, moved towards black until it reaches 4.5:1. */
-    --card-ink: #141d28;
-    --card-muted: #191d23;
-    --card-rule: #cbd4df;
-    --card-signal: #032023;
-    --card-signal-strong: #022023;
-    --card-provisional: #291a00;
-    --card-danger: #390c0e;
+    /* The boxes are painted with the center, a navy a little lighter than the edge: they keep
+       the dark palette's text, with the muted, link and error colors moved lighter to 4.5:1. */
+    --card-ink: #e3eaf2;
+    --card-muted: #afbbc8;
+    --card-rule: #2b3847;
+    --card-signal: #66c9d1;
+    --card-signal-strong: #8adbe1;
+    --card-provisional: #e9b250;
+    --card-danger: #ffa19d;
   }
 }
 
 /* Dark palette chosen with the header toggle. Keep in step with the block above. */
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --paper: #6887a6;
-  --paper-edge: #242d36;
+  --paper: #264d73;
+  --paper-edge: #11273b;
   --surface: #141e29;
   --ink: #e3eaf2;
   --muted: #a2b0bf;
@@ -111,15 +111,15 @@
   --signal-wash: #12303a;
   --provisional: #e9b250;
   --danger: #ff8a85;
-  /* The center is a mid blue that dark text reads better on: the boxes, painted with it,
-     get the light palette's text, moved towards black until it reaches 4.5:1. */
-  --card-ink: #141d28;
-  --card-muted: #191d23;
-  --card-rule: #cbd4df;
-  --card-signal: #032023;
-  --card-signal-strong: #022023;
-  --card-provisional: #291a00;
-  --card-danger: #390c0e;
+  /* The boxes are painted with the center, a navy a little lighter than the edge: they keep
+     the dark palette's text, with the muted, link and error colors moved lighter to 4.5:1. */
+  --card-ink: #e3eaf2;
+  --card-muted: #afbbc8;
+  --card-rule: #2b3847;
+  --card-signal: #66c9d1;
+  --card-signal-strong: #8adbe1;
+  --card-provisional: #e9b250;
+  --card-danger: #ffa19d;
 }
 
 :root[data-theme='light'] {
@@ -511,6 +511,46 @@ a:hover {
   background: var(--signal-wash);
   color: var(--signal-strong);
   text-decoration: none;
+}
+
+/* A call-to-action button with roomier sides. */
+.button-wide {
+  padding-inline: 1.75rem;
+}
+
+/* GitHub and LinkedIn marks beside the hero button, and with names on the contact page. */
+.profile-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.profile-links a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-width: 44px;
+  min-height: 44px;
+  color: var(--ink);
+  text-decoration: none;
+  transition: color 120ms ease;
+}
+
+.profile-links a:hover {
+  color: var(--signal-strong);
+}
+
+.profile-links-labeled a {
+  font-weight: 600;
+}
+
+.profile-links-labeled a:hover span {
+  text-decoration: underline;
 }
 
 .text-link {
@@ -1268,11 +1308,15 @@ a:hover {
   background: var(--signal);
 }
 
-.status-planned .status-dot {
-  border: 2px dashed var(--provisional);
-}
-
 /* Contact */
+
+.contact-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin-top: var(--space-3);
+}
 
 .contact-form {
   display: grid;

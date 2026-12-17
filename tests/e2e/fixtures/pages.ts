@@ -10,13 +10,13 @@ export const sitePages = [
     path: '/',
     name: 'home',
     title: /Richard Calvert, QA automation engineer/,
-    heading: /I test the systems/,
+    heading: /Senior QA automation for hosted communication/,
   },
   {
     path: '/contact',
     name: 'contact',
     title: /^Contact \| Richard Calvert$/,
-    heading: /^Send a message$/,
+    heading: /^Let’s talk$/,
   },
   {
     path: '/terms',
@@ -43,7 +43,7 @@ export type SitePage = (typeof sitePages)[number];
 
 /** The source repository; every page links it in the header and footer. */
 export const repoUrl = 'https://github.com/ricalver/portfolio';
-/** The owner's GitHub profile, linked in the footer. */
+/** The owner's GitHub profile, linked in the hero and on the contact page. */
 export const githubUrl = 'https://github.com/ricalver';
-/** The owner's LinkedIn profile, linked in the footer. */
+/** The owner's LinkedIn profile, linked in the hero and on the contact page. */
 export const linkedinUrl = 'https://www.linkedin.com/in/richard-calvert-qa/';

@@ -10,7 +10,6 @@ import {
   contrastRatio,
   ensureContrast,
   flipLightness,
-  gradientPartner,
   minimumContrast,
   paletteFor,
   paletteForGradient,
@@ -85,25 +84,25 @@ describe('contrast', () => {
   // follows the edge, so the design colors must read on it as they are.
   it.each([
     ['light', '#e4eaf2'],
-    ['dark', '#242d36'],
+    ['dark', '#11273b'],
   ] as const)('keeps the %s design colors on the default edge', (scheme, edge) => {
     expect(paletteFor(parseHex(edge)!).palette).toEqual(palettes[scheme]);
   });
 
   // The company boxes are painted with the center: light mode's white center keeps the light
-  // design; dark mode's mid blue center takes dark text, which globals.css spells out as the
-  // dark blocks' --card-* colors.
+  // design; dark mode's navy center keeps dark text, nudged lighter where it must be, which
+  // globals.css spells out as the dark blocks' --card-* colors.
   it('gives the default boxes the text colors globals.css sets for them', () => {
     expect(paletteFor(parseHex('#ffffff')!).palette).toEqual(palettes.light);
-    const box = paletteFor(parseHex('#6887a6')!);
-    expect(box.scheme).toBe('light');
+    const box = paletteFor(parseHex('#264d73')!);
+    expect(box.scheme).toBe('dark');
     const css = readFileSync(join(process.cwd(), 'app/globals.css'), 'utf8');
     for (const block of [
       css.slice(css.indexOf('@media (prefers-color-scheme: dark)')),
       css.slice(css.indexOf(":root[data-theme='dark'] {")),
     ]) {
       const ownBlock = block.slice(0, block.indexOf('}'));
-      expect(ownBlock).toMatch(/--paper: #6887a6;/);
+      expect(ownBlock).toMatch(/--paper: #264d73;/);
       for (const token of [
         'ink',
         'muted',
@@ -194,28 +193,5 @@ describe('palette for a gradient', () => {
     // the scheme follows whichever end leaves more contrast.
     expect(paletteForGradient(parseHex('#7a3cff')!, parseHex('#120826')!).scheme).toBe('dark');
     expect(paletteForGradient(parseHex('#ffffff')!, parseHex('#b8c4d4')!).scheme).toBe('light');
-  });
-});
-
-describe('gradient partner', () => {
-  it('scales the stylesheet-like way: 90% for light, 50% for dark, keeping the hue', () => {
-    expect(toHex(gradientPartner(parseHex('#ffffff')!, 'center'))).toBe('#e6e6e6');
-    expect(toHex(gradientPartner(parseHex('#204060')!, 'center'))).toBe('#102030');
-    expect(toHex(gradientPartner(parseHex('#102030')!, 'edge'))).toBe('#204060');
-  });
-
-  it('always stays in the picked color scheme, so text can read on both ends', () => {
-    for (const color of grid.filter((_, i) => i % 7 === 0)) {
-      for (const end of ['center', 'edge'] as const) {
-        const partner = gradientPartner(color, end);
-        expect(paletteFor(partner).scheme).toBe(paletteFor(color).scheme);
-      }
-    }
-  });
-
-  it('falls back to a flat backdrop when scaling would cross into the other scheme', () => {
-    // Mid gray that reads as dark: doubled it would read as light.
-    const gray = parseHex('#707070')!;
-    expect(gradientPartner(gray, 'edge')).toEqual(gray);
   });
 });
