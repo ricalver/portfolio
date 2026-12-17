@@ -1,6 +1,6 @@
 # 0016. Skip unaffected CI jobs and require one summary check
 
-- Status: accepted
+- Status: accepted, amended by [0017](0017-run-the-full-suite-once-per-release.md) (which tiers run where)
 - Date: 2026-12-17
 
 ## Context
