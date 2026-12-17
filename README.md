@@ -12,13 +12,14 @@ A portfolio site, a browser SIP phone that calls a live Asterisk IVR, and the te
 
 ## What this is
 
-| Piece         | What it shows                                                             |
-| ------------- | ------------------------------------------------------------------------- |
-| Next.js site  | Resume, projects, contact form, and a "Call the sample IVR" demo          |
-| Browser phone | SIP over secure WebSocket, audio over WebRTC, DTMF dial pad               |
-| Asterisk IVR  | A small sample menu that every SIP and browser test has a known answer to |
-| Test pyramid  | Unit, API, E2E, accessibility, WebRTC call, SIPp, security, supply chain  |
-| CI/CD         | Cached, parallel GitHub Actions; OIDC deploys to AWS through SSM          |
+| Piece          | What it shows                                                             |
+| -------------- | ------------------------------------------------------------------------- |
+| Next.js site   | Resume, projects, contact form, and a "Call the sample IVR" demo          |
+| Browser phone  | SIP over secure WebSocket, audio over WebRTC, DTMF dial pad               |
+| Asterisk IVR   | A small sample menu that every SIP and browser test has a known answer to |
+| Test pyramid   | Unit, API, E2E, accessibility, WebRTC call, SIPp, security, supply chain  |
+| CI/CD          | Cached, parallel GitHub Actions; OIDC deploys to AWS through SSM          |
+| Infrastructure | One CloudFormation stack; HTTPS only from Cloudflare, no SSH port         |
 
 ## Architecture
 
@@ -26,7 +27,8 @@ Visitors only ever reach the DMZ host. Asterisk runs on a private host with no p
 
 ```mermaid
 flowchart LR
-  B[Browser] -- HTTPS / WSS --> C[Caddy]
+  B[Browser] -- HTTPS / WSS --> CF[Cloudflare proxy]
+  CF -- HTTPS, origin cert --> C[Caddy]
   subgraph DMZ["DMZ host (public subnet)"]
     C --> W[Next.js web]
     C --> S[SIP bridge]
@@ -93,7 +95,7 @@ Five files worth reading first:
 apps/web/          Next.js site, API routes, SIP client UI
 apps/sip-bridge/   WebSocket bridge to Asterisk (M2)
 voice/             Asterisk and coturn configs (M2)
-deploy/            Per-host compose files and Caddyfile (M1, M3)
+deploy/            CloudFormation stack, per-host compose files, Caddyfile
 tests/             e2e (Playwright), sip (SIPp + pytest), security, load
 docs/              Architecture, AWS setup, testing strategy, ADRs
 .claude/           Commands, skills, agents and settings for Claude Code
