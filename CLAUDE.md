@@ -31,6 +31,7 @@ pnpm py:test        # pytest for tests/sip
 - **Formatting:** Prettier (100 cols, single quotes). Python uses Ruff format.
 - **Commits:** Conventional Commits, enforced by commitlint. Scopes: `web`, `sip-bridge`, `voice`, `deploy`, `tests`, `docs`, `ci`, `claude`, `deps`, `repo`.
 - **Line endings:** LF only (see `.gitattributes`). CRLF breaks shell scripts and Asterisk configs inside containers.
+- **Language:** American English everywhere: site copy, code, branch names, commits, docs and PR text. The site is for an American audience.
 - **Privacy:** never add the owner's email address or phone number anywhere. The site shows GitHub and LinkedIn only; contact goes through the form.
 - **Decisions:** a change to hosting, deploy, security boundaries or tooling choices needs an ADR in `docs/adr/`.
 
@@ -44,7 +45,7 @@ pnpm py:test        # pytest for tests/sip
 
 ## Boundaries
 
-- Agents may push feature branches and open pull requests. Never push to `main`, force-push, or merge a PR: the owner reviews and merges every PR. `.claude/settings.json` enforces this.
+- Agents may create and push feature branches, and open PRs into `develop` when work is ready for review. Never push to `main` or `develop`, force-push, or merge: the owner reviews and merges every PR. `.claude/settings.json` enforces this. Branch model and commands: `.claude/skills/git-branching/`.
 - Do not touch AWS or other external services without the owner's go-ahead.
 - Do not commit `.env` files or secrets. `gitleaks` runs in CI from M3.
 - Asterisk must never be exposed to the internet; only the SIP bridge and coturn on the DMZ host may reach it.

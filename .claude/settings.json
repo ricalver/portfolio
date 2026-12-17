@@ -30,6 +30,9 @@
       "Bash(git push * main)",
       "Bash(git push * main:*)",
       "Bash(git push * HEAD:main*)",
+      "Bash(git push * develop)",
+      "Bash(git push * develop:*)",
+      "Bash(git push * HEAD:develop*)",
       "Bash(gh pr merge*)",
       "Bash(aws *)"
     ]
