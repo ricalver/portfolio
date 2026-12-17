@@ -31,12 +31,18 @@ Reading it: `develop` starts from `main` at v0.1. A hotfix starts from `main`, m
 
 ## Rules for agents
 
-- **The owner approves every merge and every PR.** Agents may create branches, commit and push them. Agents never push to `main` or `develop`, never merge, never force-push, and never open a PR until the owner says to.
+- **The owner approves every merge.** Agents may create branches, commit, push them and open PRs. Agents never push to `main` or `develop`, never merge and never force-push.
 - **One topic per commit.** Four fixes mean four commits. Conventional Commits with the scopes in `CLAUDE.md`.
 - **One feature per branch.** Name it `feature/<short-kebab-name>`, not `feat/`.
 - **Never delete a branch**, local or remote, unless the owner asks.
 - **Push often** so work is never only on one machine.
 - **American English** in branch names, commits, docs and PR text.
+
+## Pull requests and review
+
+- Open a **draft PR** into `develop` once a feature takes shape, and mark it ready for review when you think it is done.
+- Code review happens **on the PR**, so the reasoning stays public. Watch the PR, answer each review comment in its thread, push fixes as new single-topic commits and resolve the threads you addressed.
+- Design work is reviewed on the local dev server, not in PR comments. When it settles, add a PR comment that sums up what changed and why.
 
 ## Common operations
 
