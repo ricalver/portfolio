@@ -103,8 +103,7 @@ export function CallFlow() {
         })}
       </svg>
       <figcaption>
-        A SIP call, message by message. The marks on the right are the checks a test makes at each
-        step.
+        Every interaction gets a test, from SIP call control to internal CDN services and APIs.
       </figcaption>
     </figure>
   );

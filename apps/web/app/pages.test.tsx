@@ -18,8 +18,8 @@ import { site } from '@/lib/site';
 vi.mock('@/app/contact/actions', () => ({ sendMessage: vi.fn() }));
 
 describe.each([
-  ['home', HomePage, /I test the systems that carry calls and content/],
-  ['contact', ContactPage, /^Send a message$/],
+  ['home', HomePage, /Senior QA automation for hosted communication and content platforms/],
+  ['contact', ContactPage, /^Let’s talk$/],
   ['not found', NotFound, /^404 Not Found$/],
   ['terms', TermsPage, /^Terms of use$/],
   ['privacy', PrivacyPage, /^Privacy notice$/],
@@ -67,14 +67,32 @@ describe('home page sections', () => {
     for (const time of times) expect(time.getAttribute('datetime')).toMatch(/^\d{4}-\d{2}$/);
   });
 
-  it('states each project status in words, not color alone', () => {
+  it('lists only finished projects, each with its status in words', () => {
     render(<HomePage />);
     const projects = screen.getByRole('region', { name: 'Projects' });
     expect(within(projects).getByText('Live')).toBeVisible();
-    expect(within(projects).getAllByText('Planned')).toHaveLength(2);
+    expect(within(projects).queryByText('Planned')).toBeNull();
     expect(
-      within(projects).getByRole('link', { name: 'Read the source on GitHub' }),
+      within(projects).getByRole('link', { name: 'See the code and CI runs' }),
     ).toHaveAttribute('href', site.repoUrl);
+  });
+
+  it('leads the hero with one call to action and the profile links', () => {
+    render(<HomePage />);
+    const hero = screen.getByRole('region', { name: /Senior QA automation/ });
+    expect(within(hero).getByRole('link', { name: 'Hiring? Let’s talk' })).toHaveAttribute(
+      'href',
+      '/contact',
+    );
+    expect(within(hero).getByRole('link', { name: 'GitHub profile' })).toHaveAttribute(
+      'href',
+      site.githubUrl,
+    );
+    expect(within(hero).getByRole('link', { name: 'LinkedIn profile' })).toHaveAttribute(
+      'href',
+      site.linkedinUrl,
+    );
+    expect(within(hero).queryByRole('link', { name: /experience/i })).toBeNull();
   });
 
   it('marks blocks for the scroll reveal, but never the hero', () => {

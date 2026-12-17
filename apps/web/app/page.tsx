@@ -8,6 +8,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { CallFlow } from '@/components/CallFlow';
 import { ExperienceSection } from '@/components/ExperienceSection';
+import { ProfileLinks } from '@/components/ProfileLinks';
 import { ProjectsSection } from '@/components/ProjectsSection';
 import { ShareMenu } from '@/components/ShareMenu';
 import { site } from '@/lib/site';
@@ -16,7 +17,7 @@ import { site } from '@/lib/site';
 const practices = [
   {
     title: 'Build the framework first',
-    body: 'At Aspect I designed the test framework for the Prophecy IVR platform and wired it into the build as an early warning. At StackPath I built the libraries that drove a 10,000-test CDN suite.',
+    body: 'At Aspect I designed the test framework for the Prophecy IVR platform and ran it in every build as an early warning. At StackPath I built the libraries behind a 10,000-test CDN suite.',
   },
   {
     title: 'Follow the bug down to the packet',
@@ -27,8 +28,8 @@ const practices = [
     body: 'At Cisco I rebuilt the Webex SDK pipeline with parallel Jenkins and Docker stages and cut build times by more than half. A slow suite is a suite people skip.',
   },
   {
-    title: 'Grow the people around me',
-    body: 'I recruited and led a team of seven at Aspect, and mentored engineers at StackPath on QA methods, onboarding and their careers.',
+    title: 'Grow the team',
+    body: 'I recruited and led a team of seven at Aspect, and mentored engineers at StackPath on QA practice, onboarding and their careers.',
   },
 ] as const;
 
@@ -52,18 +53,19 @@ export default function HomePage() {
             />
             <ShareMenu />
           </div>
-          <h1 id="hero-title">I test the systems that carry calls and content.</h1>
+          <h1 id="hero-title">
+            Senior QA automation for hosted communication and content platforms.
+          </h1>
           <p className="lede">
-            I am Richard Calvert, a senior QA automation engineer. For 14 years I have tested
-            real-time communications at Voxeo, Aspect and Cisco, and CDN edge services at StackPath.
+            Richard Calvert, Senior QA Automation Engineer. 14 years of testing multichannel
+            communication and content delivery platforms at companies like Voxeo, Aspect, Cisco and
+            StackPath.
           </p>
           <div className="actions">
-            <a href="#experience" className="button button-primary">
-              See my experience
-            </a>
-            <Link href="/contact" className="button button-secondary">
-              Send a message
+            <Link href="/contact" className="button button-primary button-wide">
+              Hiring? Let’s talk
             </Link>
+            <ProfileLinks />
           </div>
         </div>
         <CallFlow />

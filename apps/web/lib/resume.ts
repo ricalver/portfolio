@@ -38,7 +38,7 @@ export interface Employer {
 
 /** The professional summary shown at the top of the Experience section. */
 export const summary =
-  'QA automation engineer with 14 years of experience testing real-time communications and CDN platforms, from SIP and WebRTC telephony to HTTP/2 edge services. I build test frameworks from the ground up, chase defects down to the packet, and make pipelines faster.';
+  'Built test frameworks from scratch at Aspect and StackPath, led a team of seven, and cut CI build times by more than half.';
 
 /**
  * Employers, most recent first. Tests check the order and that roles never overlap.
@@ -58,10 +58,10 @@ export const experience: readonly Employer[] = [
         start: '2022-07',
         end: '2023-09',
         highlights: [
-          'Led end-to-end, integration, unit and regression testing of the CDN, maintaining a suite of 10,000+ automated tests in Ruby/RSpec, Python and Bash.',
+          'Owned end-to-end, integration, unit and regression testing of the CDN and its 10,000+ automated tests in Ruby/RSpec, Python and Bash.',
           'Built libraries that control HTTP client and origin behavior down to the packet level, including encryption and authorization standards.',
-          'Removed over 10,000 lines of technical debt and updated thousands of tests, making the suite faster and more reliable.',
-          'Set code standards with custom RuboCop rules and shared IntelliJ settings, and standardised SimpleCov coverage across environments.',
+          'Cut more than 10,000 lines of technical debt and updated thousands of tests, making the suite faster and more reliable.',
+          'Set code standards with custom RuboCop rules and shared IntelliJ settings, and standardized SimpleCov coverage across environments.',
           'Mentored junior engineers on onboarding, QA methodology and career growth, and took part in hiring.',
         ],
       },
@@ -72,7 +72,7 @@ export const experience: readonly Employer[] = [
         highlights: [
           'Designed test frameworks and Linux and Proxmox lab environments for the CDN and its APIs.',
           'Automated hundreds of scenarios covering up to 64 permutations of environment, client, origin and CDN configuration.',
-          'Kept testing running through the migration from the in-house HTTP/2 proxy to Envoy by adapting the harness to cover both.',
+          'Kept CDN testing unbroken through the move from the in-house HTTP/2 proxy to Envoy by adapting the harness to cover both.',
           'Built suites for origin health checks, failover, round-robin and IPv6 DNS, and routing changes.',
         ],
       },
@@ -89,7 +89,7 @@ export const experience: readonly Employer[] = [
         end: '2018-07',
         highlights: [
           'Redesigned the CI/CD pipeline with parallel stages in Jenkins, Docker and Bash, cutting build times by over 50%.',
-          'Built a Node.js chatbot joining JIRA and Webex on an AWS serverless architecture.',
+          'Built a Node.js chatbot connecting JIRA and Webex on an AWS serverless architecture.',
           'Wrote a pipeline step that turned commit messages into release documentation.',
           'Wrote Selenium UI tests and Locust load tests, and tested chat, voice and video (SIP and WebRTC) in the Webex demo app.',
         ],

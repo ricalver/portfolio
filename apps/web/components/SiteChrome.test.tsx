@@ -22,7 +22,7 @@ describe('SiteHeader', () => {
       within(nav)
         .getAllByRole('link')
         .map((link) => link.textContent),
-    ).toEqual(['Experience', 'Projects', 'Contact']);
+    ).toEqual(['Experience', 'Projects']);
   });
 
   it('has no image: the site icon is the favicon, not part of the page', () => {
@@ -44,30 +44,26 @@ describe('SiteHeader', () => {
     expect(screen.getByRole('link', { name: 'Projects' })).toHaveAttribute('href', '/#projects');
   });
 
-  it('marks only the current page, never a section link', () => {
+  it('never marks a section link as the current page', () => {
     render(<SiteHeader />);
-    expect(screen.getByRole('link', { name: 'Contact' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('link', { name: 'Experience' })).not.toHaveAttribute('aria-current');
     expect(screen.getByRole('link', { name: 'Projects' })).not.toHaveAttribute('aria-current');
   });
 });
 
 describe('SiteFooter', () => {
-  it('links the repo, GitHub and LinkedIn, and never an email or phone', () => {
+  it('links the repo and Contact, leaves the profiles out, and never an email or phone', () => {
     render(<SiteFooter />);
     const footer = screen.getByRole('contentinfo');
     expect(within(footer).getByRole('link', { name: 'Source on GitHub' })).toHaveAttribute(
       'href',
       site.repoUrl,
     );
-    expect(within(footer).getByRole('link', { name: 'GitHub profile' })).toHaveAttribute(
+    expect(within(footer).getByRole('link', { name: 'Contact' })).toHaveAttribute(
       'href',
-      site.githubUrl,
+      '/contact',
     );
-    expect(within(footer).getByRole('link', { name: 'LinkedIn' })).toHaveAttribute(
-      'href',
-      'https://www.linkedin.com/in/richard-calvert-qa/',
-    );
+    expect(within(footer).queryByRole('link', { name: /GitHub profile|LinkedIn/ })).toBeNull();
     for (const link of within(footer).getAllByRole('link')) {
       expect(link.getAttribute('href')).not.toMatch(/^(mailto|tel):/);
     }
@@ -75,11 +71,11 @@ describe('SiteFooter', () => {
 });
 
 describe('SiteFooter layout', () => {
-  it('puts the profile links first, then the repo icon and CI badge', () => {
+  it('puts the site links first, then the repo icon and CI badge', () => {
     render(<SiteFooter />);
     const lists = within(screen.getByRole('contentinfo')).getAllByRole('list');
     expect(lists.map((list) => list.getAttribute('aria-label'))).toEqual([
-      'Elsewhere',
+      'Site',
       "This site's code",
     ]);
     const code = within(lists[1]!);
