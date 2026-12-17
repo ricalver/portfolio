@@ -222,25 +222,6 @@ export function paletteForGradient(
 }
 
 /**
- * The other end of the backdrop's gradient when a visitor has picked only one. Its edge is the
- * center scaled down (to 90% in a light scheme, 50% in a dark one, close to the stylesheet's
- * own gradients), and its center the edge scaled up, so the glow keeps the picked hue. Should
- * scaling carry it into the other scheme, the picked color is used for both and the backdrop
- * is flat.
- *
- * @param picked - The color the visitor chose.
- * @param end - Which end was picked.
- * @returns The color for the other end.
- */
-export function gradientPartner(picked: Rgb, end: 'center' | 'edge'): Rgb {
-  const { scheme } = paletteFor(picked);
-  const factor = scheme === 'light' ? 0.9 : 0.5;
-  const scale = end === 'center' ? factor : 1 / factor;
-  const partner = round(picked.map((c) => Math.min(255, c * scale)) as unknown as Rgb);
-  return paletteFor(partner).scheme === scheme ? partner : picked;
-}
-
-/**
  * The same color for the other mode: hue and saturation kept, lightness turned upside down
  * (HSL lightness L becomes 1 - L). A pale blue becomes a deep blue and back again; mid tones
  * stay mid. Flipping twice returns the original, give or take rounding.

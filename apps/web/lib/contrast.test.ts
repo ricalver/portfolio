@@ -10,7 +10,6 @@ import {
   contrastRatio,
   ensureContrast,
   flipLightness,
-  gradientPartner,
   minimumContrast,
   paletteFor,
   paletteForGradient,
@@ -194,28 +193,5 @@ describe('palette for a gradient', () => {
     // the scheme follows whichever end leaves more contrast.
     expect(paletteForGradient(parseHex('#7a3cff')!, parseHex('#120826')!).scheme).toBe('dark');
     expect(paletteForGradient(parseHex('#ffffff')!, parseHex('#b8c4d4')!).scheme).toBe('light');
-  });
-});
-
-describe('gradient partner', () => {
-  it('scales the stylesheet-like way: 90% for light, 50% for dark, keeping the hue', () => {
-    expect(toHex(gradientPartner(parseHex('#ffffff')!, 'center'))).toBe('#e6e6e6');
-    expect(toHex(gradientPartner(parseHex('#204060')!, 'center'))).toBe('#102030');
-    expect(toHex(gradientPartner(parseHex('#102030')!, 'edge'))).toBe('#204060');
-  });
-
-  it('always stays in the picked color scheme, so text can read on both ends', () => {
-    for (const color of grid.filter((_, i) => i % 7 === 0)) {
-      for (const end of ['center', 'edge'] as const) {
-        const partner = gradientPartner(color, end);
-        expect(paletteFor(partner).scheme).toBe(paletteFor(color).scheme);
-      }
-    }
-  });
-
-  it('falls back to a flat backdrop when scaling would cross into the other scheme', () => {
-    // Mid gray that reads as dark: doubled it would read as light.
-    const gray = parseHex('#707070')!;
-    expect(gradientPartner(gray, 'edge')).toEqual(gray);
   });
 });

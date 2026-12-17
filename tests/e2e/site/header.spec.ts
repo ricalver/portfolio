@@ -238,16 +238,15 @@ test.describe('header', () => {
   /**
    * Steps:
    * 1. Choose a near-black background center, #101010, through the hex field.
-   * 2. Check the edge followed it to a dark color, and the body text, which follows the edge,
-   *    is now light: at least 4.5:1 on the edge.
-   * 3. Check the company boxes, which take the center color, kept readable text too.
+   * 2. Check the edge kept its own color (picking one end never moves the other), and the body
+   *    text, which follows the edge, is still readable on it: at least 4.5:1.
+   * 3. Check the company boxes, which take the center color, turned to light text.
    */
-  test('text turns light on a dark background and stays readable in the boxes', async ({
-    page,
-  }) => {
+  test('a dark center leaves the edge alone and keeps the boxes readable', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'light' });
     await chooseColor(page, 'center', '101010');
     await expect.poll(() => rootVariable(page, '--paper')).toBe('#101010');
-    await expect.poll(() => rootVariable(page, '--paper-edge')).toBe('#080808');
+    expect(await rootVariable(page, '--paper-edge')).toBe('#e4eaf2');
 
     expect(await contrastOn(page, 'body', '--paper-edge')).toBeGreaterThanOrEqual(4.5);
     const box = await contrastOf(page, '.employer-summary', '.employer-card');
