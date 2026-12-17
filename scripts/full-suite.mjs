@@ -3,10 +3,12 @@
 //   pnpm ci:full                     full suite on develop, wait for the result
 //   pnpm ci:full --ref feature/x     on another branch
 //   pnpm ci:full --no-wait           start it, print the run's URL and exit
-//   pnpm ci:full --timeout 60        wait up to 60 minutes (default 45)
+//   pnpm ci:full --run 123456789     don't start one: wait for an existing run
+//   pnpm ci:full --timeout 9         stop waiting after 9 minutes (default 45)
 // It prints a line only when the run's status changes, then a JSON summary on the last line
 // ({ id, url, ref, headSha, conclusion, failedJobs }) that the /release command reads.
-// Exit code: 0 passed, 1 failed or cancelled, 2 still running at the timeout.
+// Exit code: 0 passed, 1 failed or cancelled, 2 still running at the timeout (wait again with
+// --run). An agent whose shell commands time out at 10 minutes should pass --timeout 9.
 import { spawnSync } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
 
@@ -47,34 +49,37 @@ function repoSlug() {
 }
 
 const repo = repoSlug();
-const dispatchedAt = new Date(Date.now() - 10_000).toISOString();
-const dispatch = gh([
-  '-X',
-  'POST',
-  `repos/${repo}/actions/workflows/${workflow}/dispatches`,
-  '-f',
-  `ref=${ref}`,
-  '-F',
-  'return_run_details=true',
-]);
+let id = option('--run');
 
-// The API returns the new run's id. Where it doesn't, find the newest manual run on the ref.
-let id = dispatch.workflow_run_id;
-for (let attempt = 0; !id && attempt < 10; attempt += 1) {
-  await sleep(3_000);
-  const query = `event=workflow_dispatch&branch=${encodeURIComponent(ref)}&created=%3E%3D${dispatchedAt}&per_page=1`;
-  id = gh([`repos/${repo}/actions/workflows/${workflow}/runs?${query}`]).workflow_runs?.[0]?.id;
+if (!id) {
+  const dispatchedAt = new Date(Date.now() - 10_000).toISOString();
+  const dispatch = gh([
+    '-X',
+    'POST',
+    `repos/${repo}/actions/workflows/${workflow}/dispatches`,
+    '-f',
+    `ref=${ref}`,
+    '-F',
+    'return_run_details=true',
+  ]);
+  // The API returns the new run's id. Where it doesn't, find the newest manual run on the ref.
+  id = dispatch.workflow_run_id;
+  for (let attempt = 0; !id && attempt < 10; attempt += 1) {
+    await sleep(3_000);
+    const query = `event=workflow_dispatch&branch=${encodeURIComponent(ref)}&created=%3E%3D${dispatchedAt}&per_page=1`;
+    id = gh([`repos/${repo}/actions/workflows/${workflow}/runs?${query}`]).workflow_runs?.[0]?.id;
+  }
 }
 if (!id) throw new Error(`Started the full suite on ${ref}, but couldn't find its run.`);
 
 let run = gh([`repos/${repo}/actions/runs/${id}`]);
-console.log(`Full suite on ${ref} (${run.head_sha.slice(0, 7)}): ${run.html_url}`);
+console.log(`Full suite on ${run.head_branch} (${run.head_sha.slice(0, 7)}): ${run.html_url}`);
 
 const summary = (failedJobs = []) =>
   JSON.stringify({
     id,
     url: run.html_url,
-    ref,
+    ref: run.head_branch,
     headSha: run.head_sha,
     conclusion: run.conclusion ?? run.status,
     failedJobs,
