@@ -82,6 +82,10 @@ jobs:
     permissions:
       contents: read
       id-token: write
+    # Environment variables (vars.*) only resolve in jobs that run in that environment, so pass
+    # the site URL on to the smoke job.
+    outputs:
+      site_url: ${{ vars.SITE_URL }}
     steps:
       - uses: aws-actions/configure-aws-credentials@v6
         with:
@@ -149,7 +153,7 @@ jobs:
       options: --ipc=host
     env:
       HOME: /root
-      BASE_URL: ${{ vars.SITE_URL }}
+      BASE_URL: ${{ needs.deploy.outputs.site_url }}
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -161,7 +165,9 @@ jobs:
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - run: pnpm install --frozen-lockfile --filter @portfolio/e2e...
       - name: Playwright @smoke
-        run: pnpm e2e --grep @smoke --project chromium --project mobile-chrome
+        run: |
+          if [ -z "$BASE_URL" ]; then echo "::error::SITE_URL is not set in the production environment"; exit 1; fi
+          pnpm e2e --grep @smoke --project chromium --project mobile-chrome
       - name: Upload report
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
