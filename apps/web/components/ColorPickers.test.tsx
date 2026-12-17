@@ -389,7 +389,11 @@ describe('ColorPickers', () => {
       expect(pad).toHaveAttribute('aria-valuetext', '25% across, 50% down');
       fireEvent.pointerMove(pad, { clientX: 400, clientY: 210, pointerId: 1 });
       expect(pad).toHaveAttribute('aria-valuetext', '100% across, 10% down');
+      // Shown as it goes, but saved only once the drag ends.
+      expect(root.style.getPropertyValue('--glow-x')).toBe('100%');
+      expect(localStorage.getItem(glowKey)).toBeNull();
       fireEvent.pointerUp(pad, { pointerId: 1 });
+      expect(JSON.parse(localStorage.getItem(glowKey)!)).toEqual({ x: 100, y: 10, size: 1 });
       // Once let go, moving over the picture does nothing.
       fireEvent.pointerMove(pad, { clientX: 100, clientY: 200, pointerId: 1 });
       expect(pad).toHaveAttribute('aria-valuetext', '100% across, 10% down');

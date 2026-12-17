@@ -346,9 +346,12 @@ function ColorPicker({ group }: { group: ColorGroup }) {
     setOpen(!open);
   }
 
-  const moveGlow = useCallback((next: Glow) => {
+  // While a drag is under way the glow is only shown; it is saved once, when the drag ends, so
+  // a drag does not write to storage on every move.
+  const moveGlow = useCallback((next: Glow, save = true) => {
     const glow = clampGlow(next);
-    saveGlow(glow);
+    if (save) saveGlow(glow);
+    else applyGlow(document.documentElement, glow);
     setGlow(glow);
   }, []);
 
@@ -505,21 +508,38 @@ const glowStep = 2;
  * A small picture of the page's backdrop with a handle on the glow's center. Drag the handle,
  * or press anywhere on the picture, to move the center there; with the keyboard, the arrow
  * keys move it (Shift for bigger steps) and Home puts it back. It is one slider with two
- * values, so a screen reader hears both, as "10% across, 30% down".
+ * values, so a screen reader hears both, as "10% across, 30% down". A drag shows the glow as it
+ * goes and saves it when it ends.
  */
-function GlowCenter({ glow, onMove }: { glow: Glow; onMove: (glow: Glow) => void }) {
+function GlowCenter({
+  glow,
+  onMove,
+}: {
+  glow: Glow;
+  onMove: (glow: Glow, save?: boolean) => void;
+}) {
   const pad = useRef<HTMLDivElement>(null);
   const dragging = useRef(false);
+  // The glow as the drag last left it, which the save at the end of the drag uses.
+  const latest = useRef(glow);
   const labelId = useId();
 
   function moveTo(event: React.PointerEvent<HTMLDivElement>) {
     const box = pad.current?.getBoundingClientRect();
     if (!box || box.width === 0 || box.height === 0) return;
-    onMove({
-      ...glow,
+    const next = {
+      ...latest.current,
       x: ((event.clientX - box.left) / box.width) * 100,
       y: ((event.clientY - box.top) / box.height) * 100,
-    });
+    };
+    latest.current = next;
+    onMove(next, false);
+  }
+
+  function endDrag() {
+    if (!dragging.current) return;
+    dragging.current = false;
+    onMove(latest.current);
   }
 
   function onKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
@@ -555,18 +575,15 @@ function GlowCenter({ glow, onMove }: { glow: Glow; onMove: (glow: Glow) => void
         onKeyDown={onKeyDown}
         onPointerDown={(event) => {
           dragging.current = true;
+          latest.current = glow;
           event.currentTarget.setPointerCapture?.(event.pointerId);
           moveTo(event);
         }}
         onPointerMove={(event) => {
           if (dragging.current) moveTo(event);
         }}
-        onPointerUp={() => {
-          dragging.current = false;
-        }}
-        onPointerCancel={() => {
-          dragging.current = false;
-        }}
+        onPointerUp={endDrag}
+        onPointerCancel={endDrag}
       >
         <span className="glow-handle" style={{ left: `${glow.x}%`, top: `${glow.y}%` }} />
       </div>
