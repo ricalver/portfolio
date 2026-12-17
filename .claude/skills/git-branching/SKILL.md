@@ -25,17 +25,18 @@ Reading it: `develop` starts from `main` at v0.1. A hotfix starts from `main`, m
 
 ## 2. Branch Naming Conventions
 
-| Branch      | Starts from                       | Merges into             | Holds                                                |
-| ----------- | --------------------------------- | ----------------------- | ---------------------------------------------------- |
-| `main`      | (none)                            | (none)                  | Production-ready code, tagged releases               |
-| `develop`   | `main`                            | (none)                  | Integration branch for features                      |
-| `feature/*` | `develop`                         | `develop`               | One new feature                                      |
-| `release/*` | `develop`                         | `main` and `develop`    | Release prep: version bump, notes, fixes             |
-| `hotfix/*`  | `main`                            | `main` and `develop`    | Emergency production fixes                           |
-| `bugfix/*`  | `develop`                         | `develop`               | Bugs in features that are already merged             |
-| `test/*`    | a `feature/*` branch or `develop` | the branch it came from | Test-only changes                                    |
-| `doc/*`     | a `feature/*` branch or `develop` | the branch it came from | Documentation-only changes                           |
-| `claude/*`  | `develop`                         | `develop`               | Agent controls: `.claude/`, `CLAUDE.md`, `AGENTS.md` |
+| Branch      | Starts from                       | Merges into             | Holds                                                                                  |
+| ----------- | --------------------------------- | ----------------------- | -------------------------------------------------------------------------------------- |
+| `main`      | (none)                            | (none)                  | Production-ready code, tagged releases                                                 |
+| `develop`   | `main`                            | (none)                  | Integration branch for features                                                        |
+| `feature/*` | `develop`                         | `develop`               | One new feature                                                                        |
+| `release/*` | `develop`                         | `main` and `develop`    | Release prep: version bump, notes, fixes                                               |
+| `hotfix/*`  | `main`                            | `main` and `develop`    | Emergency production fixes                                                             |
+| `bugfix/*`  | `develop`                         | `develop`               | Bugs in features that are already merged                                               |
+| `update/*`  | `develop`                         | `develop`               | Changes to features that are already merged (not bugs), such as reworking test logging |
+| `test/*`    | a `feature/*` branch or `develop` | the branch it came from | Test-only changes                                                                      |
+| `doc/*`     | a `feature/*` branch or `develop` | the branch it came from | Documentation-only changes                                                             |
+| `claude/*`  | `develop`                         | `develop`               | Agent controls: `.claude/`, `CLAUDE.md`, `AGENTS.md`                                   |
 
 ## 3. Rules for Agents
 
