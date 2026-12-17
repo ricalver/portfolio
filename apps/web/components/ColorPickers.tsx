@@ -193,20 +193,26 @@ function migrateLegacyColors(): void {
   for (const key of retiredKeys) writeStored(key, null);
 }
 
-/** Every token the background sets. */
+/** Every token the background sets, and the ones the company boxes set for their own text. */
 const pageTokens: readonly Token[] = [...textTokens, 'surface', 'rule', 'signal-wash'];
+const cardTokens: readonly Token[] = [...textTokens, 'rule'];
 
 /**
  * Keeps all text readable after a color change. With no picked colors it removes every
  * override, so the stylesheet's light and dark designs apply. A picked background color (either
  * end of the gradient) switches the page to the light or dark palette, whichever reads better
  * on the whole gradient, and nudges each text color only as far as it must go to reach 4.5:1
- * on both ends. The company boxes are the center color, so the same text reads on them.
+ * on both ends. The company boxes are painted with the center color, so their text is worked
+ * out against the center alone, as `--card-*` variables: where the two ends are far apart (a
+ * pale center and a deep edge), the page text has to suit both, but a box only has to suit
+ * its own color.
  */
 export function applyContrast(): void {
   const root = document.documentElement;
   for (const token of pageTokens) root.style.removeProperty(`--${token}`);
+  for (const token of cardTokens) root.style.removeProperty(`--card-${token}`);
   root.style.removeProperty('color-scheme');
+  root.classList.remove('custom-card');
 
   // Text must read on the whole backdrop, so on both ends of its gradient. An end that was not
   // picked is the stylesheet's, read back from the page.
@@ -219,6 +225,10 @@ export function applyContrast(): void {
     const { scheme, palette } = paletteForGradient(center, outer);
     for (const token of pageTokens) root.style.setProperty(`--${token}`, palette[token]);
     root.style.setProperty('color-scheme', scheme);
+
+    const box = paletteFor(center).palette;
+    for (const token of cardTokens) root.style.setProperty(`--card-${token}`, box[token]);
+    root.classList.add('custom-card');
   }
 }
 

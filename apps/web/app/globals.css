@@ -1078,6 +1078,20 @@ a:hover {
   color: var(--ink);
 }
 
+/*
+  Once a background color is picked, the boxes use text colors worked out for the center color
+  they are painted with, which can differ from the page's when the gradient runs light to dark.
+*/
+html.custom-card .employer-card {
+  --ink: var(--card-ink);
+  --muted: var(--card-muted);
+  --rule: var(--card-rule);
+  --signal: var(--card-signal);
+  --signal-strong: var(--card-signal-strong);
+  --provisional: var(--card-provisional);
+  --danger: var(--card-danger);
+}
+
 /* A ring on the line, open in the middle; the short break above it (the first segment stops
    --timeline-gap early) makes the circles read as stops, not beads. */
 .employer::before {

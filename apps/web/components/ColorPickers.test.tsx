@@ -299,6 +299,22 @@ describe('ColorPickers', () => {
     }
   });
 
+  it('works out the box text from the center alone, so a pale center gets dark box text', async () => {
+    // Regression: with a deep edge, the box text stayed white until the center was almost
+    // pure white.
+    const user = userEvent.setup();
+    render(<ColorPickers />);
+    await user.click(screen.getByRole('button', { name: backgroundButton }));
+    const [centerPicker, edgePicker] = document.querySelectorAll('hex-color-picker');
+    pick(edgePicker!, '#0a123b');
+    pick(centerPicker!, '#e7e5f0');
+
+    expect(root).toHaveClass('custom-card');
+    for (const token of ['ink', 'muted', 'signal', 'danger']) {
+      expect(rootContrast(`--card-${token}`, '--paper')).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
   it('Reset clears both background colors in both modes', async () => {
     const user = userEvent.setup();
     for (const target of [background, edge]) {

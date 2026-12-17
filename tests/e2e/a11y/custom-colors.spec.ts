@@ -118,4 +118,49 @@ test.describe('accessibility with picked colors', () => {
       });
     }
   }
+
+  /**
+   * Ends far apart, one light and one dark. No single text color reads on both, so the page
+   * text cannot pass everywhere, but the company boxes are painted with the center color and
+   * must read on it: their text follows the center alone. Regression: with a pale center and a
+   * deep edge, the box text stayed white until the center was almost pure white.
+   */
+  const splitPairs = [
+    { background: '#e7e5f0', edge: '#0a123b' },
+    { background: '#b8c4ff', edge: '#101828' },
+    { background: '#1e2a4a', edge: '#f4f6f9' },
+  ] as const;
+
+  for (const { background, edge } of splitPairs) {
+    for (const theme of ['light', 'dark'] as const) {
+      /**
+       * Steps (once per pair and mode):
+       * 1. Save the mode and its center and edge colors, turn on reduced motion, open the home
+       *    page and wait for the colors and their fades to settle.
+       * 2. Run axe on the company boxes only and check there are no contrast failures.
+       */
+      test(`company boxes on a ${background} center with a ${edge} edge in ${theme} mode have no contrast failures`, async ({
+        page,
+        makeAxeBuilder,
+      }) => {
+        await savePicks(page, theme, background, edge);
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        await page.goto('/');
+        await expect
+          .poll(() =>
+            page.evaluate(() => document.documentElement.style.getPropertyValue('--paper-edge')),
+          )
+          .toBe(edge);
+        await page.waitForFunction(() => document.getAnimations().length === 0);
+
+        const results = await makeAxeBuilder()
+          .include('.employer-card')
+          .withRules(['color-contrast'])
+          .analyze();
+        expect(results.violations.flatMap((v) => v.nodes.map((n) => n.target.join(' ')))).toEqual(
+          [],
+        );
+      });
+    }
+  }
 });
