@@ -1,0 +1,432 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  Portfolio site (rcalvert.dev): VPC with a public DMZ subnet and an empty
+  private subnet, HTTPS from Cloudflare only, the DMZ host with an Elastic IP,
+  its instance role, the GitHub Actions deploy role and the SES identity.
+  See docs/aws-setup.md and docs/adr/0007.
+
+Metadata:
+  AWS::CloudFormation::Interface:
+    ParameterGroups:
+      - Label: { default: Naming and size }
+        Parameters: [ProjectName, InstanceType, VolumeSizeGiB, ComposeVersion]
+      - Label: { default: GitHub deploys }
+        Parameters: [GitHubRepository, GitHubEnvironment, ExistingOidcProviderArn]
+      - Label: { default: Email and DNS }
+        Parameters: [Domain, ManageSesIdentity]
+      - Label: { default: Adopt existing resources }
+        Parameters: [ExistingEipAllocationId]
+      - Label: { default: Cost alerts }
+        Parameters: [BudgetEmail, MonthlyBudgetUsd]
+
+Parameters:
+  ProjectName:
+    Type: String
+    Default: portfolio
+    AllowedPattern: '^[a-z][a-z0-9-]{1,30}$'
+    Description: Prefix for resource names and tags. The DMZ host is tagged Name=<ProjectName>-dmz.
+  InstanceType:
+    Type: String
+    Default: t4g.small
+    AllowedValues: [t4g.micro, t4g.small, t4g.medium]
+    Description: Graviton (arm64) size for the DMZ host.
+  VolumeSizeGiB:
+    Type: Number
+    Default: 20
+    MinValue: 8
+    MaxValue: 100
+  ComposeVersion:
+    Type: String
+    Default: v5.8.1
+    AllowedPattern: '^v\d+\.\d+\.\d+$'
+    Description: Docker Compose plugin release installed on first boot.
+  LatestAmiId:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64
+    Description: Amazon Linux 2023 arm64, resolved from the public SSM parameter at deploy time.
+  GitHubRepository:
+    Type: String
+    Default: ricalver/portfolio
+    AllowedPattern: '^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$'
+    Description: owner/repo allowed to assume the deploy role.
+  GitHubEnvironment:
+    Type: String
+    Default: production
+    Description: Only jobs running in this GitHub Environment can deploy.
+  ExistingOidcProviderArn:
+    Type: String
+    Default: ''
+    Description: >-
+      ARN of an existing token.actions.githubusercontent.com provider. Leave
+      empty to create one (an account can hold only one per URL).
+  Domain:
+    Type: String
+    Default: rcalvert.dev
+  ManageSesIdentity:
+    Type: String
+    Default: 'true'
+    AllowedValues: ['true', 'false']
+    Description: >-
+      Create the SES domain identity with Easy DKIM and MAIL FROM. Set false
+      when the identity already exists outside this stack.
+  ExistingEipAllocationId:
+    Type: String
+    Default: ''
+    AllowedPattern: '^(eipalloc-[0-9a-f]+)?$'
+    Description: >-
+      Reuse an Elastic IP (keeps the Cloudflare A record valid). Leave empty
+      to allocate a new one.
+  BudgetEmail:
+    Type: String
+    Default: ''
+    NoEcho: true
+    Description: Address for budget alerts. Leave empty to skip the budget. Never commit it.
+  MonthlyBudgetUsd:
+    Type: Number
+    Default: 40
+
+Conditions:
+  CreateOidcProvider: !Equals [!Ref ExistingOidcProviderArn, '']
+  CreateEip: !Equals [!Ref ExistingEipAllocationId, '']
+  CreateSesIdentity: !Equals [!Ref ManageSesIdentity, 'true']
+  CreateBudget: !Not [!Equals [!Ref BudgetEmail, '']]
+
+Resources:
+  # ---------- Network ----------
+  Vpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.0.0.0/16
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags: [{ Key: Name, Value: !Sub '${ProjectName}-vpc' }]
+
+  InternetGateway:
+    Type: AWS::EC2::InternetGateway
+    Properties:
+      Tags: [{ Key: Name, Value: !Sub '${ProjectName}-igw' }]
+
+  InternetGatewayAttachment:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties:
+      VpcId: !Ref Vpc
+      InternetGatewayId: !Ref InternetGateway
+
+  DmzSubnet:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.0.1.0/24
+      AvailabilityZone: !Select [0, !GetAZs '']
+      MapPublicIpOnLaunch: false # the Elastic IP is the only public address
+      Tags: [{ Key: Name, Value: !Sub '${ProjectName}-dmz' }]
+
+  PrivateSubnet:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.0.2.0/24
+      AvailabilityZone: !Select [0, !GetAZs '']
+      MapPublicIpOnLaunch: false
+      Tags: [{ Key: Name, Value: !Sub '${ProjectName}-private' }]
+
+  DmzRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Vpc
+      Tags: [{ Key: Name, Value: !Sub '${ProjectName}-rtb-dmz' }]
+
+  DmzDefaultRoute:
+    Type: AWS::EC2::Route
+    DependsOn: InternetGatewayAttachment
+    Properties:
+      RouteTableId: !Ref DmzRouteTable
+      DestinationCidrBlock: 0.0.0.0/0
+      GatewayId: !Ref InternetGateway
+
+  DmzSubnetRouteTableAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref DmzSubnet
+      RouteTableId: !Ref DmzRouteTable
+
+  # No internet route and no NAT gateway: the private subnet stays local-only
+  # until the voice milestone adds the Asterisk host.
+  PrivateRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Vpc
+      Tags: [{ Key: Name, Value: !Sub '${ProjectName}-rtb-private' }]
+
+  PrivateSubnetRouteTableAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref PrivateSubnet
+      RouteTableId: !Ref PrivateRouteTable
+
+  # ---------- Firewall ----------
+  # Source: https://www.cloudflare.com/ips-v4 (checked 2026-12-17).
+  CloudflarePrefixList:
+    Type: AWS::EC2::PrefixList
+    Properties:
+      PrefixListName: !Sub '${ProjectName}-cloudflare-ipv4'
+      AddressFamily: IPv4
+      MaxEntries: 20
+      Entries:
+        - { Cidr: 173.245.48.0/20, Description: Cloudflare }
+        - { Cidr: 103.21.244.0/22, Description: Cloudflare }
+        - { Cidr: 103.22.200.0/22, Description: Cloudflare }
+        - { Cidr: 103.31.4.0/22, Description: Cloudflare }
+        - { Cidr: 141.101.64.0/18, Description: Cloudflare }
+        - { Cidr: 108.162.192.0/18, Description: Cloudflare }
+        - { Cidr: 190.93.240.0/20, Description: Cloudflare }
+        - { Cidr: 188.114.96.0/20, Description: Cloudflare }
+        - { Cidr: 197.234.240.0/22, Description: Cloudflare }
+        - { Cidr: 198.41.128.0/17, Description: Cloudflare }
+        - { Cidr: 162.158.0.0/15, Description: Cloudflare }
+        - { Cidr: 104.16.0.0/13, Description: Cloudflare }
+        - { Cidr: 104.24.0.0/14, Description: Cloudflare }
+        - { Cidr: 172.64.0.0/13, Description: Cloudflare }
+        - { Cidr: 131.0.72.0/22, Description: Cloudflare }
+      Tags: [{ Key: Name, Value: !Sub '${ProjectName}-cloudflare-ipv4' }]
+
+  WebSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupName: !Sub '${ProjectName}-web-dmz'
+      GroupDescription: HTTPS from Cloudflare only. No SSH; shell access is through Session Manager.
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          SourcePrefixListId: !Ref CloudflarePrefixList
+          Description: HTTPS from Cloudflare edge
+      SecurityGroupEgress:
+        - IpProtocol: '-1'
+          CidrIp: 0.0.0.0/0
+          Description: Image pulls, SES, Systems Manager
+      Tags: [{ Key: Name, Value: !Sub '${ProjectName}-web-dmz' }]
+
+  # ---------- DMZ host ----------
+  InstanceRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub '${ProjectName}-dmz-instance'
+      Description: Lets the DMZ host register with Systems Manager, send contact mail and read its config.
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ec2.amazonaws.com }
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub 'arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore'
+      Policies:
+        - PolicyName: app
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              # identity/* rather than the domain alone: in the SES sandbox the
+              # verified recipient identity is authorized too.
+              - Sid: SendContactEmail
+                Effect: Allow
+                Action: [ses:SendEmail, ses:SendRawEmail]
+                Resource: !Sub 'arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:identity/*'
+              - Sid: ReadConfig
+                Effect: Allow
+                Action: [ssm:GetParameter, ssm:GetParameters, ssm:GetParametersByPath]
+                Resource: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${ProjectName}/*'
+              - Sid: DecryptConfigViaParameterStore
+                Effect: Allow
+                Action: kms:Decrypt
+                Resource: '*'
+                Condition:
+                  StringEquals:
+                    kms:ViaService: !Sub 'ssm.${AWS::Region}.amazonaws.com'
+
+  InstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      Roles: [!Ref InstanceRole]
+
+  DmzLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        MetadataOptions:
+          HttpTokens: required # IMDSv2 only
+          HttpPutResponseHopLimit: 2 # containers sit one hop behind the host
+          InstanceMetadataTags: disabled
+
+  DmzInstance:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: !Ref LatestAmiId
+      InstanceType: !Ref InstanceType
+      SubnetId: !Ref DmzSubnet
+      SecurityGroupIds: [!Ref WebSecurityGroup]
+      IamInstanceProfile: !Ref InstanceProfile
+      DisableApiTermination: true
+      LaunchTemplate:
+        LaunchTemplateId: !Ref DmzLaunchTemplate
+        Version: !GetAtt DmzLaunchTemplate.LatestVersionNumber
+      BlockDeviceMappings:
+        - DeviceName: /dev/xvda
+          Ebs:
+            VolumeType: gp3
+            VolumeSize: !Ref VolumeSizeGiB
+            Encrypted: true
+            DeleteOnTermination: true
+      Tags: [{ Key: Name, Value: !Sub '${ProjectName}-dmz' }]
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          # First-boot setup: Docker and the Compose plugin. Logs go to
+          # /var/log/cloud-init-output.log.
+          set -euo pipefail
+          dnf upgrade -y
+          dnf install -y docker
+          systemctl enable --now docker
+          usermod -aG docker ec2-user
+          if id ssm-user >/dev/null 2>&1; then usermod -aG docker ssm-user; fi
+          install -d /usr/local/lib/docker/cli-plugins
+          curl -fsSL \
+            "https://github.com/docker/compose/releases/download/${ComposeVersion}/docker-compose-linux-aarch64" \
+            -o /usr/local/lib/docker/cli-plugins/docker-compose
+          chmod 0755 /usr/local/lib/docker/cli-plugins/docker-compose
+          install -d -o ec2-user -g ec2-user /opt/${ProjectName}
+          docker compose version
+
+  ElasticIp:
+    Type: AWS::EC2::EIP
+    Condition: CreateEip
+    DependsOn: InternetGatewayAttachment
+    Properties:
+      Domain: vpc
+      Tags: [{ Key: Name, Value: !Sub '${ProjectName}-dmz' }]
+
+  ElasticIpAssociation:
+    Type: AWS::EC2::EIPAssociation
+    DependsOn: InternetGatewayAttachment
+    Properties:
+      InstanceId: !Ref DmzInstance
+      AllocationId: !If [CreateEip, !GetAtt ElasticIp.AllocationId, !Ref ExistingEipAllocationId]
+
+  # ---------- GitHub Actions deploys ----------
+  GitHubOidcProvider:
+    Type: AWS::IAM::OIDCProvider
+    Condition: CreateOidcProvider
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList: [sts.amazonaws.com]
+
+  GitHubDeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub '${ProjectName}-github-deploy'
+      Description: Assumed by GitHub Actions (OIDC) to run the deploy script on the DMZ host through SSM.
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated:
+                !If [CreateOidcProvider, !Ref GitHubOidcProvider, !Ref ExistingOidcProviderArn]
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: !Sub 'repo:${GitHubRepository}:environment:${GitHubEnvironment}'
+      Policies:
+        - PolicyName: deploy-via-ssm
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: RunOnDmzHostOnly
+                Effect: Allow
+                Action: ssm:SendCommand
+                Resource: !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/*'
+                Condition:
+                  StringEquals:
+                    ssm:resourceTag/Name: !Sub '${ProjectName}-dmz'
+              - Sid: ShellDocumentOnly
+                Effect: Allow
+                Action: ssm:SendCommand
+                Resource: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}::document/AWS-RunShellScript'
+              - Sid: ReadResults
+                Effect: Allow
+                Action:
+                  - ssm:GetCommandInvocation
+                  - ssm:ListCommandInvocations
+                  - ssm:ListCommands
+                  - ec2:DescribeInstances
+                Resource: '*'
+
+  # ---------- Email ----------
+  SesDomainIdentity:
+    Type: AWS::SES::EmailIdentity
+    Condition: CreateSesIdentity
+    Properties:
+      EmailIdentity: !Ref Domain
+      DkimSigningAttributes:
+        NextSigningKeyLength: RSA_2048_BIT
+      MailFromAttributes:
+        MailFromDomain: !Sub 'mail.${Domain}'
+        # Fall back to amazonses.com rather than drop contact mail if the MX
+        # record breaks; DMARC still passes on the DKIM signature.
+        BehaviorOnMxFailure: USE_DEFAULT_VALUE
+
+  # ---------- Cost ----------
+  MonthlyBudget:
+    Type: AWS::Budgets::Budget
+    Condition: CreateBudget
+    Properties:
+      Budget:
+        BudgetName: !Sub '${ProjectName}-monthly'
+        BudgetType: COST
+        TimeUnit: MONTHLY
+        BudgetLimit: { Amount: !Ref MonthlyBudgetUsd, Unit: USD }
+      NotificationsWithSubscribers:
+        - Notification:
+            NotificationType: ACTUAL
+            ComparisonOperator: GREATER_THAN
+            Threshold: 50
+          Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref BudgetEmail }]
+        - Notification:
+            NotificationType: ACTUAL
+            ComparisonOperator: GREATER_THAN
+            Threshold: 80
+          Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref BudgetEmail }]
+        - Notification:
+            NotificationType: FORECASTED
+            ComparisonOperator: GREATER_THAN
+            Threshold: 100
+          Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref BudgetEmail }]
+
+Outputs:
+  DmzInstanceId:
+    Value: !Ref DmzInstance
+  ElasticIp:
+    Description: Put this in the Cloudflare A record for the domain (proxied).
+    Value: !If [CreateEip, !Ref ElasticIp, !Sub 'existing allocation ${ExistingEipAllocationId}']
+  DeployRoleArn:
+    Description: GitHub production environment variable AWS_DEPLOY_ROLE_ARN.
+    Value: !GetAtt GitHubDeployRole.Arn
+  WebSecurityGroupId:
+    Value: !Ref WebSecurityGroup
+  PrivateSubnetId:
+    Value: !Ref PrivateSubnet
+  DkimRecord1:
+    Condition: CreateSesIdentity
+    Description: Cloudflare CNAME, DNS only.
+    Value: !Sub '${SesDomainIdentity.DkimDNSTokenName1} -> ${SesDomainIdentity.DkimDNSTokenValue1}'
+  DkimRecord2:
+    Condition: CreateSesIdentity
+    Description: Cloudflare CNAME, DNS only.
+    Value: !Sub '${SesDomainIdentity.DkimDNSTokenName2} -> ${SesDomainIdentity.DkimDNSTokenValue2}'
+  DkimRecord3:
+    Condition: CreateSesIdentity
+    Description: Cloudflare CNAME, DNS only.
+    Value: !Sub '${SesDomainIdentity.DkimDNSTokenName3} -> ${SesDomainIdentity.DkimDNSTokenValue3}'
