@@ -7,7 +7,7 @@
 
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { contrastRatio, flipLightness, parseHex, toHex } from '@/lib/contrast';
+import { contrastRatio, flipLightness, palettes, parseHex, toHex } from '@/lib/contrast';
 import { glowKey } from '@/lib/glow';
 import { ColorPickers, colorGroups, colorTargets, storageKey, themeKey } from './ColorPickers';
 
@@ -284,19 +284,22 @@ describe('ColorPickers', () => {
     expect(rootContrast('--ink', '--paper-edge')).toBeGreaterThanOrEqual(4.5);
   });
 
-  it('keeps every text color readable on both ends of a picked gradient', async () => {
+  it('works out the page text from the edge, and the box text from the center', async () => {
     const user = userEvent.setup();
     render(<ColorPickers />);
     await user.click(screen.getByRole('button', { name: backgroundButton }));
     const [centerPicker, edgePicker] = document.querySelectorAll('hex-color-picker');
-    pick(centerPicker!, '#7a3cff');
-    pick(edgePicker!, '#120826');
+    pick(centerPicker!, '#e7e5f0');
+    pick(edgePicker!, '#0a123b');
 
+    // A deep edge: the page reads as dark, with light text.
     expect(root.style.getPropertyValue('color-scheme')).toBe('dark');
-    for (const token of ['--ink', '--muted', '--signal', '--danger']) {
-      expect(rootContrast(token, '--paper')).toBeGreaterThanOrEqual(4.5);
-      expect(rootContrast(token, '--paper-edge')).toBeGreaterThanOrEqual(4.5);
+    for (const token of ['ink', 'muted', 'signal', 'danger']) {
+      expect(rootContrast(`--${token}`, '--paper-edge')).toBeGreaterThanOrEqual(4.5);
+      expect(rootContrast(`--card-${token}`, '--paper')).toBeGreaterThanOrEqual(4.5);
     }
+    // The page text does not try to suit the pale center: it is the plain dark palette.
+    expect(root.style.getPropertyValue('--ink')).toBe(palettes.dark.ink);
   });
 
   it('works out the box text from the center alone, so a pale center gets dark box text', async () => {

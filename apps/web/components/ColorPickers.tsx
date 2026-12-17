@@ -17,7 +17,6 @@ import {
   flipLightness,
   gradientPartner,
   paletteFor,
-  paletteForGradient,
   parseHex,
   textTokens,
   toHex,
@@ -200,12 +199,11 @@ const cardTokens: readonly Token[] = [...textTokens, 'rule'];
 /**
  * Keeps all text readable after a color change. With no picked colors it removes every
  * override, so the stylesheet's light and dark designs apply. A picked background color (either
- * end of the gradient) switches the page to the light or dark palette, whichever reads better
- * on the whole gradient, and nudges each text color only as far as it must go to reach 4.5:1
- * on both ends. The company boxes are painted with the center color, so their text is worked
- * out against the center alone, as `--card-*` variables: where the two ends are far apart (a
- * pale center and a deep edge), the page text has to suit both, but a box only has to suit
- * its own color.
+ * end of the gradient) sets two palettes. The page's text follows the edge color, which fills
+ * most of the window: the page switches to the light or dark palette, whichever reads better
+ * on the edge, and each text color moves only as far as it must to reach 4.5:1 on it. The
+ * company boxes are painted with the center color, so their text follows the center alone, as
+ * `--card-*` variables.
  */
 export function applyContrast(): void {
   const root = document.documentElement;
@@ -214,15 +212,14 @@ export function applyContrast(): void {
   root.style.removeProperty('color-scheme');
   root.classList.remove('custom-card');
 
-  // Text must read on the whole backdrop, so on both ends of its gradient. An end that was not
-  // picked is the stylesheet's, read back from the page.
+  // An end that was not picked is the stylesheet's, read back from the page.
   const paper = parseHex(root.style.getPropertyValue('--paper'));
   const edge = parseHex(root.style.getPropertyValue('--paper-edge'));
   if (paper || edge) {
     // If the stylesheet's end cannot be read, the picked end stands for both.
     const center = paper ?? parseHex(currentColor('--paper')) ?? edge!;
     const outer = edge ?? parseHex(currentColor('--paper-edge')) ?? center;
-    const { scheme, palette } = paletteForGradient(center, outer);
+    const { scheme, palette } = paletteFor(outer);
     for (const token of pageTokens) root.style.setProperty(`--${token}`, palette[token]);
     root.style.setProperty('color-scheme', scheme);
 

@@ -2,10 +2,10 @@
  * Accessibility with colors a visitor picked: whatever backdrop gradient (center and edge)
  * is chosen in the header (the company boxes take the center color), axe must find no color contrast failures
  * (or any other serious or critical violation), because the text colors adjust to keep 4.5:1.
- * Axe measures text against the page color behind the gradient layer (the edge), so each
- * test also checks the body text against both ends of the gradient itself. Each pair keeps
- * both ends on the same side (both light or both dark): ends as far apart as pure red and
- * deep maroon leave no text color that reads on both, which the unit tests cover.
+ * The page text follows the edge color and the company box text follows the center color the
+ * boxes are painted with. Axe measures text against the page color behind the gradient layer
+ * (the edge), so each test also checks the body text against the edge and, on the home page,
+ * the box text against the center.
  *
  * The colors are saved in localStorage before the page loads, the same way the pickers save
  * them, so each test starts on its colors without driving the picker.
@@ -54,28 +54,32 @@ async function savePicks(page: Page, theme: string, background: string, edge: st
   );
 }
 
-/** The lowest contrast of the body text with either end of the backdrop's gradient. */
-function worstBackdropContrast(page: Page) {
-  return page.evaluate(() => {
-    const lum = (rgb: number[]) => {
-      const [r = 0, g = 0, b = 0] = rgb.map((c) => {
-        const s = c / 255;
-        return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
-      });
-      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-    };
-    const hex = (value: string) => [1, 3, 5].map((i) => Number.parseInt(value.slice(i, i + 2), 16));
-    const root = getComputedStyle(document.documentElement);
-    const text = lum((getComputedStyle(document.body).color.match(/\d+/g) ?? []).map(Number));
-    return Math.min(
-      ...['--paper', '--paper-edge'].map((name) => {
-        const [hi, lo] = [text, lum(hex(root.getPropertyValue(name).trim()))].sort(
-          (x, y) => y - x,
-        ) as [number, number];
-        return (hi + 0.05) / (lo + 0.05);
-      }),
-    );
-  });
+/**
+ * The contrast of an element's text with a color variable on <html>.
+ *
+ * @param text - Selector for the element whose text color counts.
+ * @param variable - The variable holding the background color, as a hex value.
+ */
+function contrastOn(page: Page, text: string, variable: string) {
+  return page.evaluate(
+    ([selector, name]) => {
+      const lum = (rgb: number[]) => {
+        const [r = 0, g = 0, b = 0] = rgb.map((c) => {
+          const s = c / 255;
+          return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+        });
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      };
+      const hex = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+      const bg = [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16));
+      const fg = (getComputedStyle(document.querySelector(selector)!).color.match(/\d+/g) ?? [])
+        .slice(0, 3)
+        .map(Number);
+      const [hi, lo] = [lum(fg), lum(bg)].sort((x, y) => y - x) as [number, number];
+      return (hi + 0.05) / (lo + 0.05);
+    },
+    [text, variable] as const,
+  );
 }
 
 test.describe('accessibility with picked colors', () => {
@@ -86,8 +90,8 @@ test.describe('accessibility with picked colors', () => {
        * 1. Save the mode and its backdrop colors in localStorage, turn on reduced
        *    motion, open the page.
        * 2. Wait until the page has applied the backdrop (`--paper-edge` on <html>).
-       * 3. Check the body text reaches 4.5:1 on both ends of the gradient, and wait for the
-       *    color transitions to finish.
+       * 3. Check the body text reaches 4.5:1 on the edge color and, on the home page, the box
+       *    text on the center color; wait for the color transitions to finish.
        * 4. Run axe and check there are no serious or critical violations.
        */
       test(`${sitePage.name} in ${sitePage.theme} mode on ${background} to ${edge} has no contrast failures`, async ({
@@ -102,7 +106,12 @@ test.describe('accessibility with picked colors', () => {
             page.evaluate(() => document.documentElement.style.getPropertyValue('--paper-edge')),
           )
           .toBe(edge);
-        expect(await worstBackdropContrast(page)).toBeGreaterThanOrEqual(4.5);
+        expect(await contrastOn(page, 'body', '--paper-edge')).toBeGreaterThanOrEqual(4.5);
+        if (sitePage.name === 'home') {
+          expect(await contrastOn(page, '.employer-summary', '--paper')).toBeGreaterThanOrEqual(
+            4.5,
+          );
+        }
         // The new text colors fade in (buttons have a short color transition): let them
         // finish, or axe can read a color half way.
         await page.waitForFunction(() => document.getAnimations().length === 0);

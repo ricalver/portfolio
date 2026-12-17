@@ -64,7 +64,7 @@ test.describe('header', () => {
    * 2. Check the header holds no image: the site icon is the tab's favicon instead.
    * 3. Check the page links a PNG favicon and that the address serves an image.
    */
-  test('the site icon is the favicon, not part of the header', async ({ page, request }) => {
+  test('favicon present', async ({ page, request }) => {
     await expect(page.getByRole('banner').locator('img')).toHaveCount(0);
     const href = await page.locator('link[rel="icon"][type="image/png"]').getAttribute('href');
     expect(href).toBeTruthy();
@@ -139,20 +139,23 @@ test.describe('header', () => {
 
   /**
    * Steps:
-   * 1. Choose a bright purple center (#7a3cff) and a near-black edge (#120826).
-   * 2. Check the body text and the muted lede reach 4.5:1 on both ends of the gradient, so
-   *    they read wherever they sit on it.
+   * 1. Choose a pale lilac center (#e7e5f0) and a deep navy edge (#0a123b).
+   * 2. Check the body text and the muted lede follow the edge: light, and at least 4.5:1 on it.
+   * 3. Check the company box text follows the center the boxes are painted with: dark, and at
+   *    least 4.5:1 on it.
    */
-  test('text stays readable across a picked gradient', async ({ page }) => {
-    await chooseColor(page, 'center', '7a3cff');
-    await chooseColor(page, 'edge', '120826');
-    await expect.poll(() => rootVariable(page, '--paper-edge')).toBe('#120826');
+  test('page text follows the edge and box text follows the center', async ({ page }) => {
+    await chooseColor(page, 'center', 'e7e5f0');
+    await chooseColor(page, 'edge', '0a123b');
+    await expect.poll(() => rootVariable(page, '--paper-edge')).toBe('#0a123b');
 
     for (const selector of ['body', '.lede']) {
-      expect(await contrastOn(page, selector, '--paper'), selector).toBeGreaterThanOrEqual(4.5);
       expect(await contrastOn(page, selector, '--paper-edge'), selector).toBeGreaterThanOrEqual(
         4.5,
       );
+    }
+    for (const selector of ['.employer-name', '.employer-summary']) {
+      expect(await contrastOn(page, selector, '--paper'), selector).toBeGreaterThanOrEqual(4.5);
     }
   });
 
@@ -236,8 +239,8 @@ test.describe('header', () => {
   /**
    * Steps:
    * 1. Choose a near-black background center, #101010, through the hex field.
-   * 2. Check the edge followed it to a dark color, and the body text is now light: its
-   *    contrast with both ends of the backdrop is at least 4.5:1.
+   * 2. Check the edge followed it to a dark color, and the body text, which follows the edge,
+   *    is now light: at least 4.5:1 on the edge.
    * 3. Check the company boxes, which take the center color, kept readable text too.
    */
   test('text turns light on a dark background and stays readable in the boxes', async ({
@@ -247,7 +250,6 @@ test.describe('header', () => {
     await expect.poll(() => rootVariable(page, '--paper')).toBe('#101010');
     await expect.poll(() => rootVariable(page, '--paper-edge')).toBe('#080808');
 
-    expect(await contrastOn(page, 'body', '--paper')).toBeGreaterThanOrEqual(4.5);
     expect(await contrastOn(page, 'body', '--paper-edge')).toBeGreaterThanOrEqual(4.5);
     const box = await contrastOf(page, '.employer-summary', '.employer-card');
     expect(box).toBeGreaterThanOrEqual(4.5);
@@ -308,7 +310,7 @@ test.describe('header', () => {
     ];
     expect(b).toBeGreaterThan(r);
     expect(b).toBeGreaterThan(g);
-    expect(await contrastOn(page, 'body', '--paper')).toBeGreaterThanOrEqual(4.5);
+    expect(await contrastOn(page, 'body', '--paper-edge')).toBeGreaterThanOrEqual(4.5);
 
     await page.getByRole('switch', { name: 'Dark mode' }).click();
     await expect.poll(() => rootVariable(page, '--paper')).toBe('#dbeafe');

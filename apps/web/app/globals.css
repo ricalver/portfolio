@@ -260,7 +260,7 @@ a:hover {
   z-index: 10;
   padding: var(--space-1) var(--space-2);
   background: var(--ink);
-  color: var(--paper);
+  color: var(--paper-edge);
   border-radius: var(--radius);
 }
 
@@ -457,15 +457,17 @@ a:hover {
     border-color 120ms ease;
 }
 
+/* Text knocked out of a filled button takes the edge color: the page's palette is worked out
+   against the edge, so it is the color guaranteed to stand out from --signal. */
 .button-primary {
   background: var(--signal);
-  color: var(--paper);
+  color: var(--paper-edge);
 }
 
 .button-primary:hover {
   background: var(--signal-strong);
   border-color: var(--signal-strong);
-  color: var(--paper);
+  color: var(--paper-edge);
   text-decoration: none;
 }
 
@@ -543,7 +545,7 @@ a:hover {
   width: 2.25rem;
   height: 2.25rem;
   border-radius: 50%;
-  color: var(--paper);
+  color: var(--paper-edge);
   background: var(--signal);
   box-shadow: 0 0 0 3px var(--paper);
 }
