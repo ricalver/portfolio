@@ -74,8 +74,8 @@
 /* Dark palette: from the system setting, unless the header toggle chose light. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
-    --paper: #6887a6;
-    --paper-edge: #242d36;
+    --paper: #264d73;
+    --paper-edge: #11273b;
     --surface: #141e29;
     --ink: #e3eaf2;
     --muted: #a2b0bf;
@@ -85,23 +85,23 @@
     --signal-wash: #12303a;
     --provisional: #e9b250;
     --danger: #ff8a85;
-    /* The center is a mid blue that dark text reads better on: the boxes, painted with it,
-       get the light palette's text, moved towards black until it reaches 4.5:1. */
-    --card-ink: #141d28;
-    --card-muted: #191d23;
-    --card-rule: #cbd4df;
-    --card-signal: #032023;
-    --card-signal-strong: #022023;
-    --card-provisional: #291a00;
-    --card-danger: #390c0e;
+    /* The boxes are painted with the center, a navy a little lighter than the edge: they keep
+       the dark palette's text, with the muted, link and error colors moved lighter to 4.5:1. */
+    --card-ink: #e3eaf2;
+    --card-muted: #afbbc8;
+    --card-rule: #2b3847;
+    --card-signal: #66c9d1;
+    --card-signal-strong: #8adbe1;
+    --card-provisional: #e9b250;
+    --card-danger: #ffa19d;
   }
 }
 
 /* Dark palette chosen with the header toggle. Keep in step with the block above. */
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --paper: #6887a6;
-  --paper-edge: #242d36;
+  --paper: #264d73;
+  --paper-edge: #11273b;
   --surface: #141e29;
   --ink: #e3eaf2;
   --muted: #a2b0bf;
@@ -111,15 +111,15 @@
   --signal-wash: #12303a;
   --provisional: #e9b250;
   --danger: #ff8a85;
-  /* The center is a mid blue that dark text reads better on: the boxes, painted with it,
-     get the light palette's text, moved towards black until it reaches 4.5:1. */
-  --card-ink: #141d28;
-  --card-muted: #191d23;
-  --card-rule: #cbd4df;
-  --card-signal: #032023;
-  --card-signal-strong: #022023;
-  --card-provisional: #291a00;
-  --card-danger: #390c0e;
+  /* The boxes are painted with the center, a navy a little lighter than the edge: they keep
+     the dark palette's text, with the muted, link and error colors moved lighter to 4.5:1. */
+  --card-ink: #e3eaf2;
+  --card-muted: #afbbc8;
+  --card-rule: #2b3847;
+  --card-signal: #66c9d1;
+  --card-signal-strong: #8adbe1;
+  --card-provisional: #e9b250;
+  --card-danger: #ffa19d;
 }
 
 :root[data-theme='light'] {
