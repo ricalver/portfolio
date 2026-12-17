@@ -116,6 +116,23 @@ When Cloudflare changes its IP ranges (rare; see [cloudflare.com/ips-v4](https:/
 - Settings → Environments → `production`: required reviewer = the owner, deployment branches = `main` only.
 - Environment variables (not secrets; none are sensitive): `AWS_REGION=us-east-2`, `AWS_DEPLOY_ROLE_ARN=<DeployRoleArn output>`, `DEPLOY_INSTANCE_TAG=portfolio-dmz`, `SITE_URL=https://rcalvert.dev`.
 - No AWS keys, email addresses or certificates in GitHub.
+- After the first deploy run pushes the image: Profile → Packages → `portfolio-web` → Package settings → Change visibility → **Public**, then re-run the workflow. The host pulls without credentials ([ADR 0015](adr/0015-deploy-the-dmz-host-from-pinned-files-over-ssm.md)).
+
+## Deploys
+
+[`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml) runs on every push to `main` (each release merge) and from Actions → Deploy → Run workflow on `main`.
+
+1. **Build and push web image:** arm64 image `ghcr.io/ricalver/portfolio-web:sha-<commit>`, then a check that it can be pulled anonymously.
+2. **Deploy to the DMZ host:** waits for the owner's approval in the `production` environment, assumes `portfolio-github-deploy`, and sends an SSM command that fetches [`deploy/dmz/`](../deploy/dmz) at that commit into `/opt/portfolio` and runs `deploy.sh`.
+3. **Smoke tests:** the `@smoke` Playwright tests against `SITE_URL`, in Chromium and mobile Chrome.
+
+On the host (Session Manager), `cd /opt/portfolio && sudo docker compose ps` shows the stack, and `sudo docker compose logs -f` follows it. To roll back without a new run: `sudo cp .env.previous .env && sudo docker compose up -d --wait`.
+
+Run the smoke tests yourself against the live site, with one worker so the laptop stays responsive:
+
+```bash
+BASE_URL=https://rcalvert.dev pnpm e2e --grep @smoke --project chromium --workers 1
+```
 
 ## Account-level settings (manual, once)
 

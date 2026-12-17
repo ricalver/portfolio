@@ -1,7 +1,7 @@
 name: CI
 
 # Every PR (including PRs into develop) and every push to main or develop runs the full suite.
-# Deploys run only from main or a v* release tag, behind the `production` environment.
+# Deploys are in deploy.yml: they run only from main, behind the `production` environment.
 on:
   pull_request:
   push:
