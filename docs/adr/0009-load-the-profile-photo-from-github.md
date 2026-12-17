@@ -13,6 +13,8 @@ GitHub serves every account's current photo at a stable public address, `https:/
 
 The hero shows the GitHub avatar for account 26770808 with `next/image`. `next.config.ts` allows that one path on `avatars.githubusercontent.com` and nothing else. The site's image service fetches, resizes and caches the photo for up to an hour (`minimumCacheTTL: 3600`), so visitors' browsers only talk to this site and GitHub never sees their addresses.
 
+The image service offers only the two widths the photo is drawn at (128px for 1x, 256px for 2x), one quality (75), and no local files (`localPatterns: []`). Any other request gets a 400 before anything is fetched or resized, so nobody can make the small DMZ host resize on demand for sizes the site never shows.
+
 Tests never fetch the real photo: the `stubPhoto` fixture answers `/_next/image` requests with a local placeholder.
 
 ## Consequences
