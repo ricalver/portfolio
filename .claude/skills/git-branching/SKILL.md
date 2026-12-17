@@ -39,7 +39,8 @@ Reading it: `develop` starts from `main` at v0.1. A hotfix starts from `main`, m
 
 ## 3. Rules for Agents
 
-- **The owner approves every merge.** Agents may create branches, commit, push them and open PRs. Agents never push to `main` or `develop`, never merge and never force-push.
+- **The owner approves every merge into `develop` or `main`.** Agents may create branches, commit, push them and open PRs. Agents never merge, push or commit on `develop` or `main`, and never force-push.
+- **Merging to fix conflicts is fine without approval.** An agent may merge `develop` into a working branch, or one working branch into another, to resolve or repair conflicts.
 - **One topic per commit.** Four fixes mean four commits. Conventional Commits with the scopes in `CLAUDE.md`.
 - **One feature per branch.** Use the prefixes in the table with a short kebab-case name, such as `feature/contact-form` or `bugfix/footer-link`. Never `feat/`.
 - **Never delete a branch**, local or remote, unless the owner asks.
@@ -54,7 +55,7 @@ Reading it: `develop` starts from `main` at v0.1. A hotfix starts from `main`, m
 
 ## 5. Common Operations
 
-Merges into `develop` and `main` are the owner's to do, normally by merging a PR. The merge commands below show what that does; run them only when the owner tells you to.
+Merges into `develop` and `main` are the owner's to do, normally by merging a PR. The merge commands below show what that does; run them only when the owner tells you to. Merging `develop` into your own branch to fix conflicts needs no approval.
 
 Start a feature:
 
