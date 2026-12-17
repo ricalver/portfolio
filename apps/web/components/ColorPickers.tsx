@@ -28,6 +28,7 @@ import {
   clampGlow,
   defaultGlow,
   glowKey,
+  glowSizeRange,
   isDefaultGlow,
   parseGlow,
   type Glow,
@@ -304,7 +305,8 @@ export function ThemeToggle() {
 /**
  * A swatch button showing the current colour (for the background, its gradient), with an
  * eye-dropper on it. Pressing it opens a small panel with a vanilla-colorful picker and a hex
- * field for each of the group's colours, a pad to move the glow's center, and a small reset
+ * field for each of the group's colours, a pad to move the glow's center, a radius slider, and a
+ * small reset
  * icon in its top-right corner. A choice applies at once, as
  * the CSS variable on <html>, and is remembered in localStorage for the current mode. Escape
  * or a click outside closes the panel.
@@ -433,6 +435,7 @@ function ColorPicker({ group }: { group: ColorGroup }) {
             ))}
           </div>
           <GlowCenter glow={glow} onMove={moveGlow} />
+          <GlowRadius glow={glow} onChange={moveGlow} />
         </div>
       ) : null}
     </div>
@@ -562,6 +565,35 @@ function GlowCenter({ glow, onMove }: { glow: Glow; onMove: (glow: Glow) => void
       >
         <span className="glow-handle" style={{ left: `${glow.x}%`, top: `${glow.y}%` }} />
       </div>
+    </div>
+  );
+}
+
+/**
+ * A slider for the glow's radius, from half to twice the stylesheet's, in steps of 5%. The
+ * gradient grows from its center, so a bigger radius spreads the center color further.
+ */
+function GlowRadius({ glow, onChange }: { glow: Glow; onChange: (glow: Glow) => void }) {
+  const id = useId();
+  const percent = Math.round(glow.size * 100);
+  return (
+    <div className="glow-control glow-radius">
+      <label className="color-stop-heading" htmlFor={id}>
+        Radius
+      </label>
+      <input
+        id={id}
+        type="range"
+        min={glowSizeRange.min * 100}
+        max={glowSizeRange.max * 100}
+        step={5}
+        value={percent}
+        aria-valuetext={`${percent}%`}
+        onChange={(event) => onChange({ ...glow, size: Number(event.target.value) / 100 })}
+      />
+      <output htmlFor={id} className="glow-radius-value">
+        {percent}%
+      </output>
     </div>
   );
 }

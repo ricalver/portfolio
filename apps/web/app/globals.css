@@ -767,6 +767,27 @@ a:hover {
   pointer-events: none;
 }
 
+/* Radius: the label, the slider and its value on one row. */
+.glow-radius {
+  grid-template-columns: auto minmax(0, 1fr) 3.5ch;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+
+.glow-radius input {
+  width: 100%;
+  min-height: 44px;
+  margin: 0;
+  accent-color: var(--signal);
+}
+
+.glow-radius-value {
+  font-size: var(--step--1);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
 /* Reset: a small refresh icon in the panel's top-right corner, with a 44px tap target. */
 .color-reset {
   position: absolute;

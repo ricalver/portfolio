@@ -388,4 +388,41 @@ describe('ColorPickers', () => {
       expect(pad).toHaveAttribute('aria-valuetext', '50% across, 0% down');
     });
   });
+
+  describe('glow radius', () => {
+    it('is a labelled slider from 50% to 200% that starts at 100%', async () => {
+      const user = userEvent.setup();
+      render(<ColorPickers />);
+      await user.click(screen.getByRole('button', { name: backgroundButton }));
+      const radius = screen.getByRole('slider', { name: 'Radius' });
+      expect(radius).toHaveAttribute('min', '50');
+      expect(radius).toHaveAttribute('max', '200');
+      expect(radius).toHaveValue('100');
+      expect(radius).toHaveAttribute('aria-valuetext', '100%');
+    });
+
+    it('sets and remembers the size, keeping the center', async () => {
+      const user = userEvent.setup();
+      localStorage.setItem(glowKey, JSON.stringify({ x: 20, y: 66, size: 1 }));
+      render(<ColorPickers />);
+      await user.click(screen.getByRole('button', { name: backgroundButton }));
+      fireEvent.change(screen.getByRole('slider', { name: 'Radius' }), {
+        target: { value: '150' },
+      });
+
+      expect(root.style.getPropertyValue('--glow-size')).toBe('1.5');
+      expect(JSON.parse(localStorage.getItem(glowKey)!)).toEqual({ x: 20, y: 66, size: 1.5 });
+      expect(screen.getByText('150%')).toBeInTheDocument();
+    });
+
+    it('goes back to 100% on Reset', async () => {
+      const user = userEvent.setup();
+      localStorage.setItem(glowKey, JSON.stringify({ size: 0.5 }));
+      render(<ColorPickers />);
+      await user.click(screen.getByRole('button', { name: backgroundButton }));
+      await user.click(screen.getByRole('button', { name: 'Reset colors' }));
+      expect(screen.getByRole('slider', { name: 'Radius' })).toHaveValue('100');
+      expect(root.style.getPropertyValue('--glow-size')).toBe('');
+    });
+  });
 });

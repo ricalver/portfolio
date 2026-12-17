@@ -200,6 +200,27 @@ test.describe('header', () => {
 
   /**
    * Steps:
+   * 1. Open the background panel and set the Radius slider to 150%.
+   * 2. Check it shows 150%, `--glow-size` on <html> is 1.5, and the backdrop's gradient is
+   *    half as big again (165% by 120% of the window, from 110% by 80%).
+   * 3. Press the reset icon and check the radius is back to 100%.
+   */
+  test('the radius slider sizes the glow', async ({ page }) => {
+    await page.getByRole('button', { name: 'Background colour' }).click();
+    const radius = page.getByRole('slider', { name: 'Radius' });
+    await expect(radius).toHaveValue('100');
+    await radius.fill('150');
+
+    await expect(page.getByRole('group', { name: 'Background colour' })).toContainText('150%');
+    await expect.poll(() => rootVariable(page, '--glow-size')).toBe('1.5');
+    expect(await backdrop(page)).toMatch(/165% 120%/);
+
+    await page.getByRole('button', { name: 'Reset colors' }).click();
+    await expect(radius).toHaveValue('100');
+  });
+
+  /**
+   * Steps:
    * 1. Check the header has no company box picker.
    * 2. Choose #fdf2e9 as the background centre colour through the hex field.
    * 3. Check the first and last company boxes on the timeline now have that background.
