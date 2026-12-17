@@ -205,12 +205,12 @@ test.describe('header', () => {
    * 1. Open the background panel and set the Radius slider to 150%.
    * 2. Check it shows 150%, `--glow-size` on <html> is 1.5, and the backdrop's gradient is
    *    half as big again (165% by 120% of the window, from 110% by 80%).
-   * 3. Press the reset icon and check the radius is back to 100%.
+   * 3. Press the reset icon and check the radius is back to its default, 80%.
    */
   test('the radius slider sizes the glow', async ({ page }) => {
     await page.getByRole('button', { name: 'Background color' }).click();
     const radius = page.getByRole('slider', { name: 'Radius' });
-    await expect(radius).toHaveValue('100');
+    await expect(radius).toHaveValue('80');
     await radius.fill('150');
 
     await expect(page.getByRole('group', { name: 'Background color' })).toContainText('150%');
@@ -218,7 +218,7 @@ test.describe('header', () => {
     expect(await backdrop(page)).toMatch(/165% 120%/);
 
     await page.getByRole('button', { name: 'Reset colors' }).click();
-    await expect(radius).toHaveValue('100');
+    await expect(radius).toHaveValue('80');
   });
 
   /**
@@ -257,9 +257,9 @@ test.describe('header', () => {
    * Steps:
    * 1. Start in light mode, check the "Dark mode" switch sits left of the color pickers, then
    *    switch it on and check it reports itself as on.
-   * 2. Check the backdrop is the dark palette's (#6887a6 at the center, #242d36 at the edge).
-   *    Check the company box text is dark on the mid blue center, at least 4.5:1, while the
-   *    page text stays light on the dark edge.
+   * 2. Check the backdrop is the dark palette's (#264d73 at the center, #11273b at the edge).
+   *    Check the company box text reads on the navy center and the page text on the darker
+   *    edge, each at least 4.5:1.
    * 3. Reload and check dark mode stayed.
    * 4. Press it again and check the light palette's backdrop (#ffffff to #e4eaf2) is back.
    */
@@ -275,14 +275,14 @@ test.describe('header', () => {
 
     await toggle.click();
     await expect(toggle).toHaveAttribute('aria-checked', 'true');
-    await expect.poll(() => rootVariable(page, '--paper')).toBe('#6887a6');
-    await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(36, 45, 54)');
+    await expect.poll(() => rootVariable(page, '--paper')).toBe('#264d73');
+    await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(17, 39, 59)');
 
     expect(await contrastOn(page, '.employer-summary', '--paper')).toBeGreaterThanOrEqual(4.5);
     expect(await contrastOn(page, 'body', '--paper-edge')).toBeGreaterThanOrEqual(4.5);
 
     await page.reload();
-    await expect.poll(() => rootVariable(page, '--paper')).toBe('#6887a6');
+    await expect.poll(() => rootVariable(page, '--paper')).toBe('#264d73');
     await page.getByRole('switch', { name: 'Dark mode' }).click();
     // The built stylesheet may shorten #ffffff to #fff, so read the resolved gradient instead.
     await expect.poll(() => backdrop(page)).toMatch(/^radial-gradient\(.*rgb\(255, 255, 255\)/);
@@ -306,7 +306,7 @@ test.describe('header', () => {
 
     await page.getByRole('switch', { name: 'Dark mode' }).click();
     const dark = await rootVariable(page, '--paper-edge');
-    expect(dark).not.toBe('#242d36');
+    expect(dark).not.toBe('#11273b');
     const [r, g, b] = [1, 3, 5].map((i) => Number.parseInt(dark.slice(i, i + 2), 16)) as [
       number,
       number,
