@@ -391,7 +391,7 @@ describe('ColorPickers', () => {
       expect(pad).toHaveAttribute('aria-valuetext', '28% across, 34% down');
       expect(root.style.getPropertyValue('--glow-x')).toBe('28%');
       expect(root.style.getPropertyValue('--glow-y')).toBe('34%');
-      expect(JSON.parse(localStorage.getItem(glowKey)!)).toEqual({ x: 28, y: 34, size: 1 });
+      expect(JSON.parse(localStorage.getItem(glowKey)!)).toEqual({ x: 28, y: 34, size: 0.8 });
 
       await user.keyboard('{Home}');
       expect(pad).toHaveAttribute('aria-valuetext', '10% across, 30% down');
@@ -418,7 +418,7 @@ describe('ColorPickers', () => {
       expect(root.style.getPropertyValue('--glow-x')).toBe('100%');
       expect(localStorage.getItem(glowKey)).toBeNull();
       fireEvent.pointerUp(pad, { pointerId: 1 });
-      expect(JSON.parse(localStorage.getItem(glowKey)!)).toEqual({ x: 100, y: 10, size: 1 });
+      expect(JSON.parse(localStorage.getItem(glowKey)!)).toEqual({ x: 100, y: 10, size: 0.8 });
       // Once let go, moving over the picture does nothing.
       fireEvent.pointerMove(pad, { clientX: 100, clientY: 200, pointerId: 1 });
       expect(pad).toHaveAttribute('aria-valuetext', '100% across, 10% down');
@@ -438,15 +438,15 @@ describe('ColorPickers', () => {
   });
 
   describe('glow radius', () => {
-    it('is a labeled slider from 50% to 200% that starts at 100%', async () => {
+    it('is a labeled slider from 50% to 200% that starts at 80%', async () => {
       const user = userEvent.setup();
       render(<ColorPickers />);
       await user.click(screen.getByRole('button', { name: backgroundButton }));
       const radius = screen.getByRole('slider', { name: 'Radius' });
       expect(radius).toHaveAttribute('min', '50');
       expect(radius).toHaveAttribute('max', '200');
-      expect(radius).toHaveValue('100');
-      expect(radius).toHaveAttribute('aria-valuetext', '100%');
+      expect(radius).toHaveValue('80');
+      expect(radius).toHaveAttribute('aria-valuetext', '80%');
     });
 
     it('sets and remembers the size, keeping the center', async () => {
@@ -463,13 +463,13 @@ describe('ColorPickers', () => {
       expect(screen.getByText('150%')).toBeInTheDocument();
     });
 
-    it('goes back to 100% on Reset', async () => {
+    it('goes back to 80% on Reset', async () => {
       const user = userEvent.setup();
       localStorage.setItem(glowKey, JSON.stringify({ size: 0.5 }));
       render(<ColorPickers />);
       await user.click(screen.getByRole('button', { name: backgroundButton }));
       await user.click(screen.getByRole('button', { name: 'Reset colors' }));
-      expect(screen.getByRole('slider', { name: 'Radius' })).toHaveValue('100');
+      expect(screen.getByRole('slider', { name: 'Radius' })).toHaveValue('80');
       expect(root.style.getPropertyValue('--glow-size')).toBe('');
     });
   });
