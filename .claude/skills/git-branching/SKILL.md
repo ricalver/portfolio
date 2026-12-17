@@ -87,4 +87,7 @@ git push -u origin hotfix/1.0.1
 
 ## Current state
 
-`develop` does not exist yet. M1 still runs on its working branch `feat/m1a-site-design` (PR 8 into `main`), with branches such as `feat/aws-cloudformation` stacked on it. Until Richard decides how git-flow starts, base M1 work on that branch and ask before creating `develop` or retargeting PR 8.
+- `develop` was created on 2026-12-17 from `feat/m1a-site-design`. New work branches off `develop` as `feature/*`.
+- `feat/m1a-site-design` and the other `feat/*` branches are kept. Do not delete or rename them.
+- PR 8 (`feat/m1a-site-design` into `main`) is closed. M1 goes live through a `release/*` PR from `develop` into `main`.
+- CI runs on every PR and on pushes to `main` and `develop`. Deploys run only from `main` or a `v*` tag, behind the `production` environment.
