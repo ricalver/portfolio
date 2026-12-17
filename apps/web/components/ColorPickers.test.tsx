@@ -211,18 +211,43 @@ describe('ColorPickers', () => {
     expect(root.dataset.theme).toBe('dark');
   });
 
-  it('carries a picked color into dark mode as its dark counterpart, and back unchanged', async () => {
+  it('carries a picked center into dark mode as the edge, flipped, and back unchanged', async () => {
     const user = userEvent.setup();
     localStorage.setItem(storageKey(background, 'light'), '#dbeafe');
     render(<ColorPickers />);
     expect(root.style.getPropertyValue('--paper')).toBe('#dbeafe');
 
     await user.click(screen.getByRole('switch', { name: 'Dark mode' }));
-    expect(root.style.getPropertyValue('--paper')).toBe(toHex(flipLightness(parseHex('#dbeafe')!)));
+    expect(root.style.getPropertyValue('--paper-edge')).toBe(
+      toHex(flipLightness(parseHex('#dbeafe')!)),
+    );
     expect(root.style.getPropertyValue('color-scheme')).toBe('dark');
 
     await user.click(screen.getByRole('switch', { name: 'Dark mode' }));
     expect(root.style.getPropertyValue('--paper')).toBe('#dbeafe');
+  });
+
+  it('swaps the ends when switching mode, so the center stays the brighter end', async () => {
+    const user = userEvent.setup();
+    localStorage.setItem(storageKey(background, 'light'), '#ffffff');
+    localStorage.setItem(storageKey(edge, 'light'), '#b8c4d4');
+    render(<ColorPickers />);
+    const brightness = (variable: string) =>
+      contrastRatio(parseHex(root.style.getPropertyValue(variable))!, [0, 0, 0]);
+    expect(brightness('--paper')).toBeGreaterThan(brightness('--paper-edge'));
+
+    await user.click(screen.getByRole('switch', { name: 'Dark mode' }));
+    expect(root.style.getPropertyValue('--paper')).toBe(toHex(flipLightness(parseHex('#b8c4d4')!)));
+    expect(root.style.getPropertyValue('--paper-edge')).toBe(
+      toHex(flipLightness(parseHex('#ffffff')!)),
+    );
+    expect(brightness('--paper')).toBeGreaterThan(brightness('--paper-edge'));
+
+    // Picks of its own in dark mode win, and are not swapped.
+    localStorage.setItem(storageKey(background, 'dark'), '#304050');
+    await user.click(screen.getByRole('switch', { name: 'Dark mode' }));
+    await user.click(screen.getByRole('switch', { name: 'Dark mode' }));
+    expect(root.style.getPropertyValue('--paper')).toBe('#304050');
   });
 
   it('keeps a color picked in dark mode for dark mode only', async () => {

@@ -6,8 +6,9 @@
  * two pickers: the color at the center of the glow and the color at the edge, with the page
  * blending between them. The company boxes take the center color.
  *
- * Each mode keeps its own picked colors. A color picked in one mode carries over to the
- * other as its light or dark counterpart (same hue, lightness flipped) until a color is
+ * Each mode keeps its own picked colors. A gradient picked in one mode carries over to the
+ * other with its ends swapped and each turned into its light or dark counterpart (same hue,
+ * lightness flipped), so the center stays the brighter end in both modes, until colors are
  * picked there too.
  *
  * @packageDocumentation
@@ -132,8 +133,10 @@ export function currentTheme(): Theme {
 }
 
 /**
- * The color a target shows in a mode: the one picked in that mode, else the counterpart of
- * the one picked in the other mode, else null for the stylesheet's own color.
+ * The color a target shows in a mode: the one picked in that mode, else the counterpart of the
+ * other end picked in the other mode, else null for the stylesheet's own color. Flipping
+ * lightness turns the brighter end into the darker one, so the ends also swap: a light mode
+ * center and edge become the dark mode edge and center, and the glow stays the bright end.
  *
  * @param target - The color.
  * @param theme - The mode.
@@ -142,7 +145,8 @@ export function currentTheme(): Theme {
 export function colorFor(target: ColorTarget, theme: Theme): string | null {
   const own = readStored(storageKey(target, theme));
   if (own && hexPattern.test(own)) return own;
-  const other = parseHex(readStored(storageKey(target, opposite(theme))) ?? '');
+  const otherEnd = colorTargets.find((t) => t !== target) ?? target;
+  const other = parseHex(readStored(storageKey(otherEnd, opposite(theme))) ?? '');
   return other ? toHex(flipLightness(other)) : null;
 }
 

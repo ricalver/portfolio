@@ -292,21 +292,22 @@ test.describe('header', () => {
 
   /**
    * Steps:
-   * 1. In light mode, pick a pale blue background, #dbeafe.
-   * 2. Switch to dark mode and check the background is now a dark blue (bluest channel
-   *    highest, and light text on it), not the default dark color.
-   * 3. Switch back and check the original pale blue returned exactly.
+   * 1. In light mode, pick a pale blue center, #dbeafe.
+   * 2. Switch to dark mode and check the edge is now a dark blue (bluest channel highest, and
+   *    light text on it): the ends swap as they flip, so the center stays the brighter end.
+   * 3. Switch back and check the original pale blue center returned exactly.
    */
-  test('the toggle keeps a picked color, as its dark counterpart', async ({ page }) => {
+  test('the toggle keeps a picked color, as its dark counterpart at the other end', async ({
+    page,
+  }) => {
     await page.emulateMedia({ colorScheme: 'light' });
     await chooseColor(page, 'center', 'dbeafe');
     await expect.poll(() => rootVariable(page, '--paper')).toBe('#dbeafe');
     await page.keyboard.press('Escape');
 
     await page.getByRole('switch', { name: 'Dark mode' }).click();
-    const dark = await rootVariable(page, '--paper');
-    expect(dark).not.toBe('#dbeafe');
-    expect(dark).not.toBe('#6887a6');
+    const dark = await rootVariable(page, '--paper-edge');
+    expect(dark).not.toBe('#242d36');
     const [r, g, b] = [1, 3, 5].map((i) => Number.parseInt(dark.slice(i, i + 2), 16)) as [
       number,
       number,
@@ -315,6 +316,7 @@ test.describe('header', () => {
     expect(b).toBeGreaterThan(r);
     expect(b).toBeGreaterThan(g);
     expect(await contrastOn(page, 'body', '--paper-edge')).toBeGreaterThanOrEqual(4.5);
+    expect(await backdrop(page)).toMatch(/^radial-gradient/);
 
     await page.getByRole('switch', { name: 'Dark mode' }).click();
     await expect.poll(() => rootVariable(page, '--paper')).toBe('#dbeafe');
