@@ -31,16 +31,16 @@ Reading it: `develop` starts from `main` at v0.1. A hotfix starts from `main`, m
 
 ## Rules for agents
 
-- **Richard approves every merge and every PR.** Agents may create branches, commit and push them. Agents never push to `main` or `develop`, never merge, never force-push, and never open a PR until Richard says to.
+- **The owner approves every merge and every PR.** Agents may create branches, commit and push them. Agents never push to `main` or `develop`, never merge, never force-push, and never open a PR until the owner says to.
 - **One topic per commit.** Four fixes mean four commits. Conventional Commits with the scopes in `CLAUDE.md`.
 - **One feature per branch.** Name it `feature/<short-kebab-name>`, not `feat/`.
-- **Never delete a branch**, local or remote, unless Richard asks.
+- **Never delete a branch**, local or remote, unless the owner asks.
 - **Push often** so work is never only on one machine.
 - **American English** in branch names, commits, docs and PR text.
 
 ## Common operations
 
-Merges into `develop` and `main` are Richard's to do, normally by merging a PR. The merge commands below show what that does; run them only when he tells you to.
+Merges into `develop` and `main` are the owner's to do, normally by merging a PR. The merge commands below show what that does; run them only when the owner tells you to.
 
 Start a feature:
 
@@ -58,7 +58,7 @@ git merge origin/develop
 git push
 ```
 
-Merge a feature into `develop`, **only after Richard approves** (usually through a PR he merges himself):
+Merge a feature into `develop`, **only after the owner approves** (usually through a PR the owner merges):
 
 ```sh
 git switch develop && git pull
