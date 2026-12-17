@@ -41,7 +41,7 @@ Reading it: `develop` starts from `main` at v0.1. A hotfix starts from `main`, m
 
 - **The owner approves every merge into `develop` or `main`.** Agents may create branches, commit, push them and open PRs. Agents never merge, push or commit on `develop` or `main`, and never force-push.
 - **Merging to fix conflicts is fine without approval.** An agent may merge `develop` into a working branch, or one working branch into another, to resolve or repair conflicts.
-- **One topic per commit.** Four fixes mean four commits. Conventional Commits with the scopes in `CLAUDE.md`.
+- **One topic per commit, on a branch for that topic.** Four fixes mean four commits. Before committing, check that the current branch matches the change; if not, switch to or create the right branch. Conventional Commits with the scopes in `CLAUDE.md`.
 - **One feature per branch.** Use the prefixes in the table with a short kebab-case name, such as `feature/contact-form` or `bugfix/footer-link`. Never `feat/`.
 - **Never delete a branch**, local or remote, unless the owner asks.
 - **Push often** so work is never only on one machine.
