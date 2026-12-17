@@ -505,7 +505,7 @@ const glowStep = 2;
  * A small picture of the page's backdrop with a handle on the glow's center. Drag the handle,
  * or press anywhere on the picture, to move the center there; with the keyboard, the arrow
  * keys move it (Shift for bigger steps) and Home puts it back. It is one slider with two
- * values, so a screen reader hears both, as "50% across, 0% down".
+ * values, so a screen reader hears both, as "10% across, 30% down".
  */
 function GlowCenter({ glow, onMove }: { glow: Glow; onMove: (glow: Glow) => void }) {
   const pad = useRef<HTMLDivElement>(null);

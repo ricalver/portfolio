@@ -161,8 +161,7 @@ test.describe('header', () => {
 
   /**
    * Steps:
-   * 1. Open the background panel and drag the glow center's handle from the top middle of the
-   *    picture to a point a quarter across and three quarters down.
+   * 1. Open the background panel and drag across the picture from its top middle to a point a quarter across and three quarters down.
    * 2. Check the slider reports the new center, `--glow-x` and `--glow-y` on <html> follow it,
    *    and the backdrop's gradient is now drawn around that point.
    * 3. Reload and check the center stayed (it is saved in localStorage).
@@ -198,7 +197,7 @@ test.describe('header', () => {
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('Shift+ArrowRight');
-    await expect(pad).toHaveAttribute('aria-valuetext', '70% across, 4% down');
+    await expect(pad).toHaveAttribute('aria-valuetext', '30% across, 34% down');
   });
 
   /**

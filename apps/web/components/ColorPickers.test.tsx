@@ -351,9 +351,9 @@ describe('ColorPickers', () => {
       return { user, pad: screen.getByRole('slider', { name: 'Glow center' }) };
     }
 
-    it('starts centered across the top, and says so', async () => {
+    it('starts 10% across and 30% down, and says so', async () => {
       const { pad } = await openPad();
-      expect(pad).toHaveAttribute('aria-valuetext', '50% across, 0% down');
+      expect(pad).toHaveAttribute('aria-valuetext', '10% across, 30% down');
       expect(root.style.getPropertyValue('--glow-x')).toBe('');
     });
 
@@ -361,22 +361,22 @@ describe('ColorPickers', () => {
       const { user, pad } = await openPad();
       pad.focus();
       await user.keyboard('{ArrowDown}{ArrowDown}{ArrowLeft}');
-      expect(pad).toHaveAttribute('aria-valuetext', '48% across, 4% down');
+      expect(pad).toHaveAttribute('aria-valuetext', '8% across, 34% down');
       await user.keyboard('{Shift>}{ArrowRight}{/Shift}');
-      expect(pad).toHaveAttribute('aria-valuetext', '68% across, 4% down');
-      expect(root.style.getPropertyValue('--glow-x')).toBe('68%');
-      expect(root.style.getPropertyValue('--glow-y')).toBe('4%');
-      expect(JSON.parse(localStorage.getItem(glowKey)!)).toEqual({ x: 68, y: 4, size: 1 });
+      expect(pad).toHaveAttribute('aria-valuetext', '28% across, 34% down');
+      expect(root.style.getPropertyValue('--glow-x')).toBe('28%');
+      expect(root.style.getPropertyValue('--glow-y')).toBe('34%');
+      expect(JSON.parse(localStorage.getItem(glowKey)!)).toEqual({ x: 28, y: 34, size: 1 });
 
       await user.keyboard('{Home}');
-      expect(pad).toHaveAttribute('aria-valuetext', '50% across, 0% down');
+      expect(pad).toHaveAttribute('aria-valuetext', '10% across, 30% down');
       expect(localStorage.getItem(glowKey)).toBeNull();
     });
 
     it('stops at the edges of the window', async () => {
       const { user, pad } = await openPad();
       pad.focus();
-      await user.keyboard('{Shift>}{ArrowUp}{ArrowLeft}{ArrowLeft}{ArrowLeft}{/Shift}');
+      await user.keyboard('{Shift>}{ArrowUp}{ArrowUp}{ArrowLeft}{/Shift}');
       expect(pad).toHaveAttribute('aria-valuetext', '0% across, 0% down');
     });
 
@@ -404,7 +404,7 @@ describe('ColorPickers', () => {
       await user.click(screen.getByRole('button', { name: 'Reset colors' }));
       expect(localStorage.getItem(glowKey)).toBeNull();
       expect(root.style.getPropertyValue('--glow-x')).toBe('');
-      expect(pad).toHaveAttribute('aria-valuetext', '50% across, 0% down');
+      expect(pad).toHaveAttribute('aria-valuetext', '10% across, 30% down');
     });
   });
 

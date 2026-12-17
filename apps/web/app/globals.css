@@ -9,8 +9,8 @@
   --paper: #ffffff;
   --paper-edge: #e4eaf2;
   /* The glow's center on the window and its size (1 = as drawn); the background panel sets them. */
-  --glow-x: 50%;
-  --glow-y: 0%;
+  --glow-x: 10%;
+  --glow-y: 30%;
   --glow-size: 1;
   --surface: #ffffff;
   --ink: #16202c;

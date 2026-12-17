@@ -16,8 +16,8 @@ export interface Glow {
   size: number;
 }
 
-/** The stylesheet's glow: centered across the top of the window, at its own size. */
-export const defaultGlow: Readonly<Glow> = { x: 50, y: 0, size: 1 };
+/** The stylesheet's glow: 10% across and 30% down the window, at its own size. */
+export const defaultGlow: Readonly<Glow> = { x: 10, y: 30, size: 1 };
 
 /** The smallest and largest glow size the panel offers. */
 export const glowSizeRange = { min: 0.5, max: 2 } as const;
