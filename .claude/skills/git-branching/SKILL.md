@@ -1,6 +1,6 @@
 ---
 name: git-branching
-description: The git-flow branch model for this repo (main, develop, feature/*, release/*, hotfix/*) and what an agent may and may not do. Use before creating a branch, committing, pushing, merging or opening a PR.
+description: Git branching strategy and flow-aware automation for this repo. Auto-invokes when git-related topics, branch creation, branch naming, merging workflows, release branches, hotfixes, environment branches, or worktrees are mentioned. Integrates with existing commit, issue, and PR workflows.
 ---
 
 # Git branching (git-flow)
