@@ -19,10 +19,10 @@ env:
   NEXT_TELEMETRY_DISABLED: '1'
 
 jobs:
-  node:
-    name: Lint, typecheck, test, build
+  lint:
+    name: Lint (ESLint, Prettier, Markdownlint)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -37,6 +37,19 @@ jobs:
         run: pnpm lint:format
       - name: Markdownlint
         run: pnpm lint:md
+
+  node:
+    name: Typecheck, test, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
       - name: Typecheck
         run: pnpm typecheck
       - name: API docs (fails on any undocumented export)
