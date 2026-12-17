@@ -15,7 +15,10 @@ export const metadata: Metadata = {
   description: `Send ${site.name} a message about a role or a project.`,
 };
 
-/** The contact page: a short invitation, the GitHub and LinkedIn profiles, and the form. */
+/**
+ * The contact page: a short invitation, the resume download, the GitHub and LinkedIn profiles,
+ * and the form.
+ */
 export default function ContactPage() {
   return (
     <div className="shell page contact-page">
@@ -25,7 +28,12 @@ export default function ContactPage() {
           Hiring for QA automation, SIP and WebRTC testing, or test infrastructure? Tell me about
           the role and I’ll get back to you by email.
         </p>
-        <ProfileLinks showLabels className="contact-profiles" />
+        <div className="contact-links">
+          <a href={site.resumeUrl} download className="button button-secondary">
+            Download resume (PDF)
+          </a>
+          <ProfileLinks showLabels />
+        </div>
       </header>
       <ContactForm />
     </div>

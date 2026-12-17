@@ -32,6 +32,20 @@ describe.each([
   });
 });
 
+describe('contact page', () => {
+  it('offers the resume as a download, beside the GitHub and LinkedIn links', () => {
+    render(<ContactPage />);
+    const resume = screen.getByRole('link', { name: 'Download resume (PDF)' });
+    expect(resume).toHaveAttribute('href', site.resumeUrl);
+    expect(resume).toHaveAttribute('download');
+    expect(screen.getByRole('link', { name: 'GitHub' })).toHaveAttribute('href', site.githubUrl);
+    expect(screen.getByRole('link', { name: 'LinkedIn' })).toHaveAttribute(
+      'href',
+      site.linkedinUrl,
+    );
+  });
+});
+
 describe('home page sections', () => {
   it('has Experience and Projects sections the header can link to', () => {
     const { container } = render(<HomePage />);
