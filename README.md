@@ -5,9 +5,9 @@ A portfolio site, a browser SIP phone that calls a live Asterisk IVR, and the te
 [![CI](https://github.com/ricalver/portfolio/actions/workflows/ci.yml/badge.svg)](https://github.com/ricalver/portfolio/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-> **Status: M1a Site design and tests.** The site runs locally with its unit, end-to-end, accessibility and visual tests in CI. It goes live on AWS at M1c, and the voice demo follows at M2 and M3. See [the roadmap](#roadmap).
+> **Status: v1.0.0, site live on AWS.** Each release deploys from `main` and is smoke tested. Contact delivery (M1b) is next, and the voice demo follows at M2 and M3. See [the roadmap](#roadmap).
 
-- **Live site:** [rcalvert.dev](https://rcalvert.dev), coming at M1c
+- **Live site:** [rcalvert.dev](https://rcalvert.dev)
 - **Latest test report:** the `playwright-report` artifact on each CI run
 
 ## What this is
@@ -103,15 +103,15 @@ docs/              Architecture, AWS setup, testing strategy, ADRs
 
 ## Roadmap
 
-| Milestone                               | Gate                                                    |
-| --------------------------------------- | ------------------------------------------------------- |
-| M0 Foundation                           | CI green on an empty app, domain chosen                 |
-| **M1a Site design and tests** (current) | Design and test suite signed off; nothing external yet  |
-| M1b Contact delivery                    | Every contact form path passes with email mocked        |
-| M1c Site live on AWS                    | Live URL, smoke tests pass after each deploy            |
-| M2 Voice stack locally                  | A full browser call to the IVR passes in CI             |
-| M3 Voice in AWS behind a DMZ            | A test proves Asterisk is unreachable from the internet |
-| M4 Polish                               | Published reports, Lighthouse CI, load profiles         |
+| Milestone                          | Gate                                                    |
+| ---------------------------------- | ------------------------------------------------------- |
+| M0 Foundation                      | CI green on an empty app, domain chosen                 |
+| M1a Site design and tests          | Design and test suite signed off; nothing external yet  |
+| M1b Contact delivery               | Every contact form path passes with email mocked        |
+| **M1c Site live on AWS** (current) | Live URL, smoke tests pass after each deploy            |
+| M2 Voice stack locally             | A full browser call to the IVR passes in CI             |
+| M3 Voice in AWS behind a DMZ       | A test proves Asterisk is unreachable from the internet |
+| M4 Polish                          | Published reports, Lighthouse CI, load profiles         |
 
 ## Contributing and security
 
