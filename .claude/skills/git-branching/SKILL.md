@@ -43,7 +43,7 @@ Reading it: `develop` starts from `main` at v0.1. A hotfix starts from `main`, m
 - **Merging to fix conflicts is fine without approval.** An agent may merge `develop` into a working branch, or one working branch into another, to resolve or repair conflicts.
 - **One topic per commit, on a branch for that topic.** Four fixes mean four commits. Before committing, check that the current branch matches the change; if not, switch to or create the right branch. Conventional Commits with the scopes in `CLAUDE.md`.
 - **One feature per branch.** Use the prefixes in the table with a short kebab-case name, such as `feature/contact-form` or `bugfix/footer-link`. Never `feat/`.
-- **Never delete a branch**, local or remote, unless the owner asks.
+- **Delete merged branches.** Once its PR is approved and merged, delete the `feature/*` branch and any branches that were merged into it, local and remote. Never delete `main`, `develop`, `release/*` or `hotfix/*`, or a branch whose PR is still open.
 - **Push often** so work is never only on one machine.
 - **American English** in branch names, commits, docs and PR text.
 
@@ -90,6 +90,14 @@ git push -u origin release/1.0
 git switch main && git pull && git merge --no-ff release/1.0
 git tag -a v1.0 -m "v1.0" && git push origin main --tags
 git switch develop && git pull && git merge --no-ff release/1.0 && git push
+```
+
+Clean up after the owner merges a feature PR:
+
+```sh
+git switch develop && git pull
+git branch -d feature/contact-form
+git push origin --delete feature/contact-form
 ```
 
 Hotfix production:
