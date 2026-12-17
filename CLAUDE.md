@@ -31,6 +31,7 @@ pnpm py:test        # pytest for tests/sip
 - **Formatting:** Prettier (100 cols, single quotes). Python uses Ruff format.
 - **Commits:** Conventional Commits, enforced by commitlint. Scopes: `web`, `sip-bridge`, `voice`, `deploy`, `tests`, `docs`, `ci`, `claude`, `deps`, `repo`.
 - **Line endings:** LF only (see `.gitattributes`). CRLF breaks shell scripts and Asterisk configs inside containers.
+- **Language:** American English everywhere: site copy, code, branch names, commits, docs and PR text. The site is for an American audience.
 - **Privacy:** never add the owner's email address or phone number anywhere. The site shows GitHub and LinkedIn only; contact goes through the form.
 - **Decisions:** a change to hosting, deploy, security boundaries or tooling choices needs an ADR in `docs/adr/`.
 

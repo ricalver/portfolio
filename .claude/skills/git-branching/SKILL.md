@@ -45,7 +45,6 @@ Reading it: `develop` starts from `main` at v0.1. A hotfix starts from `main`, m
 - **One feature per branch.** Use the prefixes in the table with a short kebab-case name, such as `feature/contact-form` or `bugfix/footer-link`. Never `feat/`.
 - **Delete merged branches.** Once its PR is approved and merged, delete the `feature/*` branch and any branches that were merged into it, local and remote. Never delete `main`, `develop`, `release/*` or `hotfix/*`, or a branch whose PR is still open.
 - **Push often** so work is never only on one machine.
-- **American English** in branch names, commits, docs and PR text.
 
 ## 4. Pull Requests and Review
 
