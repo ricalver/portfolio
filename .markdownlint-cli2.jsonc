@@ -7,6 +7,8 @@
     "MD033": false,
     // Skill, command and agent files start with YAML frontmatter, not an H1.
     "MD041": false,
+    // Keep a Changelog repeats Added, Changed and Fixed under every version.
+    "MD024": { "siblings_only": true },
   },
   "globs": ["**/*.md"],
   "ignores": [
