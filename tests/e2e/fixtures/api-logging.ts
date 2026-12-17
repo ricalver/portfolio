@@ -9,8 +9,9 @@
  * - `API_LOG_CONSOLE`: `auto` (default), `full`, `compact`, `summary` or `off`. `full` shows
  *   every detail, header tables included. `compact` is one line per call with the time,
  *   method, URL, request data and outcome, and no headers. `summary` is the same line without
- *   the data. `auto` picks `compact` in CI (`CI` set) or against a deployed site (`BASE_URL`
- *   set, such as the `@smoke` run against production), and `full` for local runs.
+ *   the data. `auto` turns the console off in CI (`CI` set) and against a deployed site
+ *   (`BASE_URL` set, such as the `@smoke` run against production), and picks `full` for
+ *   local runs. Attachments and files still carry the log when the console is off.
  * - `API_LOG_STYLE`: `table` (default) lays headers out in a box for terminals; `list` writes
  *   `name: 'value'` lines, which stay readable in proportional fonts such as UI mode's
  *   console pane.
@@ -124,14 +125,15 @@ export function loadLogConfig(env: NodeJS.ProcessEnv = process.env): LogConfig {
 }
 
 /**
- * The level `auto` stands for: `compact` when the run is in CI or against a deployed site
- * (`BASE_URL` set), where header tables only bury the calls, and `full` on a developer's machine.
+ * The level `auto` stands for: `off` when the run is in CI or against a deployed site
+ * (`BASE_URL` set), where nobody reads the console and the report attachments keep the log,
+ * and `full` on a developer's machine.
  *
  * @param env - The environment to read.
  * @returns The console level to use.
  */
 export function autoLevel(env: NodeJS.ProcessEnv): ConsoleLevel {
-  return env.CI || env.BASE_URL ? 'compact' : 'full';
+  return env.CI || env.BASE_URL ? 'off' : 'full';
 }
 
 function positive(value: string | undefined, fallback: number, name: string): number {
