@@ -44,7 +44,7 @@ pnpm py:test        # pytest for tests/sip
 
 ## Boundaries
 
-- Agents may push feature branches and open pull requests. Never push to `main`, force-push, or merge a PR: the owner reviews and merges every PR. `.claude/settings.json` enforces this.
+- Agents may create and push feature branches. Never push to `main` or `develop`, force-push, merge, or open a PR without the owner's go-ahead: the owner reviews and merges every PR. `.claude/settings.json` enforces this. Branch model and commands: `.claude/skills/git-branching/`.
 - Do not touch AWS or other external services without the owner's go-ahead.
 - Do not commit `.env` files or secrets. `gitleaks` runs in CI from M3.
 - Asterisk must never be exposed to the internet; only the SIP bridge and coturn on the DMZ host may reach it.
