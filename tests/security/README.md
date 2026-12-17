@@ -11,7 +11,7 @@ pnpm security
 
 `pnpm security` starts the production build on port 3100 (or reuses one already running there) and sends the requests with Playwright's HTTP client; no browser opens. Add a filter to run part of it, for example `pnpm security -- -g "Script Injection"`.
 
-Every request and response is logged to the console; `API_LOG_CONSOLE=summary` cuts that to one line per call, and `API_LOG_FILE=1` also writes rolling log files. See "API test logs" in [docs/local-testing.md](../../docs/local-testing.md).
+Every request and response is logged to the console: in full locally, and one compact line per call in CI or against a deployed site. `API_LOG_CONSOLE=summary` cuts it to one line per call anywhere, and `API_LOG_FILE=1` also writes rolling log files. See "API test logs" in [docs/local-testing.md](../../docs/local-testing.md).
 
 The rules themselves are also tested against the same list, much faster, in `apps/web/lib/contact/naughty-strings.test.ts`, which runs with the unit tests (`pnpm test`). That one can see the value the rules accept, and checks it by parsing it as HTML: anything accepted must come out as plain text.
 
