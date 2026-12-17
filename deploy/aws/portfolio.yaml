@@ -11,7 +11,14 @@ Metadata:
       - Label: { default: Naming and size }
         Parameters: [ProjectName, InstanceType, VolumeSizeGiB, ComposeVersion]
       - Label: { default: GitHub deploys }
-        Parameters: [GitHubRepository, GitHubEnvironment, ExistingOidcProviderArn]
+        Parameters:
+          [
+            GitHubRepository,
+            GitHubOwnerId,
+            GitHubRepositoryId,
+            GitHubEnvironment,
+            ExistingOidcProviderArn,
+          ]
       - Label: { default: Email and DNS }
         Parameters: [Domain, ManageSesIdentity]
       - Label: { default: Adopt existing resources }
@@ -49,6 +56,19 @@ Parameters:
     Default: ricalver/portfolio
     AllowedPattern: '^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$'
     Description: owner/repo allowed to assume the deploy role.
+  GitHubOwnerId:
+    Type: String
+    Default: '26770808'
+    AllowedPattern: '^[0-9]+$'
+    Description: Numeric GitHub ID of the repo owner, part of the immutable OIDC subject.
+  GitHubRepositoryId:
+    Type: String
+    Default: '1498444949'
+    AllowedPattern: '^[0-9]+$'
+    Description: >-
+      Numeric GitHub ID of the repo (gh api repos/OWNER/REPO --jq .id). Repos created after
+      2026-07-15 get OIDC subjects with immutable IDs, such as
+      repo:OWNER@OWNER_ID/REPO@REPO_ID:environment:production.
   GitHubEnvironment:
     Type: String
     Default: production
@@ -338,7 +358,14 @@ Resources:
             Condition:
               StringEquals:
                 token.actions.githubusercontent.com:aud: sts.amazonaws.com
-                token.actions.githubusercontent.com:sub: !Sub 'repo:${GitHubRepository}:environment:${GitHubEnvironment}'
+                # Both subject formats: immutable IDs (default for this repo) and the older
+                # name-only form, so toggling the repo's OIDC setting cannot break deploys.
+                token.actions.githubusercontent.com:sub:
+                  - !Sub
+                    - 'repo:${Owner}@${GitHubOwnerId}/${Repo}@${GitHubRepositoryId}:environment:${GitHubEnvironment}'
+                    - Owner: !Select [0, !Split ['/', !Ref GitHubRepository]]
+                      Repo: !Select [1, !Split ['/', !Ref GitHubRepository]]
+                  - !Sub 'repo:${GitHubRepository}:environment:${GitHubEnvironment}'
       Policies:
         - PolicyName: deploy-via-ssm
           PolicyDocument:

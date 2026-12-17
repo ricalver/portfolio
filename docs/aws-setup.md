@@ -128,6 +128,8 @@ When Cloudflare changes its IP ranges (rare; see [cloudflare.com/ips-v4](https:/
 
 On the host (Session Manager), `cd /opt/portfolio && sudo docker compose ps` shows the stack, and `sudo docker compose logs -f` follows it. To roll back without a new run: `sudo cp .env.previous .env && sudo docker compose up -d --wait`.
 
+If the deploy job fails with `Not authorized to perform sts:AssumeRoleWithWebIdentity`, compare the deploy role's trust policy with the token's subject. Repositories created after 2026-07-15 get [immutable subject claims](https://docs.github.com/en/actions/reference/security/oidc) by default, so this repo's token says `repo:ricalver@26770808/portfolio@1498444949:environment:production`. The stack's trust policy accepts that form and the older `repo:ricalver/portfolio:environment:production`.
+
 Run the smoke tests yourself against the live site, with one worker so the laptop stays responsive:
 
 ```bash
