@@ -31,7 +31,7 @@ export default defineConfig({
   retries: 0,
   ...(ci ? { workers: 2 } : {}),
   reporter: ci
-    ? [['github'], ['html', { open: 'never' }], ['list']]
+    ? [['github'], ['html', { open: 'never' }], ['dot']]
     : [['list'], ['html', { open: 'never' }]],
   use: {
     baseURL,
