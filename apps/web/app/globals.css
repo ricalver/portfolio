@@ -1349,6 +1349,11 @@ html.custom-card .employer-card {
     padding-block: var(--space-4) var(--space-3);
   }
 
+  /* The SIP call diagram needs width to read; on phones and small screens it is left out. */
+  .call-flow {
+    display: none;
+  }
+
   .practice-list,
   .skills {
     grid-template-columns: minmax(0, 1fr);
