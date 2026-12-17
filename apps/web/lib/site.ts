@@ -28,10 +28,11 @@ export const site = {
 
 /**
  * Main navigation, in display order. Experience and Projects are sections of the home page,
- * so their links carry a fragment; Contact is a page of its own.
+ * so their links carry a fragment; Tests and Contact are pages of their own.
  */
 export const nav = [
   { href: '/#experience', label: 'Experience' },
   { href: '/#projects', label: 'Projects' },
+  { href: '/tests', label: 'Tests' },
   { href: '/contact', label: 'Contact' },
 ] as const;
