@@ -11,7 +11,11 @@
  * @packageDocumentation
  */
 
+import { fileURLToPath } from 'node:url';
 import { expect, sitePages, test } from '../fixtures';
+
+/** Steadies the fixed backdrop for full-page screenshots (see the file's comment). */
+const screenshotStyle = fileURLToPath(new URL('./screenshot.css', import.meta.url));
 
 test.describe('visual @visual', () => {
   for (const scheme of ['light', 'dark'] as const) {
@@ -20,7 +24,8 @@ test.describe('visual @visual', () => {
        * Steps (once per page, color scheme and project):
        * 1. Set the color scheme, and reduced motion so every block is already standing.
        * 2. Open the page, wait for the h1, the web fonts and every image to finish loading.
-       * 3. Take a full-page screenshot and compare it with the stored baseline.
+       * 3. Take a full-page screenshot, with the backdrop drawn as part of the page, and compare
+       *    it with the stored baseline.
        */
       test(`${sitePage.name} ${scheme}`, async ({ page }) => {
         await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
@@ -31,7 +36,10 @@ test.describe('visual @visual', () => {
           .poll(() => page.evaluate(() => [...document.images].every((image) => image.complete)))
           .toBe(true);
 
-        await expect(page).toHaveScreenshot(`${sitePage.name}-${scheme}.png`, { fullPage: true });
+        await expect(page).toHaveScreenshot(`${sitePage.name}-${scheme}.png`, {
+          fullPage: true,
+          stylePath: screenshotStyle,
+        });
       });
     }
   }
