@@ -103,8 +103,7 @@ export function CallFlow() {
         })}
       </svg>
       <figcaption>
-        Every interaction gets a test. Each checkmark is one, from SIP call control to internal CDN
-        services and APIs.
+        Every interaction gets a test, from SIP call control to internal CDN services and APIs.
       </figcaption>
     </figure>
   );
