@@ -67,11 +67,11 @@ describe('home page sections', () => {
     for (const time of times) expect(time.getAttribute('datetime')).toMatch(/^\d{4}-\d{2}$/);
   });
 
-  it('states each project status in words, not color alone', () => {
+  it('lists only finished projects, each with its status in words', () => {
     render(<HomePage />);
     const projects = screen.getByRole('region', { name: 'Projects' });
     expect(within(projects).getByText('Live')).toBeVisible();
-    expect(within(projects).getAllByText('Planned')).toHaveLength(2);
+    expect(within(projects).queryByText('Planned')).toBeNull();
     expect(
       within(projects).getByRole('link', { name: 'See the code and CI runs' }),
     ).toHaveAttribute('href', site.repoUrl);
