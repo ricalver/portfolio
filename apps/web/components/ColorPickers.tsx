@@ -14,15 +14,7 @@
  * @packageDocumentation
  */
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
-import {
-  flipLightness,
-  gradientPartner,
-  paletteFor,
-  parseHex,
-  textTokens,
-  toHex,
-  type Token,
-} from '@/lib/contrast';
+import { flipLightness, paletteFor, parseHex, textTokens, toHex, type Token } from '@/lib/contrast';
 import {
   applyGlow,
   clampGlow,
@@ -152,20 +144,13 @@ export function colorFor(target: ColorTarget, theme: Theme): string | null {
 
 /**
  * Sets each target's color for the current mode on <html> (or removes it, for the
- * stylesheet's color), then makes the text readable on it. When only one end of the
- * backdrop's gradient is picked, the other follows it (see {@link gradientPartner}): a dark
- * center on the stylesheet's pale edge could not carry readable text across the page.
+ * stylesheet's color), then makes the text readable on it. Each end of the backdrop's gradient
+ * keeps its own color: picking one never moves the other. The page text follows the edge and
+ * the box text the center, so each end only has to suit its own text.
  */
 export function applyColors(): void {
   const theme = currentTheme();
   const colors = new Map(colorTargets.map((target) => [target, colorFor(target, theme)]));
-  const [center, edge] = colorTargets;
-  if (center && edge) {
-    const c = colors.get(center) ?? null;
-    const e = colors.get(edge) ?? null;
-    if (c && !e) colors.set(edge, toHex(gradientPartner(parseHex(c)!, 'center')));
-    if (e && !c) colors.set(center, toHex(gradientPartner(parseHex(e)!, 'edge')));
-  }
   for (const [target, color] of colors) {
     if (color) document.documentElement.style.setProperty(target.variable, color);
     else document.documentElement.style.removeProperty(target.variable);
