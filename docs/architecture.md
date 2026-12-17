@@ -28,4 +28,4 @@ PJSIP WebRTC endpoint. Menu: 1 plays a prompt, 2 reads back DTMF digits, 3 is an
 
 ## Deploy (M1)
 
-GHCR images, GitHub OIDC, Systems Manager Run Command. See [ADR 0003](adr/0003-deploy-via-ghcr-oidc-and-ssm.md).
+GHCR images, GitHub OIDC, Systems Manager Run Command. See [ADR 0003](adr/0003-deploy-via-ghcr-oidc-and-ssm.md), [ADR 0015](adr/0015-deploy-the-dmz-host-from-pinned-files-over-ssm.md) and [Deploys](aws-setup.md#deploys).

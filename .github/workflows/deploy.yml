@@ -1,0 +1,174 @@
+name: Deploy
+
+# Ships main to the DMZ host. A release merges into main, so each release deploys once.
+# The deploy job runs in the `production` environment: the owner approves it, and AWS only
+# trusts this repo's OIDC token from that environment. See docs/adr/0003 and docs/aws-setup.md.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deploy at a time, and never cancel one halfway.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/${{ github.repository_owner }}/portfolio-web
+
+jobs:
+  image:
+    name: Build and push web image
+    # The host is Graviton (arm64), so build natively on an arm64 runner instead of under QEMU.
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ env.IMAGE }}:sha-${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=sha,format=long
+            type=raw,value=latest
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: apps/web/Dockerfile
+          platforms: linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=web-arm64
+          cache-to: type=gha,scope=web-arm64,mode=max
+      # The host pulls without credentials, so the package must be public.
+      - name: Check the image is publicly pullable
+        env:
+          REPO: ${{ github.repository_owner }}/portfolio-web
+          TAG: sha-${{ github.sha }}
+        run: |
+          token="$(curl -fsS "https://ghcr.io/token?scope=repository:${REPO}:pull" | jq -r .token)"
+          status="$(curl -s -o /dev/null -w '%{http_code}' \
+            -H "Authorization: Bearer ${token}" \
+            -H 'Accept: application/vnd.oci.image.index.v1+json' \
+            "https://ghcr.io/v2/${REPO}/manifests/${TAG}")"
+          if [ "$status" != 200 ]; then
+            echo "::error::Anonymous pull of ${REPO}:${TAG} returned HTTP ${status}. Make the portfolio-web package public (Package settings > Change visibility), then re-run this workflow."
+            exit 1
+          fi
+
+  deploy:
+    name: Deploy to the DMZ host
+    needs: image
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: production
+      url: ${{ vars.SITE_URL }}
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-session-name: deploy-${{ github.run_id }}
+      - name: Find the instance
+        id: host
+        env:
+          TAG: ${{ vars.DEPLOY_INSTANCE_TAG }}
+        run: |
+          id="$(aws ec2 describe-instances \
+            --filters "Name=tag:Name,Values=${TAG}" Name=instance-state-name,Values=running \
+            --query 'Reservations[].Instances[].InstanceId' --output text)"
+          if [ -z "$id" ] || [ "$(wc -w <<<"$id")" -ne 1 ]; then
+            echo "::error::Expected one running instance tagged Name=${TAG}, found: '${id}'"
+            exit 1
+          fi
+          echo "id=${id}" >>"$GITHUB_OUTPUT"
+      - name: Run deploy.sh through Systems Manager
+        env:
+          INSTANCE_ID: ${{ steps.host.outputs.id }}
+          WEB_IMAGE: ${{ needs.image.outputs.image }}
+          RAW_BASE: https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/deploy/dmz
+        run: |
+          # The host fetches the deploy files at this exact commit, then runs the script.
+          commands="$(jq -n \
+            --arg raw "$RAW_BASE" --arg image "$WEB_IMAGE" --arg region "$AWS_REGION" '[
+              "set -euo pipefail",
+              "install -d /opt/portfolio && cd /opt/portfolio",
+              "for f in compose.yaml Caddyfile deploy.sh; do curl -fsSL \($raw)/$f -o $f.new && mv $f.new $f; done",
+              "chmod 0755 deploy.sh",
+              "WEB_IMAGE=\($image) AWS_REGION=\($region) ./deploy.sh"
+            ] | {commands: .}')"
+          command_id="$(aws ssm send-command \
+            --instance-ids "$INSTANCE_ID" \
+            --document-name AWS-RunShellScript \
+            --comment "deploy ${GITHUB_SHA::12}" \
+            --timeout-seconds 600 \
+            --parameters "$commands" \
+            --query Command.CommandId --output text)"
+          echo "SSM command ${command_id}"
+          # The waiter gives up after 100 seconds; keep polling until the command finishes.
+          status=Pending
+          for _ in $(seq 1 120); do
+            sleep 5
+            status="$(aws ssm get-command-invocation --command-id "$command_id" \
+              --instance-id "$INSTANCE_ID" --query Status --output text 2>/dev/null || echo Pending)"
+            case "$status" in Pending | InProgress | Delayed) continue ;; *) break ;; esac
+          done
+          aws ssm get-command-invocation --command-id "$command_id" --instance-id "$INSTANCE_ID" \
+            --query '[StandardOutputContent, StandardErrorContent]' --output text
+          if [ "$status" != Success ]; then
+            echo "::error::Deploy command ended with status ${status}"
+            exit 1
+          fi
+
+  smoke:
+    name: Smoke tests against the live site
+    needs: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    container:
+      image: mcr.microsoft.com/playwright:v1.66.0-noble
+      options: --ipc=host
+    env:
+      HOME: /root
+      BASE_URL: ${{ vars.SITE_URL }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: Trust the checkout
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - run: pnpm install --frozen-lockfile --filter @portfolio/e2e...
+      - name: Playwright @smoke
+        run: pnpm e2e --grep @smoke --project chromium --project mobile-chrome
+      - name: Upload report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: smoke-report
+          path: |
+            tests/e2e/playwright-report
+            tests/e2e/test-results
+          if-no-files-found: ignore
+          retention-days: 14
