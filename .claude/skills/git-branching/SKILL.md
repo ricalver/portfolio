@@ -43,7 +43,7 @@ Reading it: `develop` starts from `main` at v0.1. A hotfix starts from `main`, m
 - **Merging to fix conflicts is fine without approval.** An agent may merge `develop` into a working branch, or one working branch into another, to resolve or repair conflicts.
 - **One topic per commit, on a branch for that topic.** Four fixes mean four commits. Before committing, check that the current branch matches the change; if not, switch to or create the right branch. Conventional Commits with the scopes in `CLAUDE.md`.
 - **One feature per branch.** Use the prefixes in the table with a short kebab-case name, such as `feature/contact-form` or `bugfix/footer-link`. Never `feat/`.
-- **Delete merged branches.** Once its PR is approved and merged, delete the `feature/*` branch and any branches that were merged into it, local and remote. Never delete `main`, `develop`, `release/*` or `hotfix/*`, or a branch whose PR is still open.
+- **Delete merged branches.** Once its PR is approved and merged, delete the `feature/*` branch and any branches that were merged into it, local and remote. Never delete `main`, `develop`, `release/*` or `hotfix/*`, or a branch whose PR is still open. In a Claude Code cloud session, the git proxy and the GitHub API both refuse remote branch deletes. There, delete only the local branch and tell the owner which remote branches to remove.
 - **Push often** so work is never only on one machine.
 
 ## 4. Pull Requests and Review
@@ -96,8 +96,10 @@ Clean up after the owner merges a feature PR:
 ```sh
 git switch develop && git pull
 git branch -d feature/contact-form
-git push origin --delete feature/contact-form
+git push origin --delete feature/contact-form   # local machine only; refused in cloud sessions
 ```
+
+In a cloud session the remote delete fails with "unexpected disconnect" over git or HTTP 403 from the API. Don't retry it. The owner removes the branch instead, either with **Delete branch** on the merged PR or by turning on **Settings › General › Automatically delete head branches**, which removes the head branch whenever a PR merges.
 
 Hotfix production:
 
