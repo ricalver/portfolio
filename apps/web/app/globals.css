@@ -1310,6 +1310,10 @@ a:hover {
 
 /* Contact */
 
+.contact-profiles {
+  margin-top: var(--space-2);
+}
+
 .contact-form {
   display: grid;
   gap: var(--space-3);

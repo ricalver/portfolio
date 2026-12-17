@@ -6,6 +6,7 @@
 
 import type { Metadata } from 'next';
 import { ContactForm } from '@/components/ContactForm';
+import { ProfileLinks } from '@/components/ProfileLinks';
 import { site } from '@/lib/site';
 
 /** Page title and description for search results and link previews. */
@@ -14,7 +15,7 @@ export const metadata: Metadata = {
   description: `Send ${site.name} a message about a role or a project.`,
 };
 
-/** The contact page: a short invitation and the form. */
+/** The contact page: a short invitation, the GitHub and LinkedIn profiles, and the form. */
 export default function ContactPage() {
   return (
     <div className="shell page contact-page">
@@ -24,6 +25,7 @@ export default function ContactPage() {
           Hiring for QA automation, SIP and WebRTC testing, or test infrastructure? Tell me about
           the role and I’ll get back to you by email.
         </p>
+        <ProfileLinks showLabels className="contact-profiles" />
       </header>
       <ContactForm />
     </div>

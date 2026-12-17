@@ -30,9 +30,9 @@ test.describe('site navigation @smoke', () => {
      * 1. Open the page.
      * 2. Check the browser tab title and that there is exactly one h1 with the right text.
      * 3. Check the header has no "Source on GitHub" link and the footer's points at the repo.
-     * 4. Check the footer's GitHub profile and LinkedIn links.
+     * 4. Check the footer links Contact and no longer carries the profile links.
      */
-    test(`${sitePage.name} has its title, one h1, the repo link in the footer only, and profile links`, async ({
+    test(`${sitePage.name} has its title, one h1, the repo link in the footer only, and Contact`, async ({
       page,
     }) => {
       await page.goto(sitePage.path);
@@ -48,16 +48,42 @@ test.describe('site navigation @smoke', () => {
         'href',
         repoUrl,
       );
-      await expect(footer.getByRole('link', { name: 'GitHub profile' })).toHaveAttribute(
+      await expect(footer.getByRole('link', { name: 'Contact', exact: true })).toHaveAttribute(
         'href',
-        githubUrl,
+        '/contact',
       );
-      await expect(footer.getByRole('link', { name: 'LinkedIn' })).toHaveAttribute(
-        'href',
-        linkedinUrl,
-      );
+      await expect(footer.getByRole('link', { name: /GitHub profile|LinkedIn/ })).toHaveCount(0);
     });
   }
+
+  /**
+   * Steps:
+   * 1. Open the home page and check the hero's GitHub and LinkedIn marks link the profiles.
+   * 2. Open the contact page and check its GitHub and LinkedIn links do too.
+   */
+  test('the hero and the contact page link the GitHub and LinkedIn profiles', async ({ page }) => {
+    await page.goto('/');
+    const hero = page.getByRole('region', { name: /Senior QA automation/ });
+    await expect(hero.getByRole('link', { name: 'GitHub profile' })).toHaveAttribute(
+      'href',
+      githubUrl,
+    );
+    await expect(hero.getByRole('link', { name: 'LinkedIn profile' })).toHaveAttribute(
+      'href',
+      linkedinUrl,
+    );
+
+    await page.goto('/contact');
+    const main = page.getByRole('main');
+    await expect(main.getByRole('link', { name: 'GitHub', exact: true })).toHaveAttribute(
+      'href',
+      githubUrl,
+    );
+    await expect(main.getByRole('link', { name: 'LinkedIn', exact: true })).toHaveAttribute(
+      'href',
+      linkedinUrl,
+    );
+  });
 
   /**
    * Steps:
