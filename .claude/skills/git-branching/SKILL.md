@@ -1,0 +1,90 @@
+---
+name: git-branching
+description: The git-flow branch model for this repo (main, develop, feature/*, release/*, hotfix/*) and what an agent may and may not do. Use before creating a branch, committing, pushing, merging or opening a PR.
+---
+
+# Git branching (git-flow)
+
+```text
+          v0.1                v0.2                           v1.0
+main      --o------------------o------------------------------o------->
+            |\                /                               ^
+hotfix/*    | `-----o--------'                                |
+            |        \                                         |
+release/*   |         \                          ,--o-----o----'
+            |          \                        /           \
+develop     `--o---o----`----o-----------o----'-------------`--o----->
+               |    \                     ^
+feature/*      |     `---o---o-----------'      (merged when approved)
+feature/*      `---o---o---o---o                (still in progress)
+```
+
+Reading it: `develop` starts from `main` at v0.1. A hotfix starts from `main`, merges into `main` (tagged v0.2) and into `develop`. Features start from `develop` and merge back into it. A release branch starts from `develop`, merges into `main` (tagged v1.0) and back into `develop`.
+
+| Branch      | Starts from | Merges into          | Holds                                    |
+| ----------- | ----------- | -------------------- | ---------------------------------------- |
+| `main`      | (none)      | (none)               | Production-ready code, tagged releases   |
+| `develop`   | `main`      | (none)               | Integration branch for features          |
+| `feature/*` | `develop`   | `develop`            | One new feature                          |
+| `release/*` | `develop`   | `main` and `develop` | Release prep: version bump, notes, fixes |
+| `hotfix/*`  | `main`      | `main` and `develop` | Emergency production fixes               |
+
+## Rules for agents
+
+- **Richard approves every merge and every PR.** Agents may create branches, commit and push them. Agents never push to `main` or `develop`, never merge, never force-push, and never open a PR until Richard says to.
+- **One topic per commit.** Four fixes mean four commits. Conventional Commits with the scopes in `CLAUDE.md`.
+- **One feature per branch.** Name it `feature/<short-kebab-name>`, not `feat/`.
+- **Never delete a branch**, local or remote, unless Richard asks.
+- **Push often** so work is never only on one machine.
+- **American English** in branch names, commits, docs and PR text.
+
+## Common operations
+
+Merges into `develop` and `main` are Richard's to do, normally by merging a PR. The merge commands below show what that does; run them only when he tells you to.
+
+Start a feature:
+
+```sh
+git fetch origin
+git switch -c feature/contact-form origin/develop
+git push -u origin feature/contact-form
+```
+
+Keep a feature current with `develop` (merge, no rebase of pushed work):
+
+```sh
+git fetch origin
+git merge origin/develop
+git push
+```
+
+Merge a feature into `develop`, **only after Richard approves** (usually through a PR he merges himself):
+
+```sh
+git switch develop && git pull
+git merge --no-ff feature/contact-form
+git push origin develop
+```
+
+Cut a release, then merge it into `main` and back into `develop` once approved:
+
+```sh
+git switch -c release/1.0 origin/develop     # bump version, release notes, fixes only
+git push -u origin release/1.0
+# after approval:
+git switch main && git pull && git merge --no-ff release/1.0
+git tag -a v1.0 -m "v1.0" && git push origin main --tags
+git switch develop && git pull && git merge --no-ff release/1.0 && git push
+```
+
+Hotfix production:
+
+```sh
+git switch -c hotfix/1.0.1 origin/main
+git push -u origin hotfix/1.0.1
+# after approval: merge into main, tag v1.0.1, then merge into develop (same steps as a release)
+```
+
+## Current state
+
+`develop` does not exist yet. M1 still runs on its working branch `feat/m1a-site-design` (PR 8 into `main`), with branches such as `feat/aws-cloudformation` stacked on it. Until Richard decides how git-flow starts, base M1 work on that branch and ask before creating `develop` or retargeting PR 8.
