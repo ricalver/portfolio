@@ -259,7 +259,9 @@ test.describe('header', () => {
    * Steps:
    * 1. Start in light mode, check the "Dark mode" switch sits left of the color pickers, then
    *    switch it on and check it reports itself as on.
-   * 2. Check the backdrop is the dark palette's (#163049 at the center, #0a1118 at the edge).
+   * 2. Check the backdrop is the dark palette's (#6887a6 at the center, #242d36 at the edge).
+   *    Check the company box text is dark on the mid blue center, at least 4.5:1, while the
+   *    page text stays light on the dark edge.
    * 3. Reload and check dark mode stayed.
    * 4. Press it again and check the light palette's backdrop (#ffffff to #e4eaf2) is back.
    */
@@ -275,11 +277,14 @@ test.describe('header', () => {
 
     await toggle.click();
     await expect(toggle).toHaveAttribute('aria-checked', 'true');
-    await expect.poll(() => rootVariable(page, '--paper')).toBe('#163049');
-    await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(10, 17, 24)');
+    await expect.poll(() => rootVariable(page, '--paper')).toBe('#6887a6');
+    await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(36, 45, 54)');
+
+    expect(await contrastOn(page, '.employer-summary', '--paper')).toBeGreaterThanOrEqual(4.5);
+    expect(await contrastOn(page, 'body', '--paper-edge')).toBeGreaterThanOrEqual(4.5);
 
     await page.reload();
-    await expect.poll(() => rootVariable(page, '--paper')).toBe('#163049');
+    await expect.poll(() => rootVariable(page, '--paper')).toBe('#6887a6');
     await page.getByRole('switch', { name: 'Dark mode' }).click();
     // The built stylesheet may shorten #ffffff to #fff, so read the resolved gradient instead.
     await expect.poll(() => backdrop(page)).toMatch(/^radial-gradient\(.*rgb\(255, 255, 255\)/);
@@ -302,7 +307,7 @@ test.describe('header', () => {
     await page.getByRole('switch', { name: 'Dark mode' }).click();
     const dark = await rootVariable(page, '--paper');
     expect(dark).not.toBe('#dbeafe');
-    expect(dark).not.toBe('#163049');
+    expect(dark).not.toBe('#6887a6');
     const [r, g, b] = [1, 3, 5].map((i) => Number.parseInt(dark.slice(i, i + 2), 16)) as [
       number,
       number,

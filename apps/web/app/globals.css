@@ -57,8 +57,16 @@
   /* Height of the sticky header, so in-page jumps land below it. Two rows on narrow screens. */
   --header-height: 4rem; /* Replaced with the measured height once the page runs. */
 
-  /* Company boxes on the timeline: the backdrop's center color, picked or not. */
+  /* Company boxes on the timeline: the backdrop's center color, picked or not. Their text
+     colors are the page's unless the center needs its own (the dark design, or a pick). */
   --card: var(--paper);
+  --card-ink: var(--ink);
+  --card-muted: var(--muted);
+  --card-rule: var(--rule);
+  --card-signal: var(--signal);
+  --card-signal-strong: var(--signal-strong);
+  --card-provisional: var(--provisional);
+  --card-danger: var(--danger);
   --card-radius: 16px;
   --card-pad: var(--space-3);
 }
@@ -66,8 +74,8 @@
 /* Dark palette: from the system setting, unless the header toggle chose light. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
-    --paper: #163049;
-    --paper-edge: #0a1118;
+    --paper: #6887a6;
+    --paper-edge: #242d36;
     --surface: #141e29;
     --ink: #e3eaf2;
     --muted: #a2b0bf;
@@ -77,14 +85,23 @@
     --signal-wash: #12303a;
     --provisional: #e9b250;
     --danger: #ff8a85;
+    /* The center is a mid blue that dark text reads better on: the boxes, painted with it,
+       get the light palette's text, moved towards black until it reaches 4.5:1. */
+    --card-ink: #141d28;
+    --card-muted: #191d23;
+    --card-rule: #cbd4df;
+    --card-signal: #032023;
+    --card-signal-strong: #022023;
+    --card-provisional: #291a00;
+    --card-danger: #390c0e;
   }
 }
 
 /* Dark palette chosen with the header toggle. Keep in step with the block above. */
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --paper: #163049;
-  --paper-edge: #0a1118;
+  --paper: #6887a6;
+  --paper-edge: #242d36;
   --surface: #141e29;
   --ink: #e3eaf2;
   --muted: #a2b0bf;
@@ -94,6 +111,15 @@
   --signal-wash: #12303a;
   --provisional: #e9b250;
   --danger: #ff8a85;
+  /* The center is a mid blue that dark text reads better on: the boxes, painted with it,
+     get the light palette's text, moved towards black until it reaches 4.5:1. */
+  --card-ink: #141d28;
+  --card-muted: #191d23;
+  --card-rule: #cbd4df;
+  --card-signal: #032023;
+  --card-signal-strong: #022023;
+  --card-provisional: #291a00;
+  --card-danger: #390c0e;
 }
 
 :root[data-theme='light'] {
@@ -1082,10 +1108,10 @@ a:hover {
 }
 
 /*
-  Once a background color is picked, the boxes use text colors worked out for the center color
-  they are painted with, which can differ from the page's when the gradient runs light to dark.
+  The boxes use text colors worked out for the center color they are painted with, which can
+  differ from the page's (worked out for the edge).
 */
-html.custom-card .employer-card {
+.employer-card {
   --ink: var(--card-ink);
   --muted: var(--card-muted);
   --rule: var(--card-rule);

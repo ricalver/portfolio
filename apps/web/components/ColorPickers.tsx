@@ -210,7 +210,6 @@ export function applyContrast(): void {
   for (const token of pageTokens) root.style.removeProperty(`--${token}`);
   for (const token of cardTokens) root.style.removeProperty(`--card-${token}`);
   root.style.removeProperty('color-scheme');
-  root.classList.remove('custom-card');
 
   // An end that was not picked is the stylesheet's, read back from the page.
   const paper = parseHex(root.style.getPropertyValue('--paper'));
@@ -225,7 +224,6 @@ export function applyContrast(): void {
 
     const box = paletteFor(center).palette;
     for (const token of cardTokens) root.style.setProperty(`--card-${token}`, box[token]);
-    root.classList.add('custom-card');
   }
 }
 

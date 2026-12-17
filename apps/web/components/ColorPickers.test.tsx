@@ -312,7 +312,7 @@ describe('ColorPickers', () => {
     pick(edgePicker!, '#0a123b');
     pick(centerPicker!, '#e7e5f0');
 
-    expect(root).toHaveClass('custom-card');
+    expect(root.style.getPropertyValue('--card-ink')).not.toBe('');
     for (const token of ['ink', 'muted', 'signal', 'danger']) {
       expect(rootContrast(`--card-${token}`, '--paper')).toBeGreaterThanOrEqual(4.5);
     }

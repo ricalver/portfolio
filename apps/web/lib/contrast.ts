@@ -223,10 +223,10 @@ export function paletteForGradient(
 
 /**
  * The other end of the backdrop's gradient when a visitor has picked only one. Its edge is the
- * center scaled down (to 90% in a light scheme, 50% in a dark one, as the stylesheet's own
- * gradients are), and its center the edge scaled up, so the glow keeps the picked hue. Should
- * scaling carry it into the other scheme, where no text could read on both ends, the picked
- * color is used for both and the backdrop is flat.
+ * center scaled down (to 90% in a light scheme, 50% in a dark one, close to the stylesheet's
+ * own gradients), and its center the edge scaled up, so the glow keeps the picked hue. Should
+ * scaling carry it into the other scheme, the picked color is used for both and the backdrop
+ * is flat.
  *
  * @param picked - The color the visitor chose.
  * @param end - Which end was picked.
