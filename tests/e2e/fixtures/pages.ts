@@ -13,6 +13,12 @@ export const sitePages = [
     heading: /I test the systems/,
   },
   {
+    path: '/tests',
+    name: 'tests',
+    title: /^Test runs \| Richard Calvert$/,
+    heading: /^Test runs$/,
+  },
+  {
     path: '/contact',
     name: 'contact',
     title: /^Contact \| Richard Calvert$/,
