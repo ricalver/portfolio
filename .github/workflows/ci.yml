@@ -226,3 +226,22 @@ jobs:
           tags: portfolio-web:ci
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  # The one check the branch ruleset requires. Skipped jobs pass; failed or cancelled ones
+  # don't. Renaming or adding a job above needs no ruleset change, only an entry in `needs`.
+  ci-passed:
+    name: CI passed
+    if: always()
+    needs: [changes, lint, node, e2e, python, repo-lint, image]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed or was skipped
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          if echo "$RESULTS" | jq -e 'any(.[]; .result != "success" and .result != "skipped")' > /dev/null; then
+            echo "::error::At least one job failed or was cancelled."
+            exit 1
+          fi
