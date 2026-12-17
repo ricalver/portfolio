@@ -158,6 +158,48 @@ test.describe('header', () => {
 
   /**
    * Steps:
+   * 1. Open the background panel and drag the glow center's handle from the top middle of the
+   *    picture to a point a quarter across and three quarters down.
+   * 2. Check the slider reports the new center, `--glow-x` and `--glow-y` on <html> follow it,
+   *    and the backdrop's gradient is now drawn around that point.
+   * 3. Reload and check the center stayed (it is saved in localStorage).
+   */
+  test('the glow center follows a drag and is remembered', async ({ page }) => {
+    await page.getByRole('button', { name: 'Background colour' }).click();
+    const pad = page.getByRole('slider', { name: 'Glow center' });
+    const box = (await pad.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 4, box.y + (box.height * 3) / 4, { steps: 5 });
+    await page.mouse.up();
+
+    await expect(pad).toHaveAttribute('aria-valuetext', '25% across, 75% down');
+    await expect.poll(() => rootVariable(page, '--glow-x')).toBe('25%');
+    await expect.poll(() => rootVariable(page, '--glow-y')).toBe('75%');
+    expect(await backdrop(page)).toMatch(/ at 25% 75%/);
+
+    await page.reload();
+    await expect.poll(() => rootVariable(page, '--glow-x')).toBe('25%');
+  });
+
+  /**
+   * Steps:
+   * 1. Open the background panel, focus the glow center and press Down twice and Shift+Right
+   *    once.
+   * 2. Check it moved two steps down and ten steps right (2% each).
+   */
+  test('the glow center moves with the arrow keys', async ({ page }) => {
+    await page.getByRole('button', { name: 'Background colour' }).click();
+    const pad = page.getByRole('slider', { name: 'Glow center' });
+    await pad.focus();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Shift+ArrowRight');
+    await expect(pad).toHaveAttribute('aria-valuetext', '70% across, 4% down');
+  });
+
+  /**
+   * Steps:
    * 1. Check the header has no company box picker.
    * 2. Choose #fdf2e9 as the background centre colour through the hex field.
    * 3. Check the first and last company boxes on the timeline now have that background.

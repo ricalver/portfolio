@@ -8,6 +8,10 @@
   /* The page background: a radial gradient from --paper at the top to --paper-edge. */
   --paper: #ffffff;
   --paper-edge: #e4eaf2;
+  /* The glow's center on the window and its size (1 = as drawn); the background panel sets them. */
+  --glow-x: 50%;
+  --glow-y: 0%;
+  --glow-size: 1;
   --surface: #ffffff;
   --ink: #16202c;
   --muted: #4a5767;
@@ -128,6 +132,15 @@ html {
   picked background.
 */
 html {
+  /* The backdrop's gradient, also drawn in the background panel: it centers on --glow-x and
+     --glow-y and grows with --glow-size. */
+  --glow: radial-gradient(
+    ellipse calc(110% * var(--glow-size)) calc(80% * var(--glow-size)) at var(--glow-x)
+      var(--glow-y),
+    var(--paper) 0%,
+    color-mix(in srgb, var(--paper) 45%, var(--paper-edge)) 45%,
+    var(--paper-edge) 100%
+  );
   background: var(--paper-edge);
 }
 
@@ -158,12 +171,7 @@ body::after {
 }
 
 body::before {
-  background: radial-gradient(
-    ellipse 110% 80% at 50% 0%,
-    var(--paper) 0%,
-    color-mix(in srgb, var(--paper) 45%, var(--paper-edge)) 45%,
-    var(--paper-edge) 100%
-  );
+  background: var(--glow);
 }
 
 body::after {
@@ -172,7 +180,11 @@ body::after {
     linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
   background-size: var(--grid-size) var(--grid-size);
   background-position: center top;
-  mask-image: radial-gradient(ellipse 90% 70% at 50% 0%, #000 30%, transparent 100%);
+  mask-image: radial-gradient(
+    ellipse calc(90% * var(--glow-size)) calc(70% * var(--glow-size)) at var(--glow-x) var(--glow-y),
+    #000 30%,
+    transparent 100%
+  );
 }
 
 main {
@@ -721,6 +733,38 @@ a:hover {
   right: 0;
   /* Room in the top-right corner for the reset icon. */
   padding-right: calc(var(--space-2) + 2.25rem);
+}
+
+/*
+  The glow's center: a small picture of the backdrop, painted with the page's own gradient, with
+  a handle on the center. It takes pointer drags itself, so the page does not scroll under them.
+*/
+.glow-control {
+  display: grid;
+  gap: var(--space-1);
+  margin-top: var(--space-2);
+}
+
+.glow-pad {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--glow);
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.glow-handle {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  background: var(--paper);
+  box-shadow: 0 0 0 2px var(--surface);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
 }
 
 /* Reset: a small refresh icon in the panel's top-right corner, with a 44px tap target. */

@@ -23,6 +23,15 @@ import {
   toHex,
   type Token,
 } from '@/lib/contrast';
+import {
+  applyGlow,
+  clampGlow,
+  defaultGlow,
+  glowKey,
+  isDefaultGlow,
+  parseGlow,
+  type Glow,
+} from '@/lib/glow';
 
 /** One colour a visitor can change: the CSS variable it sets and how it is labelled. */
 export interface ColorTarget {
@@ -157,7 +166,18 @@ export function applyColors(): void {
     if (color) document.documentElement.style.setProperty(target.variable, color);
     else document.documentElement.style.removeProperty(target.variable);
   }
+  applyGlow(document.documentElement, parseGlow(readStored(glowKey)));
   applyContrast();
+}
+
+/**
+ * Saves the glow's center and size (or forgets them, for the stylesheet's) and shows them.
+ *
+ * @param glow - The new glow.
+ */
+function saveGlow(glow: Glow): void {
+  writeStored(glowKey, isDefaultGlow(glow) ? null : JSON.stringify(glow));
+  applyGlow(document.documentElement, glow);
 }
 
 /** Moves colours saved under the old single key to the mode they read as. */
@@ -284,13 +304,15 @@ export function ThemeToggle() {
 /**
  * A swatch button showing the current colour (for the background, its gradient), with an
  * eye-dropper on it. Pressing it opens a small panel with a vanilla-colorful picker and a hex
- * field for each of the group's colours, and a small reset icon in its top-right corner. A choice applies at once, as
+ * field for each of the group's colours, a pad to move the glow's center, and a small reset
+ * icon in its top-right corner. A choice applies at once, as
  * the CSS variable on <html>, and is remembered in localStorage for the current mode. Escape
  * or a click outside closes the panel.
  */
 function ColorPicker({ group }: { group: ColorGroup }) {
   const [open, setOpen] = useState(false);
   const [colors, setColors] = useState<Record<string, string>>({});
+  const [glow, setGlow] = useState<Glow>(defaultGlow);
   const panelId = useId();
   const wrapper = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -310,9 +332,18 @@ function ColorPicker({ group }: { group: ColorGroup }) {
   );
 
   function toggle() {
-    if (!open) setColors(readColors());
+    if (!open) {
+      setColors(readColors());
+      setGlow(parseGlow(readStored(glowKey)));
+    }
     setOpen(!open);
   }
+
+  const moveGlow = useCallback((next: Glow) => {
+    const glow = clampGlow(next);
+    saveGlow(glow);
+    setGlow(glow);
+  }, []);
 
   // A click or tap anywhere outside closes the panel, and so does Escape. Escape is heard on
   // the whole document: Safari does not focus a button when it is clicked, so focus may not
@@ -337,13 +368,15 @@ function ColorPicker({ group }: { group: ColorGroup }) {
 
   function reset() {
     // Reset clears the group's colours in both modes, so the other mode's pick does not carry
-    // back.
+    // back, and puts the glow back where the stylesheet draws it.
     for (const target of group.targets) {
       writeStored(storageKey(target, 'light'), null);
       writeStored(storageKey(target, 'dark'), null);
     }
+    writeStored(glowKey, null);
     applyColors();
     setColors(readColors());
+    setGlow({ ...defaultGlow });
   }
 
   // The swatch paints the variables themselves, so it always shows the live colours.
@@ -399,6 +432,7 @@ function ColorPicker({ group }: { group: ColorGroup }) {
               />
             ))}
           </div>
+          <GlowCenter glow={glow} onMove={moveGlow} />
         </div>
       ) : null}
     </div>
@@ -452,6 +486,82 @@ function ColorStop({
       <hex-input ref={input} color={color ?? undefined} prefixed>
         <input aria-label={`${target.label}, hex value`} spellCheck={false} />
       </hex-input>
+    </div>
+  );
+}
+
+/** How far one arrow key press moves the glow's center, in percent; ten times that with Shift. */
+const glowStep = 2;
+
+/**
+ * A small picture of the page's backdrop with a handle on the glow's center. Drag the handle,
+ * or press anywhere on the picture, to move the center there; with the keyboard, the arrow
+ * keys move it (Shift for bigger steps) and Home puts it back. It is one slider with two
+ * values, so a screen reader hears both, as "50% across, 0% down".
+ */
+function GlowCenter({ glow, onMove }: { glow: Glow; onMove: (glow: Glow) => void }) {
+  const pad = useRef<HTMLDivElement>(null);
+  const dragging = useRef(false);
+  const labelId = useId();
+
+  function moveTo(event: React.PointerEvent<HTMLDivElement>) {
+    const box = pad.current?.getBoundingClientRect();
+    if (!box || box.width === 0 || box.height === 0) return;
+    onMove({
+      ...glow,
+      x: ((event.clientX - box.left) / box.width) * 100,
+      y: ((event.clientY - box.top) / box.height) * 100,
+    });
+  }
+
+  function onKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
+    const step = event.shiftKey ? glowStep * 10 : glowStep;
+    const moves: Record<string, Partial<Glow>> = {
+      ArrowLeft: { x: glow.x - step },
+      ArrowRight: { x: glow.x + step },
+      ArrowUp: { y: glow.y - step },
+      ArrowDown: { y: glow.y + step },
+      Home: { x: defaultGlow.x, y: defaultGlow.y },
+    };
+    const move = moves[event.key];
+    if (!move) return;
+    event.preventDefault();
+    onMove({ ...glow, ...move });
+  }
+
+  return (
+    <div className="glow-control">
+      <p className="color-stop-heading" id={labelId}>
+        Glow center
+      </p>
+      <div
+        ref={pad}
+        className="glow-pad"
+        role="slider"
+        tabIndex={0}
+        aria-labelledby={labelId}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={glow.x}
+        aria-valuetext={`${glow.x}% across, ${glow.y}% down`}
+        onKeyDown={onKeyDown}
+        onPointerDown={(event) => {
+          dragging.current = true;
+          event.currentTarget.setPointerCapture?.(event.pointerId);
+          moveTo(event);
+        }}
+        onPointerMove={(event) => {
+          if (dragging.current) moveTo(event);
+        }}
+        onPointerUp={() => {
+          dragging.current = false;
+        }}
+        onPointerCancel={() => {
+          dragging.current = false;
+        }}
+      >
+        <span className="glow-handle" style={{ left: `${glow.x}%`, top: `${glow.y}%` }} />
+      </div>
     </div>
   );
 }

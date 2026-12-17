@@ -8,6 +8,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { contrastRatio, flipLightness, parseHex, toHex } from '@/lib/contrast';
+import { glowKey } from '@/lib/glow';
 import { ColorPickers, colorGroups, colorTargets, storageKey, themeKey } from './ColorPickers';
 
 vi.mock('vanilla-colorful/hex-color-picker.js', () => ({}));
@@ -321,5 +322,70 @@ describe('ColorPickers', () => {
     expect((swatch as HTMLElement).style.background).toMatch(
       /radial-gradient\(.*var\(--paper\).*var\(--paper-edge\)/,
     );
+  });
+
+  describe('glow center', () => {
+    async function openPad() {
+      const user = userEvent.setup();
+      render(<ColorPickers />);
+      await user.click(screen.getByRole('button', { name: backgroundButton }));
+      return { user, pad: screen.getByRole('slider', { name: 'Glow center' }) };
+    }
+
+    it('starts centered across the top, and says so', async () => {
+      const { pad } = await openPad();
+      expect(pad).toHaveAttribute('aria-valuetext', '50% across, 0% down');
+      expect(root.style.getPropertyValue('--glow-x')).toBe('');
+    });
+
+    it('moves with the arrow keys, further with Shift, and Home puts it back', async () => {
+      const { user, pad } = await openPad();
+      pad.focus();
+      await user.keyboard('{ArrowDown}{ArrowDown}{ArrowLeft}');
+      expect(pad).toHaveAttribute('aria-valuetext', '48% across, 4% down');
+      await user.keyboard('{Shift>}{ArrowRight}{/Shift}');
+      expect(pad).toHaveAttribute('aria-valuetext', '68% across, 4% down');
+      expect(root.style.getPropertyValue('--glow-x')).toBe('68%');
+      expect(root.style.getPropertyValue('--glow-y')).toBe('4%');
+      expect(JSON.parse(localStorage.getItem(glowKey)!)).toEqual({ x: 68, y: 4, size: 1 });
+
+      await user.keyboard('{Home}');
+      expect(pad).toHaveAttribute('aria-valuetext', '50% across, 0% down');
+      expect(localStorage.getItem(glowKey)).toBeNull();
+    });
+
+    it('stops at the edges of the window', async () => {
+      const { user, pad } = await openPad();
+      pad.focus();
+      await user.keyboard('{Shift>}{ArrowUp}{ArrowLeft}{ArrowLeft}{ArrowLeft}{/Shift}');
+      expect(pad).toHaveAttribute('aria-valuetext', '0% across, 0% down');
+    });
+
+    it('follows a drag across the picture', async () => {
+      const { pad } = await openPad();
+      vi.spyOn(pad, 'getBoundingClientRect').mockReturnValue(
+        DOMRect.fromRect({ x: 100, y: 200, width: 200, height: 100 }),
+      );
+      fireEvent.pointerDown(pad, { clientX: 150, clientY: 250, pointerId: 1 });
+      expect(pad).toHaveAttribute('aria-valuetext', '25% across, 50% down');
+      fireEvent.pointerMove(pad, { clientX: 400, clientY: 210, pointerId: 1 });
+      expect(pad).toHaveAttribute('aria-valuetext', '100% across, 10% down');
+      fireEvent.pointerUp(pad, { pointerId: 1 });
+      // Once let go, moving over the picture does nothing.
+      fireEvent.pointerMove(pad, { clientX: 100, clientY: 200, pointerId: 1 });
+      expect(pad).toHaveAttribute('aria-valuetext', '100% across, 10% down');
+    });
+
+    it('applies a glow saved on an earlier visit, and Reset puts it back', async () => {
+      localStorage.setItem(glowKey, JSON.stringify({ x: 20, y: 66, size: 1 }));
+      const { user, pad } = await openPad();
+      expect(root.style.getPropertyValue('--glow-x')).toBe('20%');
+      expect(pad).toHaveAttribute('aria-valuetext', '20% across, 66% down');
+
+      await user.click(screen.getByRole('button', { name: 'Reset colors' }));
+      expect(localStorage.getItem(glowKey)).toBeNull();
+      expect(root.style.getPropertyValue('--glow-x')).toBe('');
+      expect(pad).toHaveAttribute('aria-valuetext', '50% across, 0% down');
+    });
   });
 });
