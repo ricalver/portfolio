@@ -284,7 +284,7 @@ describe('ColorPickers', () => {
     expect(screen.getAllByRole('button', { name: 'Reset colors' })).toHaveLength(1);
   });
 
-  it('sets and remembers the edge color from the second picker', async () => {
+  it('sets and remembers the edge color from the second picker, leaving the center', async () => {
     const user = userEvent.setup();
     render(<ColorPickers />);
     await user.click(screen.getByRole('button', { name: backgroundButton }));
@@ -292,21 +292,26 @@ describe('ColorPickers', () => {
 
     expect(root.style.getPropertyValue('--paper-edge')).toBe('#2a1040');
     expect(localStorage.getItem(storageKey(edge, 'light'))).toBe('#2a1040');
-    // The center was not picked, so it follows the edge (twice as bright, same hue) and is
-    // not saved.
-    expect(root.style.getPropertyValue('--paper')).toBe('#542080');
+    // Regression: the center used to follow the edge until it was picked too, so dragging one
+    // picker moved the other with it.
+    expect(root.style.getPropertyValue('--paper')).toBe('');
     expect(localStorage.getItem(storageKey(background, 'light'))).toBeNull();
   });
 
-  it('derives the edge from a picked center, so a dark center gets a dark edge', async () => {
+  it('leaves the edge where it is when only the center is picked', async () => {
     const user = userEvent.setup();
     render(<ColorPickers />);
     await user.click(screen.getByRole('button', { name: backgroundButton }));
-    pick(document.querySelector('hex-color-picker')!, '#101010');
+    const [centerPicker, edgePicker] = document.querySelectorAll('hex-color-picker');
+    const edgeBefore = edgePicker!.getAttribute('color');
+    pick(centerPicker!, '#101010');
+    pick(centerPicker!, '#202020');
 
-    expect(root.style.getPropertyValue('--paper-edge')).toBe('#080808');
-    expect(rootContrast('--ink', '--paper')).toBeGreaterThanOrEqual(4.5);
-    expect(rootContrast('--ink', '--paper-edge')).toBeGreaterThanOrEqual(4.5);
+    expect(root.style.getPropertyValue('--paper')).toBe('#202020');
+    expect(root.style.getPropertyValue('--paper-edge')).toBe('');
+    expect(edgePicker!.getAttribute('color')).toBe(edgeBefore);
+    // The boxes, painted with the center, still get readable text.
+    expect(rootContrast('--card-ink', '--paper')).toBeGreaterThanOrEqual(4.5);
   });
 
   it('works out the page text from the edge, and the box text from the center', async () => {
