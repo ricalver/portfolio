@@ -1,0 +1,427 @@
+{
+  "source": "https://github.com/minimaxir/big-list-of-naughty-strings (blns.txt, master)",
+  "license": "MIT License. Copyright (c) 2015-2020 Max Woolf. The strings below are a selection from that list, unchanged; see tests/security/README.md.",
+  "categories": [
+    {
+      "name": "Reserved Strings",
+      "strings": [
+        "undefined",
+        "undef",
+        "null",
+        "NULL",
+        "(null)",
+        "nil",
+        "NIL",
+        "true",
+        "false",
+        "True",
+        "False",
+        "TRUE",
+        "FALSE",
+        "None",
+        "hasOwnProperty",
+        "then",
+        "constructor",
+        "\\",
+        "\\\\"
+      ]
+    },
+    {
+      "name": "Numeric Strings",
+      "strings": [
+        "0",
+        "1",
+        "1.00",
+        "$1.00",
+        "1/2",
+        "1E2",
+        "-1",
+        "-0",
+        "0..0",
+        "NaN",
+        "Infinity",
+        "-Infinity",
+        "INF",
+        "1#INF",
+        "0xffffffff",
+        "1,000.00",
+        "1.000,00"
+      ]
+    },
+    {
+      "name": "Special Characters",
+      "strings": [
+        ",./;'[]\\-=",
+        "<>?:\"{}|_+",
+        "!@#$%^&*()`~",
+        "\u0001\u0002\u0003\u0004\u0005\u0006\u0007\b\u000e\u000f\u0010\u0011\u0012\u0013\u0014\u0015\u0016\u0017\u0018\u0019\u001a\u001b\u001c\u001d\u001e\u001f",
+        "",
+        "\t\u000b\f              ​    　",
+        "­؀؁؂؃؄؅؜۝܏᠎​‌‍‎‏‪‫‬‭‮⁠⁡⁢⁣⁤⁦⁧⁨⁩⁪⁫⁬⁭⁮⁯﻿￹￺￻𑂽𛲠𛲡𛲢𛲣𝅳𝅴𝅵𝅶𝅷𝅸𝅹𝅺󠀁󠀠󠀡󠀢󠀣󠀤󠀥󠀦󠀧󠀨󠀩󠀪󠀫󠀬󠀭󠀮󠀯󠀰󠀱󠀲󠀳󠀴󠀵󠀶󠀷󠀸󠀹󠀺󠀻󠀼󠀽󠀾󠀿󠁀󠁁󠁂󠁃󠁄󠁅󠁆󠁇󠁈󠁉󠁊󠁋󠁌󠁍󠁎󠁏󠁐󠁑󠁒󠁓󠁔󠁕󠁖󠁗󠁘󠁙󠁚󠁛󠁜󠁝󠁞󠁟󠁠󠁡󠁢󠁣󠁤󠁥󠁦󠁧󠁨󠁩󠁪󠁫󠁬󠁭󠁮󠁯󠁰󠁱󠁲󠁳󠁴󠁵󠁶󠁷󠁸󠁹󠁺󠁻󠁼󠁽󠁾󠁿",
+        "﻿",
+        "￾"
+      ]
+    },
+    {
+      "name": "Unicode Symbols",
+      "strings": [
+        "Ω≈ç√∫˜µ≤≥÷",
+        "åß∂ƒ©˙∆˚¬…æ",
+        "œ∑´®†¥¨ˆøπ“‘",
+        "¡™£¢∞§¶•ªº–≠",
+        "¸˛Ç◊ı˜Â¯˘¿",
+        "ÅÍÎÏ˝ÓÔÒÚÆ☃",
+        "Œ„´‰ˇÁ¨ˆØ∏”’",
+        "`⁄€‹›ﬁﬂ‡°·‚—±",
+        "⅛⅜⅝⅞",
+        "ЁЂЃЄЅІЇЈЉЊЋЌЍЎЏАБВГДЕЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯабвгдежзийклмнопрстуфхцчшщъыьэюя",
+        "٠١٢٣٤٥٦٧٨٩"
+      ]
+    },
+    {
+      "name": "Unicode Subscript/Superscript/Accents",
+      "strings": ["⁰⁴⁵", "₀₁₂", "⁰⁴⁵₀₁₂", "ด้้้้้็็็็็้้้้้็็็็็้้้้้้้้็็็็็้้้้้็็็็็้้้้้้้้็็็็็้้้้้็็็็็้้้้้้้้็็็็็้้้้้็็็็ ด้้้้้็็็็็้้้้้็็็็็้้้้้้้้็็็็็้้้้้็็็็็้้้้้้้้็็็็็้้้้้็็็็็้้้้้้้้็็็็็้้้้้็็็็ ด้้้้้็็็็็้้้้้็็็็็้้้้้้้้็็็็็้้้้้็็็็็้้้้้้้้็็็็็้้้้้็็็็็้้้้้้้้็็็็็้้้้้็็็็"]
+    },
+    {
+      "name": "Quotation Marks",
+      "strings": [
+        "'",
+        "\"",
+        "''",
+        "\"\"",
+        "'\"'",
+        "\"''''\"'\"",
+        "\"'\"'\"''''\"",
+        "<foo val=“bar” />",
+        "<foo val=“bar” />",
+        "<foo val=”bar“ />",
+        "<foo val=`bar' />"
+      ]
+    },
+    {
+      "name": "Two-Byte Characters",
+      "strings": [
+        "田中さんにあげて下さい",
+        "パーティーへ行かないか",
+        "和製漢語",
+        "部落格",
+        "사회과학원 어학연구소",
+        "찦차를 타고 온 펲시맨과 쑛다리 똠방각하",
+        "社會科學院語學研究所",
+        "울란바토르",
+        "𠜎𠜱𠝹𠱓𠱸𠲖𠳏",
+        "𐐜 𐐔𐐇𐐝𐐀𐐡𐐇𐐓 𐐙𐐊𐐡𐐝𐐓/𐐝𐐇𐐗𐐊𐐤𐐔 𐐒𐐋𐐗 𐐒𐐌 𐐜 𐐡𐐀𐐖𐐇𐐤𐐓𐐝 𐐱𐑂 𐑄 𐐔𐐇𐐝𐐀𐐡𐐇𐐓 𐐏𐐆𐐅𐐤𐐆𐐚𐐊𐐡𐐝𐐆𐐓𐐆",
+        "表ポあA鷗ŒéＢ逍Üßªąñ丂㐀𠀀"
+      ]
+    },
+    {
+      "name": "Changing length when lowercased",
+      "strings": ["Ⱥ", "Ⱦ"]
+    },
+    {
+      "name": "Japanese Emoticons",
+      "strings": [
+        "ヽ༼ຈل͜ຈ༽ﾉ ヽ༼ຈل͜ຈ༽ﾉ",
+        "(｡◕ ∀ ◕｡)",
+        "｀ｨ(´∀｀∩",
+        "__ﾛ(,_,*)",
+        "・(￣∀￣)・:*:",
+        "ﾟ･✿ヾ╲(｡◕‿◕｡)╱✿･ﾟ",
+        ",。・:*:・゜’( ☻ ω ☻ )。・:*:・゜’",
+        "(╯°□°）╯︵ ┻━┻)",
+        "(ﾉಥ益ಥ）ﾉ﻿ ┻━┻",
+        "┬─┬ノ( º _ ºノ)",
+        "( ͡° ͜ʖ ͡°)",
+        "¯\\_(ツ)_/¯"
+      ]
+    },
+    {
+      "name": "Emoji",
+      "strings": [
+        "😍",
+        "👩🏽",
+        "👨‍🦰 👨🏿‍🦰 👨‍🦱 👨🏿‍🦱 🦹🏿‍♂️",
+        "👾 🙇 💁 🙅 🙆 🙋 🙎 🙍",
+        "🐵 🙈 🙉 🙊",
+        "❤️ 💔 💌 💕 💞 💓 💗 💖 💘 💝 💟 💜 💛 💚 💙",
+        "✋🏿 💪🏿 👐🏿 🙌🏿 👏🏿 🙏🏿",
+        "👨‍👩‍👦 👨‍👩‍👧‍👦 👨‍👨‍👦 👩‍👩‍👧 👨‍👦 👨‍👧‍👦 👩‍👦 👩‍👧‍👦",
+        "🚾 🆒 🆓 🆕 🆖 🆗 🆙 🏧",
+        "0️⃣ 1️⃣ 2️⃣ 3️⃣ 4️⃣ 5️⃣ 6️⃣ 7️⃣ 8️⃣ 9️⃣ 🔟"
+      ]
+    },
+    {
+      "name": "Regional Indicator Symbols",
+      "strings": ["🇺🇸🇷🇺🇸 🇦🇫🇦🇲🇸", "🇺🇸🇷🇺🇸🇦🇫🇦🇲", "🇺🇸🇷🇺🇸🇦"]
+    },
+    {
+      "name": "Unicode Numbers",
+      "strings": ["１２３", "١٢٣"]
+    },
+    {
+      "name": "Right-To-Left Strings",
+      "strings": [
+        "ثم نفس سقطت وبالتحديد،, جزيرتي باستخدام أن دنو. إذ هنا؟ الستار وتنصيب كان. أهّل ايطاليا، بريطانيا-فرنسا قد أخذ. سليمان، إتفاقية بين ما, يذكر الحدود أي بعد, معاملة بولندا، الإطلاق عل إيو.",
+        "בְּרֵאשִׁית, בָּרָא אֱלֹהִים, אֵת הַשָּׁמַיִם, וְאֵת הָאָרֶץ",
+        "הָיְתָהtestالصفحات التّحول",
+        "﷽",
+        "ﷺ",
+        "مُنَاقَشَةُ سُبُلِ اِسْتِخْدَامِ اللُّغَةِ فِي النُّظُمِ الْقَائِمَةِ وَفِيم يَخُصَّ التَّطْبِيقَاتُ الْحاسُوبِيَّةُ،",
+        "الكل في المجمو عة (5)"
+      ]
+    },
+    {
+      "name": "Ogham Text",
+      "strings": ["᚛ᚄᚓᚐᚋᚒᚄ ᚑᚄᚂᚑᚏᚅ᚜", "᚛                 ᚜"]
+    },
+    {
+      "name": "Trick Unicode",
+      "strings": ["‪‪test‪", "‫test‫", " test ", "test⁠test‫", "⁦test⁧"]
+    },
+    {
+      "name": "Zalgo Text",
+      "strings": [
+        "Ṱ̺̺̕o͞ ̷i̲̬͇̪͙n̝̗͕v̟̜̘̦͟o̶̙̰̠kè͚̮̺̪̹̱̤ ̖t̝͕̳̣̻̪͞h̼͓̲̦̳̘̲e͇̣̰̦̬͎ ̢̼̻̱̘h͚͎͙̜̣̲ͅi̦̲̣̰̤v̻͍e̺̭̳̪̰-m̢iͅn̖̺̞̲̯̰d̵̼̟͙̩̼̘̳ ̞̥̱̳̭r̛̗̘e͙p͠r̼̞̻̭̗e̺̠̣͟s̘͇̳͍̝͉e͉̥̯̞̲͚̬͜ǹ̬͎͎̟̖͇̤t͍̬̤͓̼̭͘ͅi̪̱n͠g̴͉ ͏͉ͅc̬̟h͡a̫̻̯͘o̫̟̖͍̙̝͉s̗̦̲.̨̹͈̣",
+        "̡͓̞ͅI̗̘̦͝n͇͇͙v̮̫ok̲̫̙͈i̖͙̭̹̠̞n̡̻̮̣̺g̲͈͙̭͙̬͎ ̰t͔̦h̞̲e̢̤ ͍̬̲͖f̴̘͕̣è͖ẹ̥̩l͖͔͚i͓͚̦͠n͖͍̗͓̳̮g͍ ̨o͚̪͡f̘̣̬ ̖̘͖̟͙̮c҉͔̫͖͓͇͖ͅh̵̤̣͚͔á̗̼͕ͅo̼̣̥s̱͈̺̖̦̻͢.̛̖̞̠̫̰",
+        "̗̺͖̹̯͓Ṯ̤͍̥͇͈h̲́e͏͓̼̗̙̼̣͔ ͇̜̱̠͓͍ͅN͕͠e̗̱z̘̝̜̺͙p̤̺̹͍̯͚e̠̻̠͜r̨̤͍̺̖͔̖̖d̠̟̭̬̝͟i̦͖̩͓͔̤a̠̗̬͉̙n͚͜ ̻̞̰͚ͅh̵͉i̳̞v̢͇ḙ͎͟-҉̭̩̼͔m̤̭̫i͕͇̝̦n̗͙ḍ̟ ̯̲͕͞ǫ̟̯̰̲͙̻̝f ̪̰̰̗̖̭̘͘c̦͍̲̞͍̩̙ḥ͚a̮͎̟̙͜ơ̩̹͎s̤.̝̝ ҉Z̡̖̜͖̰̣͉̜a͖̰͙̬͡l̲̫̳͍̩g̡̟̼̱͚̞̬ͅo̗͜.̟",
+        "̦H̬̤̗̤͝e͜ ̜̥̝̻͍̟́w̕h̖̯͓o̝͙̖͎̱̮ ҉̺̙̞̟͈W̷̼̭a̺̪͍į͈͕̭͙̯̜t̶̼̮s̘͙͖̕ ̠̫̠B̻͍͙͉̳ͅe̵h̵̬͇̫͙i̹͓̳̳̮͎̫̕n͟d̴̪̜̖ ̰͉̩͇͙̲͞ͅT͖̼͓̪͢h͏͓̮̻e̬̝̟ͅ ̤̹̝W͙̞̝͔͇͝ͅa͏͓͔̹̼̣l̴͔̰̤̟͔ḽ̫.͕",
+        "Z̮̞̠͙͔ͅḀ̗̞͈̻̗Ḷ͙͎̯̹̞͓G̻O̭̗̮"
+      ]
+    },
+    {
+      "name": "Unicode Upsidedown",
+      "strings": [
+        "˙ɐnbᴉlɐ ɐuƃɐɯ ǝɹolop ʇǝ ǝɹoqɐl ʇn ʇunpᴉpᴉɔuᴉ ɹodɯǝʇ poɯsnᴉǝ op pǝs 'ʇᴉlǝ ƃuᴉɔsᴉdᴉpɐ ɹnʇǝʇɔǝsuoɔ 'ʇǝɯɐ ʇᴉs ɹolop ɯnsdᴉ ɯǝɹo˥",
+        "00˙Ɩ$-"
+      ]
+    },
+    {
+      "name": "Unicode font",
+      "strings": [
+        "Ｔｈｅ ｑｕｉｃｋ ｂｒｏｗｎ ｆｏｘ ｊｕｍｐｓ ｏｖｅｒ ｔｈｅ ｌａｚｙ ｄｏｇ",
+        "𝐓𝐡𝐞 𝐪𝐮𝐢𝐜𝐤 𝐛𝐫𝐨𝐰𝐧 𝐟𝐨𝐱 𝐣𝐮𝐦𝐩𝐬 𝐨𝐯𝐞𝐫 𝐭𝐡𝐞 𝐥𝐚𝐳𝐲 𝐝𝐨𝐠",
+        "𝕿𝖍𝖊 𝖖𝖚𝖎𝖈𝖐 𝖇𝖗𝖔𝖜𝖓 𝖋𝖔𝖝 𝖏𝖚𝖒𝖕𝖘 𝖔𝖛𝖊𝖗 𝖙𝖍𝖊 𝖑𝖆𝖟𝖞 𝖉𝖔𝖌",
+        "𝑻𝒉𝒆 𝒒𝒖𝒊𝒄𝒌 𝒃𝒓𝒐𝒘𝒏 𝒇𝒐𝒙 𝒋𝒖𝒎𝒑𝒔 𝒐𝒗𝒆𝒓 𝒕𝒉𝒆 𝒍𝒂𝒛𝒚 𝒅𝒐𝒈",
+        "𝓣𝓱𝓮 𝓺𝓾𝓲𝓬𝓴 𝓫𝓻𝓸𝔀𝓷 𝓯𝓸𝔁 𝓳𝓾𝓶𝓹𝓼 𝓸𝓿𝓮𝓻 𝓽𝓱𝓮 𝓵𝓪𝔃𝔂 𝓭𝓸𝓰",
+        "𝕋𝕙𝕖 𝕢𝕦𝕚𝕔𝕜 𝕓𝕣𝕠𝕨𝕟 𝕗𝕠𝕩 𝕛𝕦𝕞𝕡𝕤 𝕠𝕧𝕖𝕣 𝕥𝕙𝕖 𝕝𝕒𝕫𝕪 𝕕𝕠𝕘",
+        "𝚃𝚑𝚎 𝚚𝚞𝚒𝚌𝚔 𝚋𝚛𝚘𝚠𝚗 𝚏𝚘𝚡 𝚓𝚞𝚖𝚙𝚜 𝚘𝚟𝚎𝚛 𝚝𝚑𝚎 𝚕𝚊𝚣𝚢 𝚍𝚘𝚐",
+        "⒯⒣⒠ ⒬⒰⒤⒞⒦ ⒝⒭⒪⒲⒩ ⒡⒪⒳ ⒥⒰⒨⒫⒮ ⒪⒱⒠⒭ ⒯⒣⒠ ⒧⒜⒵⒴ ⒟⒪⒢"
+      ]
+    },
+    {
+      "name": "Script Injection",
+      "strings": [
+        "<script>alert(0)</script>",
+        "&lt;script&gt;alert(&#39;1&#39;);&lt;/script&gt;",
+        "<img src=x onerror=alert(2) />",
+        "<svg><script>123<1>alert(3)</script>",
+        "\"><script>alert(4)</script>",
+        "</script><script>alert(7)</script>",
+        "< / script >< script >alert(8)< / script >",
+        " onfocus=JaVaSCript:alert(9) autofocus",
+        "\" onfocus=JaVaSCript:alert(10) autofocus",
+        "＜script＞alert(12)＜/script＞",
+        "<sc<script>ript>alert(13)</sc</script>ript>",
+        "--><script>alert(14)</script>",
+        "\";alert(15);t=\"",
+        "JavaSCript:alert(17)",
+        "src=JaVaSCript:prompt(19)",
+        "<script\\x20type=\"text/javascript\">javascript:alert(25);</script>",
+        "'`\"><\\x3Cscript>javascript:alert(32)</script>",
+        "ABC<div style=\"x\\x3Aexpression(javascript:alert(34)\">DEF",
+        "<a href=\"\\x0Bjavascript:javascript:alert(61)\" id=\"fuzzelement1\">test</a>",
+        "<a href=\"javascript\\x00:javascript:alert(113)\" id=\"fuzzelement1\">test</a>",
+        "`\"'><img src=xxx:x \\x0Aonerror=javascript:alert(118)>",
+        "<img \\x00src=x onerror=\"alert(165)\">",
+        "<img[a][b][c]src[d]=x[e]onerror=[f]\"alert(192)\">",
+        "<a href=java&#1&#2&#3&#4&#5&#6&#7&#8&#11&#12script:javascript:alert(199)>XXX</a>",
+        "<img src=\"x` `<script>javascript:alert(200)</script>\"` `>",
+        "<img src onerror /\" '\"= alt=javascript:alert(201)//\">",
+        "<title onpropertychange=javascript:alert(202)></title><title title=>",
+        "<a href=http://foo.bar/#x=`y></a><img alt=\"`><img src=x:x onerror=javascript:alert(203)></a>\">",
+        "<!--[if]><script>javascript:alert(204)</script -->",
+        "<!--[if<img src=x onerror=javascript:alert(205)//]> -->",
+        "<IMG \"\"\"><SCRIPT>alert(\"206\")</SCRIPT>\">",
+        "<IMG SRC=javascript:alert(String.fromCharCode(50,48,55))>",
+        "<IMG SRC=&#106;&#97;&#118;&#97;&#115;&#99;&#114;&#105;&#112;&#116;&#58;&#97;&#108;&#101;&#114;&#116;&#40;&#39;&#50;&#49;&#49;&#39;&#41;>",
+        "<IMG SRC=\"jav   ascript:alert('214');\">",
+        "perl -e 'print \"<IMG SRC=java\\0script:alert(\\\"218\\\")>\";' > out",
+        "<BODY onload!#$%&()*~+-_.,:;?@[/|\\]^`=alert(\"220\")>",
+        "<<SCRIPT>alert(\"221\");//<</SCRIPT>",
+        "<IMG SRC=\"javascript:alert('222')\"",
+        "<iframe src=http://ha.ckers.org/scriptlet.html <",
+        "\\\";alert('223');//",
+        "<u oncopy=alert()> Copy me</u>",
+        "<plaintext>",
+        "http://a/%%30%30",
+        "</textarea><script>alert(225)</script>"
+      ]
+    },
+    {
+      "name": "SQL Injection",
+      "strings": [
+        "1;DROP TABLE users",
+        "1'; DROP TABLE users-- 1",
+        "' OR 1=1 -- 1",
+        "' OR '1'='1",
+        "'; EXEC sp_MSForEachTable 'DROP TABLE ?'; --",
+        " ",
+        "%",
+        "_"
+      ]
+    },
+    {
+      "name": "Server Code Injection",
+      "strings": [
+        "-",
+        "--",
+        "--version",
+        "--help",
+        "$USER",
+        "/dev/null; touch /tmp/blns.fail ; echo",
+        "`touch /tmp/blns.fail`",
+        "$(touch /tmp/blns.fail)",
+        "@{[system \"touch /tmp/blns.fail\"]}"
+      ]
+    },
+    {
+      "name": "Command Injection (Ruby)",
+      "strings": [
+        "eval(\"puts 'hello world'\")",
+        "System(\"ls -al /\")",
+        "`ls -al /`",
+        "Kernel.exec(\"ls -al /\")",
+        "Kernel.exit(1)",
+        "%x('ls -al /')"
+      ]
+    },
+    {
+      "name": "XXE Injection (XML)",
+      "strings": [
+        "<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?><!DOCTYPE foo [ <!ELEMENT foo ANY ><!ENTITY xxe SYSTEM \"file:///etc/passwd\" >]><foo>&xxe;</foo>"
+      ]
+    },
+    {
+      "name": "Unwanted Interpolation",
+      "strings": [
+        "$HOME",
+        "$ENV{'HOME'}",
+        "%d",
+        "%s%s%s%s%s",
+        "{0}",
+        "%*.*s",
+        "%@",
+        "%n",
+        "File:///"
+      ]
+    },
+    {
+      "name": "File Inclusion",
+      "strings": [
+        "../../../../../../../../../../../etc/passwd%00",
+        "../../../../../../../../../../../etc/hosts"
+      ]
+    },
+    {
+      "name": "Known CVEs and Vulnerabilities",
+      "strings": [
+        "() { 0; }; touch /tmp/blns.shellshock1.fail;",
+        "() { _; } >_[$($())] { touch /tmp/blns.shellshock2.fail; }",
+        "<<< %s(un='%s') = %u",
+        "+++ATH0"
+      ]
+    },
+    {
+      "name": "MSDOS/Windows Special Filenames",
+      "strings": [
+        "CON",
+        "PRN",
+        "AUX",
+        "CLOCK$",
+        "NUL",
+        "A:",
+        "ZZ:",
+        "COM1",
+        "LPT1",
+        "LPT2",
+        "LPT3",
+        "COM2",
+        "COM3",
+        "COM4"
+      ]
+    },
+    {
+      "name": "IRC specific strings",
+      "strings": ["DCC SEND STARTKEYLOGGER 0 0 0"]
+    },
+    {
+      "name": "Scunthorpe Problem",
+      "strings": [
+        "Scunthorpe General Hospital",
+        "Penistone Community Church",
+        "Lightwater Country Park",
+        "Jimmy Clitheroe",
+        "Horniman Museum",
+        "shitake mushrooms",
+        "RomansInSussex.co.uk",
+        "http://www.cum.qc.ca/",
+        "Craig Cockburn, Software Specialist",
+        "Linda Callahan",
+        "Dr. Herman I. Libshitz",
+        "magna cum laude",
+        "Super Bowl XXX",
+        "medieval erection of parapets",
+        "evaluate",
+        "mocha",
+        "expression",
+        "Arsenal canal",
+        "classic",
+        "Tyson Gay",
+        "Dick Van Dyke",
+        "basement"
+      ]
+    },
+    {
+      "name": "Terminal escape codes",
+      "strings": [
+        "Roses are \u001b[0;31mred\u001b[0m, violets are \u001b[0;34mblue. Hope you enjoy terminal hue",
+        "But now...\u001b[20Cfor my greatest trick...\u001b[8m",
+        "The quic\b\b\b\b\b\bk brown fo\u0007\u0007\u0007\u0007\u0007\u0007\u0007\u0007\u0007\u0007\u0007x... [Beeeep]"
+      ]
+    },
+    {
+      "name": "iOS Vulnerabilities",
+      "strings": ["Powerلُلُصّبُلُلصّبُررً ॣ ॣh ॣ ॣ冗", "🏳0🌈️", "జ్ఞ‌ా"]
+    },
+    {
+      "name": "Persian special characters",
+      "strings": ["گچپژ"]
+    },
+    {
+      "name": "jinja2 injection",
+      "strings": [
+        "{% print 'x' * 64 * 1024**3 %}",
+        "{{ \"\".__class__.__mro__[2].__subclasses__()[40](\"/etc/passwd\").read() }}"
+      ]
+    },
+    {
+      "name": "Added for this project (not from the list)",
+      "strings": [
+        "Jane\r\nBcc: victim@example.com",
+        "jane@example.com\r\nBcc: victim@example.com",
+        "A NUL \u0000 byte",
+        "A line separator",
+        "report‮fdp.exe",
+        "https://example.com/\r\nSet-Cookie: x=1",
+        "javascript:alert(1)",
+        "data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==",
+        "http://169.254.169.254/latest/meta-data/",
+        "file:///etc/passwd",
+        "<img src=x onerror=alert(1)",
+        "{{7*7}}",
+        "${7*7}",
+        "' OR '1'='1"
+      ]
+    }
+  ]
+}

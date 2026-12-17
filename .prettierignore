@@ -3,6 +3,7 @@ node_modules
 coverage
 playwright-report
 test-results
+docs/api
 pnpm-lock.yaml
 tests/sip
 voice

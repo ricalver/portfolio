@@ -1,6 +1,6 @@
 {
   "name": "portfolio",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "private": true,
   "description": "Portfolio site, browser SIP phone and sample Asterisk IVR, with the full test and CI/CD pipeline.",
   "packageManager": "pnpm@12.29.0",
@@ -10,6 +10,9 @@
   "type": "module",
   "scripts": {
     "dev": "pnpm --filter @portfolio/web dev",
+    "dev:docker": "docker compose -f compose.dev.yaml up -d",
+    "dev:docker:logs": "docker compose -f compose.dev.yaml logs -f web",
+    "dev:docker:down": "docker compose -f compose.dev.yaml down",
     "build": "pnpm -r build",
     "lint": "pnpm lint:js && pnpm lint:format && pnpm lint:md",
     "lint:js": "eslint . --max-warnings=0",
@@ -17,8 +20,12 @@
     "lint:md": "markdownlint-cli2",
     "format": "prettier --write .",
     "typecheck": "pnpm -r typecheck",
+    "docs:api": "typedoc",
     "test": "pnpm -r test",
     "test:coverage": "pnpm -r test:coverage",
+    "e2e": "pnpm --filter @portfolio/e2e exec playwright test",
+    "e2e:docker": "node scripts/e2e-docker.mjs",
+    "security": "pnpm --filter @portfolio/security exec playwright test",
     "py:lint": "uv run --project tests/sip ruff check tests/sip && uv run --project tests/sip ruff format --check tests/sip",
     "py:test": "uv run --project tests/sip pytest tests/sip",
     "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm build",
@@ -31,9 +38,11 @@
     "eslint": "^9.39.5",
     "eslint-config-next": "16.5.2",
     "eslint-config-prettier": "^10.1.8",
+    "eslint-plugin-tsdoc": "^0.5.4",
     "lefthook": "^2.3.3",
     "markdownlint-cli2": "^0.24.2",
     "prettier": "^3.10.3",
+    "typedoc": "^0.28.20",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.76.0"
   }

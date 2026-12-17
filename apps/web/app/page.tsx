@@ -1,13 +1,90 @@
+/**
+ * Route `/`, the one-page portfolio.
+ *
+ * @packageDocumentation
+ */
+
+import Image from 'next/image';
+import Link from 'next/link';
+import { CallFlow } from '@/components/CallFlow';
+import { ExperienceSection } from '@/components/ExperienceSection';
+import { ProjectsSection } from '@/components/ProjectsSection';
+import { ShareMenu } from '@/components/ShareMenu';
 import { site } from '@/lib/site';
 
+/** The "How I work" points, each backed by something from the resume. */
+const practices = [
+  {
+    title: 'Build the framework first',
+    body: 'At Aspect I designed the test framework for the Prophecy IVR platform and wired it into the build as an early warning. At StackPath I built the libraries that drove a 10,000-test CDN suite.',
+  },
+  {
+    title: 'Follow the bug down to the packet',
+    body: 'Logs, traces and packet captures settle arguments. I have chased defects through SIP, TLS, DNS and HTTP/2 with Wireshark, and written clients that misbehave on purpose.',
+  },
+  {
+    title: 'Keep the pipeline fast',
+    body: 'At Cisco I rebuilt the Webex SDK pipeline with parallel Jenkins and Docker stages and cut build times by more than half. A slow suite is a suite people skip.',
+  },
+  {
+    title: 'Grow the people around me',
+    body: 'I recruited and led a team of seven at Aspect, and mentored engineers at StackPath on QA methods, onboarding and their careers.',
+  },
+] as const;
+
+/**
+ * The home page: the hero with the call ladder, How I work, Experience and Projects.
+ * Every block below the hero is marked `data-reveal` for the scroll animation.
+ */
 export default function HomePage() {
   return (
-    <main className="placeholder">
-      <h1>Portfolio</h1>
-      <p>This site is under construction. The first version ships at milestone M1.</p>
-      <p>
-        <a href={site.repoUrl}>View the source on GitHub</a>
-      </p>
-    </main>
+    <>
+      <section className="hero shell" aria-labelledby="hero-title">
+        <div className="hero-copy">
+          <div className="portrait-wrap">
+            <Image
+              className="portrait"
+              src={site.photoUrl}
+              alt={`Photo of ${site.name}`}
+              width={112}
+              height={112}
+              priority
+            />
+            <ShareMenu />
+          </div>
+          <h1 id="hero-title">I test the systems that carry calls and content.</h1>
+          <p className="lede">
+            I am Richard Calvert, a senior QA automation engineer. For 14 years I have tested
+            real-time communications at Voxeo, Aspect and Cisco, and CDN edge services at StackPath.
+          </p>
+          <div className="actions">
+            <a href="#experience" className="button button-primary">
+              See my experience
+            </a>
+            <Link href="/contact" className="button button-secondary">
+              Send a message
+            </Link>
+          </div>
+        </div>
+        <CallFlow />
+      </section>
+
+      <section className="shell band section" aria-labelledby="practice-title">
+        <h2 id="practice-title" data-reveal>
+          How I work
+        </h2>
+        <dl className="practice-list">
+          {practices.map((item) => (
+            <div key={item.title} className="practice" data-reveal>
+              <dt>{item.title}</dt>
+              <dd>{item.body}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+
+      <ExperienceSection />
+      <ProjectsSection />
+    </>
   );
 }

@@ -1,8 +1,8 @@
 # Testing strategy
 
-Status: skeleton for M0. Each layer is filled in as it is built.
+Status: M1a. The frontend unit, UI end-to-end, accessibility and visual layers are built; the rest fill in as their milestones land.
 
-The test suite is the centrepiece of this repo. Each layer exists to catch a class of bug the layers below it cannot.
+The test suite is the centerpiece of this repo. Each layer exists to catch a class of bug the layers below it cannot.
 
 | Layer           | Tools                                  | Catches                                                    | Milestone |
 | --------------- | -------------------------------------- | ---------------------------------------------------------- | --------- |
@@ -19,6 +19,18 @@ The test suite is the centrepiece of this repo. Each layer exists to catch a cla
 | Security (SIP)  | SIP scans, malformed SIPp messages     | Token checks, flood limits, coturn lockdown, no exposure   | M3        |
 | Supply chain    | CodeQL, Trivy, gitleaks, dep review    | Known CVEs, leaked secrets, risky dependencies             | M3        |
 | Performance     | Lighthouse CI, k6, SIPp load           | Page budgets, concurrent call capacity                     | M4        |
+
+## What M1a covers
+
+| Layer         | Where                                 | What it checks                                                                                                |
+| ------------- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Unit          | `apps/web/**/*.test.ts(x)`            | Contact schema limits and trimming, server action paths, form focus and errors, resume data                   |
+| UI end to end | `tests/e2e/site`, `tests/e2e/contact` | Titles, one h1, repo links in header and footer, navigation, 404, skip link, form with and without JavaScript |
+| Privacy       | `tests/e2e/site/privacy.spec.ts`      | No email address, phone number, `mailto:` or `tel:` link on any page                                          |
+| Accessibility | `tests/e2e/a11y`                      | axe, WCAG 2.2 AA tags, zero serious or critical violations, light and dark, form error state                  |
+| Visual        | `tests/e2e/visual`                    | Full-page screenshots of every page, light and dark, desktop and phone                                        |
+
+Functional specs run on Chromium, Firefox, WebKit, a Pixel 7 and an iPhone 15. Visual specs run on Linux only, in the official Playwright image, so baselines match between CI and `pnpm e2e:docker`.
 
 ## Rules
 

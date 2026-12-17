@@ -17,7 +17,7 @@ This is a personal portfolio, but it is run like a team repo so the process is v
 
 ## Tests
 
-- Add or update tests with every behaviour change; a bug fix needs a test that failed before the fix.
+- Add or update tests with every behavior change; a bug fix needs a test that failed before the fix.
 - Never skip or weaken a failing test to get a green build.
 - See [docs/testing-strategy.md](docs/testing-strategy.md) for which layer a test belongs in.
 

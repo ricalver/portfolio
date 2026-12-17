@@ -1,0 +1,36 @@
+# TLS for the DMZ host. Cloudflare proxies every request (SSL mode Full (strict)), and Caddy
+# serves the Cloudflare Origin CA certificate that deploy.sh copies from Parameter Store.
+# See docs/adr/0014-proxy-the-site-through-cloudflare-with-an-origin-certificate.md.
+{
+	admin off
+	# Certificates are manual: no ACME, and no port 80 redirect listener.
+	auto_https off
+	servers {
+		# Trust the client address Cloudflare sends, but only from Cloudflare's ranges.
+		# Same list as the CloudflarePrefixList in deploy/aws/portfolio.yaml.
+		trusted_proxies static 173.245.48.0/20 103.21.244.0/22 103.22.200.0/22 103.31.4.0/22 141.101.64.0/18 108.162.192.0/18 190.93.240.0/20 188.114.96.0/20 197.234.240.0/22 198.41.128.0/17 162.158.0.0/15 104.16.0.0/13 104.24.0.0/14 172.64.0.0/13 131.0.72.0/22
+		client_ip_headers CF-Connecting-IP
+		# Only 443/TCP is open, so do not advertise HTTP/3.
+		protocols h1 h2
+	}
+}
+
+(origin_tls) {
+	tls /certs/origin.pem /certs/origin.key
+}
+
+https://www.rcalvert.dev:443 {
+	import origin_tls
+	# Cloudflare's redirect rule normally handles this first.
+	redir https://rcalvert.dev{uri} permanent
+}
+
+https://rcalvert.dev:443 {
+	import origin_tls
+	encode zstd gzip
+	reverse_proxy web:3000
+	log {
+		output stdout
+		format json
+	}
+}

@@ -1,0 +1,263 @@
+/**
+ * Navigation `@smoke`: titles, one h1 per page, repo, profile and legal links and the CI
+ * badge in the footer,
+ * header links to home page sections, old addresses, smooth scrolling, the skip link
+ * and the 404 page.
+ *
+ * Variations: every test runs in all five functional projects (desktop Chromium, Firefox and
+ * WebKit; Pixel 7 and iPhone 15 emulation).
+ * The first test repeats for every page in `sitePages` (home, contact, terms and privacy), and the old-address
+ * test for every home page section. The `@smoke` tag means this file can also run against the
+ * live site: `BASE_URL=https://rcalvert.dev pnpm e2e --grep @smoke`.
+ *
+ * @packageDocumentation
+ */
+
+import {
+  expect,
+  githubUrl,
+  homeSections,
+  linkedinUrl,
+  repoUrl,
+  sitePages,
+  test,
+} from '../fixtures';
+
+test.describe('site navigation @smoke', () => {
+  for (const sitePage of sitePages) {
+    /**
+     * Steps (once per page):
+     * 1. Open the page.
+     * 2. Check the browser tab title and that there is exactly one h1 with the right text.
+     * 3. Check the header has no "Source on GitHub" link and the footer's points at the repo.
+     * 4. Check the footer's GitHub profile and LinkedIn links.
+     */
+    test(`${sitePage.name} has its title, one h1, the repo link in the footer only, and profile links`, async ({
+      page,
+    }) => {
+      await page.goto(sitePage.path);
+
+      await expect(page).toHaveTitle(sitePage.title);
+      await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(sitePage.heading);
+
+      const header = page.getByRole('banner');
+      const footer = page.getByRole('contentinfo');
+      await expect(header.getByRole('link', { name: 'Source on GitHub' })).toHaveCount(0);
+      await expect(footer.getByRole('link', { name: 'Source on GitHub' })).toHaveAttribute(
+        'href',
+        repoUrl,
+      );
+      await expect(footer.getByRole('link', { name: 'GitHub profile' })).toHaveAttribute(
+        'href',
+        githubUrl,
+      );
+      await expect(footer.getByRole('link', { name: 'LinkedIn' })).toHaveAttribute(
+        'href',
+        linkedinUrl,
+      );
+    });
+  }
+
+  /**
+   * Steps:
+   * 1. Open the home page.
+   * 2. In the footer, click "terms of use": check the Terms of use page opens.
+   * 3. Back in the footer, click "privacy notice": check the Privacy notice page opens.
+   */
+  test('the footer links the terms of use and privacy notice', async ({ page }) => {
+    await page.goto('/');
+    const footer = page.getByRole('contentinfo');
+
+    await footer.getByRole('link', { name: 'terms of use' }).click();
+    await expect(page).toHaveURL('/terms');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Terms of use');
+
+    await footer.getByRole('link', { name: 'privacy notice' }).click();
+    await expect(page).toHaveURL('/privacy');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Privacy notice');
+  });
+
+  /**
+   * Steps:
+   * 1. Open the home page (the `stubBadge` fixture answers the badge request).
+   * 2. Check the footer's CI badge is served by the site, has loaded, and links to the
+   *    workflow's runs on GitHub.
+   */
+  test('the footer shows the CI badge from the site, linked to the CI runs', async ({ page }) => {
+    await page.goto('/');
+    const badge = page.getByRole('contentinfo').getByRole('img', { name: 'CI build status' });
+
+    await expect(badge).toHaveAttribute('src', '/badges/ci.svg');
+    await expect.poll(() => badge.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(90);
+    await expect(page.getByRole('link', { name: 'CI build status' })).toHaveAttribute(
+      'href',
+      `${repoUrl}/actions/workflows/ci.yml`,
+    );
+  });
+
+  /**
+   * Steps:
+   * 1. Open /contact.
+   * 2. For each home page section: click its link in the main navigation, check the address
+   *    becomes `/#section`, and check the section's heading is on screen.
+   */
+  test('header links scroll to each home page section', async ({ page }) => {
+    await page.goto('/contact');
+    const mainNav = page.getByRole('navigation', { name: 'Main' });
+
+    for (const section of homeSections) {
+      await mainNav.getByRole('link', { name: section.link, exact: true }).click();
+      await expect(page).toHaveURL(`/#${section.id}`);
+      await expect(
+        page.getByRole('heading', { level: 2, name: section.heading, exact: true }),
+      ).toBeInViewport();
+    }
+  });
+
+  /**
+   * Steps:
+   * 1. Open the home page and scroll down to the footer.
+   * 2. Check the header is still on screen, pinned to the top of the window.
+   */
+  test('the header stays at the top while scrolling', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('contentinfo').scrollIntoViewIfNeeded();
+    await expect(page.getByRole('contentinfo')).toBeInViewport();
+
+    const header = page.getByRole('banner');
+    await expect(header).toBeInViewport();
+    await expect.poll(async () => (await header.boundingBox())?.y).toBe(0);
+  });
+
+  /**
+   * Steps:
+   * 1. Turn on reduced motion (no smooth scrolling) and open /contact.
+   * 2. For each home page section: click its link in the main navigation and check the
+   *    section starts below the sticky header, not underneath it.
+   */
+  test('section links land below the sticky header', async ({ page }) => {
+    // Reduced motion turns smooth scrolling off, so the jump is instant: mid-way through a
+    // smooth scroll the section would still be lower down and pass for the wrong reason.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/contact');
+    const header = page.getByRole('banner');
+    const mainNav = page.getByRole('navigation', { name: 'Main' });
+
+    for (const section of homeSections) {
+      await mainNav.getByRole('link', { name: section.link, exact: true }).click();
+      await expect(page).toHaveURL(`/#${section.id}`);
+      // The section itself, the jump target, must start below the header: its heading sits
+      // a little lower, so checking the heading alone would pass even with no allowance.
+      const target = page.locator(`#${section.id}`);
+      await expect
+        .poll(async () => {
+          const [h, t] = await Promise.all([header.boundingBox(), target.boundingBox()]);
+          return h && t ? t.y - (h.y + h.height) : -1;
+        })
+        .toBeGreaterThanOrEqual(0);
+    }
+  });
+
+  /**
+   * Steps:
+   * 1. Open the home page and check no navigation link is marked as the current page.
+   * 2. Click Contact and check that link now has `aria-current="page"`.
+   * 3. Click the site name to go home and check the mark is gone again.
+   */
+  test('Contact is marked as the current page only on /contact', async ({ page }) => {
+    const mainNav = page.getByRole('navigation', { name: 'Main' });
+    await page.goto('/');
+    await expect(mainNav.locator('[aria-current="page"]')).toHaveCount(0);
+
+    await mainNav.getByRole('link', { name: 'Contact' }).click();
+    await expect(page).toHaveURL('/contact');
+    await expect(mainNav.getByRole('link', { name: 'Contact' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+
+    await page.getByRole('link', { name: 'Richard Calvert' }).click();
+    await expect(page).toHaveURL('/');
+    await expect(mainNav.locator('[aria-current="page"]')).toHaveCount(0);
+  });
+
+  for (const section of homeSections) {
+    /**
+     * Steps (once per section):
+     * 1. Open the old address, such as /experience, from before the sections moved home.
+     * 2. Check it redirects to `/#experience` and the section heading is on screen.
+     *
+     * Opening an address with a #section must jump there, not smooth-scroll: WebKit could
+     * stop a smooth scroll part way while the page loaded, which made this test flaky.
+     */
+    test(`the old /${section.id} address lands on its section`, async ({ page }) => {
+      await page.goto(`/${section.id}`);
+      await expect(page).toHaveURL(`/#${section.id}`);
+      await expect(
+        page.getByRole('heading', { level: 2, name: section.heading, exact: true }),
+      ).toBeInViewport();
+    });
+  }
+
+  /**
+   * Steps:
+   * 1. Open /contact and press Tab once.
+   * 2. Check the "Skip to content" link has focus, then press Enter.
+   * 3. Check focus moved to the main content.
+   *
+   * Skipped on phones (no Tab key) and in WebKit, which does not Tab to links by default.
+   */
+  test('skip link moves focus to the main content', async ({ page, browserName, isMobile }) => {
+    test.skip(isMobile, 'Skip links are a keyboard feature; phones have no Tab key.');
+    // WebKit on macOS skips links on Tab unless the user turns on full keyboard access; the
+    // Playwright WebKit build follows that default on every platform.
+    test.skip(browserName === 'webkit', 'WebKit does not Tab to links by default.');
+
+    await page.goto('/contact');
+    await page.keyboard.press('Tab');
+    const skip = page.getByRole('link', { name: 'Skip to content' });
+    await expect(skip).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('main')).toBeFocused();
+  });
+
+  /**
+   * Steps:
+   * 1. Open the home page with motion allowed.
+   * 2. Check `scroll-behavior` on <html> is `auto`, so an address with a #section jumps there.
+   * 3. Click the page and check it becomes `smooth`, for in-page links from then on.
+   */
+  test('smooth scrolling waits for the first click or key press', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.goto('/');
+    const scrollBehavior = () =>
+      page.evaluate(() => getComputedStyle(document.documentElement).scrollBehavior);
+
+    await test.step('instant while the page loads', async () => {
+      expect(await scrollBehavior()).toBe('auto');
+    });
+    await test.step('smooth after the visitor clicks', async () => {
+      await page.getByRole('heading', { level: 1 }).click();
+      await expect.poll(scrollBehavior).toBe('smooth');
+    });
+  });
+});
+
+test.describe('not found page @smoke', () => {
+  // The browser logs the 404 response itself as a console error; that one is expected.
+  test.use({ allowedConsoleErrors: [/status of 404/] });
+
+  /**
+   * Steps:
+   * 1. Open an address that does not exist and check the response status is 404.
+   * 2. Check the 404 heading, click "Go to the home page" and check it lands on /.
+   */
+  test('an unknown address shows a 404 page with a way back', async ({ page }) => {
+    const response = await page.goto('/no-such-page');
+    expect(response?.status()).toBe(404);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('404 Not Found');
+    await page.getByRole('link', { name: 'Go to the home page' }).click();
+    await expect(page).toHaveURL('/');
+  });
+});

@@ -17,5 +17,5 @@ These add to the upstream guidelines and win where the two differ.
 - **Call demo:** connection and call state are announced to screen readers (`aria-live="polite"`). The dial pad works from the keyboard. Mute and hang up are real buttons with accessible names.
 - **Accessibility gate:** every page must pass `@axe-core/playwright` with zero serious or critical violations.
 - **Motion:** respect `prefers-reduced-motion`.
-- **Colour:** support light and dark via `color-scheme`; never rely on colour alone to show state.
+- **Color:** support light and dark via `color-scheme`; never rely on color alone to show state.
 - **Links:** the repo link appears in the header and footer of every page.

@@ -1,20 +1,73 @@
+/**
+ * Root layout shared by every route.
+ *
+ * @packageDocumentation
+ */
+
 import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
+import '@fontsource-variable/schibsted-grotesk';
+import '@fontsource/ibm-plex-mono/500.css';
 import './globals.css';
+import { SiteFooter } from '@/components/SiteFooter';
+import { RevealOnScroll } from '@/components/RevealOnScroll';
+import { SiteHeader } from '@/components/SiteHeader';
+import { SmoothScrollAfterInput } from '@/components/SmoothScrollAfterInput';
+import { site } from '@/lib/site';
 
+/**
+ * Shown only when JavaScript is off: stands every scroll reveal block up, since no script
+ * will. This replaces an inline script that marked <html> when JavaScript was on; React does
+ * not run `<script>` elements it renders and warns about them.
+ */
+const noScriptStyle =
+  '<style>[data-reveal] { opacity: 1 !important; transform: none !important; }</style>';
+
+/** Default title, title template and description for every page. */
 export const metadata: Metadata = {
-  title: 'Richard | QA and test automation',
-  description: 'Portfolio, test automation showcase and a live SIP demo.',
+  metadataBase: new URL(`https://${site.domain}`),
+  title: {
+    default: `${site.name}, QA automation engineer`,
+    template: `%s | ${site.name}`,
+  },
+  description:
+    'Senior QA automation engineer with 14 years testing SIP, WebRTC, IVR and CDN platforms. Portfolio, experience and a public test suite.',
 };
 
+/** Color scheme support and the browser UI color for light and dark mode. */
 export const viewport: Viewport = {
   colorScheme: 'light dark',
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#ffffff' },
+    { media: '(prefers-color-scheme: dark)', color: '#141e29' },
+  ],
 };
 
+/**
+ * The shell around every page: skip link, header, main content, footer and the scroll reveal.
+ *
+ * @param props - `children` is the page being rendered.
+ */
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   return (
-    <html lang="en">
-      <body>{children}</body>
+    // RevealOnScroll and SmoothScrollAfterInput add classes to <html> after hydration;
+    // suppressHydrationWarning covers them.
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        <noscript dangerouslySetInnerHTML={{ __html: noScriptStyle }} />
+      </head>
+      <body>
+        <a href="#main" className="skip-link">
+          Skip to content
+        </a>
+        <SiteHeader />
+        <main id="main" tabIndex={-1}>
+          {children}
+        </main>
+        <SiteFooter />
+        <RevealOnScroll />
+        <SmoothScrollAfterInput />
+      </body>
     </html>
   );
 }

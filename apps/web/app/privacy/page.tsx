@@ -1,0 +1,103 @@
+/**
+ * Route `/privacy`: the privacy notice.
+ *
+ * @remarks
+ * A plain-language draft written for this site, not legal advice. It describes the site as
+ * designed: contact messages are emailed to the owner once delivery is switched on (M1b), and
+ * the retention periods below must be configured to match when the site is hosted (M1c).
+ * Update this page before adding analytics or anything else that collects data.
+ *
+ * @packageDocumentation
+ */
+
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { legalUpdated } from '@/lib/legal';
+import { site } from '@/lib/site';
+
+/** Page title and description for search results and link previews. */
+export const metadata: Metadata = {
+  title: 'Privacy notice',
+  description: `What ${site.domain} collects, why, and for how long.`,
+};
+
+/** The privacy notice, in plain language. */
+export default function PrivacyPage() {
+  return (
+    <div className="shell page legal-page">
+      <header className="page-header">
+        <h1>Privacy notice</h1>
+        <p className="lede">
+          The short version: no cookies, no analytics, no tracking. The only personal details this
+          site collects are the ones you type into the contact form, and they are used only to reply
+          to you.
+        </p>
+        <p className="legal-updated">
+          Last updated <time dateTime={legalUpdated.iso}>{legalUpdated.label}</time>
+        </p>
+      </header>
+      <div className="prose">
+        <h2>Who is responsible</h2>
+        <p>
+          I, {site.name}, run {site.domain} and decide how the information below is used. You can
+          reach me through the <Link href="/contact">contact form</Link>.
+        </p>
+
+        <h2>What the contact form collects</h2>
+        <p>
+          When you send a message, the site receives your name, your email address, the job posting
+          link if you add one, and your message. It checks them and emails them to me, so I can read
+          your message and reply to the address you gave. They are not used for anything else, not
+          added to any mailing list, and not sold or shared.
+        </p>
+        <p>
+          Messages are kept in my mailbox for as long as the conversation is useful, and deleted on
+          request.
+        </p>
+
+        <h2>What the server records</h2>
+        <p>
+          Like most web servers, this site&rsquo;s server keeps a short log of requests: your IP
+          address, the page asked for, the time, and your browser&rsquo;s name. The log is used only
+          to keep the site running and to stop abuse, such as a flood of form posts, and is deleted
+          after 30 days.
+        </p>
+
+        <h2>What stays in your browser</h2>
+        <p>
+          If you pick colors or switch between light and dark mode, your choice is saved in your
+          browser&rsquo;s local storage so it is still there next time. It never leaves your device,
+          and clearing your browser&rsquo;s site data removes it. The site sets no cookies.
+        </p>
+
+        <h2>Other services</h2>
+        <ul>
+          <li>
+            The profile photo and the build status badge come from GitHub, but the site&rsquo;s
+            server fetches them, so your browser does not contact GitHub to show them.
+          </li>
+          <li>
+            The share buttons and the links to GitHub and LinkedIn are ordinary links. Nothing is
+            sent to those sites unless you click one, and then their own privacy policies apply.
+          </li>
+          <li>
+            Contact messages are sent as email through Amazon Web Services, which hosts the site.
+          </li>
+        </ul>
+
+        <h2>Your choices</h2>
+        <p>
+          You can ask what information about you is held, ask for it to be corrected or deleted, or
+          object to its use, through the <Link href="/contact">contact form</Link>. Depending on
+          where you live, you may also be able to complain to your data protection authority.
+        </p>
+
+        <h2>Changes</h2>
+        <p>
+          This notice will be updated before the site starts collecting anything new, such as
+          visitor analytics. The date at the top shows when it last changed.
+        </p>
+      </div>
+    </div>
+  );
+}

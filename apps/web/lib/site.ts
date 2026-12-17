@@ -1,4 +1,37 @@
-// Single source for public links. The repo URL is provisional until the GitHub repo is created.
+/**
+ * Site-wide identity, links and navigation.
+ *
+ * @packageDocumentation
+ */
+
+/**
+ * The owner's public identity and links, used by the header, footer and metadata.
+ *
+ * @remarks
+ * Privacy rule (CLAUDE.md): no email address or phone number belongs here or anywhere else.
+ * Visitors reach the owner through the contact form.
+ */
 export const site = {
+  name: 'Richard Calvert',
+  role: 'Senior QA automation engineer',
+  domain: 'rcalvert.dev',
   repoUrl: 'https://github.com/ricalver/portfolio',
+  githubUrl: 'https://github.com/ricalver',
+  linkedinUrl: 'https://www.linkedin.com/in/richard-calvert-qa/',
+  /**
+   * The GitHub profile photo, by account id so a username change cannot break it. GitHub
+   * serves the current photo at this address, so changing it on GitHub updates the site.
+   * LinkedIn photo URLs expire and LinkedIn's terms forbid fetching them automatically.
+   */
+  photoUrl: 'https://avatars.githubusercontent.com/u/26770808?s=480',
 } as const;
+
+/**
+ * Main navigation, in display order. Experience and Projects are sections of the home page,
+ * so their links carry a fragment; Contact is a page of its own.
+ */
+export const nav = [
+  { href: '/#experience', label: 'Experience' },
+  { href: '/#projects', label: 'Projects' },
+  { href: '/contact', label: 'Contact' },
+] as const;

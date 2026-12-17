@@ -1,0 +1,11 @@
+/*
+  Applied only while a visual test takes its screenshot. A full-page screenshot stretches the
+  window to the page's height, so the fixed backdrop layers already cover the whole page; as
+  absolute layers over the body they look the same but are drawn once with the page. Left
+  fixed, Chromium redraws them between frames and the edges of the form fields move by a
+  pixel, so two screenshots in a row never match.
+*/
+body::before,
+body::after {
+  position: absolute;
+}

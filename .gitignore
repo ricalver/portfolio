@@ -10,11 +10,16 @@ build/
 *.tsbuildinfo
 next-env.d.ts
 
+# Generated API docs (pnpm docs:api)
+docs/api/
+
 # Tests and reports
 coverage/
 playwright-report/
 test-results/
 blob-report/
+# On-disk API test logs (API_LOG_FILE=1)
+logs/
 .pytest_cache/
 .ruff_cache/
 __pycache__/

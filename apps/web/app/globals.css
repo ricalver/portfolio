@@ -1,15 +1,1421 @@
+/*
+  Design tokens. Cool "signal" palette taken from protocol traces:
+  requests and final responses are solid teal, provisional responses dashed amber.
+*/
 :root {
   color-scheme: light dark;
-  font-family: system-ui, sans-serif;
-  line-height: 1.5;
+
+  /* The page background: a radial gradient from --paper at the top to --paper-edge. */
+  --paper: #ffffff;
+  --paper-edge: #e4eaf2;
+  /* The glow's center on the window and its size (1 = as drawn); the background panel sets them. */
+  --glow-x: 10%;
+  --glow-y: 30%;
+  --glow-size: 1;
+  --surface: #ffffff;
+  --ink: #16202c;
+  --muted: #4a5767;
+  --rule: #cbd4df;
+  --signal: #0a6b75;
+  --signal-strong: #06525a;
+  --signal-wash: #e1f0f1;
+  --provisional: #8a5700;
+  --danger: #b0262a;
+
+  --font-sans: 'Schibsted Grotesk Variable', system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+
+  --step--1: 0.875rem;
+  --step-0: 1.0625rem;
+  --step-1: 1.3125rem;
+  --step-2: 1.75rem;
+  --step-3: clamp(2.25rem, 1.4rem + 3.6vw, 3.75rem);
+
+  --space-1: 0.5rem;
+  --space-2: 1rem;
+  --space-3: 1.5rem;
+  --space-4: 2.5rem;
+  --space-5: 4rem;
+
+  --shell: 72rem;
+  --measure: 40rem;
+  --radius: 6px;
+
+  /* Scroll reveal: how far back each block lies before it stands (90deg would be flat).
+     The angle follows the scroll position, so there is no duration to set. */
+  --reveal-tilt: 40deg;
+  /* Where it starts rising: the line, measured down from the top of the window, that the
+     block's top edge crosses. 100% is the bottom of the window. */
+  --reveal-start: 85%;
+  /* Where it is upright: the line the block's bottom edge has reached. Lower it (say 80%)
+     to finish rising further up the screen; it should not be more than --reveal-start. */
+  --reveal-end: 85%;
+
+  /* Experience timeline: the break in the line just above each employer's circle. */
+  --timeline-gap: 12px;
+
+  /* Height of the sticky header, so in-page jumps land below it. Two rows on narrow screens. */
+  --header-height: 4rem; /* Replaced with the measured height once the page runs. */
+
+  /* Company boxes on the timeline: the backdrop's center color, picked or not. Their text
+     colors are the page's unless the center needs its own (the dark design, or a pick). */
+  --card: var(--paper);
+  --card-ink: var(--ink);
+  --card-muted: var(--muted);
+  --card-rule: var(--rule);
+  --card-signal: var(--signal);
+  --card-signal-strong: var(--signal-strong);
+  --card-provisional: var(--provisional);
+  --card-danger: var(--danger);
+  --card-radius: 16px;
+  --card-pad: var(--space-3);
+}
+
+/* Dark palette: from the system setting, unless the header toggle chose light. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --paper: #6887a6;
+    --paper-edge: #242d36;
+    --surface: #141e29;
+    --ink: #e3eaf2;
+    --muted: #a2b0bf;
+    --rule: #2b3847;
+    --signal: #5ec6cf;
+    --signal-strong: #8adbe1;
+    --signal-wash: #12303a;
+    --provisional: #e9b250;
+    --danger: #ff8a85;
+    /* The center is a mid blue that dark text reads better on: the boxes, painted with it,
+       get the light palette's text, moved towards black until it reaches 4.5:1. */
+    --card-ink: #141d28;
+    --card-muted: #191d23;
+    --card-rule: #cbd4df;
+    --card-signal: #032023;
+    --card-signal-strong: #022023;
+    --card-provisional: #291a00;
+    --card-danger: #390c0e;
+  }
+}
+
+/* Dark palette chosen with the header toggle. Keep in step with the block above. */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --paper: #6887a6;
+  --paper-edge: #242d36;
+  --surface: #141e29;
+  --ink: #e3eaf2;
+  --muted: #a2b0bf;
+  --rule: #2b3847;
+  --signal: #5ec6cf;
+  --signal-strong: #8adbe1;
+  --signal-wash: #12303a;
+  --provisional: #e9b250;
+  --danger: #ff8a85;
+  /* The center is a mid blue that dark text reads better on: the boxes, painted with it,
+     get the light palette's text, moved towards black until it reaches 4.5:1. */
+  --card-ink: #141d28;
+  --card-muted: #191d23;
+  --card-rule: #cbd4df;
+  --card-signal: #032023;
+  --card-signal-strong: #022023;
+  --card-provisional: #291a00;
+  --card-danger: #390c0e;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  /* Jumps to a #section stop below the sticky header instead of under it. */
+  scroll-padding-top: var(--header-height);
+}
+
+/*
+  Smooth scrolling for in-page links, switched on at the first click, tap or key press.
+  Not on from the start: opening an address with a #section should jump straight there, and
+  WebKit can stop a smooth scroll part way when the page is still loading.
+*/
+@media (prefers-reduced-motion: no-preference) {
+  html.smooth-scroll {
+    scroll-behavior: smooth;
+  }
+}
+
+/*
+  The backdrop: a soft radial glow of --paper from the top of the window, fading to
+  --paper-edge, with faint grid lines that fade out away from the glow. Both are fixed
+  layers behind the page, so they stay put while the page scrolls (background-attachment:
+  fixed is ignored on iOS). The grid takes its color from the text, so it suits any
+  picked background.
+*/
+html {
+  /* The backdrop's gradient, also drawn in the background panel: it centers on --glow-x and
+     --glow-y and grows with --glow-size. */
+  --glow: radial-gradient(
+    ellipse calc(110% * var(--glow-size)) calc(80% * var(--glow-size)) at var(--glow-x)
+      var(--glow-y),
+    var(--paper) 0%,
+    color-mix(in srgb, var(--paper) 45%, var(--paper-edge)) 45%,
+    var(--paper-edge) 100%
+  );
+  background: var(--paper-edge);
 }
 
 body {
+  --grid-line: color-mix(in srgb, var(--ink) 7%, transparent);
+  --grid-size: 56px;
+  position: relative;
+  isolation: isolate;
+  margin: 0;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--step-0);
+  line-height: 1.55;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+body::before,
+body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+
+body::before {
+  background: var(--glow);
+}
+
+body::after {
+  background-image:
+    linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+  background-size: var(--grid-size) var(--grid-size);
+  background-position: center top;
+  mask-image: radial-gradient(
+    ellipse calc(90% * var(--glow-size)) calc(70% * var(--glow-size)) at var(--glow-x) var(--glow-y),
+    #000 30%,
+    transparent 100%
+  );
+}
+
+main {
+  flex: 1;
+  outline: none;
+  /* Tilted reveal blocks are drawn in perspective, and WebKit counts their projected size as
+     page width, which let phones scroll sideways. Clip it (clip, unlike hidden, adds no
+     scroll container, so nothing else changes). */
+  overflow-x: clip;
+}
+
+h1,
+h2,
+h3 {
+  line-height: 1.15;
+  text-wrap: balance;
+  scroll-margin-top: var(--space-3);
+}
+
+h1 {
+  font-size: var(--step-3);
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  margin: 0 0 var(--space-3);
+}
+
+h2 {
+  font-size: var(--step-2);
+  font-weight: 750;
+  letter-spacing: -0.015em;
+  margin: 0 0 var(--space-3);
+}
+
+h3 {
+  font-size: var(--step-1);
+  font-weight: 650;
+  margin: 0 0 var(--space-1);
+}
+
+p {
+  margin: 0 0 var(--space-2);
+  text-wrap: pretty;
+}
+
+a {
+  color: var(--signal);
+  text-underline-offset: 0.18em;
+  text-decoration-thickness: 1px;
+}
+
+a:hover {
+  color: var(--signal-strong);
+  text-decoration-thickness: 2px;
+}
+
+:focus-visible {
+  outline: 3px solid var(--signal);
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+
+.shell {
+  width: 100%;
+  max-width: var(--shell);
+  margin-inline: auto;
+  padding-inline: max(1.25rem, env(safe-area-inset-left)) max(1.25rem, env(safe-area-inset-right));
+}
+
+.skip-link {
+  position: absolute;
+  left: var(--space-2);
+  top: -4rem;
+  z-index: 10;
+  padding: var(--space-1) var(--space-2);
+  background: var(--ink);
+  color: var(--paper-edge);
+  border-radius: var(--radius);
+}
+
+.skip-link:focus {
+  top: var(--space-2);
+}
+
+/* Header and footer */
+
+/*
+  The header stays at the top while the page scrolls. It sits on the surface color with a
+  band of the signal color along its bottom edge and a soft shadow, so it reads as a bar
+  above the page rather than part of it.
+*/
+.site-header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: var(--surface);
+  border-bottom: 3px solid var(--signal);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.12);
+}
+
+.header-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: 'mark nav tools';
+  align-items: center;
+  gap: 0 var(--space-4);
+  padding-block: var(--space-1);
+}
+
+.wordmark {
+  grid-area: mark;
+}
+
+.site-nav {
+  grid-area: nav;
+}
+
+.header-tools {
+  grid-area: tools;
+}
+
+.wordmark {
+  color: var(--ink);
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  text-decoration: none;
+  font-size: var(--step-1);
+}
+
+.nav-list,
+.footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nav-list a,
+.footer-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.nav-list a:hover,
+.footer-links a:hover {
+  color: var(--signal-strong);
+  text-decoration: underline;
+}
+
+.nav-list a[aria-current='page'] {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-decoration-color: var(--signal);
+  font-weight: 650;
+}
+
+.site-footer {
+  margin-top: var(--space-5);
+  border-top: 1px solid var(--rule);
+  color: var(--muted);
+  font-size: var(--step--1);
+}
+
+.footer-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  padding-block: var(--space-3) var(--space-2);
+}
+
+.footer-repo {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.footer-repo a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  color: var(--ink);
+}
+
+.footer-repo-link:hover {
+  color: var(--signal-strong);
+}
+
+.footer-badge img {
+  display: block;
+  height: 20px;
+  width: auto;
+}
+
+.footer-legal {
+  padding-block: 0 max(var(--space-3), env(safe-area-inset-bottom));
+}
+
+.footer-legal p {
+  margin: 0;
+  max-width: var(--measure);
+}
+
+.footer-legal a {
+  color: inherit;
+}
+
+.footer-legal a:hover {
+  color: var(--signal-strong);
+}
+
+/* Shared blocks */
+
+.page {
+  padding-block: var(--space-5) 0;
+}
+
+.page-header {
+  max-width: var(--measure);
+  margin-bottom: var(--space-4);
+}
+
+.lede {
+  font-size: var(--step-1);
+  color: var(--muted);
+  max-width: var(--measure);
+}
+
+.band {
+  padding-block: var(--space-5) 0;
+}
+
+.prose {
+  max-width: var(--measure);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin-top: var(--space-3);
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0.55rem 1.15rem;
+  border-radius: var(--radius);
+  border: 1.5px solid var(--signal);
+  font: inherit;
+  font-weight: 650;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease,
+    border-color 120ms ease;
+}
+
+/* Text knocked out of a filled button takes the edge color: the page's palette is worked out
+   against the edge, so it is the color guaranteed to stand out from --signal. */
+.button-primary {
+  background: var(--signal);
+  color: var(--paper-edge);
+}
+
+.button-primary:hover {
+  background: var(--signal-strong);
+  border-color: var(--signal-strong);
+  color: var(--paper-edge);
+  text-decoration: none;
+}
+
+.button-primary:disabled {
+  cursor: progress;
+  opacity: 0.75;
+}
+
+.button-secondary {
+  background: transparent;
+  color: var(--signal);
+}
+
+.button-secondary:hover {
+  background: var(--signal-wash);
+  color: var(--signal-strong);
+  text-decoration: none;
+}
+
+.text-link {
+  font-weight: 600;
+}
+
+/* Home */
+
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+  align-items: center;
+  gap: var(--space-4);
+  padding-block: var(--space-5) var(--space-4);
+}
+
+.hero h1 {
+  max-width: 13ch;
+}
+
+/* The photo and its share button, pinned to the photo's bottom-right edge. */
+.portrait-wrap {
+  position: relative;
+  width: 7rem;
+  margin-bottom: var(--space-3);
+}
+
+/* The profile photo: a circle with a thin signal-colored ring, set above the headline. */
+.portrait {
+  display: block;
+  width: 7rem;
+  height: 7rem;
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--signal-wash);
+  box-shadow:
+    0 0 0 3px var(--paper),
+    0 0 0 5px var(--signal);
+}
+
+.share {
+  position: absolute;
+  right: -0.25rem;
+  bottom: -0.25rem;
+}
+
+.share-button,
+.swatch-button {
+  display: grid;
+  place-items: center;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.share-button {
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 50%;
+  color: var(--paper-edge);
+  background: var(--signal);
+  box-shadow: 0 0 0 3px var(--paper);
+}
+
+/* A 44px tap target around the 36px button. */
+.share-button::after,
+.swatch-button::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+}
+
+.share-button svg {
+  fill: currentColor;
+  stroke: currentColor;
+  stroke-width: 2;
+}
+
+.share-button:hover {
+  background: var(--signal-strong);
+}
+
+.share-panel,
+.color-panel {
+  position: absolute;
+  z-index: 10;
+  top: calc(100% + 0.5rem);
+  padding: var(--space-2);
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.18);
+}
+
+.share-panel {
+  left: 0;
+  width: max-content;
+}
+
+.share-list {
+  display: flex;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.share-list button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+}
+
+.share-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-top: var(--space-1);
+}
+
+.share-text-button {
+  min-height: 44px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--step--1);
+  cursor: pointer;
+}
+
+.share-status:empty {
+  display: none;
+}
+
+.share-status {
+  margin: var(--space-1) 0 0;
+  color: var(--muted);
+  font-size: var(--step--1);
+}
+
+/* Header color pickers */
+
+.color-pickers {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.color-picker {
+  position: relative;
+}
+
+.swatch-button {
+  position: relative;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 50%;
+  background: transparent;
+}
+
+/* The background swatch: a circle painted with the gradient. */
+.swatch {
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 50%;
+  border: 2px solid var(--ink);
+  color: var(--ink);
+}
+
+/*
+  Light/dark switch: a track with the sun at the left and the moon at the right. The knob sits
+  left (light) or right (dark), covering the current mode, so the icon left showing is the
+  mode one press switches to.
+*/
+.theme-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  align-self: center;
+  width: 3.5rem;
+  height: 1.75rem;
+  margin-right: var(--space-1);
+  padding: 0 0.4rem;
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+/* A 44px tap target around the switch. */
+.theme-switch::after {
+  content: '';
+  position: absolute;
+  inset: -0.5rem -0.25rem;
+}
+
+.theme-switch svg {
+  width: 0.95rem;
+  height: 0.95rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.25;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.theme-switch-knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: calc(1.75rem - 8px);
+  height: calc(1.75rem - 8px);
+  border-radius: 50%;
+  background: var(--ink);
+}
+
+.theme-switch[aria-checked='true'] .theme-switch-knob {
+  left: calc(100% - 1.75rem + 6px);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .theme-switch-knob {
+    transition: left 0.18s ease;
+  }
+}
+
+.swatch svg {
+  width: 0.9rem;
+  height: 0.9rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.25;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.color-panel {
+  right: 0;
+  /* Room in the top-right corner for the reset icon. */
+  padding-right: calc(var(--space-2) + 2.25rem);
+}
+
+/*
+  The glow's center: a small picture of the backdrop, painted with the page's own gradient, with
+  a handle on the center. It takes pointer drags itself, so the page does not scroll under them.
+*/
+.glow-control {
+  display: grid;
+  gap: var(--space-1);
+  margin-top: var(--space-2);
+}
+
+.glow-pad {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--glow);
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.glow-handle {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  background: var(--paper);
+  box-shadow: 0 0 0 2px var(--surface);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+/* Radius: the label, the slider and its value on one row. */
+.glow-radius {
+  grid-template-columns: auto minmax(0, 1fr) 3.5ch;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+
+.glow-radius input {
+  width: 100%;
+  min-height: 44px;
+  margin: 0;
+  accent-color: var(--signal);
+}
+
+.glow-radius-value {
+  font-size: var(--step--1);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* Reset: a small refresh icon in the panel's top-right corner, with a 44px tap target. */
+.color-reset {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.color-reset::after {
+  content: '';
+  position: absolute;
+  inset: -6px;
+}
+
+.color-reset:hover {
+  background: var(--signal-wash);
+  color: var(--ink);
+}
+
+.color-reset svg {
+  width: 1.1rem;
+  height: 1.1rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.25;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* The background panel holds two pickers: side by side where there is room, else stacked. */
+.color-panel-stops {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.color-stop {
+  display: grid;
+  gap: var(--space-1);
+  justify-items: start;
+}
+
+.color-stop-heading {
+  margin: 0;
+  font-size: var(--step--1);
+  font-weight: 650;
+}
+
+.color-panel-stops:has(> .color-stop + .color-stop) hex-color-picker {
+  width: 160px;
+  height: 160px;
+}
+
+@media (max-width: 30rem) {
+  .color-panel-stops {
+    flex-direction: column;
+  }
+
+  .color-panel-stops:has(> .color-stop + .color-stop) hex-color-picker {
+    width: 200px;
+    height: 120px;
+  }
+}
+
+.color-panel hex-input input {
+  width: 6.5rem;
+  min-height: 44px;
+  padding: 0 0.5rem;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  /* The panel's own color, which the page's text colors are worked out to read on. */
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--font-mono);
+}
+
+.call-flow {
   margin: 0;
 }
 
-.placeholder {
-  max-width: 40rem;
-  margin: 0 auto;
-  padding: 4rem 1.5rem;
+.call-flow svg {
+  display: block;
+  width: 100%;
+  max-width: 28rem;
+  height: auto;
+  margin-inline: auto;
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+
+.call-flow figcaption {
+  max-width: 28rem;
+  margin: var(--space-2) auto 0;
+  color: var(--muted);
+  font-size: var(--step--1);
+}
+
+.cf-party text {
+  font-family: var(--font-sans);
+  font-weight: 700;
+  font-size: 15px;
+  fill: var(--ink);
+}
+
+.cf-lifeline {
+  stroke: var(--rule);
+  stroke-width: 2;
+}
+
+.cf-media rect {
+  fill: var(--signal-wash);
+}
+
+.cf-media text {
+  fill: var(--muted);
+  font-family: var(--font-sans);
+  font-size: 12px;
+}
+
+.cf-msg line {
+  stroke: var(--signal);
+  stroke-width: 2;
+}
+
+.cf-msg .cf-head {
+  fill: var(--signal);
+}
+
+.cf-label {
+  fill: var(--ink);
+}
+
+.cf-provisional line {
+  stroke: var(--provisional);
+  stroke-dasharray: 5 4;
+}
+
+.cf-provisional .cf-head {
+  fill: var(--provisional);
+}
+
+.cf-pass {
+  fill: none;
+  stroke: var(--signal);
+  stroke-width: 2.25;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* One orchestrated moment: the call plays out once on load. */
+@media (prefers-reduced-motion: no-preference) {
+  .cf-msg {
+    opacity: 0;
+    animation: cf-arrive 320ms ease-out forwards;
+    animation-delay: calc(var(--i) * 220ms + 200ms);
+  }
+
+  .cf-media {
+    opacity: 0;
+    animation: cf-arrive 400ms ease-out forwards;
+    animation-delay: 1300ms;
+  }
+}
+
+@keyframes cf-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.practice-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4) var(--space-5);
+  margin: 0;
+}
+
+.practice {
+  border-top: 2px solid var(--signal);
+  padding-top: var(--space-2);
+}
+
+.practice dt {
+  font-size: var(--step-1);
+  font-weight: 700;
+  margin-bottom: var(--space-1);
+}
+
+.practice dd {
+  margin: 0;
+  color: var(--muted);
+  max-width: 34rem;
+}
+
+.repo-band .prose p:first-child {
+  font-size: var(--step-1);
+}
+
+/* Sections on the home page */
+
+.section {
+  scroll-margin-top: var(--space-2);
+}
+
+.section-header {
+  max-width: var(--measure);
+  margin-bottom: var(--space-4);
+}
+
+.subsection {
+  margin-top: var(--space-5);
+}
+
+/*
+  Scroll reveal. Each [data-reveal] block lies back, hinged at its bottom edge, and stands up
+  as it scrolls into view. RevealOnScroll sets --reveal-progress on each block on every scroll
+  frame, from 0 (flat, its top edge not yet in view) to 1 (upright, its bottom edge in view);
+  the tilt and opacity follow it, with no transition, so the block moves only as the page does.
+  Without JavaScript, a <noscript> style in the root layout undoes all of this.
+*/
+@media (prefers-reduced-motion: no-preference) {
+  [data-reveal] {
+    opacity: var(--reveal-progress, 0);
+    transform: perspective(900px)
+      rotateX(calc(var(--reveal-tilt) * (1 - var(--reveal-progress, 0))));
+    transform-origin: 50% 100%;
+  }
+
+  /* Failsafe: if the script that reveals blocks never starts, show everything after 2s. */
+  html:not(.reveal-ready) [data-reveal] {
+    animation: reveal-failsafe 0s 2s forwards;
+  }
+}
+
+@keyframes reveal-failsafe {
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Experience */
+
+.timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-width: 48rem;
+}
+
+/*
+  The timeline is a line down the left of each list item, outside the company box. The circle sits
+  level with the company name inside the box: box padding plus half the name's line.
+*/
+.employer {
+  --dot-top: calc(var(--card-pad) + 0.7rem);
+  position: relative;
+  --line: 2px;
+  --dot-size: 12px;
+  padding: 0 0 var(--space-4) calc(var(--space-4) + var(--line));
+  /* Two segments, so the gap above the circle and the circle itself show the backdrop. */
+  background:
+    linear-gradient(var(--rule), var(--rule)) left top / var(--line)
+      calc(var(--dot-top) - var(--timeline-gap)) no-repeat,
+    linear-gradient(var(--rule), var(--rule)) left 0 top calc(var(--dot-top) + var(--dot-size)) /
+      var(--line) calc(100% - var(--dot-top) - var(--dot-size)) no-repeat;
+}
+
+.employer-card {
+  padding: var(--card-pad) calc(var(--card-pad) + 0.5rem);
+  border: 1px solid var(--rule);
+  border-radius: var(--card-radius);
+  background: var(--card);
+  color: var(--ink);
+}
+
+/*
+  The boxes use text colors worked out for the center color they are painted with, which can
+  differ from the page's (worked out for the edge).
+*/
+.employer-card {
+  --ink: var(--card-ink);
+  --muted: var(--card-muted);
+  --rule: var(--card-rule);
+  --signal: var(--card-signal);
+  --signal-strong: var(--card-signal-strong);
+  --provisional: var(--card-provisional);
+  --danger: var(--card-danger);
+}
+
+/* A ring on the line, open in the middle; the short break above it (the first segment stops
+   --timeline-gap early) makes the circles read as stops, not beads. */
+.employer::before {
+  content: '';
+  position: absolute;
+  left: calc((var(--line) - var(--dot-size)) / 2);
+  top: var(--dot-top);
+  width: var(--dot-size);
+  height: var(--dot-size);
+  border-radius: 50%;
+  border: 2px solid var(--signal);
+}
+
+.employer:last-child {
+  padding-bottom: 0;
+}
+
+.employer-name {
+  font-size: var(--step-2);
+  font-weight: 750;
+  letter-spacing: -0.015em;
+  margin-bottom: var(--space-1);
+}
+
+.employer-note {
+  font-weight: 400;
+  font-size: var(--step-0);
+  color: var(--muted);
+  letter-spacing: 0;
+}
+
+.employer-summary {
+  color: var(--muted);
+}
+
+.role {
+  margin-top: var(--space-3);
+}
+
+.role h4 {
+  font-size: var(--step-1);
+  font-weight: 650;
+  margin: 0 0 var(--space-1);
+}
+
+.role-dates {
+  color: var(--muted);
+  font-size: var(--step--1);
+  font-variant-numeric: tabular-nums;
+  margin-bottom: var(--space-1);
+}
+
+.role-highlights {
+  margin: 0;
+  padding-left: 1.1rem;
+}
+
+.role-highlights li + li {
+  margin-top: 0.4rem;
+}
+
+.subsection h3 {
+  font-size: var(--step-1);
+  margin-bottom: var(--space-2);
+}
+
+.skills {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3) var(--space-4);
+  margin: 0;
+}
+
+.skill-group dt {
+  font-weight: 700;
+  margin-bottom: var(--space-1);
+}
+
+.skill-group dd {
+  margin: 0;
+}
+
+.tag-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tag-list li {
+  padding: 0.15rem 0.6rem;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: var(--step--1);
+}
+
+/* Projects */
+
+.project-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-4);
+  max-width: 48rem;
+}
+
+.project {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--rule);
+}
+
+.project-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+}
+
+.project-head h3 {
+  font-size: var(--step-1);
+  margin-bottom: var(--space-1);
+}
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0;
+  font-size: var(--step--1);
+  font-weight: 650;
+}
+
+.status-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.status-live .status-dot {
+  background: var(--signal);
+}
+
+.status-planned .status-dot {
+  border: 2px dashed var(--provisional);
+}
+
+/* Contact */
+
+.contact-form {
+  display: grid;
+  gap: var(--space-3);
+  max-width: 36rem;
+}
+
+.field {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.field label {
+  font-weight: 650;
+}
+
+.field-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--step--1);
+}
+
+.field input,
+.field textarea {
+  width: 100%;
+  min-height: 44px;
+  padding: 0.6rem 0.75rem;
+  border: 1.5px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: max(16px, 1rem);
+}
+
+.field textarea {
+  resize: vertical;
+}
+
+.field input:hover,
+.field textarea:hover {
+  border-color: var(--muted);
+}
+
+.field input:focus-visible,
+.field textarea:focus-visible {
+  border-color: var(--signal);
+  outline-offset: 1px;
+}
+
+/* Keep the error border while focused, so focus never hides that a field is wrong. */
+.field [aria-invalid='true'],
+.field [aria-invalid='true']:hover,
+.field [aria-invalid='true']:focus-visible {
+  border-color: var(--danger);
+  border-width: 2px;
+}
+
+.field-error {
+  margin: 0;
+  color: var(--danger);
+  font-weight: 600;
+  font-size: var(--step--1);
+}
+
+.field-error-mark {
+  display: inline-block;
+  margin-right: 0.4em;
+  font-weight: 800;
+}
+
+.form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.form-status {
+  margin: 0;
+  color: var(--muted);
+}
+
+/* Small screens */
+
+@media (max-width: 48rem) {
+  .header-row {
+    column-gap: var(--space-2);
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'mark tools'
+      'nav nav';
+  }
+
+  .lede {
+    font-size: 1.125rem;
+  }
+
+  .hero {
+    grid-template-columns: minmax(0, 1fr);
+    padding-block: var(--space-4) var(--space-3);
+  }
+
+  /* The SIP call diagram needs width to read; on phones and small screens it is left out. */
+  .call-flow {
+    display: none;
+  }
+
+  .practice-list,
+  .skills {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .page,
+  .band {
+    padding-top: var(--space-4);
+  }
+
+  :root {
+    --header-height: 6.25rem;
+  }
+
+  .employer {
+    --card-pad: var(--space-2);
+    padding-left: calc(var(--space-3) + var(--line));
+  }
+}
+
+@media (pointer: fine) {
+  html {
+    overscroll-behavior: none;
+  }
+}
+
+/* Legal pages */
+
+.legal-updated {
+  margin: var(--space-2) 0 0;
+  color: var(--muted);
+  font-size: var(--step--1);
+}
+
+.legal-page .prose h2 {
+  margin-top: var(--space-4);
+  font-size: var(--step-1);
 }

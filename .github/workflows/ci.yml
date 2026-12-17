@@ -1,9 +1,11 @@
 name: CI
 
+# Every PR (including PRs into develop) and every push to main or develop runs the full suite.
+# Deploys are in deploy.yml: they run only from main, behind the `production` environment.
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, develop]
   workflow_dispatch:
 
 permissions:
@@ -37,6 +39,8 @@ jobs:
         run: pnpm lint:md
       - name: Typecheck
         run: pnpm typecheck
+      - name: API docs (fails on any undocumented export)
+        run: pnpm docs:api
       - name: Unit tests with coverage
         run: pnpm test:coverage
       - name: Build
@@ -47,6 +51,47 @@ jobs:
         with:
           name: coverage-web
           path: apps/web/coverage
+          if-no-files-found: ignore
+          retention-days: 14
+
+  e2e:
+    name: Playwright (e2e, accessibility, visual, security)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # The official image pins browsers and fonts, so visual baselines match `pnpm e2e:docker`.
+    container:
+      image: mcr.microsoft.com/playwright:v1.66.0-noble
+      options: --ipc=host
+    env:
+      # Firefox refuses to start in a container whose HOME belongs to another user.
+      HOME: /root
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      # The checkout belongs to the runner user, not the container's root; without this, git
+      # (and the lefthook install that pnpm runs) refuses to work in it.
+      - name: Trust the checkout
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - run: pnpm install --frozen-lockfile
+      - name: Build
+        run: pnpm --filter @portfolio/web build
+      - name: Playwright
+        run: pnpm e2e
+      - name: Security tests (naughty strings against the contact endpoint)
+        if: ${{ !cancelled() }}
+        run: pnpm security
+      - name: Upload report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: |
+            tests/e2e/playwright-report
+            tests/e2e/test-results
           if-no-files-found: ignore
           retention-days: 14
 
@@ -67,7 +112,7 @@ jobs:
         run: uv run --project tests/sip pytest tests/sip
 
   repo-lint:
-    name: Workflows, Dockerfiles, shell
+    name: Workflows, Dockerfiles, shell, CloudFormation
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -84,6 +129,13 @@ jobs:
           mapfile -t files < <(git ls-files '*.sh')
           if [ "${#files[@]}" -eq 0 ]; then echo "No shell scripts yet."; exit 0; fi
           shellcheck "${files[@]}"
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - name: cfn-lint (CloudFormation)
+        run: |
+          pip install --quiet 'cfn-lint==1.63.0'
+          cfn-lint --regions us-east-2 -- deploy/aws/*.yaml
       - name: Line endings are LF
         run: |
           if git ls-files --eol | grep -v '\.\(ps1\|cmd\|bat\)$' | grep -q 'i/crlf'; then

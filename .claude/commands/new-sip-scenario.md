@@ -1,6 +1,6 @@
 ---
 description: Scaffold a SIPp scenario and its pytest wrapper
-argument-hint: '<behaviour, e.g. "INVITE to branch 2 reads back DTMF">'
+argument-hint: '<behavior, e.g. "INVITE to branch 2 reads back DTMF">'
 ---
 
 Create a SIP test for: $ARGUMENTS

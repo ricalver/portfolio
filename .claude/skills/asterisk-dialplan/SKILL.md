@@ -13,7 +13,7 @@ description: How to change the sample IVR dialplan and PJSIP config safely and v
 
 ## The menu contract
 
-Tests depend on this exact behaviour. Changing it means changing the SIP and Playwright tests in the same PR.
+Tests depend on this exact behavior. Changing it means changing the SIP and Playwright tests in the same PR.
 
 | Input       | Result                                     |
 | ----------- | ------------------------------------------ |
