@@ -1,27 +1,136 @@
 # AWS setup
 
-Status: placeholder for M0. Filled in during M1 (DMZ host) and M3 (private host).
+The AWS environment is one CloudFormation stack, defined in [`deploy/aws/portfolio.yaml`](../deploy/aws/portfolio.yaml) (see [ADR 0007](adr/0007-define-aws-infrastructure-in-cloudformation.md)). Secrets live in Parameter Store, and DNS is on Cloudflare (see [ADR 0008](adr/0008-proxy-the-site-through-cloudflare-with-an-origin-certificate.md)).
 
-There is no infrastructure as code (see [ADR 0002](adr/0002-host-on-two-ec2-instances-with-compose.md)). Every resource is created once by hand, and each step is recorded here as an AWS CLI command so the setup can be repeated and reviewed.
+Region: `us-east-2` (Ohio), the home Region of the AWS project. Expected cost: about $17.50 a month for the DMZ host, about $24.50 once the Asterisk host is added.
 
-## Planned steps
+## What the stack creates
 
-1. Budget alarm at $40 a month.
-2. VPC with one public and one private subnet.
-3. Security groups: DMZ (443, TURN ports) and private (only from the DMZ group).
-4. DMZ instance (`t4g.small`) with an Elastic IP; private instance (`t4g.micro`).
-5. IAM role for GitHub OIDC deploys, scoped to SSM Run Command on tagged instances.
-6. SES domain identity for `rcalvert.dev` and a production access request.
-7. Weekly EBS snapshots of the private host.
+| Resource             | Name                        | Notes                                                        |
+| -------------------- | --------------------------- | ------------------------------------------------------------ |
+| VPC                  | `portfolio-vpc`             | 10.0.0.0/16, one Availability Zone                           |
+| Public subnet        | `portfolio-dmz`             | 10.0.1.0/24, route to the internet gateway                   |
+| Private subnet       | `portfolio-private`         | 10.0.2.0/24, local route only, no NAT gateway                |
+| Prefix list          | `portfolio-cloudflare-ipv4` | Cloudflare's 15 IPv4 ranges                                  |
+| Security group       | `portfolio-web-dmz`         | TCP 443 from the prefix list only; no SSH                    |
+| EC2 instance         | `portfolio-dmz`             | `t4g.small`, Amazon Linux 2023 arm64, IMDSv2, Docker on boot |
+| Elastic IP           | `portfolio-dmz`             | new, or an existing one passed in                            |
+| Instance role        | `portfolio-dmz-instance`    | SSM core, SES send, read `/portfolio/*`                      |
+| Deploy role          | `portfolio-github-deploy`   | GitHub OIDC, `production` environment only, SSM Run Command  |
+| GitHub OIDC provider | `token.actions.github...`   | created unless an existing ARN is passed in                  |
+| SES domain identity  | `rcalvert.dev`              | Easy DKIM 2048-bit, MAIL FROM `mail.rcalvert.dev`            |
+| Budget (optional)    | `portfolio-monthly`         | $40, alerts at 50% and 80% actual and 100% forecast          |
 
-## DNS (Cloudflare)
+Not in the stack: Parameter Store values (secrets), the SES recipient identity (your private inbox), the AWS project's spend limit, and everything in Cloudflare and GitHub.
 
-DNS for `rcalvert.dev` is on Cloudflare, not Route 53 (see [ADR 0006](adr/0006-register-domain-and-dns-on-cloudflare.md)). Planned records, all DNS-only (grey cloud):
+## Where to run the commands
 
-| Name           | Type  | Value               |
-| -------------- | ----- | ------------------- |
-| `rcalvert.dev` | A     | DMZ host Elastic IP |
-| `www`          | CNAME | `rcalvert.dev`      |
-| SES DKIM (3)   | CNAME | values from SES     |
-| `rcalvert.dev` | TXT   | SPF including SES   |
-| `_dmarc`       | TXT   | DMARC policy        |
+Use **AWS CloudShell** (the terminal icon at the bottom of the console). It is already signed in and has the AWS CLI.
+
+```bash
+git clone https://github.com/ricalver/portfolio
+cd portfolio
+```
+
+## Build from scratch
+
+1. **Deploy the stack.**
+
+   ```bash
+   BUDGET_EMAIL='you@example.com' deploy/aws/deploy-stack.sh
+   ```
+
+   The script prints the outputs: the Elastic IP, the deploy role ARN and three DKIM records.
+
+2. **Store the secrets.** Create the Cloudflare Origin Certificate first (see Cloudflare below), save the certificate and key into two files in CloudShell, then:
+
+   ```bash
+   deploy/aws/put-parameters.sh origin.pem origin.key
+   rm origin.pem origin.key
+   ```
+
+   The script asks for the contact inbox and sender address, stores all four values as SecureStrings under `/portfolio/`, and asks SES to verify the inbox. Click the link SES emails you.
+
+3. **Update Cloudflare** with the Elastic IP and the DKIM records.
+
+4. **Update GitHub** with the deploy role ARN.
+
+5. **Check the host.** EC2 → `portfolio-dmz` → Connect → Session Manager, then `docker compose version`. First-boot output is in `/var/log/cloud-init-output.log`.
+
+## Adopting the first hand-built environment
+
+The first environment (2026-12-16) was built by hand in the console. Nothing is deployed on it yet, so the stack replaces it rather than importing it, while keeping the three things DNS and GitHub depend on: the Elastic IP, the OIDC provider and the SES domain identity.
+
+1. Note the existing IDs:
+
+   ```bash
+   aws ec2 describe-addresses --query 'Addresses[].[PublicIp,AllocationId]' --output text
+   aws iam list-open-id-connect-providers --query 'OpenIDConnectProviderList[].Arn' --output text
+   ```
+
+2. Disassociate the Elastic IP from the hand-built instance (EC2 → Elastic IPs → Actions → Disassociate). Keep the allocation.
+3. Deploy the stack, reusing them:
+
+   ```bash
+   EXISTING_EIP_ALLOCATION_ID=eipalloc-... \
+   EXISTING_OIDC_PROVIDER_ARN=arn:aws:iam::...:oidc-provider/token.actions.githubusercontent.com \
+   MANAGE_SES_IDENTITY=false \
+   BUDGET_EMAIL='you@example.com' \
+   deploy/aws/deploy-stack.sh
+   ```
+
+   Skip `BUDGET_EMAIL` if the hand-made budget stays.
+
+4. Point GitHub's `AWS_DEPLOY_ROLE_ARN` at the new `portfolio-github-deploy` role.
+5. Delete the hand-built pieces: the instance `portfolio-dmz` (turn off termination protection first), the security group `web-dmz`, the prefix list `cloudflare-ipv4`, the VPC `portfolio-vpc` (created by the console wizard), and the roles `portfolio-ec2` and `github-deploy`. Check the stack's resources first so the right ones go: the stack's names all start with `portfolio-`, and its VPC carries the tag `aws:cloudformation:stack-name`.
+
+The Parameter Store values and the verified SES identities carry over unchanged, and the Cloudflare A record keeps working because the Elastic IP is the same.
+
+## Cloudflare
+
+All in the `rcalvert.dev` zone.
+
+| Name               | Type  | Value                                      | Proxy    |
+| ------------------ | ----- | ------------------------------------------ | -------- |
+| `rcalvert.dev`     | A     | the Elastic IP                             | Proxied  |
+| `www`              | CNAME | `rcalvert.dev`                             | Proxied  |
+| DKIM (3)           | CNAME | from the stack outputs or SES console      | DNS only |
+| `mail`             | MX    | `feedback-smtp.us-east-2.amazonses.com` 10 | DNS only |
+| `mail`             | TXT   | `v=spf1 include:amazonses.com ~all`        | DNS only |
+| `_dmarc`           | TXT   | `v=DMARC1; p=none` (tighten later)         | DNS only |
+| `turn` (voice, M3) | A     | the Elastic IP                             | DNS only |
+
+Settings:
+
+- Rules → Redirect Rules: redirect `www` to the bare domain.
+- SSL/TLS → Overview: **Full (strict)**.
+- SSL/TLS → Edge Certificates: Always Use HTTPS on, minimum TLS 1.2. HSTS stays off until the site is stable.
+- SSL/TLS → Origin Server: Create Certificate (RSA, `rcalvert.dev` and `*.rcalvert.dev`, 15 years). It is shown once; store it with `put-parameters.sh` and keep no other copy.
+- Email → DMARC Management: optional, free reports.
+- Domain Registration: auto-renew on.
+
+When Cloudflare changes its IP ranges (rare; see [cloudflare.com/ips-v4](https://www.cloudflare.com/ips-v4)), update the prefix list in the template and redeploy.
+
+## GitHub
+
+- Settings → Environments → `production`: required reviewer = the owner, deployment branches = `main` only.
+- Environment variables (not secrets; none are sensitive): `AWS_REGION=us-east-2`, `AWS_DEPLOY_ROLE_ARN=<DeployRoleArn output>`, `DEPLOY_INSTANCE_TAG=portfolio-dmz`, `SITE_URL=https://rcalvert.dev`.
+- No AWS keys, email addresses or certificates in GitHub.
+
+## Account-level settings (manual, once)
+
+The account uses AWS's new sign-up, so it is a **project**: sign-in is through the owner's Builder ID, and there are no IAM users or groups.
+
+- MFA on the Builder ID and on the Google account behind it.
+- Project spend limit: $40, pausing high-cost resources before the limit. It is a hard stop, so keep it above the expected bill.
+- Paid plan (not the free plan), so the account does not close after six months.
+- Optional hardening: remove the rules from the VPC's default security group so anything launched with it by mistake is isolated.
+
+## Tearing down
+
+```bash
+aws ec2 modify-instance-attribute --instance-id <DmzInstanceId> --no-disable-api-termination
+aws cloudformation delete-stack --stack-name portfolio
+```
+
+An Elastic IP passed in with `EXISTING_EIP_ALLOCATION_ID` is not deleted with the stack and keeps costing $3.65 a month until it is released.
