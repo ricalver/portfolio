@@ -20,6 +20,14 @@ const nextConfig: NextConfig = {
     ],
     // Re-fetch at most hourly, so a new GitHub photo shows within the hour.
     minimumCacheTTL: 3600,
+    // The only optimized image is the 112px photo, drawn at 1x and 2x, so the image service
+    // offers just those two widths at one quality. Next's defaults allow widths up to 3840px,
+    // which lets anyone make the small host resize on demand for sizes the site never shows.
+    imageSizes: [128],
+    deviceSizes: [256],
+    qualities: [75],
+    // No files from public/ go through the optimizer (Next still adds its static media folders).
+    localPatterns: [],
   },
   // Experience and Projects moved onto the home page; keep old links working.
   async redirects() {
