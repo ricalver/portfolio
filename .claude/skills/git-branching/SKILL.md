@@ -5,6 +5,8 @@ description: Git branching strategy and flow-aware automation for this repo. Aut
 
 # Git branching (git-flow)
 
+## 1. Branch Model
+
 ```text
           v0.1                v0.2                           v1.0
 main      --o------------------o------------------------------o------->
@@ -21,6 +23,8 @@ feature/*      `---o---o---o---o                (still in progress)
 
 Reading it: `develop` starts from `main` at v0.1. A hotfix starts from `main`, merges into `main` (tagged v0.2) and into `develop`. Features start from `develop` and merge back into it. A release branch starts from `develop`, merges into `main` (tagged v1.0) and back into `develop`.
 
+## 2. Branch Naming Conventions
+
 | Branch      | Starts from | Merges into          | Holds                                    |
 | ----------- | ----------- | -------------------- | ---------------------------------------- |
 | `main`      | (none)      | (none)               | Production-ready code, tagged releases   |
@@ -29,7 +33,7 @@ Reading it: `develop` starts from `main` at v0.1. A hotfix starts from `main`, m
 | `release/*` | `develop`   | `main` and `develop` | Release prep: version bump, notes, fixes |
 | `hotfix/*`  | `main`      | `main` and `develop` | Emergency production fixes               |
 
-## Rules for agents
+## 3. Rules for Agents
 
 - **The owner approves every merge.** Agents may create branches, commit, push them and open PRs. Agents never push to `main` or `develop`, never merge and never force-push.
 - **One topic per commit.** Four fixes mean four commits. Conventional Commits with the scopes in `CLAUDE.md`.
@@ -38,13 +42,13 @@ Reading it: `develop` starts from `main` at v0.1. A hotfix starts from `main`, m
 - **Push often** so work is never only on one machine.
 - **American English** in branch names, commits, docs and PR text.
 
-## Pull requests and review
+## 4. Pull Requests and Review
 
 - Open a **draft PR** into `develop` once a feature takes shape, and mark it ready for review when you think it is done.
 - Code review happens **on the PR**, so the reasoning stays public. Watch the PR, answer each review comment in its thread, push fixes as new single-topic commits and resolve the threads you addressed.
 - Design work is reviewed on the local dev server, not in PR comments. When it settles, add a PR comment that sums up what changed and why.
 
-## Common operations
+## 5. Common Operations
 
 Merges into `develop` and `main` are the owner's to do, normally by merging a PR. The merge commands below show what that does; run them only when the owner tells you to.
 
@@ -91,7 +95,7 @@ git push -u origin hotfix/1.0.1
 # after approval: merge into main, tag v1.0.1, then merge into develop (same steps as a release)
 ```
 
-## Current state
+## 6. Current State
 
 - `develop` was created on 2026-12-17 from `feat/m1a-site-design`. New work branches off `develop` as `feature/*`.
 - `feat/m1a-site-design` and the other `feat/*` branches are kept. Do not delete or rename them.
