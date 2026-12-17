@@ -278,13 +278,13 @@ test.describe('API test logger: settings', () => {
   /**
    * Steps:
    * 1. Load the settings as CI does (`CI` set) and as the `@smoke` run against production does
-   *    (`BASE_URL` set): check `auto` turns into `compact`.
+   *    (`BASE_URL` set): check `auto` turns the console off.
    * 2. Load them with `API_LOG_CONSOLE` also set: check it wins in CI, and that `auto` can
    *    be asked for by name.
    */
-  test('auto is compact in CI and against a deployed site, unless overridden', () => {
-    expect(loadLogConfig({ CI: 'true' }).console.level).toBe('compact');
-    expect(loadLogConfig({ BASE_URL: 'https://example.com' }).console.level).toBe('compact');
+  test('auto is off in CI and against a deployed site, unless overridden', () => {
+    expect(loadLogConfig({ CI: 'true' }).console.level).toBe('off');
+    expect(loadLogConfig({ BASE_URL: 'https://example.com' }).console.level).toBe('off');
     expect(loadLogConfig({ CI: 'true', API_LOG_CONSOLE: 'full' }).console.level).toBe('full');
     expect(loadLogConfig({ API_LOG_CONSOLE: 'auto' }).console.level).toBe('full');
   });

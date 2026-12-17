@@ -23,7 +23,7 @@ export default defineConfig({
   // No retries: a flaky test is a bug to fix, not to hide.
   retries: 0,
   ...(ci ? { workers: 2 } : {}),
-  reporter: ci ? [['github'], ['list']] : [['list']],
+  reporter: ci ? [['github'], ['dot']] : [['list']],
   use: { baseURL },
   ...(externalBaseUrl
     ? {}
