@@ -13,6 +13,7 @@ The first release: the portfolio site, its test suite and the AWS environment it
 - **Contact form:** checks fields as the visitor types, posts JSON to a validated `/api/contact` endpoint that refuses HTML and injection payloads, and takes an optional job posting link. Delivery is still a stub, so messages are not sent yet.
 - **Footer and legal:** links, repo icon, a CI status badge served through the site, and terms of use and privacy notice pages.
 - **Tests and CI:** unit, end-to-end, accessibility, visual and security tests with Playwright, Python SIP test scaffolding, and linting for code, Markdown, workflows, Dockerfiles, shell and CloudFormation.
+- **Deploys:** every merge to `main` builds an arm64 image on GHCR and, after approval in the `production` environment, deploys it to the DMZ host through Systems Manager, behind Caddy with the Cloudflare origin certificate. `@smoke` tests then run against the live site.
 - **AWS:** a CloudFormation stack for the environment, plus scripts that deploy the stack and store its secrets in Parameter Store. The site sits behind Cloudflare with an origin certificate.
 - **Agent setup:** a git-flow branching skill and repo rules for Claude Code.
 
