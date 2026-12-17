@@ -208,9 +208,9 @@ describe('injection guards', () => {
     ['processing instruction', 'Try <?php echo 1; to see'],
     ['tag with no space before it', 'Ends in a tag<b'],
     ['null byte', 'A message with a \u0000 null byte'],
-    ['escape character', 'Colour \u001b[31mred\u001b[0m text in a terminal'],
+    ['escape character', 'Color \u001b[31mred\u001b[0m text in a terminal'],
     ['C1 control character', 'A message with a \u0085 next-line control'],
-    ['C1 escape sequence', 'Colour \u009b31mred\u009b0m in a terminal'],
+    ['C1 escape sequence', 'Color \u009b31mred\u009b0m in a terminal'],
     ['right-to-left override', 'Invoice attached: report‮fdp.exe'],
     ['left-to-right isolate', 'Some text ⁦hidden⁩ here'],
   ])('rejects a message with a %s', (_label, message) => {

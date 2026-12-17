@@ -16,7 +16,7 @@ There is no infrastructure as code (see [ADR 0002](adr/0002-host-on-two-ec2-inst
 
 ## DNS (Cloudflare)
 
-DNS for `rcalvert.dev` is on Cloudflare, not Route 53 (see [ADR 0006](adr/0006-register-domain-and-dns-on-cloudflare.md)). Planned records, all DNS-only (grey cloud):
+DNS for `rcalvert.dev` is on Cloudflare, not Route 53 (see [ADR 0006](adr/0006-register-domain-and-dns-on-cloudflare.md)). Planned records, all DNS-only (gray cloud):
 
 | Name           | Type  | Value               |
 | -------------- | ----- | ------------------- |

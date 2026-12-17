@@ -59,7 +59,7 @@ export const experience: readonly Employer[] = [
         end: '2023-09',
         highlights: [
           'Led end-to-end, integration, unit and regression testing of the CDN, maintaining a suite of 10,000+ automated tests in Ruby/RSpec, Python and Bash.',
-          'Built libraries that control HTTP client and origin behaviour down to the packet level, including encryption and authorization standards.',
+          'Built libraries that control HTTP client and origin behavior down to the packet level, including encryption and authorization standards.',
           'Removed over 10,000 lines of technical debt and updated thousands of tests, making the suite faster and more reliable.',
           'Set code standards with custom RuboCop rules and shared IntelliJ settings, and standardised SimpleCov coverage across environments.',
           'Mentored junior engineers on onboarding, QA methodology and career growth, and took part in hiring.',
@@ -100,7 +100,7 @@ export const experience: readonly Employer[] = [
     id: 'aspect',
     company: 'Aspect Software',
     note: 'acquired Voxeo',
-    summary: 'Omnichannel contact centre platform built on the Voxeo Prophecy IVR.',
+    summary: 'Omnichannel contact center platform built on the Voxeo Prophecy IVR.',
     roles: [
       {
         title: 'Senior QA Engineer',

@@ -1,5 +1,5 @@
 /**
- * Unit tests for the header colour pickers. The vanilla-colorful elements are left
+ * Unit tests for the header color pickers. The vanilla-colorful elements are left
  * undefined in jsdom; the tests fire the `color-changed` event they would send.
  *
  * @packageDocumentation
@@ -18,11 +18,11 @@ const [background, edge] = colorTargets as [
   (typeof colorTargets)[number],
   (typeof colorTargets)[number],
 ];
-/** The background button's name; its panel holds the centre and edge pickers. */
-const backgroundButton = 'Background colour';
+/** The background button's name; its panel holds the center and edge pickers. */
+const backgroundButton = 'Background color';
 const root = document.documentElement;
 
-/** Sends the event the picker element fires when its colour changes. */
+/** Sends the event the picker element fires when its color changes. */
 function pick(element: Element, value: string) {
   fireEvent(element, new CustomEvent('color-changed', { detail: { value } }));
 }
@@ -43,7 +43,7 @@ describe('ColorPickers', () => {
     );
   }
 
-  it('starts closed, with a labelled button for each colour', () => {
+  it('starts closed, with a labeled button for each color', () => {
     render(<ColorPickers />);
     for (const group of colorGroups) {
       const button = screen.getByRole('button', { name: group.label });
@@ -72,7 +72,7 @@ describe('ColorPickers', () => {
     expect(reset).toHaveAttribute('title', 'Reset colors');
   });
 
-  it('sets the CSS variable and remembers the colour when the picker changes', async () => {
+  it('sets the CSS variable and remembers the color when the picker changes', async () => {
     const user = userEvent.setup();
     render(<ColorPickers />);
     await user.click(screen.getByRole('button', { name: backgroundButton }));
@@ -82,7 +82,7 @@ describe('ColorPickers', () => {
     expect(localStorage.getItem(storageKey(background, 'light'))).toBe('#123456');
   });
 
-  it('ignores a value that is not a six-digit hex colour', async () => {
+  it('ignores a value that is not a six-digit hex color', async () => {
     const user = userEvent.setup();
     render(<ColorPickers />);
     await user.click(screen.getByRole('button', { name: backgroundButton }));
@@ -91,13 +91,13 @@ describe('ColorPickers', () => {
     expect(root.style.getPropertyValue(background.variable)).toBe('');
   });
 
-  it('applies a colour saved on an earlier visit', () => {
+  it('applies a color saved on an earlier visit', () => {
     localStorage.setItem(storageKey(background, 'light'), '#abcdef');
     render(<ColorPickers />);
     expect(root.style.getPropertyValue(background.variable)).toBe('#abcdef');
   });
 
-  it('Reset clears the colour and forgets it', async () => {
+  it('Reset clears the color and forgets it', async () => {
     const user = userEvent.setup();
     localStorage.setItem(storageKey(background, 'light'), '#abcdef');
     render(<ColorPickers />);
@@ -132,7 +132,7 @@ describe('ColorPickers', () => {
     expect(screen.queryByRole('group', { name: backgroundButton })).toBeNull();
   });
 
-  it('switches the text to light colours on a dark background', async () => {
+  it('switches the text to light colors on a dark background', async () => {
     const user = userEvent.setup();
     render(<ColorPickers />);
     await user.click(screen.getByRole('button', { name: backgroundButton }));
@@ -144,13 +144,13 @@ describe('ColorPickers', () => {
     }
   });
 
-  it('has no company box picker: the boxes take the centre colour', () => {
+  it('has no company box picker: the boxes take the center color', () => {
     render(<ColorPickers />);
-    expect(screen.queryByRole('button', { name: 'Company box colour' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Company box color' })).toBeNull();
     expect(colorGroups).toHaveLength(1);
   });
 
-  it('forgets a company box colour saved by the old box picker', () => {
+  it('forgets a company box color saved by the old box picker', () => {
     localStorage.setItem('portfolio:color:card:light', '#fef08a');
     localStorage.setItem('portfolio:color:card', '#1e3a8a');
     render(<ColorPickers />);
@@ -159,7 +159,7 @@ describe('ColorPickers', () => {
     expect(root.style.getPropertyValue('--card')).toBe('');
   });
 
-  it('removes every text colour override once both colours are reset', async () => {
+  it('removes every text color override once both colors are reset', async () => {
     const user = userEvent.setup();
     localStorage.setItem(storageKey(background, 'light'), '#101010');
     render(<ColorPickers />);
@@ -185,7 +185,7 @@ describe('ColorPickers', () => {
       'aria-checked',
       'false',
     );
-    // First in the row, so it sits to the left of the two colour buttons.
+    // First in the row, so it sits to the left of the two color buttons.
     const row = screen.getByRole('switch', { name: 'Dark mode' }).parentElement!;
     expect(row.firstElementChild).toBe(screen.getByRole('switch', { name: 'Dark mode' }));
   });
@@ -211,7 +211,7 @@ describe('ColorPickers', () => {
     expect(root.dataset.theme).toBe('dark');
   });
 
-  it('carries a picked colour into dark mode as its dark counterpart, and back unchanged', async () => {
+  it('carries a picked color into dark mode as its dark counterpart, and back unchanged', async () => {
     const user = userEvent.setup();
     localStorage.setItem(storageKey(background, 'light'), '#dbeafe');
     render(<ColorPickers />);
@@ -225,7 +225,7 @@ describe('ColorPickers', () => {
     expect(root.style.getPropertyValue('--paper')).toBe('#dbeafe');
   });
 
-  it('keeps a colour picked in dark mode for dark mode only', async () => {
+  it('keeps a color picked in dark mode for dark mode only', async () => {
     const user = userEvent.setup();
     render(<ColorPickers />);
     await user.click(screen.getByRole('switch', { name: 'Dark mode' }));
@@ -236,21 +236,21 @@ describe('ColorPickers', () => {
     expect(localStorage.getItem(storageKey(background, 'light'))).toBeNull();
   });
 
-  it('moves a colour saved before modes had their own colours', () => {
+  it('moves a color saved before modes had their own colors', () => {
     localStorage.setItem('portfolio:color:background', '#101010');
     render(<ColorPickers />);
     expect(localStorage.getItem(storageKey(background, 'dark'))).toBe('#101010');
     expect(localStorage.getItem('portfolio:color:background')).toBeNull();
   });
 
-  it('opens two pickers for the background, headed Centre and Edge', async () => {
+  it('opens two pickers for the background, headed Center and Edge', async () => {
     const user = userEvent.setup();
     render(<ColorPickers />);
     await user.click(screen.getByRole('button', { name: backgroundButton }));
 
     const panel = screen.getByRole('group', { name: backgroundButton });
     expect(panel.querySelectorAll('hex-color-picker')).toHaveLength(2);
-    expect(screen.getByRole('group', { name: 'Centre' })).toContainElement(
+    expect(screen.getByRole('group', { name: 'Center' })).toContainElement(
       screen.getByLabelText(`${background.label}, hex value`),
     );
     expect(screen.getByRole('group', { name: 'Edge' })).toContainElement(
@@ -259,7 +259,7 @@ describe('ColorPickers', () => {
     expect(screen.getAllByRole('button', { name: 'Reset colors' })).toHaveLength(1);
   });
 
-  it('sets and remembers the edge colour from the second picker', async () => {
+  it('sets and remembers the edge color from the second picker', async () => {
     const user = userEvent.setup();
     render(<ColorPickers />);
     await user.click(screen.getByRole('button', { name: backgroundButton }));
@@ -267,13 +267,13 @@ describe('ColorPickers', () => {
 
     expect(root.style.getPropertyValue('--paper-edge')).toBe('#2a1040');
     expect(localStorage.getItem(storageKey(edge, 'light'))).toBe('#2a1040');
-    // The centre was not picked, so it follows the edge (twice as bright, same hue) and is
+    // The center was not picked, so it follows the edge (twice as bright, same hue) and is
     // not saved.
     expect(root.style.getPropertyValue('--paper')).toBe('#542080');
     expect(localStorage.getItem(storageKey(background, 'light'))).toBeNull();
   });
 
-  it('derives the edge from a picked centre, so a dark centre gets a dark edge', async () => {
+  it('derives the edge from a picked center, so a dark center gets a dark edge', async () => {
     const user = userEvent.setup();
     render(<ColorPickers />);
     await user.click(screen.getByRole('button', { name: backgroundButton }));
@@ -284,12 +284,12 @@ describe('ColorPickers', () => {
     expect(rootContrast('--ink', '--paper-edge')).toBeGreaterThanOrEqual(4.5);
   });
 
-  it('keeps every text colour readable on both ends of a picked gradient', async () => {
+  it('keeps every text color readable on both ends of a picked gradient', async () => {
     const user = userEvent.setup();
     render(<ColorPickers />);
     await user.click(screen.getByRole('button', { name: backgroundButton }));
-    const [centrePicker, edgePicker] = document.querySelectorAll('hex-color-picker');
-    pick(centrePicker!, '#7a3cff');
+    const [centerPicker, edgePicker] = document.querySelectorAll('hex-color-picker');
+    pick(centerPicker!, '#7a3cff');
     pick(edgePicker!, '#120826');
 
     expect(root.style.getPropertyValue('color-scheme')).toBe('dark');
@@ -299,7 +299,7 @@ describe('ColorPickers', () => {
     }
   });
 
-  it('Reset clears both background colours in both modes', async () => {
+  it('Reset clears both background colors in both modes', async () => {
     const user = userEvent.setup();
     for (const target of [background, edge]) {
       localStorage.setItem(storageKey(target, 'light'), '#dbeafe');
@@ -390,7 +390,7 @@ describe('ColorPickers', () => {
   });
 
   describe('glow radius', () => {
-    it('is a labelled slider from 50% to 200% that starts at 100%', async () => {
+    it('is a labeled slider from 50% to 200% that starts at 100%', async () => {
       const user = userEvent.setup();
       render(<ColorPickers />);
       await user.click(screen.getByRole('button', { name: backgroundButton }));

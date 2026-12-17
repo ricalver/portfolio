@@ -1,10 +1,10 @@
 /**
- * The favicon, the header's colour pickers and the light/dark toggle, which use the
- * vanilla-colorful web components. The background button opens two pickers, for the centre
+ * The favicon, the header's color pickers and the light/dark toggle, which use the
+ * vanilla-colorful web components. The background button opens two pickers, for the center
  * and the edge of the backdrop's radial gradient; the company box button opens one.
  *
  * The pickers are driven through their hex field, as a keyboard user would, because dragging
- * inside the colour square lands on different colours at different window sizes.
+ * inside the color square lands on different colors at different window sizes.
  *
  * Variations: every test runs in all five functional projects (desktop Chromium, Firefox and
  * WebKit; Pixel 7 and iPhone 15 emulation).
@@ -23,27 +23,27 @@ function rootVariable(page: Page, name: string) {
   );
 }
 
-/** The hex field for each colour, by its name. */
+/** The hex field for each color, by its name. */
 const fields = {
-  centre: 'Background centre colour',
-  edge: 'Background edge colour',
+  center: 'Background center color',
+  edge: 'Background edge color',
 } as const;
 
-/** The header button that opens each colour's panel. */
+/** The header button that opens each color's panel. */
 const buttons = {
-  centre: 'Background colour',
-  edge: 'Background colour',
+  center: 'Background color',
+  edge: 'Background color',
 } as const;
 
 /**
- * Opens a colour's panel (unless it is open already) and types a colour into its hex field.
+ * Opens a color's panel (unless it is open already) and types a color into its hex field.
  * Waits for the vanilla-colorful elements to be defined first: typing into the field before
  * then is not seen.
  */
-async function chooseColor(page: Page, colour: keyof typeof fields, hex: string) {
+async function chooseColor(page: Page, color: keyof typeof fields, hex: string) {
   await page.waitForFunction(() => customElements.get('hex-input') !== undefined);
-  const field = page.getByRole('textbox', { name: `${fields[colour]}, hex value` });
-  if (!(await field.isVisible())) await page.getByRole('button', { name: buttons[colour] }).click();
+  const field = page.getByRole('textbox', { name: `${fields[color]}, hex value` });
+  if (!(await field.isVisible())) await page.getByRole('button', { name: buttons[color] }).click();
   await field.fill(hex);
   await field.press('Enter');
 }
@@ -75,29 +75,29 @@ test.describe('header', () => {
 
   /**
    * Steps:
-   * 1. Press the "Background colour" button and check it reports itself as expanded.
+   * 1. Press the "Background color" button and check it reports itself as expanded.
    * 2. Check the reset icon sits in the panel's top-right corner, and the panel shows two
-   *    colour squares (`hex-color-picker` elements), headed Centre and Edge, each with its
+   *    color squares (`hex-color-picker` elements), headed Center and Edge, each with its
    *    hex field.
    * 3. Press Escape and check the panel closes and focus returns to the button.
    */
-  test('the background picker opens with Centre and Edge, and closes from the keyboard', async ({
+  test('the background picker opens with Center and Edge, and closes from the keyboard', async ({
     page,
   }) => {
-    const button = page.getByRole('button', { name: 'Background colour' });
+    const button = page.getByRole('button', { name: 'Background color' });
     await button.click();
     await expect(button).toHaveAttribute('aria-expanded', 'true');
     // The reset icon sits in the panel's top-right corner.
-    const panel = await page.getByRole('group', { name: 'Background colour' }).boundingBox();
+    const panel = await page.getByRole('group', { name: 'Background color' }).boundingBox();
     const reset = await page.getByRole('button', { name: 'Reset colors' }).boundingBox();
     expect(panel!.x + panel!.width - (reset!.x + reset!.width)).toBeLessThan(16);
     expect(reset!.y - panel!.y).toBeLessThan(16);
-    const centre = page.getByRole('group', { name: 'Centre' });
+    const center = page.getByRole('group', { name: 'Center' });
     const edge = page.getByRole('group', { name: 'Edge' });
-    await expect(centre.locator('hex-color-picker')).toBeVisible();
+    await expect(center.locator('hex-color-picker')).toBeVisible();
     await expect(edge.locator('hex-color-picker')).toBeVisible();
     await expect(
-      centre.getByRole('textbox', { name: `${fields.centre}, hex value` }),
+      center.getByRole('textbox', { name: `${fields.center}, hex value` }),
     ).toBeVisible();
     await expect(edge.getByRole('textbox', { name: `${fields.edge}, hex value` })).toBeVisible();
 
@@ -108,19 +108,19 @@ test.describe('header', () => {
 
   /**
    * Steps:
-   * 1. Choose #203040 for the centre and #0c1014 for the edge through their hex fields.
-   * 2. Check `--paper` and `--paper-edge` on <html> are those colours, the backdrop's gradient
-   *    runs between them, and the page behind it is the edge colour.
+   * 1. Choose #203040 for the center and #0c1014 for the edge through their hex fields.
+   * 2. Check `--paper` and `--paper-edge` on <html> are those colors, the backdrop's gradient
+   *    runs between them, and the page behind it is the edge color.
    * 3. Reload and check both stayed (they are saved in localStorage).
-   * 4. Open the panel again, press the reset icon, and check both are back to the page's own colours.
+   * 4. Open the panel again, press the reset icon, and check both are back to the page's own colors.
    */
-  test('the background gradient colours apply, persist and reset', async ({ page }) => {
+  test('the background gradient colors apply, persist and reset', async ({ page }) => {
     const original = [
       await rootVariable(page, '--paper'),
       await rootVariable(page, '--paper-edge'),
     ];
 
-    await chooseColor(page, 'centre', '203040');
+    await chooseColor(page, 'center', '203040');
     await chooseColor(page, 'edge', '0c1014');
     await expect.poll(() => rootVariable(page, '--paper')).toBe('#203040');
     await expect.poll(() => rootVariable(page, '--paper-edge')).toBe('#0c1014');
@@ -131,7 +131,7 @@ test.describe('header', () => {
     await expect.poll(() => rootVariable(page, '--paper')).toBe('#203040');
     await expect.poll(() => rootVariable(page, '--paper-edge')).toBe('#0c1014');
 
-    await page.getByRole('button', { name: 'Background colour' }).click();
+    await page.getByRole('button', { name: 'Background color' }).click();
     await page.getByRole('button', { name: 'Reset colors' }).click();
     await expect.poll(() => rootVariable(page, '--paper')).toBe(original[0]);
     await expect.poll(() => rootVariable(page, '--paper-edge')).toBe(original[1]);
@@ -139,12 +139,12 @@ test.describe('header', () => {
 
   /**
    * Steps:
-   * 1. Choose a bright purple centre (#7a3cff) and a near-black edge (#120826).
+   * 1. Choose a bright purple center (#7a3cff) and a near-black edge (#120826).
    * 2. Check the body text and the muted lede reach 4.5:1 on both ends of the gradient, so
    *    they read wherever they sit on it.
    */
   test('text stays readable across a picked gradient', async ({ page }) => {
-    await chooseColor(page, 'centre', '7a3cff');
+    await chooseColor(page, 'center', '7a3cff');
     await chooseColor(page, 'edge', '120826');
     await expect.poll(() => rootVariable(page, '--paper-edge')).toBe('#120826');
 
@@ -165,7 +165,7 @@ test.describe('header', () => {
    * 3. Reload and check the center stayed (it is saved in localStorage).
    */
   test('the glow center follows a drag and is remembered', async ({ page }) => {
-    await page.getByRole('button', { name: 'Background colour' }).click();
+    await page.getByRole('button', { name: 'Background color' }).click();
     const pad = page.getByRole('slider', { name: 'Glow center' });
     const box = (await pad.boundingBox())!;
     await page.mouse.move(box.x + box.width / 2, box.y + 2);
@@ -189,7 +189,7 @@ test.describe('header', () => {
    * 2. Check it moved two steps down and ten steps right (2% each).
    */
   test('the glow center moves with the arrow keys', async ({ page }) => {
-    await page.getByRole('button', { name: 'Background colour' }).click();
+    await page.getByRole('button', { name: 'Background color' }).click();
     const pad = page.getByRole('slider', { name: 'Glow center' });
     await pad.focus();
     await page.keyboard.press('ArrowDown');
@@ -206,12 +206,12 @@ test.describe('header', () => {
    * 3. Press the reset icon and check the radius is back to 100%.
    */
   test('the radius slider sizes the glow', async ({ page }) => {
-    await page.getByRole('button', { name: 'Background colour' }).click();
+    await page.getByRole('button', { name: 'Background color' }).click();
     const radius = page.getByRole('slider', { name: 'Radius' });
     await expect(radius).toHaveValue('100');
     await radius.fill('150');
 
-    await expect(page.getByRole('group', { name: 'Background colour' })).toContainText('150%');
+    await expect(page.getByRole('group', { name: 'Background color' })).toContainText('150%');
     await expect.poll(() => rootVariable(page, '--glow-size')).toBe('1.5');
     expect(await backdrop(page)).toMatch(/165% 120%/);
 
@@ -222,12 +222,12 @@ test.describe('header', () => {
   /**
    * Steps:
    * 1. Check the header has no company box picker.
-   * 2. Choose #fdf2e9 as the background centre colour through the hex field.
+   * 2. Choose #fdf2e9 as the background center color through the hex field.
    * 3. Check the first and last company boxes on the timeline now have that background.
    */
-  test('the company boxes follow the background centre colour', async ({ page }) => {
-    await expect(page.getByRole('button', { name: 'Company box colour' })).toHaveCount(0);
-    await chooseColor(page, 'centre', 'fdf2e9');
+  test('the company boxes follow the background center color', async ({ page }) => {
+    await expect(page.getByRole('button', { name: 'Company box color' })).toHaveCount(0);
+    await chooseColor(page, 'center', 'fdf2e9');
     const boxes = page.locator('.employer-card');
     await expect(boxes.first()).toHaveCSS('background-color', 'rgb(253, 242, 233)');
     await expect(boxes.last()).toHaveCSS('background-color', 'rgb(253, 242, 233)');
@@ -235,15 +235,15 @@ test.describe('header', () => {
 
   /**
    * Steps:
-   * 1. Choose a near-black background centre, #101010, through the hex field.
-   * 2. Check the edge followed it to a dark colour, and the body text is now light: its
+   * 1. Choose a near-black background center, #101010, through the hex field.
+   * 2. Check the edge followed it to a dark color, and the body text is now light: its
    *    contrast with both ends of the backdrop is at least 4.5:1.
-   * 3. Check the company boxes, which take the centre colour, kept readable text too.
+   * 3. Check the company boxes, which take the center color, kept readable text too.
    */
   test('text turns light on a dark background and stays readable in the boxes', async ({
     page,
   }) => {
-    await chooseColor(page, 'centre', '101010');
+    await chooseColor(page, 'center', '101010');
     await expect.poll(() => rootVariable(page, '--paper')).toBe('#101010');
     await expect.poll(() => rootVariable(page, '--paper-edge')).toBe('#080808');
 
@@ -255,9 +255,9 @@ test.describe('header', () => {
 
   /**
    * Steps:
-   * 1. Start in light mode, check the "Dark mode" switch sits left of the colour pickers, then
+   * 1. Start in light mode, check the "Dark mode" switch sits left of the color pickers, then
    *    switch it on and check it reports itself as on.
-   * 2. Check the backdrop is the dark palette's (#163049 at the centre, #0a1118 at the edge).
+   * 2. Check the backdrop is the dark palette's (#163049 at the center, #0a1118 at the edge).
    * 3. Reload and check dark mode stayed.
    * 4. Press it again and check the light palette's backdrop (#ffffff to #e4eaf2) is back.
    */
@@ -267,7 +267,7 @@ test.describe('header', () => {
     await expect(toggle).toHaveAttribute('aria-checked', 'false');
     const [switchBox, pickerBox] = await Promise.all([
       toggle.boundingBox(),
-      page.getByRole('button', { name: 'Background colour' }).boundingBox(),
+      page.getByRole('button', { name: 'Background color' }).boundingBox(),
     ]);
     expect(switchBox!.x + switchBox!.width).toBeLessThanOrEqual(pickerBox!.x);
 
@@ -288,12 +288,12 @@ test.describe('header', () => {
    * Steps:
    * 1. In light mode, pick a pale blue background, #dbeafe.
    * 2. Switch to dark mode and check the background is now a dark blue (bluest channel
-   *    highest, and light text on it), not the default dark colour.
+   *    highest, and light text on it), not the default dark color.
    * 3. Switch back and check the original pale blue returned exactly.
    */
-  test('the toggle keeps a picked colour, as its dark counterpart', async ({ page }) => {
+  test('the toggle keeps a picked color, as its dark counterpart', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'light' });
-    await chooseColor(page, 'centre', 'dbeafe');
+    await chooseColor(page, 'center', 'dbeafe');
     await expect.poll(() => rootVariable(page, '--paper')).toBe('#dbeafe');
     await page.keyboard.press('Escape');
 
@@ -316,10 +316,10 @@ test.describe('header', () => {
 });
 
 /**
- * The WCAG contrast between an element's text colour and a background colour, both read
+ * The WCAG contrast between an element's text color and a background color, both read
  * from the rendered page.
  *
- * @param text - Selector for the element whose text colour counts.
+ * @param text - Selector for the element whose text color counts.
  * @param background - Selector for the element whose background counts; the text's own
  *   element unless given.
  */
@@ -344,11 +344,11 @@ function contrastOf(page: Page, text: string, background = text) {
 }
 
 /**
- * The WCAG contrast between an element's text colour and a colour variable on <html>, such as
+ * The WCAG contrast between an element's text color and a color variable on <html>, such as
  * one end of the backdrop's gradient.
  *
- * @param text - Selector for the element whose text colour counts.
- * @param variable - The variable holding the background colour, as a hex value.
+ * @param text - Selector for the element whose text color counts.
+ * @param variable - The variable holding the background color, as a hex value.
  */
 function contrastOn(page: Page, text: string, variable: string) {
   return page.evaluate(

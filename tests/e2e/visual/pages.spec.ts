@@ -2,7 +2,7 @@
  * Visual `@visual`: full-page screenshots of every page, light and dark, compared with the
  * baselines in `__screenshots__`. Linux only; refresh with `pnpm e2e:docker --update-snapshots`.
  *
- * Variations: each test runs in light and dark colour schemes, for every page in `sitePages`,
+ * Variations: each test runs in light and dark color schemes, for every page in `sitePages`,
  * in two projects: `visual-desktop` (Desktop Chrome) and `visual-mobile` (Pixel 7). That is
  * eight baselines. The comparison allows no pixel difference at all, so any change to the look
  * fails until a new baseline is reviewed and committed. The profile photo is the local
@@ -17,8 +17,8 @@ test.describe('visual @visual', () => {
   for (const scheme of ['light', 'dark'] as const) {
     for (const sitePage of sitePages) {
       /**
-       * Steps (once per page, colour scheme and project):
-       * 1. Set the colour scheme, and reduced motion so every block is already standing.
+       * Steps (once per page, color scheme and project):
+       * 1. Set the color scheme, and reduced motion so every block is already standing.
        * 2. Open the page, wait for the h1, the web fonts and every image to finish loading.
        * 3. Take a full-page screenshot and compare it with the stored baseline.
        */

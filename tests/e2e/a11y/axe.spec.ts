@@ -2,11 +2,11 @@
  * Accessibility: an axe scan of every page in light and dark mode, and of the form showing
  * errors, must find no serious or critical violations.
  *
- * axe checks the rendered page against the WCAG 2.2 A and AA rules: colour contrast, labels,
+ * axe checks the rendered page against the WCAG 2.2 A and AA rules: color contrast, labels,
  * landmarks, heading order, ARIA use and more. Minor and moderate findings are reported by
  * axe but do not fail the test.
  *
- * Variations: each test runs in light and dark colour schemes (contrast differs), for every
+ * Variations: each test runs in light and dark color schemes (contrast differs), for every
  * page in `sitePages`, and in all five functional projects (desktop Chromium, Firefox and
  * WebKit; Pixel 7 and iPhone 15 emulation). Reduced motion is on so no block is mid-animation.
  *
@@ -34,8 +34,8 @@ test.describe('accessibility', () => {
   for (const scheme of ['light', 'dark'] as const) {
     for (const sitePage of sitePages) {
       /**
-       * Steps (once per page and colour scheme):
-       * 1. Set the colour scheme and reduced motion, then open the page.
+       * Steps (once per page and color scheme):
+       * 1. Set the color scheme and reduced motion, then open the page.
        * 2. Wait for the h1, so the page has rendered.
        * 3. Run axe and check there are no serious or critical violations.
        */
@@ -52,8 +52,8 @@ test.describe('accessibility', () => {
     }
 
     /**
-     * Steps (once per colour scheme):
-     * 1. Set the colour scheme and reduced motion, then open /contact.
+     * Steps (once per color scheme):
+     * 1. Set the color scheme and reduced motion, then open /contact.
      * 2. Press Send on the empty form and wait until the name field is marked invalid.
      * 3. Run axe with every error showing and check there are no serious or critical
      *    violations, so the red error text has enough contrast in both schemes.

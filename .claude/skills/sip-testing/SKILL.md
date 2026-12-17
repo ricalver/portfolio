@@ -7,7 +7,7 @@ description: How to write and run SIPp scenarios with their pytest wrappers agai
 
 ## Layout
 
-- `tests/sip/scenarios/*.xml`: SIPp scenario files, one behaviour each.
+- `tests/sip/scenarios/*.xml`: SIPp scenario files, one behavior each.
 - `tests/sip/tests/test_*.py`: pytest modules that run scenarios through `sip_helpers.SippRun`.
 - `tests/sip/pyproject.toml`: dependencies, pytest and Ruff config. Python runs through uv.
 
@@ -22,7 +22,7 @@ uv run --project tests/sip pytest tests/sip -m sip
 
 ## Writing a scenario
 
-1. Start from the closest existing scenario. Keep one behaviour per file: REGISTER with auth, OPTIONS ping, INVITE to IVR branch N, bad credentials, CANCEL before answer, BYE after answer.
+1. Start from the closest existing scenario. Keep one behavior per file: REGISTER with auth, OPTIONS ping, INVITE to IVR branch N, bad credentials, CANCEL before answer, BYE after answer.
 2. Use `[service]`, `[remote_ip]` and injection files for credentials. Never hard-code passwords in the XML; test credentials come from `compose.test.yaml`.
 3. Expect specific responses (`401` then `200`, `403` for bad auth) rather than "any final response".
 4. For DTMF branches, send RFC 2833 events and assert on the call duration or media the branch produces.

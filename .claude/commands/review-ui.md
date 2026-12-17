@@ -10,7 +10,7 @@ Review UI changes for compliance with this repo's UI rules.
 2. Read the rules:
    - `docs/vendor/web-interface-guidelines.md` if it exists, otherwise the web-design-guidelines skill if installed.
    - The "Repo-specific rules" section of `AGENTS.md`.
-3. Read each file and check it against every rule that applies (forms, focus, keyboard, labels, aria-live, motion, colour, contact-detail privacy, repo links).
+3. Read each file and check it against every rule that applies (forms, focus, keyboard, labels, aria-live, motion, color, contact-detail privacy, repo links).
 4. Report violations only, grouped by file, one per line, as `path:line  rule  what to change`. End with a count. If there are none, say so in one line.
 
 Do not edit files. Suggest fixes; the user decides.

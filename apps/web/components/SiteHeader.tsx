@@ -11,7 +11,7 @@ import { HeaderHeight } from './HeaderHeight';
 import { NavLinks } from './NavLinks';
 
 /**
- * Header on every page: the name linking home, main navigation and the colour
+ * Header on every page: the name linking home, main navigation and the color
  * pickers. The repo link lives in the footer.
  */
 export function SiteHeader() {

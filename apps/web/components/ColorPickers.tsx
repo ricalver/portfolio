@@ -1,13 +1,13 @@
 'use client';
 
 /**
- * The header's background colour picker, built on the vanilla-colorful web components, and the
+ * The header's background color picker, built on the vanilla-colorful web components, and the
  * light/dark mode toggle beside it. The background is a radial gradient, so its button opens
- * two pickers: the colour at the centre of the glow and the colour at the edge, with the page
- * blending between them. The company boxes take the centre colour.
+ * two pickers: the color at the center of the glow and the color at the edge, with the page
+ * blending between them. The company boxes take the center color.
  *
- * Each mode keeps its own picked colours. A colour picked in one mode carries over to the
- * other as its light or dark counterpart (same hue, lightness flipped) until a colour is
+ * Each mode keeps its own picked colors. A color picked in one mode carries over to the
+ * other as its light or dark counterpart (same hue, lightness flipped) until a color is
  * picked there too.
  *
  * @packageDocumentation
@@ -34,45 +34,45 @@ import {
   type Glow,
 } from '@/lib/glow';
 
-/** One colour a visitor can change: the CSS variable it sets and how it is labelled. */
+/** One color a visitor can change: the CSS variable it sets and how it is labeled. */
 export interface ColorTarget {
   /** Short id, used in the storage key. */
   id: string;
-  /** The colour's full name, for its hex field and its picker. */
+  /** The color's full name, for its hex field and its picker. */
   label: string;
-  /** The heading over its picker when a panel holds more than one, such as "Centre". */
+  /** The heading over its picker when a panel holds more than one, such as "Center". */
   part?: string;
-  /** The CSS custom property on <html> that the colour sets. */
+  /** The CSS custom property on <html> that the color sets. */
   variable: `--${string}`;
 }
 
-/** Every colour a visitor can change: the backdrop's two ends. */
+/** Every color a visitor can change: the backdrop's two ends. */
 export const colorTargets: readonly ColorTarget[] = [
-  { id: 'background', label: 'Background centre colour', part: 'Centre', variable: '--paper' },
+  { id: 'background', label: 'Background center color', part: 'Center', variable: '--paper' },
   {
     id: 'background-edge',
-    label: 'Background edge colour',
+    label: 'Background edge color',
     part: 'Edge',
     variable: '--paper-edge',
   },
 ];
 
-/** One header button and the colours its panel changes. */
+/** One header button and the colors its panel changes. */
 export interface ColorGroup {
   /** Short id, used in the swatch's shape class. */
   id: string;
   /** The button's and the panel's accessible name. */
   label: string;
-  /** The colours, in the order their pickers appear. */
+  /** The colors, in the order their pickers appear. */
   targets: readonly ColorTarget[];
 }
 
-/** The colour button in the header: the background, with its two colours. */
+/** The color button in the header: the background, with its two colors. */
 export const colorGroups: readonly ColorGroup[] = [
-  { id: 'background', label: 'Background colour', targets: colorTargets },
+  { id: 'background', label: 'Background color', targets: colorTargets },
 ];
 
-/** Company box colours kept by an earlier version, which had a picker for them. */
+/** Company box colors kept by an earlier version, which had a picker for them. */
 const retiredKeys = ['card', 'card:light', 'card:dark'].map((key) => `portfolio:color:${key}`);
 
 /** Light or dark mode. */
@@ -82,9 +82,9 @@ export type Theme = 'light' | 'dark';
 export const themeKey = 'portfolio:theme';
 
 /**
- * Where a colour picked in one mode is kept between visits, in localStorage.
+ * Where a color picked in one mode is kept between visits, in localStorage.
  *
- * @param target - The colour.
+ * @param target - The color.
  * @param theme - The mode it was picked in.
  * @returns The storage key.
  */
@@ -92,7 +92,7 @@ export function storageKey(target: ColorTarget, theme: Theme): string {
   return `portfolio:color:${target.id}:${theme}`;
 }
 
-/** The key used before each mode had its own colours. Read once, then moved. */
+/** The key used before each mode had its own colors. Read once, then moved. */
 function legacyKey(target: ColorTarget): string {
   return `portfolio:color:${target.id}`;
 }
@@ -133,12 +133,12 @@ export function currentTheme(): Theme {
 }
 
 /**
- * The colour a target shows in a mode: the one picked in that mode, else the counterpart of
- * the one picked in the other mode, else null for the stylesheet's own colour.
+ * The color a target shows in a mode: the one picked in that mode, else the counterpart of
+ * the one picked in the other mode, else null for the stylesheet's own color.
  *
- * @param target - The colour.
+ * @param target - The color.
  * @param theme - The mode.
- * @returns A six-digit hex colour, or null.
+ * @returns A six-digit hex color, or null.
  */
 export function colorFor(target: ColorTarget, theme: Theme): string | null {
   const own = readStored(storageKey(target, theme));
@@ -148,20 +148,20 @@ export function colorFor(target: ColorTarget, theme: Theme): string | null {
 }
 
 /**
- * Sets each target's colour for the current mode on <html> (or removes it, for the
- * stylesheet's colour), then makes the text readable on it. When only one end of the
+ * Sets each target's color for the current mode on <html> (or removes it, for the
+ * stylesheet's color), then makes the text readable on it. When only one end of the
  * backdrop's gradient is picked, the other follows it (see {@link gradientPartner}): a dark
- * centre on the stylesheet's pale edge could not carry readable text across the page.
+ * center on the stylesheet's pale edge could not carry readable text across the page.
  */
 export function applyColors(): void {
   const theme = currentTheme();
   const colors = new Map(colorTargets.map((target) => [target, colorFor(target, theme)]));
-  const [centre, edge] = colorTargets;
-  if (centre && edge) {
-    const c = colors.get(centre) ?? null;
+  const [center, edge] = colorTargets;
+  if (center && edge) {
+    const c = colors.get(center) ?? null;
     const e = colors.get(edge) ?? null;
-    if (c && !e) colors.set(edge, toHex(gradientPartner(parseHex(c)!, 'centre')));
-    if (e && !c) colors.set(centre, toHex(gradientPartner(parseHex(e)!, 'edge')));
+    if (c && !e) colors.set(edge, toHex(gradientPartner(parseHex(c)!, 'center')));
+    if (e && !c) colors.set(center, toHex(gradientPartner(parseHex(e)!, 'edge')));
   }
   for (const [target, color] of colors) {
     if (color) document.documentElement.style.setProperty(target.variable, color);
@@ -181,7 +181,7 @@ function saveGlow(glow: Glow): void {
   applyGlow(document.documentElement, glow);
 }
 
-/** Moves colours saved under the old single key to the mode they read as. */
+/** Moves colors saved under the old single key to the mode they read as. */
 function migrateLegacyColors(): void {
   for (const target of colorTargets) {
     const legacy = parseHex(readStored(legacyKey(target)) ?? '');
@@ -197,11 +197,11 @@ function migrateLegacyColors(): void {
 const pageTokens: readonly Token[] = [...textTokens, 'surface', 'rule', 'signal-wash'];
 
 /**
- * Keeps all text readable after a colour change. With no picked colours it removes every
- * override, so the stylesheet's light and dark designs apply. A picked background colour (either
+ * Keeps all text readable after a color change. With no picked colors it removes every
+ * override, so the stylesheet's light and dark designs apply. A picked background color (either
  * end of the gradient) switches the page to the light or dark palette, whichever reads better
- * on the whole gradient, and nudges each text colour only as far as it must go to reach 4.5:1
- * on both ends. The company boxes are the centre colour, so the same text reads on them.
+ * on the whole gradient, and nudges each text color only as far as it must go to reach 4.5:1
+ * on both ends. The company boxes are the center color, so the same text reads on them.
  */
 export function applyContrast(): void {
   const root = document.documentElement;
@@ -214,9 +214,9 @@ export function applyContrast(): void {
   const edge = parseHex(root.style.getPropertyValue('--paper-edge'));
   if (paper || edge) {
     // If the stylesheet's end cannot be read, the picked end stands for both.
-    const centre = paper ?? parseHex(currentColor('--paper')) ?? edge!;
-    const outer = edge ?? parseHex(currentColor('--paper-edge')) ?? centre;
-    const { scheme, palette } = paletteForGradient(centre, outer);
+    const center = paper ?? parseHex(currentColor('--paper')) ?? edge!;
+    const outer = edge ?? parseHex(currentColor('--paper-edge')) ?? center;
+    const { scheme, palette } = paletteForGradient(center, outer);
     for (const token of pageTokens) root.style.setProperty(`--${token}`, palette[token]);
     root.style.setProperty('color-scheme', scheme);
   }
@@ -232,7 +232,7 @@ export function ColorPickers() {
     void import('vanilla-colorful/hex-input.js');
   }, []);
 
-  // Apply the mode and colours saved on an earlier visit, and redo them when the system
+  // Apply the mode and colors saved on an earlier visit, and redo them when the system
   // switches between light and dark (which matters when the visitor has not chosen a mode).
   useEffect(() => {
     const saved = readStored(themeKey);
@@ -265,7 +265,7 @@ function subscribeTheme(onChange: () => void): () => void {
 
 /**
  * The light/dark mode switch: a left-right switch (sun on the left, moon on the right) that is
- * on in dark mode. Switching mode keeps the visitor's picked colours (see the file summary) and
+ * on in dark mode. Switching mode keeps the visitor's picked colors (see the file summary) and
  * is remembered in localStorage. Until it is first used, the page follows the system setting.
  */
 export function ThemeToggle() {
@@ -303,9 +303,9 @@ export function ThemeToggle() {
 }
 
 /**
- * A swatch button showing the current colour (for the background, its gradient), with an
+ * A swatch button showing the current color (for the background, its gradient), with an
  * eye-dropper on it. Pressing it opens a small panel with a vanilla-colorful picker and a hex
- * field for each of the group's colours, a pad to move the glow's center, a radius slider, and a
+ * field for each of the group's colors, a pad to move the glow's center, a radius slider, and a
  * small reset
  * icon in its top-right corner. A choice applies at once, as
  * the CSS variable on <html>, and is remembered in localStorage for the current mode. Escape
@@ -369,7 +369,7 @@ function ColorPicker({ group }: { group: ColorGroup }) {
   }, [open]);
 
   function reset() {
-    // Reset clears the group's colours in both modes, so the other mode's pick does not carry
+    // Reset clears the group's colors in both modes, so the other mode's pick does not carry
     // back, and puts the glow back where the stylesheet draws it.
     for (const target of group.targets) {
       writeStored(storageKey(target, 'light'), null);
@@ -381,7 +381,7 @@ function ColorPicker({ group }: { group: ColorGroup }) {
     setGlow({ ...defaultGlow });
   }
 
-  // The swatch paints the variables themselves, so it always shows the live colours.
+  // The swatch paints the variables themselves, so it always shows the live colors.
   const [first, second] = group.targets;
   const swatch =
     second && first
@@ -400,7 +400,7 @@ function ColorPicker({ group }: { group: ColorGroup }) {
         aria-controls={panelId}
         onClick={toggle}
       >
-        {/* The eye-dropper on the swatch takes the text colour that goes with it. */}
+        {/* The eye-dropper on the swatch takes the text color that goes with it. */}
         <span className={`swatch swatch-${group.id}`} style={{ background: swatch }}>
           <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
             <path d="m2 22 1-1h3l9-9" />
@@ -443,7 +443,7 @@ function ColorPicker({ group }: { group: ColorGroup }) {
 }
 
 /**
- * One colour in a panel: an optional heading (such as "Centre"), the picker and the hex field.
+ * One color in a panel: an optional heading (such as "Center"), the picker and the hex field.
  * Either control reports a change through `color-changed`; only six-digit hex values apply.
  */
 function ColorStop({

@@ -2,7 +2,7 @@
 
 Status: M1a. The frontend unit, UI end-to-end, accessibility and visual layers are built; the rest fill in as their milestones land.
 
-The test suite is the centrepiece of this repo. Each layer exists to catch a class of bug the layers below it cannot.
+The test suite is the centerpiece of this repo. Each layer exists to catch a class of bug the layers below it cannot.
 
 | Layer           | Tools                                  | Catches                                                    | Milestone |
 | --------------- | -------------------------------------- | ---------------------------------------------------------- | --------- |

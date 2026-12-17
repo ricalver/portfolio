@@ -11,7 +11,7 @@ The site needs a domain and DNS. The plan originally assumed a Route 53 hosted z
 
 - Register `rcalvert.dev` with Cloudflare Registrar, which sells at cost with no markup on renewals.
 - Use Cloudflare's free DNS instead of a Route 53 hosted zone.
-- Records that point at the DMZ host (`rcalvert.dev`, `www`, and any TURN hostname) are **DNS-only (grey cloud)**, not proxied. Caddy terminates TLS itself with Let's Encrypt, and TURN over UDP cannot go through Cloudflare's HTTP proxy.
+- Records that point at the DMZ host (`rcalvert.dev`, `www`, and any TURN hostname) are **DNS-only (gray cloud)**, not proxied. Caddy terminates TLS itself with Let's Encrypt, and TURN over UDP cannot go through Cloudflare's HTTP proxy.
 - SES domain verification (DKIM CNAMEs, SPF and DMARC TXT records) lives in the same Cloudflare zone.
 
 ## Consequences

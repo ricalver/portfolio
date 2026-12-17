@@ -5,7 +5,7 @@
 
 ## Context
 
-SIP behaviour (REGISTER with auth, INVITE to each IVR branch, CANCEL, bad auth, malformed messages) is best exercised with SIPp scenarios. Something has to start them, check results and report in CI.
+SIP behavior (REGISTER with auth, INVITE to each IVR branch, CANCEL, bad auth, malformed messages) is best exercised with SIPp scenarios. Something has to start them, check results and report in CI.
 
 ## Decision
 

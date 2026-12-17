@@ -1,18 +1,18 @@
 /**
- * Accessibility with colours a visitor picked: whatever backdrop gradient (centre and edge)
- * is chosen in the header (the company boxes take the centre colour), axe must find no colour contrast failures
- * (or any other serious or critical violation), because the text colours adjust to keep 4.5:1.
- * Axe measures text against the page colour behind the gradient layer (the edge), so each
+ * Accessibility with colors a visitor picked: whatever backdrop gradient (center and edge)
+ * is chosen in the header (the company boxes take the center color), axe must find no color contrast failures
+ * (or any other serious or critical violation), because the text colors adjust to keep 4.5:1.
+ * Axe measures text against the page color behind the gradient layer (the edge), so each
  * test also checks the body text against both ends of the gradient itself. Each pair keeps
  * both ends on the same side (both light or both dark): ends as far apart as pure red and
- * deep maroon leave no text colour that reads on both, which the unit tests cover.
+ * deep maroon leave no text color that reads on both, which the unit tests cover.
  *
- * The colours are saved in localStorage before the page loads, the same way the pickers save
- * them, so each test starts on its colours without driving the picker.
+ * The colors are saved in localStorage before the page loads, the same way the pickers save
+ * them, so each test starts on its colors without driving the picker.
  *
  * Variations: each pair below runs on the home page in light and dark mode (set with the
  * header toggle's saved choice) and on /contact in light mode, in all five functional
- * projects. The pairs cover the extremes (black and white), mid grey on mid grey (the hardest
+ * projects. The pairs cover the extremes (black and white), mid gray on mid gray (the hardest
  * case: neither light nor dark text is far from it), saturated primaries and a dark/light mix.
  *
  * @packageDocumentation
@@ -40,7 +40,7 @@ const runs = [
 const blocking = new Set(['serious', 'critical']);
 
 /**
- * Saves the mode and the colours for that mode where the toggle and pickers keep them,
+ * Saves the mode and the colors for that mode where the toggle and pickers keep them,
  * before any page script runs.
  */
 async function savePicks(page: Page, theme: string, background: string, edge: string) {
@@ -78,16 +78,16 @@ function worstBackdropContrast(page: Page) {
   });
 }
 
-test.describe('accessibility with picked colours', () => {
+test.describe('accessibility with picked colors', () => {
   for (const { background, edge } of pairs) {
     for (const sitePage of runs) {
       /**
-       * Steps (once per colour pair, page and mode):
-       * 1. Save the mode and its backdrop colours in localStorage, turn on reduced
+       * Steps (once per color pair, page and mode):
+       * 1. Save the mode and its backdrop colors in localStorage, turn on reduced
        *    motion, open the page.
        * 2. Wait until the page has applied the backdrop (`--paper-edge` on <html>).
        * 3. Check the body text reaches 4.5:1 on both ends of the gradient, and wait for the
-       *    colour transitions to finish.
+       *    color transitions to finish.
        * 4. Run axe and check there are no serious or critical violations.
        */
       test(`${sitePage.name} in ${sitePage.theme} mode on ${background} to ${edge} has no contrast failures`, async ({
@@ -103,8 +103,8 @@ test.describe('accessibility with picked colours', () => {
           )
           .toBe(edge);
         expect(await worstBackdropContrast(page)).toBeGreaterThanOrEqual(4.5);
-        // The new text colours fade in (buttons have a short colour transition): let them
-        // finish, or axe can read a colour half way.
+        // The new text colors fade in (buttons have a short color transition): let them
+        // finish, or axe can read a color half way.
         await page.waitForFunction(() => document.getAnimations().length === 0);
 
         const results = await makeAxeBuilder().analyze();

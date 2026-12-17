@@ -1,14 +1,14 @@
 /**
- * Colour contrast helpers for the header colour pickers: WCAG contrast ratios and text
- * colours that stay readable on any background a visitor picks.
+ * Color contrast helpers for the header color pickers: WCAG contrast ratios and text
+ * colors that stay readable on any background a visitor picks.
  *
  * @packageDocumentation
  */
 
-/** An RGB colour, each channel 0 to 255. */
+/** An RGB color, each channel 0 to 255. */
 export type Rgb = readonly [number, number, number];
 
-/** The design tokens that change with the colour scheme. Mirrors `:root` in `globals.css`. */
+/** The design tokens that change with the color scheme. Mirrors `:root` in `globals.css`. */
 export interface Palette {
   /** Panels, form fields and the default company box. */
   surface: string;
@@ -75,10 +75,10 @@ export const minimumContrast = 4.5;
 const hexPattern = /^#([0-9a-f]{6})$/i;
 
 /**
- * Reads a six-digit hex colour.
+ * Reads a six-digit hex color.
  *
  * @param hex - Such as `#0a6b75`.
- * @returns The channels, or null when it is not a six-digit hex colour.
+ * @returns The channels, or null when it is not a six-digit hex color.
  */
 export function parseHex(hex: string): Rgb | null {
   const match = hexPattern.exec(hex.trim());
@@ -88,7 +88,7 @@ export function parseHex(hex: string): Rgb | null {
 }
 
 /**
- * Writes a colour as six-digit hex.
+ * Writes a color as six-digit hex.
  *
  * @param rgb - The channels; each is rounded and clamped to 0 to 255.
  * @returns Such as `#0a6b75`.
@@ -106,7 +106,7 @@ export function toHex(rgb: Rgb): string {
 /**
  * WCAG relative luminance, from 0 (black) to 1 (white).
  *
- * @param rgb - The colour.
+ * @param rgb - The color.
  * @returns Its luminance.
  */
 export function luminance(rgb: Rgb): number {
@@ -118,9 +118,9 @@ export function luminance(rgb: Rgb): number {
 }
 
 /**
- * WCAG contrast ratio between two colours, from 1 (none) to 21 (black on white).
+ * WCAG contrast ratio between two colors, from 1 (none) to 21 (black on white).
  *
- * @param a - One colour.
+ * @param a - One color.
  * @param b - The other.
  * @returns The ratio.
  */
@@ -133,16 +133,16 @@ const black: Rgb = [0, 0, 0];
 const white: Rgb = [255, 255, 255];
 
 /**
- * Keeps a text colour's hue but moves it towards black or white, whichever stands out more
- * from the background, just far enough to meet the contrast asked for. A colour that already
+ * Keeps a text color's hue but moves it towards black or white, whichever stands out more
+ * from the background, just far enough to meet the contrast asked for. A color that already
  * meets it is returned unchanged. Black or white always reaches 4.5:1 against any
  * background, so the result always meets the minimum.
  *
- * @param text - The text colour.
+ * @param text - The text color.
  * @param background - What it sits on.
  * @param minimum - The ratio to reach; 4.5 unless given.
  * @param towards - Move towards black or white; whichever stands out more unless given.
- * @returns The adjusted colour.
+ * @returns The adjusted color.
  */
 export function ensureContrast(
   text: Rgb,
@@ -185,67 +185,67 @@ function round(rgb: Rgb): Rgb {
  * The palette to use on a background a visitor picked. Where black text stands out more than
  * white, it is the light palette with text moved towards black; otherwise the dark palette
  * with text moved towards white. Each text token moves only as far as it must to reach 4.5:1.
- * Moving every token the same way keeps text readable on the palette's surface colour too.
+ * Moving every token the same way keeps text readable on the palette's surface color too.
  *
- * @param background - The picked colour.
- * @returns The colour scheme it reads as, and the full palette for it.
+ * @param background - The picked color.
+ * @returns The color scheme it reads as, and the full palette for it.
  */
 export function paletteFor(background: Rgb): { scheme: 'light' | 'dark'; palette: Palette } {
   return paletteForGradient(background, background);
 }
 
 /**
- * The palette for text on a gradient between two colours. The gradient's colours lie between
+ * The palette for text on a gradient between two colors. The gradient's colors lie between
  * its ends, so text readable on both ends is readable all the way across. The scheme is the
  * one whose extreme (black or white) stands out better from the harder of the two ends; each
  * text token then moves towards it until it reaches 4.5:1 on both ends. When the ends are
- * far apart (one very light, one very dark) no colour reads well on both, and the token goes
+ * far apart (one very light, one very dark) no color reads well on both, and the token goes
  * all the way to black or white, the best there is.
  *
- * @param centre - One end of the gradient.
+ * @param center - One end of the gradient.
  * @param edge - The other end.
- * @returns The colour scheme the gradient reads as, and the full palette for it.
+ * @returns The color scheme the gradient reads as, and the full palette for it.
  */
 export function paletteForGradient(
-  centre: Rgb,
+  center: Rgb,
   edge: Rgb,
 ): { scheme: 'light' | 'dark'; palette: Palette } {
-  const worst = (text: Rgb) => Math.min(contrastRatio(text, centre), contrastRatio(text, edge));
+  const worst = (text: Rgb) => Math.min(contrastRatio(text, center), contrastRatio(text, edge));
   const towards = worst(black) >= worst(white) ? 'black' : 'white';
   const scheme = towards === 'black' ? 'light' : 'dark';
   const palette = { ...palettes[scheme] };
   for (const token of textTokens) {
-    const onCentre = ensureContrast(parseHex(palette[token])!, centre, minimumContrast, towards);
-    palette[token] = toHex(ensureContrast(onCentre, edge, minimumContrast, towards));
+    const onCenter = ensureContrast(parseHex(palette[token])!, center, minimumContrast, towards);
+    palette[token] = toHex(ensureContrast(onCenter, edge, minimumContrast, towards));
   }
   return { scheme, palette };
 }
 
 /**
  * The other end of the backdrop's gradient when a visitor has picked only one. Its edge is the
- * centre scaled down (to 90% in a light scheme, 50% in a dark one, as the stylesheet's own
- * gradients are), and its centre the edge scaled up, so the glow keeps the picked hue. Should
+ * center scaled down (to 90% in a light scheme, 50% in a dark one, as the stylesheet's own
+ * gradients are), and its center the edge scaled up, so the glow keeps the picked hue. Should
  * scaling carry it into the other scheme, where no text could read on both ends, the picked
- * colour is used for both and the backdrop is flat.
+ * color is used for both and the backdrop is flat.
  *
- * @param picked - The colour the visitor chose.
+ * @param picked - The color the visitor chose.
  * @param end - Which end was picked.
- * @returns The colour for the other end.
+ * @returns The color for the other end.
  */
-export function gradientPartner(picked: Rgb, end: 'centre' | 'edge'): Rgb {
+export function gradientPartner(picked: Rgb, end: 'center' | 'edge'): Rgb {
   const { scheme } = paletteFor(picked);
   const factor = scheme === 'light' ? 0.9 : 0.5;
-  const scale = end === 'centre' ? factor : 1 / factor;
+  const scale = end === 'center' ? factor : 1 / factor;
   const partner = round(picked.map((c) => Math.min(255, c * scale)) as unknown as Rgb);
   return paletteFor(partner).scheme === scheme ? partner : picked;
 }
 
 /**
- * The same colour for the other mode: hue and saturation kept, lightness turned upside down
+ * The same color for the other mode: hue and saturation kept, lightness turned upside down
  * (HSL lightness L becomes 1 - L). A pale blue becomes a deep blue and back again; mid tones
  * stay mid. Flipping twice returns the original, give or take rounding.
  *
- * @param rgb - The colour.
+ * @param rgb - The color.
  * @returns Its light-for-dark (or dark-for-light) counterpart.
  */
 export function flipLightness(rgb: Rgb): Rgb {

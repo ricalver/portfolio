@@ -37,7 +37,7 @@ export function SiteFooter() {
           <li>
             <a href={ciRunsUrl} className="footer-badge">
               {/* Served by the site from GitHub (ADR 0012); a plain img, so no SVG script runs. */}
-              {/* eslint-disable-next-line @next/next/no-img-element -- a small SVG next/image would not optimise */}
+              {/* eslint-disable-next-line @next/next/no-img-element -- a small SVG next/image would not optimize */}
               <img src={ciBadgePath} alt="CI build status" height={20} />
             </a>
           </li>
@@ -55,7 +55,7 @@ export function SiteFooter() {
   );
 }
 
-/** GitHub's mark (from Primer Octicons, MIT), drawn in the text colour. */
+/** GitHub's mark (from Primer Octicons, MIT), drawn in the text color. */
 function GitHubMark() {
   return (
     <svg viewBox="0 0 16 16" width="24" height="24" aria-hidden="true" focusable="false">

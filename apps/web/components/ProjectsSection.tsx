@@ -6,7 +6,7 @@
 
 import { site } from '@/lib/site';
 
-/** Projects in display order. Status is shown as a word, not by colour alone. */
+/** Projects in display order. Status is shown as a word, not by color alone. */
 export const projects = [
   {
     id: 'portfolio',

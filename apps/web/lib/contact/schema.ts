@@ -22,7 +22,7 @@ export const contactLimits = {
 } as const;
 
 // Injection guards. These are validation only: output encoding and header handling on the server
-// (M1b) are the real defence, and the security suite (M3) checks those.
+// (M1b) are the real defense, and the security suite (M3) checks those.
 
 /** Letters and marks from any script, plus space, straight and curly (U+2019) apostrophes, period and hyphen. */
 const namePattern = /^[\p{L}\p{M}](?:[\p{L}\p{M} '\u2019.-]*[\p{L}\p{M}.])?$/u;
@@ -186,7 +186,7 @@ export const contactSchema = z.object({
     .refine((value) => !htmlTag.test(value), contactMessages.messageHtml),
 });
 
-/** A contact message after validation: trimmed, NFC-normalised and safe to hand to delivery. */
+/** A contact message after validation: trimmed, NFC-normalized and safe to hand to delivery. */
 export type ContactInput = z.infer<typeof contactSchema>;
 
 /** The name of one form field: `name`, `email`, `jobUrl` or `message`. */

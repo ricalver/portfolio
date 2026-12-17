@@ -213,7 +213,7 @@ export function ContactForm() {
   );
 }
 
-/** Props for one labelled single-line field. */
+/** Props for one labeled single-line field. */
 interface FieldProps {
   name: ContactField;
   label: string;
@@ -225,7 +225,7 @@ interface FieldProps {
   input: InputHTMLAttributes<HTMLInputElement>;
 }
 
-/** A labelled input with its optional hint and inline error, wired up with aria-describedby. */
+/** A labeled input with its optional hint and inline error, wired up with aria-describedby. */
 function Field({ name, label, hint, error, defaultValue, onInput, onBlur, input }: FieldProps) {
   const describedBy = [hint ? `${name}-hint` : null, error ? `${name}-error` : null]
     .filter(Boolean)
@@ -253,7 +253,7 @@ function Field({ name, label, hint, error, defaultValue, onInput, onBlur, input 
   );
 }
 
-// The marker is decorative so the error is not colour alone; it stays out of the accessible text.
+// The marker is decorative so the error is not color alone; it stays out of the accessible text.
 function FieldError({ id, text }: { id: string; text: string }) {
   return (
     <p id={id} className="field-error">

@@ -65,7 +65,7 @@ export default function PrivacyPage() {
 
         <h2>What stays in your browser</h2>
         <p>
-          If you pick colours or switch between light and dark mode, your choice is saved in your
+          If you pick colors or switch between light and dark mode, your choice is saved in your
           browser&rsquo;s local storage so it is still there next time. It never leaves your device,
           and clearing your browser&rsquo;s site data removes it. The site sets no cookies.
         </p>

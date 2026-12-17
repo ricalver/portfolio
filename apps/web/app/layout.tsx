@@ -34,7 +34,7 @@ export const metadata: Metadata = {
     'Senior QA automation engineer with 14 years testing SIP, WebRTC, IVR and CDN platforms. Portfolio, experience and a public test suite.',
 };
 
-/** Colour scheme support and the browser UI colour for light and dark mode. */
+/** Color scheme support and the browser UI color for light and dark mode. */
 export const viewport: Viewport = {
   colorScheme: 'light dark',
   themeColor: [

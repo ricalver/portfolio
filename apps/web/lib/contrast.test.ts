@@ -1,5 +1,5 @@
 /**
- * Unit tests for the contrast helpers behind the colour pickers.
+ * Unit tests for the contrast helpers behind the color pickers.
  *
  * @packageDocumentation
  */
@@ -22,7 +22,7 @@ import {
   type Rgb,
 } from './contrast';
 
-/** Every colour on a 16-step grid per channel: 4,096 backgrounds from black to white. */
+/** Every color on a 16-step grid per channel: 4,096 backgrounds from black to white. */
 const grid: Rgb[] = [];
 for (let r = 0; r <= 255; r += 17)
   for (let g = 0; g <= 255; g += 17) for (let b = 0; b <= 255; b += 17) grid.push([r, g, b]);
@@ -38,11 +38,11 @@ describe('contrast', () => {
   it('gives the WCAG ratios', () => {
     expect(contrastRatio([0, 0, 0], [255, 255, 255])).toBeCloseTo(21, 5);
     expect(contrastRatio([119, 119, 119], [119, 119, 119])).toBe(1);
-    // #767676 on white is the classic just-passing grey.
+    // #767676 on white is the classic just-passing gray.
     expect(contrastRatio(parseHex('#767676')!, [255, 255, 255])).toBeCloseTo(4.54, 2);
   });
 
-  it('leaves a colour alone when it already has enough contrast', () => {
+  it('leaves a color alone when it already has enough contrast', () => {
     const ink = parseHex(palettes.light.ink)!;
     expect(ensureContrast(ink, [255, 255, 255])).toEqual(ink);
   });
@@ -60,7 +60,7 @@ describe('contrast', () => {
   });
 
   it('keeps text readable on the palette surface as well as on the picked background', () => {
-    // Regression: mid grey chose the dark palette but pushed its text towards black, which
+    // Regression: mid gray chose the dark palette but pushed its text towards black, which
     // left the skill tags (dark surface) with dark text.
     for (const background of grid) {
       const { palette } = paletteFor(background);
@@ -82,12 +82,12 @@ describe('contrast', () => {
   });
 
   // The default backdrop is a gradient from --paper to --paper-edge (globals.css): the design
-  // colours must already be readable at both ends, so nothing is nudged until a pick.
+  // colors must already be readable at both ends, so nothing is nudged until a pick.
   it.each([
     ['light', '#ffffff', '#e4eaf2'],
     ['dark', '#163049', '#0a1118'],
-  ] as const)('keeps the %s design colours across the default gradient', (scheme, centre, edge) => {
-    expect(paletteFor(parseHex(centre)!).palette).toEqual(palettes[scheme]);
+  ] as const)('keeps the %s design colors across the default gradient', (scheme, center, edge) => {
+    expect(paletteFor(parseHex(center)!).palette).toEqual(palettes[scheme]);
     expect(paletteFor(parseHex(edge)!).palette).toEqual(palettes[scheme]);
   });
 
@@ -99,9 +99,9 @@ describe('contrast', () => {
     expect(b).toBeGreaterThan(g);
     expect(g).toBeGreaterThan(r);
     expect(paletteFor([r, g, b]).scheme).toBe('dark');
-    for (const colour of grid) {
-      const back = flipLightness(flipLightness(colour));
-      back.forEach((channel, i) => expect(Math.abs(channel - colour[i]!)).toBeLessThanOrEqual(2));
+    for (const color of grid) {
+      const back = flipLightness(flipLightness(color));
+      back.forEach((channel, i) => expect(Math.abs(channel - color[i]!)).toBeLessThanOrEqual(2));
     }
   });
 
@@ -154,14 +154,14 @@ describe('palette for a gradient', () => {
     }
   });
 
-  it('is the same as the single-colour palette when both ends match', () => {
-    for (const colour of grid.filter((_, i) => i % 97 === 0)) {
-      expect(paletteForGradient(colour, colour)).toEqual(paletteFor(colour));
+  it('is the same as the single-color palette when both ends match', () => {
+    for (const color of grid.filter((_, i) => i % 97 === 0)) {
+      expect(paletteForGradient(color, color)).toEqual(paletteFor(color));
     }
   });
 
   it('picks the scheme that reads better on the harder end', () => {
-    // Pale centre, deep edge: white text fails on the pale end, black on the deep one;
+    // Pale center, deep edge: white text fails on the pale end, black on the deep one;
     // the scheme follows whichever end leaves more contrast.
     expect(paletteForGradient(parseHex('#7a3cff')!, parseHex('#120826')!).scheme).toBe('dark');
     expect(paletteForGradient(parseHex('#ffffff')!, parseHex('#b8c4d4')!).scheme).toBe('light');
@@ -170,23 +170,23 @@ describe('palette for a gradient', () => {
 
 describe('gradient partner', () => {
   it('scales the stylesheet-like way: 90% for light, 50% for dark, keeping the hue', () => {
-    expect(toHex(gradientPartner(parseHex('#ffffff')!, 'centre'))).toBe('#e6e6e6');
-    expect(toHex(gradientPartner(parseHex('#204060')!, 'centre'))).toBe('#102030');
+    expect(toHex(gradientPartner(parseHex('#ffffff')!, 'center'))).toBe('#e6e6e6');
+    expect(toHex(gradientPartner(parseHex('#204060')!, 'center'))).toBe('#102030');
     expect(toHex(gradientPartner(parseHex('#102030')!, 'edge'))).toBe('#204060');
   });
 
-  it('always stays in the picked colour scheme, so text can read on both ends', () => {
-    for (const colour of grid.filter((_, i) => i % 7 === 0)) {
-      for (const end of ['centre', 'edge'] as const) {
-        const partner = gradientPartner(colour, end);
-        expect(paletteFor(partner).scheme).toBe(paletteFor(colour).scheme);
+  it('always stays in the picked color scheme, so text can read on both ends', () => {
+    for (const color of grid.filter((_, i) => i % 7 === 0)) {
+      for (const end of ['center', 'edge'] as const) {
+        const partner = gradientPartner(color, end);
+        expect(paletteFor(partner).scheme).toBe(paletteFor(color).scheme);
       }
     }
   });
 
   it('falls back to a flat backdrop when scaling would cross into the other scheme', () => {
-    // Mid grey that reads as dark: doubled it would read as light.
-    const grey = parseHex('#707070')!;
-    expect(gradientPartner(grey, 'edge')).toEqual(grey);
+    // Mid gray that reads as dark: doubled it would read as light.
+    const gray = parseHex('#707070')!;
+    expect(gradientPartner(gray, 'edge')).toEqual(gray);
   });
 });

@@ -9,7 +9,7 @@ import { render, screen } from '@testing-library/react';
 import { CallFlow, callMessages } from './CallFlow';
 
 describe('CallFlow', () => {
-  it('is one labelled image whose description names every message in order', () => {
+  it('is one labeled image whose description names every message in order', () => {
     render(<CallFlow />);
     const image = screen.getByRole('img', { name: /A SIP call between a caller and an IVR/ });
     const description = image.querySelector('desc')?.textContent ?? '';

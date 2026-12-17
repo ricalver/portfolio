@@ -5,7 +5,7 @@
 ## How it was tested
 
 - [ ] Unit tests added or updated
-- [ ] E2E, SIP or security tests added or updated (if behaviour changed)
+- [ ] E2E, SIP or security tests added or updated (if behavior changed)
 - [ ] `pnpm check` passes locally
 
 ## Checklist

@@ -57,7 +57,7 @@
   /* Height of the sticky header, so in-page jumps land below it. Two rows on narrow screens. */
   --header-height: 4rem; /* Replaced with the measured height once the page runs. */
 
-  /* Company boxes on the timeline: the backdrop's centre colour, picked or not. */
+  /* Company boxes on the timeline: the backdrop's center color, picked or not. */
   --card: var(--paper);
   --card-radius: 16px;
   --card-pad: var(--space-3);
@@ -128,7 +128,7 @@ html {
   The backdrop: a soft radial glow of --paper from the top of the window, fading to
   --paper-edge, with faint grid lines that fade out away from the glow. Both are fixed
   layers behind the page, so they stay put while the page scrolls (background-attachment:
-  fixed is ignored on iOS). The grid takes its colour from the text, so it suits any
+  fixed is ignored on iOS). The grid takes its color from the text, so it suits any
   picked background.
 */
 html {
@@ -271,8 +271,8 @@ a:hover {
 /* Header and footer */
 
 /*
-  The header stays at the top while the page scrolls. It sits on the surface colour with a
-  band of the signal colour along its bottom edge and a soft shadow, so it reads as a bar
+  The header stays at the top while the page scrolls. It sits on the surface color with a
+  band of the signal color along its bottom edge and a soft shadow, so it reads as a bar
   above the page rather than part of it.
 */
 .site-header {
@@ -510,7 +510,7 @@ a:hover {
   margin-bottom: var(--space-3);
 }
 
-/* The profile photo: a circle with a thin signal-coloured ring, set above the headline. */
+/* The profile photo: a circle with a thin signal-colored ring, set above the headline. */
 .portrait {
   display: block;
   width: 7rem;
@@ -629,7 +629,7 @@ a:hover {
   font-size: var(--step--1);
 }
 
-/* Header colour pickers */
+/* Header color pickers */
 
 .color-pickers {
   display: flex;

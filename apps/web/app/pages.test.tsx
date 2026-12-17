@@ -67,7 +67,7 @@ describe('home page sections', () => {
     for (const time of times) expect(time.getAttribute('datetime')).toMatch(/^\d{4}-\d{2}$/);
   });
 
-  it('states each project status in words, not colour alone', () => {
+  it('states each project status in words, not color alone', () => {
     render(<HomePage />);
     const projects = screen.getByRole('region', { name: 'Projects' });
     expect(within(projects).getByText('Live')).toBeVisible();
