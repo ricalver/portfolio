@@ -1,6 +1,6 @@
 # 0006. Register rcalvert.dev and host its DNS on Cloudflare
 
-- Status: accepted
+- Status: accepted (its gray-cloud and Let's Encrypt parts are superseded by [ADR 0014](0014-proxy-the-site-through-cloudflare-with-an-origin-certificate.md))
 - Date: 2026-12-15
 
 ## Context
