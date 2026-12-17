@@ -172,4 +172,35 @@ test.describe('accessibility with picked colors', () => {
       });
     }
   }
+
+  /**
+   * Steps (once per pair):
+   * 1. Save a pale center and a deep edge (and the reverse) in light mode, open the home page
+   *    and open the background panel.
+   * 2. Run axe on the open panel and check there are no contrast failures: its hex fields and
+   *    labels must read whatever the backdrop colors are. Regression: the hex fields were
+   *    painted with the center color but used the page's text color, which follows the edge.
+   */
+  for (const { background, edge } of splitPairs) {
+    test(`the background panel on a ${background} center with a ${edge} edge has no contrast failures`, async ({
+      page,
+      makeAxeBuilder,
+    }) => {
+      await savePicks(page, 'light', background, edge);
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.goto('/');
+      await page.waitForFunction(() => customElements.get('hex-input') !== undefined);
+      await page.getByRole('button', { name: 'Background color' }).click();
+      await expect(
+        page.getByRole('textbox', { name: 'Background edge color, hex value' }),
+      ).toHaveValue(edge);
+      await page.waitForFunction(() => document.getAnimations().length === 0);
+
+      const results = await makeAxeBuilder()
+        .include('.color-panel')
+        .withRules(['color-contrast'])
+        .analyze();
+      expect(results.violations.flatMap((v) => v.nodes.map((n) => n.target.join(' ')))).toEqual([]);
+    });
+  }
 });

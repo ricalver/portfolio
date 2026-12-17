@@ -869,7 +869,8 @@ a:hover {
   padding: 0 0.5rem;
   border: 1px solid var(--rule);
   border-radius: var(--radius);
-  background: var(--paper);
+  /* The panel's own color, which the page's text colors are worked out to read on. */
+  background: var(--surface);
   color: var(--ink);
   font-family: var(--font-mono);
 }
