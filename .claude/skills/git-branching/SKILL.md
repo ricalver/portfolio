@@ -25,19 +25,23 @@ Reading it: `develop` starts from `main` at v0.1. A hotfix starts from `main`, m
 
 ## 2. Branch Naming Conventions
 
-| Branch      | Starts from | Merges into          | Holds                                    |
-| ----------- | ----------- | -------------------- | ---------------------------------------- |
-| `main`      | (none)      | (none)               | Production-ready code, tagged releases   |
-| `develop`   | `main`      | (none)               | Integration branch for features          |
-| `feature/*` | `develop`   | `develop`            | One new feature                          |
-| `release/*` | `develop`   | `main` and `develop` | Release prep: version bump, notes, fixes |
-| `hotfix/*`  | `main`      | `main` and `develop` | Emergency production fixes               |
+| Branch      | Starts from                       | Merges into             | Holds                                                |
+| ----------- | --------------------------------- | ----------------------- | ---------------------------------------------------- |
+| `main`      | (none)                            | (none)                  | Production-ready code, tagged releases               |
+| `develop`   | `main`                            | (none)                  | Integration branch for features                      |
+| `feature/*` | `develop`                         | `develop`               | One new feature                                      |
+| `release/*` | `develop`                         | `main` and `develop`    | Release prep: version bump, notes, fixes             |
+| `hotfix/*`  | `main`                            | `main` and `develop`    | Emergency production fixes                           |
+| `bugfix/*`  | `develop`                         | `develop`               | Bugs in features that are already merged             |
+| `test/*`    | a `feature/*` branch or `develop` | the branch it came from | Test-only changes                                    |
+| `doc/*`     | a `feature/*` branch or `develop` | the branch it came from | Documentation-only changes                           |
+| `claude/*`  | `develop`                         | `develop`               | Agent controls: `.claude/`, `CLAUDE.md`, `AGENTS.md` |
 
 ## 3. Rules for Agents
 
 - **The owner approves every merge.** Agents may create branches, commit, push them and open PRs. Agents never push to `main` or `develop`, never merge and never force-push.
 - **One topic per commit.** Four fixes mean four commits. Conventional Commits with the scopes in `CLAUDE.md`.
-- **One feature per branch.** Name it `feature/<short-kebab-name>`, not `feat/`.
+- **One feature per branch.** Use the prefixes in the table with a short kebab-case name, such as `feature/contact-form` or `bugfix/footer-link`. Never `feat/`.
 - **Never delete a branch**, local or remote, unless the owner asks.
 - **Push often** so work is never only on one machine.
 - **American English** in branch names, commits, docs and PR text.
