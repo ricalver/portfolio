@@ -81,7 +81,7 @@ git merge --no-ff feature/contact-form
 git push origin develop
 ```
 
-Cut a release, then merge it into `main` and back into `develop` once approved:
+Cut a release with the `/release` command: it runs the full test suite on `develop` first and cuts the branch only from a commit that passed. By hand, the steps are below; merge into `main` and back into `develop` only once approved:
 
 ```sh
 git switch -c release/1.0 origin/develop     # bump version, release notes, fixes only
@@ -105,4 +105,4 @@ git push -u origin hotfix/1.0.1
 - `develop` was created on 2026-12-17 from `feat/m1a-site-design`. New work branches off `develop` as `feature/*`.
 - `feat/m1a-site-design` and the other `feat/*` branches are kept. Do not delete or rename them.
 - PR 8 (`feat/m1a-site-design` into `main`) is closed. M1 goes live through a `release/*` PR from `develop` into `main`.
-- CI runs on every PR and on pushes to `main` and `develop`. Deploys run only from `main` or a `v*` tag, behind the `production` environment.
+- CI runs a quick tier on every PR and on pushes to `main`, and lint only on release PRs. The full suite runs on manual runs (`pnpm ci:full`), which `/release` starts on `develop` before cutting a release (ADR 0017). Deploys run only from `main` or a `v*` tag, behind the `production` environment.
