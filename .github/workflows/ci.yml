@@ -67,7 +67,7 @@ jobs:
         run: uv run --project tests/sip pytest tests/sip
 
   repo-lint:
-    name: Workflows, Dockerfiles, shell
+    name: Workflows, Dockerfiles, shell, CloudFormation
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -84,6 +84,13 @@ jobs:
           mapfile -t files < <(git ls-files '*.sh')
           if [ "${#files[@]}" -eq 0 ]; then echo "No shell scripts yet."; exit 0; fi
           shellcheck "${files[@]}"
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - name: cfn-lint (CloudFormation)
+        run: |
+          pip install --quiet 'cfn-lint==1.63.0'
+          cfn-lint --regions us-east-2 -- deploy/aws/*.yaml
       - name: Line endings are LF
         run: |
           if git ls-files --eol | grep -v '\.\(ps1\|cmd\|bat\)$' | grep -q 'i/crlf'; then
