@@ -22,7 +22,7 @@ describe('SiteHeader', () => {
       within(nav)
         .getAllByRole('link')
         .map((link) => link.textContent),
-    ).toEqual(['Experience', 'Projects', 'Contact']);
+    ).toEqual(['Experience', 'Projects']);
   });
 
   it('has no image: the site icon is the favicon, not part of the page', () => {
@@ -44,9 +44,8 @@ describe('SiteHeader', () => {
     expect(screen.getByRole('link', { name: 'Projects' })).toHaveAttribute('href', '/#projects');
   });
 
-  it('marks only the current page, never a section link', () => {
+  it('never marks a section link as the current page', () => {
     render(<SiteHeader />);
-    expect(screen.getByRole('link', { name: 'Contact' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('link', { name: 'Experience' })).not.toHaveAttribute('aria-current');
     expect(screen.getByRole('link', { name: 'Projects' })).not.toHaveAttribute('aria-current');
   });

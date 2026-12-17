@@ -8,6 +8,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { CallFlow } from '@/components/CallFlow';
 import { ExperienceSection } from '@/components/ExperienceSection';
+import { ProfileLinks } from '@/components/ProfileLinks';
 import { ProjectsSection } from '@/components/ProjectsSection';
 import { ShareMenu } from '@/components/ShareMenu';
 import { site } from '@/lib/site';
@@ -61,12 +62,10 @@ export default function HomePage() {
             StackPath.
           </p>
           <div className="actions">
-            <a href="#experience" className="button button-primary">
-              See my experience
-            </a>
-            <Link href="/contact" className="button button-secondary">
-              Send a message
+            <Link href="/contact" className="button button-primary button-wide">
+              Hiring? Let’s talk
             </Link>
+            <ProfileLinks />
           </div>
         </div>
         <CallFlow />

@@ -77,6 +77,24 @@ describe('home page sections', () => {
     ).toHaveAttribute('href', site.repoUrl);
   });
 
+  it('leads the hero with one call to action and the profile links', () => {
+    render(<HomePage />);
+    const hero = screen.getByRole('region', { name: /Senior QA automation/ });
+    expect(within(hero).getByRole('link', { name: 'Hiring? Let’s talk' })).toHaveAttribute(
+      'href',
+      '/contact',
+    );
+    expect(within(hero).getByRole('link', { name: 'GitHub profile' })).toHaveAttribute(
+      'href',
+      site.githubUrl,
+    );
+    expect(within(hero).getByRole('link', { name: 'LinkedIn profile' })).toHaveAttribute(
+      'href',
+      site.linkedinUrl,
+    );
+    expect(within(hero).queryByRole('link', { name: /experience/i })).toBeNull();
+  });
+
   it('marks blocks for the scroll reveal, but never the hero', () => {
     const { container } = render(<HomePage />);
     expect(container.querySelectorAll('[data-reveal]').length).toBeGreaterThan(10);

@@ -162,20 +162,19 @@ test.describe('site navigation @smoke', () => {
   /**
    * Steps:
    * 1. Open the home page and check no navigation link is marked as the current page.
-   * 2. Click Contact and check that link now has `aria-current="page"`.
-   * 3. Click the site name to go home and check the mark is gone again.
+   * 2. Click the hero's "Hiring? Let's talk" button and check the contact page opens, still
+   *    with no navigation link marked (the header holds only home page sections).
+   * 3. Click the site name to go home and check nothing is marked there either.
    */
-  test('Contact is marked as the current page only on /contact', async ({ page }) => {
+  test('the hero button opens the contact page', async ({ page }) => {
     const mainNav = page.getByRole('navigation', { name: 'Main' });
     await page.goto('/');
     await expect(mainNav.locator('[aria-current="page"]')).toHaveCount(0);
 
-    await mainNav.getByRole('link', { name: 'Contact' }).click();
+    await page.getByRole('link', { name: 'Hiring? Let’s talk' }).click();
     await expect(page).toHaveURL('/contact');
-    await expect(mainNav.getByRole('link', { name: 'Contact' })).toHaveAttribute(
-      'aria-current',
-      'page',
-    );
+    await expect(page.getByRole('heading', { level: 1, name: 'Let’s talk' })).toBeVisible();
+    await expect(mainNav.locator('[aria-current="page"]')).toHaveCount(0);
 
     await page.getByRole('link', { name: 'Richard Calvert' }).click();
     await expect(page).toHaveURL('/');
