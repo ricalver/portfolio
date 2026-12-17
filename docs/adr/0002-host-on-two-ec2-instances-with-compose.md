@@ -1,6 +1,6 @@
 # 0002. Host on two EC2 instances with Docker Compose, no IaC yet
 
-- Status: accepted
+- Status: accepted (its "no IaC" decision is superseded by [ADR 0007](0007-define-aws-infrastructure-in-cloudformation.md))
 - Date: 2026-12-15
 
 ## Context
