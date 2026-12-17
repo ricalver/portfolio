@@ -24,6 +24,12 @@ export const site = {
    * LinkedIn photo URLs expire and LinkedIn's terms forbid fetching them automatically.
    */
   photoUrl: 'https://avatars.githubusercontent.com/u/26770808?s=480',
+  /**
+   * The downloadable resume, served from `public/`. It is a copy of the owner's resume with the
+   * email address, phone number and the entries kept off the site removed; a unit test reads
+   * the PDF to make sure they stay out.
+   */
+  resumeUrl: '/Richard-Calvert-Resume.pdf',
 } as const;
 
 /**

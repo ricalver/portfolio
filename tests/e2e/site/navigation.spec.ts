@@ -58,6 +58,26 @@ test.describe('site navigation @smoke', () => {
 
   /**
    * Steps:
+   * 1. Open the contact page and click "Download resume (PDF)".
+   * 2. Check a PDF named after the owner downloads, and that it really is a PDF.
+   */
+  test('the contact page downloads the resume as a PDF', async ({ page }) => {
+    await page.goto('/contact');
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('link', { name: 'Download resume (PDF)' }).click(),
+    ]);
+    expect(download.suggestedFilename()).toBe('Richard-Calvert-Resume.pdf');
+    const stream = await download.createReadStream();
+    const first = await new Promise<Buffer>((resolve, reject) => {
+      stream.once('data', (chunk) => resolve(Buffer.from(chunk)));
+      stream.once('error', reject);
+    });
+    expect(first.subarray(0, 5).toString()).toBe('%PDF-');
+  });
+
+  /**
+   * Steps:
    * 1. Open the home page and check the hero's GitHub and LinkedIn marks link the profiles.
    * 2. Open the contact page and check its GitHub and LinkedIn links do too.
    */
