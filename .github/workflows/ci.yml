@@ -1,6 +1,8 @@
 name: CI
 
-# Every PR (including PRs into develop) and every push to main or develop runs the full suite.
+# Pushes to main or develop, manual runs and PRs into main (release and hotfix PRs) run the
+# full suite. Other PRs (into develop) skip the heavy jobs when none of their files changed:
+# a docs-only or .claude/-only PR runs only the two lint jobs. Skipped jobs count as passing.
 # Deploys are in deploy.yml: they run only from main, behind the `production` environment.
 on:
   pull_request:
@@ -19,6 +21,49 @@ env:
   NEXT_TELEMETRY_DISABLED: '1'
 
 jobs:
+  changes:
+    name: Detect changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read # paths-filter lists the PR's files through the API
+    outputs:
+      web: ${{ steps.full.outputs.run == 'true' || steps.filter.outputs.web == 'true' }}
+      python: ${{ steps.full.outputs.run == 'true' || steps.filter.outputs.python == 'true' }}
+    steps:
+      - name: Run everything for pushes, manual runs and PRs into main
+        id: full
+        if: github.event_name != 'pull_request' || github.base_ref == 'main'
+        run: echo "run=true" >> "$GITHUB_OUTPUT"
+      - name: Filter the PR's changed files
+        id: filter
+        if: steps.full.outputs.run != 'true'
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          # Anything that changes what is built, tested or deployed. This workflow is listed
+          # in both, so a change to CI itself always runs the whole suite.
+          filters: |
+            web:
+              - 'apps/web/**'
+              - 'apps/sip-bridge/**'
+              - 'tests/e2e/**'
+              - 'tests/security/**'
+              - 'deploy/**'
+              - 'scripts/**'
+              - 'package.json'
+              - 'pnpm-lock.yaml'
+              - 'pnpm-workspace.yaml'
+              - 'tsconfig.base.json'
+              - 'typedoc*.json'
+              - '.dockerignore'
+              - '.github/workflows/ci.yml'
+            python:
+              - 'tests/sip/**'
+              - 'apps/sip-bridge/**'
+              - 'voice/**'
+              - '.github/workflows/ci.yml'
+
   lint:
     name: Lint (ESLint, Prettier, Markdownlint)
     runs-on: ubuntu-latest
@@ -40,6 +85,8 @@ jobs:
 
   node:
     name: Typecheck, test, build
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -69,6 +116,8 @@ jobs:
 
   e2e:
     name: Playwright (e2e, accessibility, visual, security)
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     # The official image pins browsers and fonts, so visual baselines match `pnpm e2e:docker`.
@@ -110,6 +159,8 @@ jobs:
 
   python:
     name: Python (Ruff, pytest)
+    needs: changes
+    if: needs.changes.outputs.python == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -159,9 +210,10 @@ jobs:
 
   image:
     name: Build web image
+    needs: [changes, node]
+    if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    needs: node
     steps:
       - uses: actions/checkout@v7
       - uses: docker/setup-buildx-action@v4
