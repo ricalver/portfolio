@@ -101,7 +101,7 @@ describe('home page sections', () => {
       'href',
       '/contact',
     );
-    const resume = within(hero).getByRole('link', { name: 'Download résumé' });
+    const resume = within(hero).getByRole('link', { name: 'Download resume' });
     expect(resume).toHaveAttribute('href', site.resumeUrl);
     expect(resume).toHaveAttribute('download');
     expect(within(hero).getByRole('link', { name: 'GitHub profile' })).toHaveAttribute(
@@ -124,8 +124,12 @@ describe('home page sections', () => {
     const values = within(hero)
       .getAllByRole('definition')
       .map((value) => value.textContent);
-    expect(terms).toEqual(['Automated test suite', 'Build time reduction', 'VM test environment']);
-    expect(values).toEqual(['10,000+', '50%+', '100+']);
+    expect(terms).toEqual([
+      'Automated test suite',
+      'Build time reduction',
+      'Config permutations per test',
+    ]);
+    expect(values).toEqual(['10,000+', '50%+', '64']);
   });
 
   it('marks blocks for the scroll reveal, but never the hero', () => {

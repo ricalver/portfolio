@@ -27,11 +27,11 @@ const noScriptStyle =
 export const metadata: Metadata = {
   metadataBase: new URL(`https://${site.domain}`),
   title: {
-    default: `${site.name}, QA automation engineer`,
+    default: `${site.name}, Senior QA Automation Engineer`,
     template: `%s | ${site.name}`,
   },
   description:
-    'Senior QA automation engineer with 14 years testing SIP, WebRTC, IVR and CDN platforms. Portfolio, experience and a public test suite.',
+    'Senior QA Automation Engineer with 14 years testing SIP, WebRTC, IVR and CDN platforms. Portfolio, experience and a public test suite.',
 };
 
 /** Color scheme support and the browser UI color for light and dark mode. */
