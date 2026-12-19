@@ -1,6 +1,7 @@
 # Production stack on the DMZ host (portfolio-dmz), in /opt/portfolio.
 # The deploy workflow copies this file there with the Caddyfile and deploy.sh, then runs
-# deploy.sh, which writes WEB_IMAGE to .env and the origin certificate to certs/.
+# deploy.sh, which writes WEB_IMAGE and the contact addresses to .env and the origin
+# certificate to certs/.
 name: portfolio
 
 services:
@@ -10,6 +11,11 @@ services:
     environment:
       NODE_ENV: production
       NEXT_TELEMETRY_DISABLED: '1'
+      # Contact mail through SES, with the instance role's credentials (IMDSv2, hop limit 2).
+      # deploy.sh writes the addresses to .env from Parameter Store.
+      AWS_REGION: ${AWS_REGION:-us-east-2}
+      CONTACT_TO: ${CONTACT_TO:?set CONTACT_TO in .env}
+      CONTACT_FROM: ${CONTACT_FROM:?set CONTACT_FROM in .env}
     # Reachable only by Caddy on the compose network; no port on the host.
     expose:
       - '3000'

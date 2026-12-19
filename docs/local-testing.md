@@ -101,7 +101,7 @@ The small button on the photo opens share links from [react-share](https://githu
 
 ### The contact endpoint
 
-The form posts JSON to `POST /api/contact`, which validates everything again (ADR 0011). Nothing is emailed yet: a valid message is accepted and dropped. Try it by hand against the dev server:
+The form posts JSON to `POST /api/contact`, which validates everything again (ADR 0011). On the dev server and in the Playwright suites nothing is emailed: a valid message is accepted and dropped (`CONTACT_DELIVERY=drop`; ADR 0018). Only the production server with `CONTACT_TO` and `CONTACT_FROM` set sends through SES. Try it by hand against the dev server:
 
 ```powershell
 Invoke-RestMethod -Method Post -Uri http://localhost:3000/api/contact -ContentType 'application/json' -Body '{"name":"Jane Smith","email":"jane@example.com","jobUrl":"https://example.com/jobs/1","message":"We have a senior SDET role."}'

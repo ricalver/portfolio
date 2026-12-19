@@ -40,3 +40,6 @@ Thumbs.db
 
 # Claude Code local overrides
 .claude/settings.local.json
+
+# Playwright CLI page snapshots and logs
+.playwright-cli/
