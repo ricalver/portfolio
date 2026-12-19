@@ -568,7 +568,84 @@ a:hover {
 }
 
 .hero h1 {
-  max-width: 13ch;
+  max-width: 18ch;
+  margin-top: var(--space-1);
+  font-size: clamp(2rem, 1.3rem + 3vw, 3.25rem);
+}
+
+/* The name over the headline, in the signal color, with the GitHub and LinkedIn marks. */
+.hero-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-2);
+}
+
+.hero-name p {
+  margin: 0;
+  color: var(--signal);
+  font-size: var(--step-1);
+  font-weight: 650;
+}
+
+.hero-name .profile-links {
+  gap: 0;
+}
+
+.hero-tagline {
+  max-width: var(--measure);
+  margin-top: var(--space-2);
+  color: var(--muted);
+  font-size: var(--step-1);
+}
+
+.hero-summary {
+  max-width: var(--measure);
+  margin-top: var(--space-2);
+}
+
+/* Three numbers in a row: the number on top in the signal color, its label under it. */
+.hero-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+  max-width: 32rem;
+  margin: var(--space-3) 0 0;
+}
+
+.hero-stats > div {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+}
+
+.hero-stats dt {
+  margin-top: 0.25rem;
+  color: var(--muted);
+  font-size: var(--step--1);
+  line-height: 1.4;
+}
+
+.hero-stats dd {
+  margin: 0;
+  color: var(--signal);
+  font-size: clamp(1.375rem, 1rem + 1.6vw, 1.75rem);
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+/* A button with an icon before its label. */
+.button-icon {
+  gap: 0.5rem;
+}
+
+.button-icon svg {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 /* The photo and its share button, pinned to the photo's bottom-right edge. */

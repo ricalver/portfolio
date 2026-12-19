@@ -18,7 +18,7 @@ import { site } from '@/lib/site';
 vi.mock('@/app/contact/actions', () => ({ sendMessage: vi.fn() }));
 
 describe.each([
-  ['home', HomePage, /Senior QA automation for hosted communication and content platforms/],
+  ['home', HomePage, /^Senior QA Automation Engineer \| SDET$/],
   ['contact', ContactPage, /^Let’s talk$/],
   ['not found', NotFound, /^404 Not Found$/],
   ['terms', TermsPage, /^Terms of use$/],
@@ -84,6 +84,9 @@ describe('home page sections', () => {
   it('lists only finished projects, each with its status in words', () => {
     render(<HomePage />);
     const projects = screen.getByRole('region', { name: 'Projects' });
+    expect(
+      within(projects).getByRole('heading', { level: 3, name: 'rcalvert.dev (this website)' }),
+    ).toBeVisible();
     expect(within(projects).getByText('Live')).toBeVisible();
     expect(within(projects).queryByText('Planned')).toBeNull();
     expect(
@@ -91,13 +94,16 @@ describe('home page sections', () => {
     ).toHaveAttribute('href', site.repoUrl);
   });
 
-  it('leads the hero with one call to action and the profile links', () => {
+  it('leads the hero with the contact and resume buttons and the profile links', () => {
     render(<HomePage />);
-    const hero = screen.getByRole('region', { name: /Senior QA automation/ });
-    expect(within(hero).getByRole('link', { name: 'Hiring? Let’s talk' })).toHaveAttribute(
+    const hero = screen.getByRole('region', { name: /Senior QA Automation Engineer/ });
+    expect(within(hero).getByRole('link', { name: 'Get in touch' })).toHaveAttribute(
       'href',
       '/contact',
     );
+    const resume = within(hero).getByRole('link', { name: 'Download résumé' });
+    expect(resume).toHaveAttribute('href', site.resumeUrl);
+    expect(resume).toHaveAttribute('download');
     expect(within(hero).getByRole('link', { name: 'GitHub profile' })).toHaveAttribute(
       'href',
       site.githubUrl,
@@ -107,6 +113,19 @@ describe('home page sections', () => {
       site.linkedinUrl,
     );
     expect(within(hero).queryByRole('link', { name: /experience/i })).toBeNull();
+  });
+
+  it('shows the three resume numbers in the hero, each with its label', () => {
+    render(<HomePage />);
+    const hero = screen.getByRole('region', { name: /Senior QA Automation Engineer/ });
+    const terms = within(hero)
+      .getAllByRole('term')
+      .map((term) => term.textContent);
+    const values = within(hero)
+      .getAllByRole('definition')
+      .map((value) => value.textContent);
+    expect(terms).toEqual(['Automated test suite', 'Build time reduction', 'VM test environment']);
+    expect(values).toEqual(['10,000+', '50%+', '100+']);
   });
 
   it('marks blocks for the scroll reveal, but never the hero', () => {
