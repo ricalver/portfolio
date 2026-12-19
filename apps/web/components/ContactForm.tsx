@@ -270,9 +270,9 @@ function statusText(state: ContactState, pending: boolean): string {
   if (pending) return 'Sending your message…';
   switch (state.status) {
     case 'sent':
-      return 'Thanks, your message was sent. A reply will come by email.';
+      return 'Thanks, your message is on its way. I’ll reply by email soon.';
     case 'failed':
-      return 'Your message did not send. Try again in a minute, or use the GitHub or LinkedIn link above.';
+      return 'Your message did not send. Try again in a minute, or reach me on GitHub.';
     case 'invalid':
       return 'Check the highlighted fields and send again.';
     default:

@@ -99,7 +99,7 @@ export const contactMessages = {
   nameMissing: 'Enter your name.',
   nameTooLong: `Keep your name under ${contactLimits.name} characters.`,
   nameCharacters: 'Use letters, spaces, hyphens, apostrophes and periods only.',
-  emailMissing: 'Enter your email address for the reply.',
+  emailMissing: 'Enter your email address so I can reply.',
   emailTooLong: 'That email address is too long.',
   emailFormat: 'Enter an email address like name@example.com.',
   jobUrlFormat: 'Enter a link that starts with https://, like https://example.com/jobs/123.',

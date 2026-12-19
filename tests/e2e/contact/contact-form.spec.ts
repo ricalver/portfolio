@@ -91,14 +91,14 @@ test.describe('contact form', () => {
   /**
    * Steps:
    * 1. Fill all three fields with valid text and press Send.
-   * 2. Check the status line announces the message was sent.
+   * 2. Check the status line announces the message is on its way.
    * 3. Check the fields are empty again.
    */
   test('a valid message is accepted and the form resets', async ({ contactPage }) => {
     await contactPage.fill(validMessage);
     await contactPage.submit.click();
 
-    await expect(contactPage.status).toHaveText(/your message was sent/i);
+    await expect(contactPage.status).toHaveText(/your message is on its way/i);
     await expect(contactPage.name).toHaveValue('');
     await expect(contactPage.message).toHaveValue('');
   });
@@ -125,7 +125,7 @@ test.describe('contact form', () => {
     expect(request.headers()['content-type']).toBe('application/json');
     expect(request.postDataJSON()).toEqual({ ...validMessage, jobUrl });
     expect(response.status()).toBe(200);
-    await expect(contactPage.status).toHaveText(/your message was sent/i);
+    await expect(contactPage.status).toHaveText(/on its way/);
   });
 
   /**
@@ -149,7 +149,7 @@ test.describe('contact form', () => {
 
     await contactPage.jobUrl.fill('');
     await contactPage.submit.click();
-    await expect(contactPage.status).toHaveText(/your message was sent/i);
+    await expect(contactPage.status).toHaveText(/on its way/);
   });
 
   /**
@@ -165,7 +165,7 @@ test.describe('contact form', () => {
     await contactPage.fill(validMessage);
     await contactPage.message.press('Control+Enter');
 
-    await expect(contactPage.status).toHaveText(/your message was sent/i);
+    await expect(contactPage.status).toHaveText(/your message is on its way/i);
   });
 
   /**
@@ -300,7 +300,7 @@ test.describe('contact form injection guards', () => {
 
     await expect(contactPage.name).toBeFocused();
     await expect(contactPage.name).toHaveAccessibleDescription(/letters, spaces, hyphens/);
-    await expect(contactPage.status).not.toHaveText(/your message was sent/i);
+    await expect(contactPage.status).not.toHaveText(/on its way/);
   });
 
   /**
@@ -381,7 +381,7 @@ test.describe('contact form injection guards', () => {
     });
     await contactPage.submit.click();
 
-    await expect(contactPage.status).toHaveText(/your message was sent/i);
+    await expect(contactPage.status).toHaveText(/on its way/);
   });
 });
 
@@ -443,13 +443,13 @@ test.describe('contact form without JavaScript', () => {
   /**
    * Steps:
    * 1. With JavaScript off, fill a valid form and press Send.
-   * 2. Check the status line says the message was sent.
+   * 2. Check the status line says the message is on its way.
    */
   test('the server accepts a valid message', async ({ contactPage }) => {
     await contactPage.goto();
     await contactPage.fill(validMessage);
     await contactPage.submit.click();
 
-    await expect(contactPage.status).toHaveText(/your message was sent/i);
+    await expect(contactPage.status).toHaveText(/your message is on its way/i);
   });
 });

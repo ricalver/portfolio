@@ -38,7 +38,7 @@ export interface Employer {
 
 /** The professional summary shown at the top of the Experience section. */
 export const summary =
-  'Voice, video and CDN testing since 2010, after four years as a structural engineer.';
+  'Built test frameworks from scratch at Aspect and StackPath, led a team of seven, and cut CI build times by more than half.';
 
 /**
  * Employers, most recent first. Tests check the order and that roles never overlap.
@@ -60,7 +60,7 @@ export const experience: readonly Employer[] = [
         highlights: [
           'Owned end-to-end, integration, unit and regression testing of the CDN and its 10,000+ automated tests in Ruby/RSpec, Python and Bash.',
           'Built libraries that control HTTP client and origin behavior down to the packet level, including encryption and authorization standards.',
-          'Cut more than 10,000 lines of technical debt and updated thousands of tests, so the suite ran faster and failed less often.',
+          'Cut more than 10,000 lines of technical debt and updated thousands of tests, making the suite faster and more reliable.',
           'Set code standards with custom RuboCop rules and shared IntelliJ settings, and standardized SimpleCov coverage across environments.',
           'Mentored junior engineers on onboarding, QA methodology and career growth, and took part in hiring.',
         ],
@@ -107,7 +107,7 @@ export const experience: readonly Employer[] = [
         start: '2013-07',
         end: '2017-03',
         highlights: [
-          'Designed a test automation framework, extensible to new IVR features, for the Prophecy IVR platform that ran in the build pipeline as an early warning for broken builds.',
+          'Designed an open-ended test automation framework for the Prophecy IVR platform that ran in the build pipeline as an early warning for broken builds.',
           'Led testing of integration services for IVR, Cisco UCM and Unified IP WFM.',
           'Led prototyping of a cloud platform on AWS combining IVR and SaaS: multi-VPC networking, SIP trunking, SBC, RDS, API Gateway and WAF.',
           'Recruited, mentored and led a team of 7.',
