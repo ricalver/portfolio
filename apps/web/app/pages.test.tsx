@@ -18,8 +18,8 @@ import { site } from '@/lib/site';
 vi.mock('@/app/contact/actions', () => ({ sendMessage: vi.fn() }));
 
 describe.each([
-  ['home', HomePage, /I test the systems that carry calls and content/],
-  ['contact', ContactPage, /^Send a message$/],
+  ['home', HomePage, /^Senior QA Automation Engineer \| SDET$/],
+  ['contact', ContactPage, /^Let’s talk$/],
   ['not found', NotFound, /^404 Not Found$/],
   ['terms', TermsPage, /^Terms of use$/],
   ['privacy', PrivacyPage, /^Privacy notice$/],
@@ -29,6 +29,20 @@ describe.each([
     const h1s = screen.getAllByRole('heading', { level: 1 });
     expect(h1s).toHaveLength(1);
     expect(h1s[0]).toHaveTextContent(heading);
+  });
+});
+
+describe('contact page', () => {
+  it('offers the resume as a download, beside the GitHub and LinkedIn links', () => {
+    render(<ContactPage />);
+    const resume = screen.getByRole('link', { name: 'Download resume (PDF)' });
+    expect(resume).toHaveAttribute('href', site.resumeUrl);
+    expect(resume).toHaveAttribute('download');
+    expect(screen.getByRole('link', { name: 'GitHub' })).toHaveAttribute('href', site.githubUrl);
+    expect(screen.getByRole('link', { name: 'LinkedIn' })).toHaveAttribute(
+      'href',
+      site.linkedinUrl,
+    );
   });
 });
 
@@ -67,14 +81,51 @@ describe('home page sections', () => {
     for (const time of times) expect(time.getAttribute('datetime')).toMatch(/^\d{4}-\d{2}$/);
   });
 
-  it('states each project status in words, not color alone', () => {
+  it('lists only finished projects, each with its status in words', () => {
     render(<HomePage />);
     const projects = screen.getByRole('region', { name: 'Projects' });
-    expect(within(projects).getByText('Live')).toBeVisible();
-    expect(within(projects).getAllByText('Planned')).toHaveLength(2);
     expect(
-      within(projects).getByRole('link', { name: 'Read the source on GitHub' }),
+      within(projects).getByRole('heading', { level: 3, name: 'rcalvert.dev (this website)' }),
+    ).toBeVisible();
+    expect(within(projects).getByText('Live')).toBeVisible();
+    expect(within(projects).queryByText('Planned')).toBeNull();
+    expect(
+      within(projects).getByRole('link', { name: 'See the code and CI runs' }),
     ).toHaveAttribute('href', site.repoUrl);
+  });
+
+  it('leads the hero with the contact and resume buttons and the profile links', () => {
+    render(<HomePage />);
+    const hero = screen.getByRole('region', { name: /Senior QA Automation Engineer/ });
+    expect(within(hero).getByRole('link', { name: 'Get in touch' })).toHaveAttribute(
+      'href',
+      '/contact',
+    );
+    const resume = within(hero).getByRole('link', { name: 'Download résumé' });
+    expect(resume).toHaveAttribute('href', site.resumeUrl);
+    expect(resume).toHaveAttribute('download');
+    expect(within(hero).getByRole('link', { name: 'GitHub profile' })).toHaveAttribute(
+      'href',
+      site.githubUrl,
+    );
+    expect(within(hero).getByRole('link', { name: 'LinkedIn profile' })).toHaveAttribute(
+      'href',
+      site.linkedinUrl,
+    );
+    expect(within(hero).queryByRole('link', { name: /experience/i })).toBeNull();
+  });
+
+  it('shows the three resume numbers in the hero, each with its label', () => {
+    render(<HomePage />);
+    const hero = screen.getByRole('region', { name: /Senior QA Automation Engineer/ });
+    const terms = within(hero)
+      .getAllByRole('term')
+      .map((term) => term.textContent);
+    const values = within(hero)
+      .getAllByRole('definition')
+      .map((value) => value.textContent);
+    expect(terms).toEqual(['Automated test suite', 'Build time reduction', 'VM test environment']);
+    expect(values).toEqual(['10,000+', '50%+', '100+']);
   });
 
   it('marks blocks for the scroll reveal, but never the hero', () => {

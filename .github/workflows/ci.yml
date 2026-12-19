@@ -1,28 +1,108 @@
 name: CI
 
-# Every PR (including PRs into develop) and every push to main or develop runs the full suite.
-# Deploys are in deploy.yml: they run only from main, behind the `production` environment.
+# Three tiers, so everyday PRs stay quick and the full suite runs once per release (ADR 0017):
+#
+# - Quick: PRs (into develop, and hotfix PRs into main) and pushes to main. Lint, unit tests,
+#   build, Python, the image build, Playwright `@smoke` on Chromium, and only the Playwright
+#   specs the PR changed. On PRs, jobs whose files didn't change are skipped (ADR 0016).
+# - Full: manual runs ("Run workflow" in Actions, or `gh workflow run ci.yml --ref develop`).
+#   Every browser and device, visual and security tests. `/release` runs it on develop's HEAD
+#   and cuts the release only after it passes.
+# - Lint only: release PRs (release/* into main). The full suite already passed on the develop
+#   commit the release was cut from, and the release branch only adds the version bump.
+#
+# Skipped jobs count as passing. Deploys are in deploy.yml: they run only from main.
 on:
   pull_request:
+  # Keeps the README badge, which shows main, current after each release merge.
   push:
-    branches: [main, develop]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  # A newer push replaces a PR run, but a full run that /release is waiting on is never cancelled.
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 env:
   NEXT_TELEMETRY_DISABLED: '1'
 
 jobs:
-  node:
-    name: Lint, typecheck, test, build
+  changes:
+    name: Detect changes
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read # paths-filter lists the PR's files through the API
+    outputs:
+      full: ${{ steps.tier.outputs.full }}
+      web: ${{ steps.tier.outputs.all == 'true' || steps.filter.outputs.web == 'true' }}
+      python: ${{ steps.tier.outputs.all == 'true' || steps.filter.outputs.python == 'true' }}
+      security: ${{ steps.tier.outputs.all == 'true' || steps.filter.outputs.security == 'true' }}
+    steps:
+      - name: Pick the tier
+        id: tier
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          full=false all=false filter=false
+          if [ "$EVENT" = workflow_dispatch ]; then
+            full=true all=true
+          elif [ "$EVENT" = pull_request ] && [ "$BASE_REF" = main ] && [[ "$HEAD_REF" == release/* ]]; then
+            : # Release PR: lint only.
+          elif [ "$EVENT" = pull_request ]; then
+            filter=true
+          else
+            all=true
+          fi
+          echo "Full suite: $full. Every quick job: $all. Filter by changed files: $filter."
+          { echo "full=$full"; echo "all=$all"; echo "filter=$filter"; } >> "$GITHUB_OUTPUT"
+      - name: Filter the PR's changed files
+        id: filter
+        if: steps.tier.outputs.filter == 'true'
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          # Anything that changes what is built, tested or deployed. This workflow is listed
+          # in each, so a change to CI itself runs every quick job.
+          filters: |
+            web:
+              - 'apps/web/**'
+              - 'apps/sip-bridge/**'
+              - 'tests/e2e/**'
+              - 'tests/security/**'
+              - 'deploy/**'
+              - 'scripts/**'
+              - 'package.json'
+              - 'pnpm-lock.yaml'
+              - 'pnpm-workspace.yaml'
+              - 'tsconfig.base.json'
+              - 'typedoc*.json'
+              - '.dockerignore'
+              - '.github/workflows/ci.yml'
+            python:
+              - 'tests/sip/**'
+              - 'apps/sip-bridge/**'
+              - 'voice/**'
+              - '.github/workflows/ci.yml'
+            security:
+              - 'tests/security/**'
+              - 'apps/web/app/api/**'
+              - 'apps/web/next.config.ts'
+              - 'apps/web/Dockerfile'
+              - 'deploy/**'
+              - 'pnpm-lock.yaml'
+              - '.github/workflows/ci.yml'
+
+  lint:
+    name: Lint (ESLint, Prettier, Markdownlint)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -37,6 +117,21 @@ jobs:
         run: pnpm lint:format
       - name: Markdownlint
         run: pnpm lint:md
+
+  node:
+    name: Typecheck, test, build
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
       - name: Typecheck
         run: pnpm typecheck
       - name: API docs (fails on any undocumented export)
@@ -56,6 +151,8 @@ jobs:
 
   e2e:
     name: Playwright (e2e, accessibility, visual, security)
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     # The official image pins browsers and fonts, so visual baselines match `pnpm e2e:docker`.
@@ -65,8 +162,13 @@ jobs:
     env:
       # Firefox refuses to start in a container whose HOME belongs to another user.
       HOME: /root
+      FULL: ${{ needs.changes.outputs.full }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          # A PR checks out its merge commit. Its first parent is the base branch, which
+          # `--only-changed` compares against.
+          fetch-depth: 2
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
@@ -79,10 +181,22 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Build
         run: pnpm --filter @portfolio/web build
-      - name: Playwright
+      - name: Playwright (full suite, every project)
+        if: env.FULL == 'true'
         run: pnpm e2e
-      - name: Security tests (naughty strings against the contact endpoint)
-        if: ${{ !cancelled() }}
+      - name: Playwright @smoke (Chromium)
+        if: env.FULL != 'true'
+        run: pnpm e2e --grep @smoke --project chromium
+      - name: Playwright specs this PR changed (Chromium, API, visual)
+        if: ${{ env.FULL != 'true' && github.event_name == 'pull_request' && !cancelled() }}
+        # The spec files the PR changed, plus specs that import a changed fixture or helper.
+        # App-only changes match no spec, so they rely on @smoke and the unit tests until the
+        # full suite runs before the next release.
+        run: >-
+          pnpm e2e --only-changed=HEAD^1 --pass-with-no-tests
+          --project chromium --project api --project visual-desktop --project visual-mobile
+      - name: Security tests (scanner probes against the site's endpoints)
+        if: ${{ !cancelled() && needs.changes.outputs.security == 'true' }}
         run: pnpm security
       - name: Upload report
         if: ${{ !cancelled() }}
@@ -97,6 +211,8 @@ jobs:
 
   python:
     name: Python (Ruff, pytest)
+    needs: changes
+    if: needs.changes.outputs.python == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -146,9 +262,10 @@ jobs:
 
   image:
     name: Build web image
+    needs: [changes, node]
+    if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    needs: node
     steps:
       - uses: actions/checkout@v7
       - uses: docker/setup-buildx-action@v4
@@ -161,3 +278,22 @@ jobs:
           tags: portfolio-web:ci
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  # The one check the branch ruleset requires. Skipped jobs pass; failed or cancelled ones
+  # don't. Renaming or adding a job above needs no ruleset change, only an entry in `needs`.
+  ci-passed:
+    name: CI passed
+    if: always()
+    needs: [changes, lint, node, e2e, python, repo-lint, image]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed or was skipped
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          if echo "$RESULTS" | jq -e 'any(.[]; .result != "success" and .result != "skipped")' > /dev/null; then
+            echo "::error::At least one job failed or was cancelled."
+            exit 1
+          fi

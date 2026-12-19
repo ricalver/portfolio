@@ -11,7 +11,7 @@
   /* The glow's center on the window and its size (1 = as drawn); the background panel sets them. */
   --glow-x: 10%;
   --glow-y: 30%;
-  --glow-size: 1;
+  --glow-size: 0.8;
   --surface: #ffffff;
   --ink: #16202c;
   --muted: #4a5767;
@@ -74,8 +74,8 @@
 /* Dark palette: from the system setting, unless the header toggle chose light. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
-    --paper: #6887a6;
-    --paper-edge: #242d36;
+    --paper: #264d73;
+    --paper-edge: #11273b;
     --surface: #141e29;
     --ink: #e3eaf2;
     --muted: #a2b0bf;
@@ -85,23 +85,23 @@
     --signal-wash: #12303a;
     --provisional: #e9b250;
     --danger: #ff8a85;
-    /* The center is a mid blue that dark text reads better on: the boxes, painted with it,
-       get the light palette's text, moved towards black until it reaches 4.5:1. */
-    --card-ink: #141d28;
-    --card-muted: #191d23;
-    --card-rule: #cbd4df;
-    --card-signal: #032023;
-    --card-signal-strong: #022023;
-    --card-provisional: #291a00;
-    --card-danger: #390c0e;
+    /* The boxes are painted with the center, a navy a little lighter than the edge: they keep
+       the dark palette's text, with the muted, link and error colors moved lighter to 4.5:1. */
+    --card-ink: #e3eaf2;
+    --card-muted: #afbbc8;
+    --card-rule: #2b3847;
+    --card-signal: #66c9d1;
+    --card-signal-strong: #8adbe1;
+    --card-provisional: #e9b250;
+    --card-danger: #ffa19d;
   }
 }
 
 /* Dark palette chosen with the header toggle. Keep in step with the block above. */
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --paper: #6887a6;
-  --paper-edge: #242d36;
+  --paper: #264d73;
+  --paper-edge: #11273b;
   --surface: #141e29;
   --ink: #e3eaf2;
   --muted: #a2b0bf;
@@ -111,15 +111,15 @@
   --signal-wash: #12303a;
   --provisional: #e9b250;
   --danger: #ff8a85;
-  /* The center is a mid blue that dark text reads better on: the boxes, painted with it,
-     get the light palette's text, moved towards black until it reaches 4.5:1. */
-  --card-ink: #141d28;
-  --card-muted: #191d23;
-  --card-rule: #cbd4df;
-  --card-signal: #032023;
-  --card-signal-strong: #022023;
-  --card-provisional: #291a00;
-  --card-danger: #390c0e;
+  /* The boxes are painted with the center, a navy a little lighter than the edge: they keep
+     the dark palette's text, with the muted, link and error colors moved lighter to 4.5:1. */
+  --card-ink: #e3eaf2;
+  --card-muted: #afbbc8;
+  --card-rule: #2b3847;
+  --card-signal: #66c9d1;
+  --card-signal-strong: #8adbe1;
+  --card-provisional: #e9b250;
+  --card-danger: #ffa19d;
 }
 
 :root[data-theme='light'] {
@@ -513,6 +513,46 @@ a:hover {
   text-decoration: none;
 }
 
+/* A call-to-action button with roomier sides. */
+.button-wide {
+  padding-inline: 1.75rem;
+}
+
+/* GitHub and LinkedIn marks beside the hero button, and with names on the contact page. */
+.profile-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.profile-links a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-width: 44px;
+  min-height: 44px;
+  color: var(--ink);
+  text-decoration: none;
+  transition: color 120ms ease;
+}
+
+.profile-links a:hover {
+  color: var(--signal-strong);
+}
+
+.profile-links-labeled a {
+  font-weight: 600;
+}
+
+.profile-links-labeled a:hover span {
+  text-decoration: underline;
+}
+
 .text-link {
   font-weight: 600;
 }
@@ -528,7 +568,110 @@ a:hover {
 }
 
 .hero h1 {
-  max-width: 13ch;
+  max-width: 18ch;
+  margin-top: var(--space-1);
+  font-size: clamp(2rem, 1.3rem + 3vw, 3.25rem);
+}
+
+/* The name over the headline, in the signal color, with the GitHub and LinkedIn marks. */
+.hero-name {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 0 var(--space-2);
+}
+
+.hero-name p {
+  margin: 0;
+  color: var(--signal);
+  font-size: var(--step-1);
+  font-weight: 650;
+}
+
+.hero-name .profile-links {
+  flex: none;
+  flex-wrap: nowrap;
+  gap: 0;
+}
+
+.hero-tagline {
+  max-width: var(--measure);
+  margin-top: var(--space-2);
+  color: var(--muted);
+  font-size: var(--step-1);
+}
+
+.hero-summary {
+  max-width: var(--measure);
+  margin-top: var(--space-2);
+}
+
+/* Three numbers in a row: the number on top in the signal color, its label under it. */
+.hero-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+  max-width: 32rem;
+  margin: var(--space-3) 0 0;
+}
+
+.hero-stats > div {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+}
+
+.hero-stats dt {
+  margin-top: 0.25rem;
+  color: var(--muted);
+  font-size: var(--step--1);
+  line-height: 1.4;
+}
+
+.hero-stats dd {
+  margin: 0;
+  color: var(--signal);
+  font-size: clamp(1.375rem, 1rem + 1.6vw, 1.75rem);
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+/* Small screens: the three numbers stack, one per row, each with its label beside it. */
+@media (max-width: 30rem) {
+  .hero-stats {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-1);
+  }
+
+  .hero-stats > div {
+    display: grid;
+    grid-template-columns: 6.5rem minmax(0, 1fr);
+    align-items: baseline;
+    gap: var(--space-2);
+  }
+
+  .hero-stats dd {
+    grid-area: 1 / 1;
+  }
+
+  .hero-stats dt {
+    grid-area: 1 / 2;
+    margin-top: 0;
+  }
+}
+
+/* A button with an icon before its label. */
+.button-icon {
+  gap: 0.5rem;
+}
+
+.button-icon svg {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 /* The photo and its share button, pinned to the photo's bottom-right edge. */
@@ -761,6 +904,10 @@ a:hover {
   right: 0;
   /* Room in the top-right corner for the reset icon. */
   padding-right: calc(var(--space-2) + 2.25rem);
+  /* Short screens, such as a phone on its side: scroll inside the panel, never off screen. */
+  max-height: calc(100dvh - 4.5rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 /*
@@ -878,14 +1025,34 @@ a:hover {
   height: 160px;
 }
 
+/*
+  Phones: the panel fits inside the screen with a margin on each side. The two pickers stay side by side and share the
+  width, and the reset icon gets a row of its own above them instead of a wide right margin.
+*/
 @media (max-width: 30rem) {
-  .color-panel-stops {
-    flex-direction: column;
+  .color-panel {
+    width: calc(100vw - 2 * var(--space-2));
+    max-width: 22rem;
+    padding: calc(var(--space-1) + 2rem) var(--space-2) var(--space-2);
+  }
+
+  .color-panel-stops > .color-stop {
+    flex: 1 1 0;
+    min-width: 0;
   }
 
   .color-panel-stops:has(> .color-stop + .color-stop) hex-color-picker {
-    width: 200px;
+    width: 100%;
     height: 120px;
+  }
+
+  .color-panel hex-input,
+  .color-panel hex-input input {
+    width: 100%;
+  }
+
+  .color-stop {
+    justify-items: stretch;
   }
 }
 
@@ -1222,18 +1389,40 @@ a:hover {
 
 /* Projects */
 
+/*
+  Projects are a grid of compact tiles, unlike the card timeline in Experience: no box, a heavy
+  top rule, smaller type and two columns from tablet width up. The live site spans the full row and
+  takes the accent color.
+*/
 .project-list {
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
-  gap: var(--space-4);
-  max-width: 48rem;
+  grid-template-columns: 1fr;
+  gap: var(--space-4) var(--space-4);
+}
+
+@media (min-width: 48rem) {
+  .project-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .project {
-  padding-top: var(--space-3);
-  border-top: 1px solid var(--rule);
+  min-width: 0;
+  padding-top: var(--space-2);
+  border-top: 3px solid var(--rule);
+  font-size: var(--step--1);
+}
+
+.project p {
+  margin-bottom: var(--space-1);
+}
+
+.project-featured {
+  grid-column: 1 / -1;
+  border-top-color: var(--signal);
 }
 
 .project-head {
@@ -1245,7 +1434,7 @@ a:hover {
 }
 
 .project-head h3 {
-  font-size: var(--step-1);
+  font-size: var(--step-0);
   margin-bottom: var(--space-1);
 }
 
@@ -1268,11 +1457,26 @@ a:hover {
   background: var(--signal);
 }
 
-.status-planned .status-dot {
-  border: 2px dashed var(--provisional);
+.status-past-work .status-dot {
+  background: var(--muted);
+}
+
+.project .project-context {
+  margin: 0 0 var(--space-1);
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
 }
 
 /* Contact */
+
+.contact-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin-top: var(--space-3);
+}
 
 .contact-form {
   display: grid;

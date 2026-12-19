@@ -22,15 +22,18 @@ The test suite is the centerpiece of this repo. Each layer exists to catch a cla
 
 ## What M1a covers
 
-| Layer         | Where                                 | What it checks                                                                                                |
-| ------------- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| Unit          | `apps/web/**/*.test.ts(x)`            | Contact schema limits and trimming, server action paths, form focus and errors, resume data                   |
-| UI end to end | `tests/e2e/site`, `tests/e2e/contact` | Titles, one h1, repo links in header and footer, navigation, 404, skip link, form with and without JavaScript |
-| Privacy       | `tests/e2e/site/privacy.spec.ts`      | No email address, phone number, `mailto:` or `tel:` link on any page                                          |
-| Accessibility | `tests/e2e/a11y`                      | axe, WCAG 2.2 AA tags, zero serious or critical violations, light and dark, form error state                  |
-| Visual        | `tests/e2e/visual`                    | Full-page screenshots of every page, light and dark, desktop and phone                                        |
+| Layer         | Where                                 | What it checks                                                                                                                                     |
+| ------------- | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Unit          | `apps/web/**/*.test.ts(x)`            | Contact schema limits and trimming, server action paths, form focus and errors, resume data                                                        |
+| UI end to end | `tests/e2e/site`, `tests/e2e/contact` | Titles, one h1, repo links in header and footer, navigation, 404, skip link, form with and without JavaScript                                      |
+| Security      | `tests/security`                      | Contact endpoint fed the naughty strings list; scanner probes for `.env`, git and credential files, server actions, `/_next/image` and source maps |
+| Privacy       | `tests/e2e/site/privacy.spec.ts`      | No email address, phone number, `mailto:` or `tel:` link on any page                                                                               |
+| Accessibility | `tests/e2e/a11y`                      | axe, WCAG 2.2 AA tags, zero serious or critical violations, light and dark, form error state                                                       |
+| Visual        | `tests/e2e/visual`                    | Full-page screenshots of every page, light and dark, desktop and phone                                                                             |
 
 Functional specs run on Chromium, Firefox, WebKit, a Pixel 7 and an iPhone 15. Visual specs run on Linux only, in the official Playwright image, so baselines match between CI and `pnpm e2e:docker`.
+
+PRs run a quick tier: unit tests, `@smoke` on Chromium and the specs the PR changed. The full suite, on every browser with visual and security tests, runs before each release through the `/release` command, or on any branch with `gh workflow run ci.yml --ref <branch>` (ADR 0017).
 
 ## Rules
 

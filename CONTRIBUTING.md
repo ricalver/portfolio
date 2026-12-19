@@ -12,7 +12,7 @@ This is a personal portfolio, but it is run like a team repo so the process is v
 
 1. Branch from `main`: `feat/<topic>`, `fix/<topic>`, `docs/<topic>`.
 2. Commit with [Conventional Commits](https://www.conventionalcommits.org/), for example `feat(web): add contact form`. The `commit-msg` hook checks this.
-3. Open a pull request using the template. CI must be green and CODEOWNERS must approve.
+3. Open a pull request using the template. The `CI passed` check must be green and CODEOWNERS must approve. PRs that change only docs or agent config skip the heavy CI jobs; see [ADR 0016](docs/adr/0016-skip-unaffected-ci-jobs-and-require-one-check.md).
 4. Squash-merge. Release notes are generated from PR titles.
 
 ## Tests

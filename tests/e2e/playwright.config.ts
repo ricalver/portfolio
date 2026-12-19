@@ -31,7 +31,7 @@ export default defineConfig({
   retries: 0,
   ...(ci ? { workers: 2 } : {}),
   reporter: ci
-    ? [['github'], ['html', { open: 'never' }], ['list']]
+    ? [['github'], ['html', { open: 'never' }], ['dot']]
     : [['list'], ['html', { open: 'never' }]],
   use: {
     baseURL,
@@ -66,7 +66,8 @@ export default defineConfig({
         webServer: {
           // Node directly, not through pnpm, so stopping the command stops the server too.
           command: 'node ../../apps/web/scripts/serve-standalone.mjs',
-          env: { PORT: String(port) },
+          // The production build fails every send without an inbox; tests must never email.
+          env: { PORT: String(port), CONTACT_DELIVERY: 'drop' },
           url: baseURL,
           reuseExistingServer: !ci,
           timeout: 120_000,

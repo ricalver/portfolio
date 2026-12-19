@@ -30,9 +30,9 @@ test.describe('site navigation @smoke', () => {
      * 1. Open the page.
      * 2. Check the browser tab title and that there is exactly one h1 with the right text.
      * 3. Check the header has no "Source on GitHub" link and the footer's points at the repo.
-     * 4. Check the footer's GitHub profile and LinkedIn links.
+     * 4. Check the footer links Contact and no longer carries the profile links.
      */
-    test(`${sitePage.name} has its title, one h1, the repo link in the footer only, and profile links`, async ({
+    test(`${sitePage.name} has its title, one h1, the repo link in the footer only, and Contact`, async ({
       page,
     }) => {
       await page.goto(sitePage.path);
@@ -48,16 +48,62 @@ test.describe('site navigation @smoke', () => {
         'href',
         repoUrl,
       );
-      await expect(footer.getByRole('link', { name: 'GitHub profile' })).toHaveAttribute(
+      await expect(footer.getByRole('link', { name: 'Contact', exact: true })).toHaveAttribute(
         'href',
-        githubUrl,
+        '/contact',
       );
-      await expect(footer.getByRole('link', { name: 'LinkedIn' })).toHaveAttribute(
-        'href',
-        linkedinUrl,
-      );
+      await expect(footer.getByRole('link', { name: /GitHub profile|LinkedIn/ })).toHaveCount(0);
     });
   }
+
+  /**
+   * Steps:
+   * 1. Open the contact page and click "Download resume (PDF)".
+   * 2. Check a PDF named after the owner downloads, and that it really is a PDF.
+   */
+  test('the contact page downloads the resume as a PDF', async ({ page }) => {
+    await page.goto('/contact');
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('link', { name: 'Download resume (PDF)' }).click(),
+    ]);
+    expect(download.suggestedFilename()).toBe('Richard-Calvert-Resume.pdf');
+    const stream = await download.createReadStream();
+    const first = await new Promise<Buffer>((resolve, reject) => {
+      stream.once('data', (chunk) => resolve(Buffer.from(chunk)));
+      stream.once('error', reject);
+    });
+    expect(first.subarray(0, 5).toString()).toBe('%PDF-');
+  });
+
+  /**
+   * Steps:
+   * 1. Open the home page and check the hero's GitHub and LinkedIn marks link the profiles.
+   * 2. Open the contact page and check its GitHub and LinkedIn links do too.
+   */
+  test('the hero and the contact page link the GitHub and LinkedIn profiles', async ({ page }) => {
+    await page.goto('/');
+    const hero = page.getByRole('region', { name: /Senior QA Automation Engineer/ });
+    await expect(hero.getByRole('link', { name: 'GitHub profile' })).toHaveAttribute(
+      'href',
+      githubUrl,
+    );
+    await expect(hero.getByRole('link', { name: 'LinkedIn profile' })).toHaveAttribute(
+      'href',
+      linkedinUrl,
+    );
+
+    await page.goto('/contact');
+    const main = page.getByRole('main');
+    await expect(main.getByRole('link', { name: 'GitHub', exact: true })).toHaveAttribute(
+      'href',
+      githubUrl,
+    );
+    await expect(main.getByRole('link', { name: 'LinkedIn', exact: true })).toHaveAttribute(
+      'href',
+      linkedinUrl,
+    );
+  });
 
   /**
    * Steps:
@@ -162,20 +208,19 @@ test.describe('site navigation @smoke', () => {
   /**
    * Steps:
    * 1. Open the home page and check no navigation link is marked as the current page.
-   * 2. Click Contact and check that link now has `aria-current="page"`.
-   * 3. Click the site name to go home and check the mark is gone again.
+   * 2. Click the hero's "Get in touch" button and check the contact page opens, still
+   *    with no navigation link marked (the header holds only home page sections).
+   * 3. Click the site name to go home and check nothing is marked there either.
    */
-  test('Contact is marked as the current page only on /contact', async ({ page }) => {
+  test('the hero button opens the contact page', async ({ page }) => {
     const mainNav = page.getByRole('navigation', { name: 'Main' });
     await page.goto('/');
     await expect(mainNav.locator('[aria-current="page"]')).toHaveCount(0);
 
-    await mainNav.getByRole('link', { name: 'Contact' }).click();
+    await page.getByRole('link', { name: 'Get in touch' }).click();
     await expect(page).toHaveURL('/contact');
-    await expect(mainNav.getByRole('link', { name: 'Contact' })).toHaveAttribute(
-      'aria-current',
-      'page',
-    );
+    await expect(page.getByRole('heading', { level: 1, name: 'Let’s talk' })).toBeVisible();
+    await expect(mainNav.locator('[aria-current="page"]')).toHaveCount(0);
 
     await page.getByRole('link', { name: 'Richard Calvert' }).click();
     await expect(page).toHaveURL('/');

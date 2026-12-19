@@ -75,6 +75,41 @@ test.describe('header', () => {
 
   /**
    * Steps:
+   * 1. Shrink the window to a small phone (320 by 568) and open the background panel.
+   * 2. Check the whole panel sits inside the screen, with a margin on each side, and that
+   *    anything taller than the screen scrolls inside the panel.
+   * 3. Check the Center and Edge pickers sit side by side and share the width.
+   * 4. Repeat with a phone turned on its side (740 by 360): the panel still ends on screen.
+   */
+  test('the background panel fits on small screens', async ({ page }) => {
+    for (const size of [
+      { width: 320, height: 568 },
+      { width: 740, height: 360 },
+    ]) {
+      await page.setViewportSize(size);
+      const button = page.getByRole('button', { name: 'Background color' });
+      if ((await button.getAttribute('aria-expanded')) !== 'true') await button.click();
+      const panel = page.getByRole('group', { name: 'Background color' });
+      await expect(panel).toBeVisible();
+      const box = (await panel.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(8);
+      expect(box.x + box.width).toBeLessThanOrEqual(size.width - 8);
+      expect(box.y + box.height).toBeLessThanOrEqual(size.height);
+      if (size.width === 320) {
+        const center = (await page.getByRole('group', { name: 'Center' }).boundingBox())!;
+        const edge = (await page.getByRole('group', { name: 'Edge' }).boundingBox())!;
+        expect(Math.abs(center.y - edge.y)).toBeLessThan(2);
+        expect(edge.x).toBeGreaterThanOrEqual(center.x + center.width);
+      }
+      // The last control can be scrolled into view inside the panel.
+      const radius = page.getByRole('slider', { name: /Radius/ });
+      await radius.scrollIntoViewIfNeeded();
+      await expect(radius).toBeInViewport();
+    }
+  });
+
+  /**
+   * Steps:
    * 1. Press the "Background color" button and check it reports itself as expanded.
    * 2. Check the reset icon sits in the panel's top-right corner, and the panel shows two
    *    color squares (`hex-color-picker` elements), headed Center and Edge, each with its
@@ -205,12 +240,12 @@ test.describe('header', () => {
    * 1. Open the background panel and set the Radius slider to 150%.
    * 2. Check it shows 150%, `--glow-size` on <html> is 1.5, and the backdrop's gradient is
    *    half as big again (165% by 120% of the window, from 110% by 80%).
-   * 3. Press the reset icon and check the radius is back to 100%.
+   * 3. Press the reset icon and check the radius is back to its default, 80%.
    */
   test('the radius slider sizes the glow', async ({ page }) => {
     await page.getByRole('button', { name: 'Background color' }).click();
     const radius = page.getByRole('slider', { name: 'Radius' });
-    await expect(radius).toHaveValue('100');
+    await expect(radius).toHaveValue('80');
     await radius.fill('150');
 
     await expect(page.getByRole('group', { name: 'Background color' })).toContainText('150%');
@@ -218,7 +253,7 @@ test.describe('header', () => {
     expect(await backdrop(page)).toMatch(/165% 120%/);
 
     await page.getByRole('button', { name: 'Reset colors' }).click();
-    await expect(radius).toHaveValue('100');
+    await expect(radius).toHaveValue('80');
   });
 
   /**
@@ -238,16 +273,15 @@ test.describe('header', () => {
   /**
    * Steps:
    * 1. Choose a near-black background center, #101010, through the hex field.
-   * 2. Check the edge followed it to a dark color, and the body text, which follows the edge,
-   *    is now light: at least 4.5:1 on the edge.
-   * 3. Check the company boxes, which take the center color, kept readable text too.
+   * 2. Check the edge kept its own color (picking one end never moves the other), and the body
+   *    text, which follows the edge, is still readable on it: at least 4.5:1.
+   * 3. Check the company boxes, which take the center color, turned to light text.
    */
-  test('text turns light on a dark background and stays readable in the boxes', async ({
-    page,
-  }) => {
+  test('a dark center leaves the edge alone and keeps the boxes readable', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'light' });
     await chooseColor(page, 'center', '101010');
     await expect.poll(() => rootVariable(page, '--paper')).toBe('#101010');
-    await expect.poll(() => rootVariable(page, '--paper-edge')).toBe('#080808');
+    expect(await rootVariable(page, '--paper-edge')).toBe('#e4eaf2');
 
     expect(await contrastOn(page, 'body', '--paper-edge')).toBeGreaterThanOrEqual(4.5);
     const box = await contrastOf(page, '.employer-summary', '.employer-card');
@@ -258,9 +292,9 @@ test.describe('header', () => {
    * Steps:
    * 1. Start in light mode, check the "Dark mode" switch sits left of the color pickers, then
    *    switch it on and check it reports itself as on.
-   * 2. Check the backdrop is the dark palette's (#6887a6 at the center, #242d36 at the edge).
-   *    Check the company box text is dark on the mid blue center, at least 4.5:1, while the
-   *    page text stays light on the dark edge.
+   * 2. Check the backdrop is the dark palette's (#264d73 at the center, #11273b at the edge).
+   *    Check the company box text reads on the navy center and the page text on the darker
+   *    edge, each at least 4.5:1.
    * 3. Reload and check dark mode stayed.
    * 4. Press it again and check the light palette's backdrop (#ffffff to #e4eaf2) is back.
    */
@@ -276,14 +310,14 @@ test.describe('header', () => {
 
     await toggle.click();
     await expect(toggle).toHaveAttribute('aria-checked', 'true');
-    await expect.poll(() => rootVariable(page, '--paper')).toBe('#6887a6');
-    await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(36, 45, 54)');
+    await expect.poll(() => rootVariable(page, '--paper')).toBe('#264d73');
+    await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(17, 39, 59)');
 
     expect(await contrastOn(page, '.employer-summary', '--paper')).toBeGreaterThanOrEqual(4.5);
     expect(await contrastOn(page, 'body', '--paper-edge')).toBeGreaterThanOrEqual(4.5);
 
     await page.reload();
-    await expect.poll(() => rootVariable(page, '--paper')).toBe('#6887a6');
+    await expect.poll(() => rootVariable(page, '--paper')).toBe('#264d73');
     await page.getByRole('switch', { name: 'Dark mode' }).click();
     // The built stylesheet may shorten #ffffff to #fff, so read the resolved gradient instead.
     await expect.poll(() => backdrop(page)).toMatch(/^radial-gradient\(.*rgb\(255, 255, 255\)/);
@@ -307,7 +341,7 @@ test.describe('header', () => {
 
     await page.getByRole('switch', { name: 'Dark mode' }).click();
     const dark = await rootVariable(page, '--paper-edge');
-    expect(dark).not.toBe('#242d36');
+    expect(dark).not.toBe('#11273b');
     const [r, g, b] = [1, 3, 5].map((i) => Number.parseInt(dark.slice(i, i + 2), 16)) as [
       number,
       number,

@@ -24,15 +24,21 @@ export const site = {
    * LinkedIn photo URLs expire and LinkedIn's terms forbid fetching them automatically.
    */
   photoUrl: 'https://avatars.githubusercontent.com/u/26770808?s=480',
+  /**
+   * The downloadable resume, served from `public/`. It is a copy of the owner's resume with the
+   * email address, phone number and the entries kept off the site removed; a unit test reads
+   * the PDF to make sure they stay out.
+   */
+  resumeUrl: '/Richard-Calvert-Resume.pdf',
 } as const;
 
 /**
- * Main navigation, in display order. Experience and Projects are sections of the home page,
- * so their links carry a fragment; Tests and Contact are pages of their own.
+ * Main navigation, in display order. Experience and Projects are sections of the home page, so
+ * their links carry a fragment; Tests is a page of its own. Contact is left to the hero button
+ * and the footer, so the header does not repeat them.
  */
 export const nav = [
   { href: '/#experience', label: 'Experience' },
   { href: '/#projects', label: 'Projects' },
   { href: '/tests', label: 'Tests' },
-  { href: '/contact', label: 'Contact' },
 ] as const;

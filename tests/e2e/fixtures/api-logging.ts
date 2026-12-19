@@ -6,7 +6,12 @@
  *
  * Settings come from `tests/logging.config.json`, and environment variables override them:
  *
- * - `API_LOG_CONSOLE`: `full` (default), `summary` (one line per call) or `off`.
+ * - `API_LOG_CONSOLE`: `auto` (default), `full`, `compact`, `summary` or `off`. `full` shows
+ *   every detail, header tables included. `compact` is one line per call with the time,
+ *   method, URL, request data and outcome, and no headers. `summary` is the same line without
+ *   the data. `auto` turns the console off in CI (`CI` set) and against a deployed site
+ *   (`BASE_URL` set, such as the `@smoke` run against production), and picks `full` for
+ *   local runs. Attachments and files still carry the log when the console is off.
  * - `API_LOG_STYLE`: `table` (default) lays headers out in a box for terminals; `list` writes
  *   `name: 'value'` lines, which stay readable in proportional fonts such as UI mode's
  *   console pane.
@@ -38,8 +43,16 @@ import { join, resolve } from 'node:path';
 
 export { expect } from '@playwright/test';
 
-/** How much the console shows: every detail, one line per call, or nothing. */
-export type ConsoleLevel = 'full' | 'summary' | 'off';
+/**
+ * How much the console shows: every detail, one line per call with its data, one line per
+ * call without it, or nothing.
+ */
+export type ConsoleLevel = 'full' | 'compact' | 'summary' | 'off';
+
+/** A console level as written in the config file or `API_LOG_CONSOLE`, before `auto` is resolved. */
+export type ConsoleSetting = ConsoleLevel | 'auto';
+
+const consoleSettings: readonly ConsoleSetting[] = ['auto', 'full', 'compact', 'summary', 'off'];
 
 /**
  * How headers are laid out in a full entry: a boxed table, which lines up only in a
@@ -83,18 +96,21 @@ const configPath = new URL('../../logging.config.json', import.meta.url);
  * @returns The settings to log with.
  */
 export function loadLogConfig(env: NodeJS.ProcessEnv = process.env): LogConfig {
-  const file = JSON.parse(readFileSync(configPath, 'utf8')) as LogConfig;
-  const level = env.API_LOG_CONSOLE ?? file.console.level;
-  if (!['full', 'summary', 'off'].includes(level)) {
-    throw new Error(`API_LOG_CONSOLE must be full, summary or off, not "${level}".`);
+  const file = JSON.parse(readFileSync(configPath, 'utf8')) as Omit<LogConfig, 'console'> & {
+    console: Omit<LogConfig['console'], 'level'> & { level: ConsoleSetting };
+  };
+  const setting = env.API_LOG_CONSOLE ?? file.console.level;
+  if (!consoleSettings.includes(setting as ConsoleSetting)) {
+    throw new Error(`API_LOG_CONSOLE must be ${consoleSettings.join(', ')}, not "${setting}".`);
   }
+  const level = setting === 'auto' ? autoLevel(env) : (setting as ConsoleLevel);
   const style = env.API_LOG_STYLE ?? file.console.style;
   if (!['table', 'list'].includes(style)) {
     throw new Error(`API_LOG_STYLE must be table or list, not "${style}".`);
   }
   return {
     console: {
-      level: level as ConsoleLevel,
+      level,
       style: style as HeaderStyle,
       maxBodyChars: file.console.maxBodyChars,
     },
@@ -106,6 +122,18 @@ export function loadLogConfig(env: NodeJS.ProcessEnv = process.env): LogConfig {
     },
     redactHeaders: file.redactHeaders.map((name) => name.toLowerCase()),
   };
+}
+
+/**
+ * The level `auto` stands for: `off` when the run is in CI or against a deployed site
+ * (`BASE_URL` set), where nobody reads the console and the report attachments keep the log,
+ * and `full` on a developer's machine.
+ *
+ * @param env - The environment to read.
+ * @returns The console level to use.
+ */
+export function autoLevel(env: NodeJS.ProcessEnv): ConsoleLevel {
+  return env.CI || env.BASE_URL ? 'off' : 'full';
 }
 
 function positive(value: string | undefined, fallback: number, name: string): number {
@@ -244,7 +272,7 @@ export class HttpLogger {
   }
 
   /**
-   * The console layout:
+   * The console layout at `full` (`compact` and `summary` are single lines):
    *
    * ```text
    * [2026-12-16T21:45:57.123Z]: api › contact endpoint › accepts a valid message
@@ -277,6 +305,10 @@ export class HttpLogger {
         : `${response.status} ${response.statusText}`;
     if (level === 'summary') {
       return `[${time}]: ${request.method} ${request.url} -> ${outcome} (${ms} ms)`;
+    }
+    if (level === 'compact') {
+      const data = request.body === '' ? '' : ` ${this.cut(request.body)}`;
+      return `[${time}]: ${request.method} ${request.url}${data} -> ${outcome} (${ms} ms)`;
     }
 
     const lines = [`[${time}]: ${test}`, `  ${request.method} ${request.url}`];
