@@ -75,6 +75,41 @@ test.describe('header', () => {
 
   /**
    * Steps:
+   * 1. Shrink the window to a small phone (320 by 568) and open the background panel.
+   * 2. Check the whole panel sits inside the screen, with a margin on each side, and that
+   *    anything taller than the screen scrolls inside the panel.
+   * 3. Check the Center and Edge pickers sit side by side and share the width.
+   * 4. Repeat with a phone turned on its side (740 by 360): the panel still ends on screen.
+   */
+  test('the background panel fits on small screens', async ({ page }) => {
+    for (const size of [
+      { width: 320, height: 568 },
+      { width: 740, height: 360 },
+    ]) {
+      await page.setViewportSize(size);
+      const button = page.getByRole('button', { name: 'Background color' });
+      if ((await button.getAttribute('aria-expanded')) !== 'true') await button.click();
+      const panel = page.getByRole('group', { name: 'Background color' });
+      await expect(panel).toBeVisible();
+      const box = (await panel.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(8);
+      expect(box.x + box.width).toBeLessThanOrEqual(size.width - 8);
+      expect(box.y + box.height).toBeLessThanOrEqual(size.height);
+      if (size.width === 320) {
+        const center = (await page.getByRole('group', { name: 'Center' }).boundingBox())!;
+        const edge = (await page.getByRole('group', { name: 'Edge' }).boundingBox())!;
+        expect(Math.abs(center.y - edge.y)).toBeLessThan(2);
+        expect(edge.x).toBeGreaterThanOrEqual(center.x + center.width);
+      }
+      // The last control can be scrolled into view inside the panel.
+      const radius = page.getByRole('slider', { name: /Radius/ });
+      await radius.scrollIntoViewIfNeeded();
+      await expect(radius).toBeInViewport();
+    }
+  });
+
+  /**
+   * Steps:
    * 1. Press the "Background color" button and check it reports itself as expanded.
    * 2. Check the reset icon sits in the panel's top-right corner, and the panel shows two
    *    color squares (`hex-color-picker` elements), headed Center and Edge, each with its

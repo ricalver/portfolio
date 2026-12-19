@@ -83,7 +83,7 @@ test.describe('site navigation @smoke', () => {
    */
   test('the hero and the contact page link the GitHub and LinkedIn profiles', async ({ page }) => {
     await page.goto('/');
-    const hero = page.getByRole('region', { name: /Senior QA automation/ });
+    const hero = page.getByRole('region', { name: /Senior QA Automation Engineer/ });
     await expect(hero.getByRole('link', { name: 'GitHub profile' })).toHaveAttribute(
       'href',
       githubUrl,
@@ -208,7 +208,7 @@ test.describe('site navigation @smoke', () => {
   /**
    * Steps:
    * 1. Open the home page and check no navigation link is marked as the current page.
-   * 2. Click the hero's "Hiring? Let's talk" button and check the contact page opens, still
+   * 2. Click the hero's "Get in touch" button and check the contact page opens, still
    *    with no navigation link marked (the header holds only home page sections).
    * 3. Click the site name to go home and check nothing is marked there either.
    */
@@ -217,7 +217,7 @@ test.describe('site navigation @smoke', () => {
     await page.goto('/');
     await expect(mainNav.locator('[aria-current="page"]')).toHaveCount(0);
 
-    await page.getByRole('link', { name: 'Hiring? Let’s talk' }).click();
+    await page.getByRole('link', { name: 'Get in touch' }).click();
     await expect(page).toHaveURL('/contact');
     await expect(page.getByRole('heading', { level: 1, name: 'Let’s talk' })).toBeVisible();
     await expect(mainNav.locator('[aria-current="page"]')).toHaveCount(0);

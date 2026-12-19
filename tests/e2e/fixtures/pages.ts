@@ -10,7 +10,7 @@ export const sitePages = [
     path: '/',
     name: 'home',
     title: /Richard Calvert, QA automation engineer/,
-    heading: /Senior QA automation for hosted communication/,
+    heading: /^Senior QA Automation Engineer \| SDET$/,
   },
   {
     path: '/contact',
