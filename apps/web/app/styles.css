@@ -72,4 +72,10 @@
   textarea[data-slot] {
     font: inherit;
   }
+
+  /* ...and buttons keep the browser's border and fill; variants add their own. */
+  button[data-slot] {
+    border: 0 solid;
+    background-color: transparent;
+  }
 }
