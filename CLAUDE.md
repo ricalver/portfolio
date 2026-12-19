@@ -50,6 +50,7 @@ On the owner's laptop, run Playwright with few workers (`--workers=2`): a full p
 
 - Don't read these unless the task needs them: `pnpm-lock.yaml`, `tests/sip/uv.lock`, `*.png` (including `tests/e2e/__screenshots__/`), `playwright-report/`, `test-results/`, `coverage/`, `logs/`, `.next/`, `docs/api/`.
 - UI work: load the `ui-essentials` skill. The full guidelines (`docs/vendor/`, `web-design-guidelines` skill) are for `/design-review` only.
+- To look at a running page, load the `playwright-cli` skill instead of asking for screenshots.
 - When running tests or watching CI, report the result and failures, not the full log. Use `--reporter=line` or `dot` locally when only the outcome matters.
 
 ## Claude commands
