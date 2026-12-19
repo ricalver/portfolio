@@ -1,0 +1,65 @@
+/*
+  Stylesheet entry point. Tailwind CSS v4 serves the shadcn/ui components in components/ui
+  (ADR 0019). Tailwind's preflight reset is left out so the hand-written site styles in
+  globals.css look exactly as before; they sit in the base layer, so utilities on a component
+  win over them.
+*/
+@layer theme, base, components, utilities;
+
+@import 'tailwindcss/theme.css' layer(theme);
+@import './globals.css' layer(base);
+@import 'tailwindcss/utilities.css' layer(utilities);
+@import 'tw-animate-css';
+
+/* `dark:` follows the site's theme: the system setting unless the header toggle chose one. */
+@custom-variant dark {
+  @media (prefers-color-scheme: dark) {
+    &:where(:root:not([data-theme='light']) *) {
+      @slot;
+    }
+  }
+  &:where([data-theme='dark'] *) {
+    @slot;
+  }
+}
+
+/*
+  shadcn/ui color names mapped onto the site's tokens from globals.css, so components follow
+  the light and dark palettes and the color pickers. The site already uses --card and --muted
+  for other things, so the mapping is done here instead of with shadcn's own variables.
+*/
+@theme inline {
+  --color-background: var(--surface);
+  --color-foreground: var(--ink);
+  --color-card: var(--surface);
+  --color-card-foreground: var(--ink);
+  --color-popover: var(--surface);
+  --color-popover-foreground: var(--ink);
+  --color-primary: var(--signal);
+  --color-primary-foreground: var(--surface);
+  --color-secondary: var(--signal-wash);
+  --color-secondary-foreground: var(--ink);
+  --color-muted: var(--signal-wash);
+  --color-muted-foreground: var(--muted);
+  --color-accent: var(--signal-wash);
+  --color-accent-foreground: var(--signal-strong);
+  --color-destructive: var(--danger);
+  --color-border: var(--rule);
+  --color-input: var(--rule);
+  --color-ring: var(--signal);
+  --color-provisional: var(--provisional);
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+/* Without preflight, borders default to currentColor; shadcn/ui parts expect the rule color. */
+@layer base {
+  [data-slot],
+  [data-slot]::before,
+  [data-slot]::after {
+    border-color: var(--color-border);
+  }
+}
