@@ -1308,6 +1308,16 @@ a:hover {
   background: var(--signal);
 }
 
+.status-past-work .status-dot {
+  background: var(--muted);
+}
+
+.project-context {
+  margin: 0 0 var(--space-1);
+  color: var(--muted);
+  font-size: var(--step--1);
+}
+
 /* Contact */
 
 .contact-links {
