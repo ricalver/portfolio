@@ -1,0 +1,22 @@
+# Richard Calvert
+
+> Senior QA automation engineer. 14 years of testing hosted communication and content delivery platforms (SIP, WebRTC, IVR, CDN) at Voxeo, Aspect, Cisco and StackPath. Based in the US, open to remote roles.
+
+This site is a portfolio. The source and its full test suite (Playwright UI, API, security and SIP tests) are public on GitHub. Reach the owner through the contact form; the site lists no email address or phone number.
+
+## Pages
+
+- [Home](https://rcalvert.dev/): summary, experience and past projects
+- [Contact](https://rcalvert.dev/contact): contact form, GitHub and LinkedIn
+- [Resume (PDF)](https://rcalvert.dev/Richard-Calvert-Resume.pdf): public edition of the resume
+
+## Source
+
+- [Site repository](https://github.com/ricalver/portfolio): Next.js site, tests, CI and AWS deploy
+- [GitHub profile](https://github.com/ricalver)
+- [LinkedIn](https://www.linkedin.com/in/richard-calvert-qa/)
+
+## Optional
+
+- [Privacy notice](https://rcalvert.dev/privacy)
+- [Terms of use](https://rcalvert.dev/terms)
