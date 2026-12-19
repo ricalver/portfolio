@@ -4,8 +4,8 @@
 #
 #   WEB_IMAGE=ghcr.io/ricalver/portfolio-web:sha-<commit> AWS_REGION=us-east-2 ./deploy.sh
 #
-# Writes the origin certificate from Parameter Store, pins the image in .env, then pulls and
-# restarts the stack. A failure leaves the running containers alone. To roll back, run the
+# Writes the origin certificate and the contact addresses from Parameter Store, pins the image
+# in .env, then pulls and restarts the stack. A failure leaves the running containers alone. To roll back, run the
 # deploy workflow again on an earlier commit, or copy .env.previous to .env and rerun this
 # script with that WEB_IMAGE.
 set -euo pipefail
@@ -27,12 +27,24 @@ param origin-key >certs/origin.key.new
 mv certs/origin.pem.new certs/origin.pem
 mv certs/origin.key.new certs/origin.key
 
+# Read into variables first: a failed read inside printf's arguments would not stop the script.
+CONTACT_TO="$(param contact-to)"
+CONTACT_FROM="$(param contact-from)"
+export WEB_IMAGE CONTACT_TO CONTACT_FROM AWS_REGION="$REGION"
+
 if [ -f .env ]; then cp .env .env.previous; fi
-printf 'WEB_IMAGE=%s\n' "$WEB_IMAGE" >.env.new
+# Still under umask 077: .env holds the owner's inbox address.
+{
+  printf 'WEB_IMAGE=%s\n' "$WEB_IMAGE"
+  printf 'AWS_REGION=%s\n' "$REGION"
+  printf 'CONTACT_TO=%s\n' "$CONTACT_TO"
+  printf 'CONTACT_FROM=%s\n' "$CONTACT_FROM"
+} >.env.new
 umask 022
 
-# Pull with the new .env before switching to it, so a bad tag never replaces a working one.
-WEB_IMAGE="$WEB_IMAGE" docker compose pull --quiet
+# Pull with the new values (exported above, so they win over the old .env) before switching to
+# it, so a bad tag never replaces a working one.
+docker compose pull --quiet
 mv .env.new .env
 docker compose up -d --remove-orphans --wait --wait-timeout 120
 
