@@ -878,6 +878,10 @@ a:hover {
   right: 0;
   /* Room in the top-right corner for the reset icon. */
   padding-right: calc(var(--space-2) + 2.25rem);
+  /* Short screens, such as a phone on its side: scroll inside the panel, never off screen. */
+  max-height: calc(100dvh - 4.5rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 /*
@@ -995,14 +999,34 @@ a:hover {
   height: 160px;
 }
 
+/*
+  Phones: the panel fits inside the screen with a margin on each side. The two pickers stay side by side and share the
+  width, and the reset icon gets a row of its own above them instead of a wide right margin.
+*/
 @media (max-width: 30rem) {
-  .color-panel-stops {
-    flex-direction: column;
+  .color-panel {
+    width: calc(100vw - 2 * var(--space-2));
+    max-width: 22rem;
+    padding: calc(var(--space-1) + 2rem) var(--space-2) var(--space-2);
+  }
+
+  .color-panel-stops > .color-stop {
+    flex: 1 1 0;
+    min-width: 0;
   }
 
   .color-panel-stops:has(> .color-stop + .color-stop) hex-color-picker {
-    width: 200px;
+    width: 100%;
     height: 120px;
+  }
+
+  .color-panel hex-input,
+  .color-panel hex-input input {
+    width: 100%;
+  }
+
+  .color-stop {
+    justify-items: stretch;
   }
 }
 
