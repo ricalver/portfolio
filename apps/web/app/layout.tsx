@@ -8,7 +8,7 @@ import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
 import '@fontsource-variable/schibsted-grotesk';
 import '@fontsource/ibm-plex-mono/500.css';
-import './globals.css';
+import './styles.css';
 import { SiteFooter } from '@/components/SiteFooter';
 import { RevealOnScroll } from '@/components/RevealOnScroll';
 import { SiteHeader } from '@/components/SiteHeader';
