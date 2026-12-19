@@ -38,6 +38,9 @@ __pycache__/
 .DS_Store
 Thumbs.db
 
+# Git worktrees kept inside the repo folder
+.worktrees/
+
 # Claude Code local overrides
 .claude/settings.local.json
 

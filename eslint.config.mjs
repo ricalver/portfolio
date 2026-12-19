@@ -7,6 +7,7 @@ import tsdoc from 'eslint-plugin-tsdoc';
 export default defineConfig([
   globalIgnores([
     '**/node_modules/**',
+    '.worktrees/**',
     '**/.next/**',
     '**/coverage/**',
     '**/next-env.d.ts',
