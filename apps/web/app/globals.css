@@ -557,6 +557,36 @@ a:hover {
   font-weight: 600;
 }
 
+/* A button that reads as a link, for an action that stays on the page (the 404 report). */
+.link-button {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--signal);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.18em;
+  cursor: pointer;
+}
+
+.link-button:hover {
+  color: var(--signal-strong);
+  text-decoration-thickness: 2px;
+}
+
+.link-button:disabled {
+  cursor: progress;
+  opacity: 0.75;
+}
+
+.report-status {
+  margin: 0;
+  color: var(--muted);
+}
+
 /* Home */
 
 .hero {
