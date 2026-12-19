@@ -727,17 +727,6 @@ a:hover {
   inset: -4px;
 }
 
-.share-button svg {
-  fill: currentColor;
-  stroke: currentColor;
-  stroke-width: 2;
-}
-
-.share-button:hover {
-  background: var(--signal-strong);
-}
-
-.share-panel,
 .color-panel {
   position: absolute;
   z-index: 10;
@@ -748,11 +737,6 @@ a:hover {
   background: var(--surface);
   color: var(--ink);
   box-shadow: 0 12px 32px rgb(0 0 0 / 0.18);
-}
-
-.share-panel {
-  left: 0;
-  width: max-content;
 }
 
 .share-list {
@@ -769,25 +753,6 @@ a:hover {
   width: 44px;
   height: 44px;
   border-radius: 50%;
-}
-
-.share-actions {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  margin-top: var(--space-1);
-}
-
-.share-text-button {
-  min-height: 44px;
-  padding: 0 var(--space-2);
-  border: 1px solid var(--rule);
-  border-radius: var(--radius);
-  background: transparent;
-  color: var(--ink);
-  font: inherit;
-  font-size: var(--step--1);
-  cursor: pointer;
 }
 
 .share-status:empty {
