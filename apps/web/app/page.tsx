@@ -69,7 +69,7 @@ export default function HomePage() {
           </div>
           <h1 id="hero-title">Senior QA Automation Engineer | SDET</h1>
           <p className="hero-tagline">
-            Building test frameworks for voice, video and CDN platforms.
+            Building test frameworks for voice, messaging and CDN platforms.
           </p>
           <p className="hero-summary">
             14 years of experience in API automation, network protocols, test infrastructure and
