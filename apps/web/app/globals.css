@@ -1489,50 +1489,10 @@ a:hover {
   gap: 0.35rem;
 }
 
-.field label {
-  font-weight: 650;
-}
-
 .field-hint {
   margin: 0;
   color: var(--muted);
   font-size: var(--step--1);
-}
-
-.field input,
-.field textarea {
-  width: 100%;
-  min-height: 44px;
-  padding: 0.6rem 0.75rem;
-  border: 1.5px solid var(--rule);
-  border-radius: var(--radius);
-  background: var(--surface);
-  color: var(--ink);
-  font: inherit;
-  font-size: max(16px, 1rem);
-}
-
-.field textarea {
-  resize: vertical;
-}
-
-.field input:hover,
-.field textarea:hover {
-  border-color: var(--muted);
-}
-
-.field input:focus-visible,
-.field textarea:focus-visible {
-  border-color: var(--signal);
-  outline-offset: 1px;
-}
-
-/* Keep the error border while focused, so focus never hides that a field is wrong. */
-.field [aria-invalid='true'],
-.field [aria-invalid='true']:hover,
-.field [aria-invalid='true']:focus-visible {
-  border-color: var(--danger);
-  border-width: 2px;
 }
 
 .field-error {

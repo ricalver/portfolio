@@ -11,6 +11,11 @@ import { sendMessage } from '@/app/contact/actions';
 import type { ContactState, ContactValues } from '@/app/contact/actions';
 import { contactFields, liveFieldError, parseContact, readContactForm } from '@/lib/contact/schema';
 import type { ContactField, FieldErrors } from '@/lib/contact/schema';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { cn } from '@/lib/utils';
 
 const initialState: ContactState = { status: 'idle' };
 
@@ -181,9 +186,12 @@ export function ContactForm() {
         }}
       />
       <div className="field">
-        <label htmlFor="message">Message</label>
-        <textarea
+        <Label htmlFor="message" className={labelClass}>
+          Message
+        </Label>
+        <Textarea
           id="message"
+          className={cn(controlClass, 'field-sizing-fixed resize-y')}
           name="message"
           rows={7}
           defaultValue={values?.message}
@@ -197,14 +205,14 @@ export function ContactForm() {
       </div>
 
       <div className="form-actions">
-        <button
+        <Button
           type="submit"
-          className="button button-primary"
           disabled={pending}
+          className="disabled:cursor-progress disabled:opacity-75"
           onPointerDown={handleSendPointerDown}
         >
           {pending ? 'Sending…' : 'Send message'}
-        </button>
+        </Button>
         <p id="contact-status" role="status" aria-live="polite" className="form-status">
           {statusText(state, pending)}
         </p>
@@ -212,6 +220,12 @@ export function ContactForm() {
     </form>
   );
 }
+
+// shadcn/ui fields sized for the site: 44px tall, 16px text so phones do not zoom, the page's
+// surface behind them, and a heavier red border while a field is wrong (also when focused).
+const controlClass =
+  'h-auto min-h-11 border-[1.5px] bg-background px-3 py-2.5 text-base md:text-base dark:bg-background hover:border-muted-foreground aria-invalid:border-2 aria-invalid:border-destructive';
+const labelClass = 'text-base leading-normal font-semibold';
 
 /** Props for one labeled single-line field. */
 interface FieldProps {
@@ -232,16 +246,19 @@ function Field({ name, label, hint, error, defaultValue, onInput, onBlur, input 
     .join(' ');
   return (
     <div className="field">
-      <label htmlFor={name}>{label}</label>
+      <Label htmlFor={name} className={labelClass}>
+        {label}
+      </Label>
       {hint ? (
         <p id={`${name}-hint`} className="field-hint">
           {hint}
         </p>
       ) : null}
-      <input
+      <Input
         id={name}
         name={name}
         {...input}
+        className={controlClass}
         defaultValue={defaultValue}
         aria-invalid={error ? true : undefined}
         aria-describedby={describedBy || undefined}
