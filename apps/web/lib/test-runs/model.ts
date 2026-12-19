@@ -23,7 +23,8 @@ const resultSchema = z.union([
   z.tuple([z.literal('failed'), z.number().int().nonnegative(), z.string()]),
 ]);
 
-const testSchema = z.object({
+/** One test as the suite lists it. */
+export const testSchema = z.object({
   id: z.string(),
   file: z.string(),
   line: z.number().int(),
@@ -33,7 +34,8 @@ const testSchema = z.object({
   tags: z.array(z.string()),
 });
 
-const runSchema = z.object({
+/** One CI run and its results, keyed by test id, then project. */
+export const runSchema = z.object({
   id: z.string(),
   branch: z.string(),
   commit: z.string(),
