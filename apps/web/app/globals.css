@@ -1274,14 +1274,6 @@ a:hover {
   list-style: none;
 }
 
-.tag-list li {
-  padding: 0.15rem 0.6rem;
-  border: 1px solid var(--rule);
-  border-radius: 999px;
-  background: var(--surface);
-  font-size: var(--step--1);
-}
-
 /* Projects */
 
 /*
@@ -1334,11 +1326,7 @@ a:hover {
 }
 
 .status {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
   margin: 0;
-  font-size: var(--step--1);
   font-weight: 650;
 }
 

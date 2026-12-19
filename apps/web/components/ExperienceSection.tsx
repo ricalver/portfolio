@@ -5,6 +5,7 @@
  */
 
 import { education, experience, formatYearMonth, skills, summary } from '@/lib/resume';
+import { Badge } from '@/components/ui/badge';
 
 /**
  * The Experience section of the home page: summary, timeline, skills and education. Each
@@ -62,7 +63,14 @@ export function ExperienceSection() {
               <dd>
                 <ul className="tag-list">
                   {group.items.map((item) => (
-                    <li key={item}>{item}</li>
+                    <li key={item}>
+                      <Badge
+                        variant="outline"
+                        className="bg-background px-2.5 text-sm font-normal whitespace-normal"
+                      >
+                        {item}
+                      </Badge>
+                    </li>
                   ))}
                 </ul>
               </dd>

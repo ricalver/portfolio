@@ -5,6 +5,7 @@
  */
 
 import { site } from '@/lib/site';
+import { Badge } from '@/components/ui/badge';
 
 /** A link shown under a project's description. */
 export interface ProjectLink {
@@ -134,10 +135,16 @@ export function ProjectsSection() {
           >
             <div className="project-head">
               <h3 id={`${project.id}-title`}>{project.name}</h3>
-              <p className={`status ${statusClass(project.status)}`}>
-                <span className="status-dot" aria-hidden="true" />
-                {project.status}
-              </p>
+              <Badge
+                asChild
+                variant={project.status === 'Live' ? 'secondary' : 'outline'}
+                className={`status gap-1.5 px-2.5 text-sm ${statusClass(project.status)}`}
+              >
+                <p>
+                  <span className="status-dot" aria-hidden="true" />
+                  {project.status}
+                </p>
+              </Badge>
             </div>
             {project.context ? <p className="project-context">{project.context}</p> : null}
             <p>{project.body}</p>
