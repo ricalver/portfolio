@@ -13,7 +13,7 @@ import { site } from '@/lib/site';
 export const projects = [
   {
     id: 'portfolio',
-    name: 'This site and its test pipeline',
+    name: 'rcalvert.dev (this website)',
     status: 'Live',
     body: 'Every change to this site runs lint, type checks, Vitest unit tests, Playwright end-to-end tests on Chromium, Firefox, WebKit and two phones, an axe accessibility gate and visual comparisons. Built with Next.js.',
     link: { href: site.repoUrl, label: 'See the code and CI runs' },
@@ -26,9 +26,6 @@ export function ProjectsSection() {
     <section id="projects" className="shell band section" aria-labelledby="projects-title">
       <header className="section-header" data-reveal>
         <h2 id="projects-title">Projects</h2>
-        <p className="lede">
-          Work in public. Each project ships with the tests that prove it works.
-        </p>
       </header>
 
       <ul className="project-list">
