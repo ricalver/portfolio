@@ -17,14 +17,13 @@ export const metadata: Metadata = {
 
 /** The test runs page: an intro, the smoke test demo and the run browser. */
 export default function TestsPage() {
-  const browsers = sampleRuns.projects.filter((project) => project !== 'api').length;
   return (
     <div className="shell page tests-page">
       <header className="page-header">
         <h1>Test runs</h1>
         <p className="lede">
-          Every change to this site runs {sampleRuns.tests.length} Playwright tests across{' '}
-          {browsers} browsers and an API project before it can merge. Watch the smoke tests run, or
+          Before each release, this site has to pass {sampleRuns.tests.length} Playwright tests in
+          three browsers, on two emulated phones and against its API. Watch the smoke tests run, or
           open a CI run and see what each test checked.
         </p>
       </header>
