@@ -123,9 +123,6 @@ export function ProjectsSection() {
     <section id="projects" className="shell band section" aria-labelledby="projects-title">
       <header className="section-header" data-reveal>
         <h2 id="projects-title">Projects</h2>
-        <p className="lede">
-          Work in public. Each project ships with the tests that prove it works.
-        </p>
       </header>
 
       <ul className="project-list">
