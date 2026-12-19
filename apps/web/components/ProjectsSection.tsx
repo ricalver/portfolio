@@ -62,7 +62,7 @@ export const projects: readonly Project[] = [
     name: 'Jira-Webex Chatbot',
     status: 'Past work',
     context: 'Cisco, 2017',
-    body: 'Node.js bot that files Jira tickets from Webex chat. A mention like "new bug [OPS] Login fails on Safari" creates the ticket and matches the sender\'s email to set the reporter. It lists the valid issue types when the one given is wrong. Deployed serverless on AWS.',
+    body: 'Node.js bot that files Jira tickets from Webex chat. A mention like “new bug [OPS] Login fails on Safari” creates the ticket and matches the sender’s email to set the reporter. It lists the valid issue types when the one given is wrong. Deployed serverless on AWS.',
   },
   {
     id: 'proauto',
@@ -83,7 +83,7 @@ export const projects: readonly Project[] = [
     name: 'DOA CI/CD Smoke Test',
     status: 'Past work',
     context: 'Voxeo and Aspect, 2014 to 2016',
-    body: 'A "dead on arrival" gate for every new IVR platform build on Windows and Linux. It runs a fresh server install, a fresh developer install and an upgrade from the last public release. Then it starts the services and places DTMF and speech test calls. On failure it collects the logs, and it posts every result to the build status chat.',
+    body: 'A “dead on arrival” gate for every new IVR platform build on Windows and Linux. It runs a fresh server install, a fresh developer install and an upgrade from the last public release. Then it starts the services and places DTMF and speech test calls. On failure it collects the logs, and it posts every result to the build status chat.',
   },
   {
     id: 'ivr-load-caller',
@@ -97,10 +97,10 @@ export const projects: readonly Project[] = [
     name: 'Steel Bolt Group Calculator',
     status: 'Past work',
     context: 'Structural engineering',
-    body: "Excel and VBA tool that sizes eccentrically loaded bolt groups with the virtual instantaneous center of rotation method. Instead of the static elastic method, it iterates to find the true center of rotation and the group's ultimate capacity, the same approach behind the AISC eccentric load tables.",
+    body: 'Excel and VBA tool that sizes eccentrically loaded bolt groups with the instantaneous center of rotation method. Instead of the static elastic method, it iterates to find the true center of rotation and the group’s ultimate capacity, the same approach behind the AISC eccentric load tables.',
     link: {
-      href: 'https://www.aisc.org/Rapid-Determination-of-Ultimate-Strength-of-Eccentrically-Loaded-Bolt-Groups',
-      label: 'Read about the iterative method (AISC Engineering Journal)',
+      href: 'https://ej.aisc.org/index.php/engj/article/download/378/377',
+      label: 'Read about the method (AISC Engineering Journal, PDF)',
     },
   },
   {

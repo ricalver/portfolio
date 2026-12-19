@@ -36,7 +36,7 @@ describe('ProjectsSection', () => {
     const hrefs = screen.getAllByRole('link').map((link) => link.getAttribute('href'));
     expect(hrefs).toContain(site.repoUrl);
     for (const href of hrefs) {
-      expect(href === site.repoUrl || href?.startsWith('https://www.aisc.org/')).toBe(true);
+      expect(href === site.repoUrl || href?.startsWith('https://ej.aisc.org/')).toBe(true);
     }
   });
 });
