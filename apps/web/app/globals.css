@@ -1579,8 +1579,9 @@ a:hover {
   font-variant-numeric: tabular-nums;
 }
 
-/* Panels take the box colors, like the company boxes on the home page. */
-.run-card {
+/* Panels and run choices take the box colors, like the company boxes on the home page. */
+.run-card,
+.run-option {
   --ink: var(--card-ink);
   --muted: var(--card-muted);
   --rule: var(--card-rule);
@@ -1588,11 +1589,14 @@ a:hover {
   --signal-strong: var(--card-signal-strong);
   --provisional: var(--card-provisional);
   --danger: var(--card-danger);
-  padding: var(--card-pad);
   border: 1px solid var(--rule);
   border-radius: var(--card-radius);
   background: var(--card);
   color: var(--ink);
+}
+
+.run-card {
+  padding: var(--card-pad);
 }
 
 /* Filled buttons knock their text out of the box color, the color --signal is worked out against. */
@@ -1651,10 +1655,27 @@ a:hover {
   font-weight: 650;
 }
 
+/* Drawn like the bars in the results table. The fill needs a rule per engine. */
 .smoke-progress progress {
+  appearance: none;
   width: 100%;
-  height: 0.6rem;
-  accent-color: var(--signal);
+  height: 0.5rem;
+  overflow: hidden;
+  border: 0;
+  border-radius: 999px;
+  background: var(--rule);
+}
+
+.smoke-progress progress::-webkit-progress-bar {
+  background: var(--rule);
+}
+
+.smoke-progress progress::-webkit-progress-value {
+  background: var(--signal);
+}
+
+.smoke-progress progress::-moz-progress-bar {
+  background: var(--signal);
 }
 
 .smoke-status {
@@ -1718,11 +1739,9 @@ a:hover {
 .run-option {
   position: relative;
   display: flex;
+  align-items: flex-start;
   gap: 0.6rem;
   padding: var(--space-2);
-  border: 1.5px solid var(--rule);
-  border-radius: var(--radius);
-  background: var(--surface);
   cursor: pointer;
 }
 
@@ -1738,6 +1757,8 @@ a:hover {
 
 .run-option-body {
   display: grid;
+  flex: 1;
+  min-width: 0;
   gap: 0.15rem;
   font-size: var(--step--1);
 }
@@ -1839,8 +1860,9 @@ a:hover {
   font-weight: 750;
 }
 
-.bar-cell {
+.project-table .bar-cell {
   width: 40%;
+  padding-left: var(--space-2);
 }
 
 .bar {
@@ -2040,7 +2062,7 @@ a:hover {
     justify-content: flex-start;
   }
 
-  .bar-cell {
+  .project-table .bar-cell {
     display: none;
   }
 }
