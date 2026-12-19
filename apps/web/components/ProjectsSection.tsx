@@ -127,7 +127,11 @@ export function ProjectsSection() {
 
       <ul className="project-list">
         {projects.map((project) => (
-          <li key={project.id} className="project" data-reveal>
+          <li
+            key={project.id}
+            className={project.status === 'Live' ? 'project project-featured' : 'project'}
+            data-reveal
+          >
             <div className="project-head">
               <h3 id={`${project.id}-title`}>{project.name}</h3>
               <p className={`status ${statusClass(project.status)}`}>

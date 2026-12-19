@@ -1262,18 +1262,40 @@ a:hover {
 
 /* Projects */
 
+/*
+  Projects are a grid of compact tiles, unlike the card timeline in Experience: no box, a heavy
+  top rule, smaller type and two columns from tablet width up. The live site spans the full row and
+  takes the accent color.
+*/
 .project-list {
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
-  gap: var(--space-4);
-  max-width: 48rem;
+  grid-template-columns: 1fr;
+  gap: var(--space-4) var(--space-4);
+}
+
+@media (min-width: 48rem) {
+  .project-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .project {
-  padding-top: var(--space-3);
-  border-top: 1px solid var(--rule);
+  min-width: 0;
+  padding-top: var(--space-2);
+  border-top: 3px solid var(--rule);
+  font-size: var(--step--1);
+}
+
+.project p {
+  margin-bottom: var(--space-1);
+}
+
+.project-featured {
+  grid-column: 1 / -1;
+  border-top-color: var(--signal);
 }
 
 .project-head {
@@ -1285,7 +1307,7 @@ a:hover {
 }
 
 .project-head h3 {
-  font-size: var(--step-1);
+  font-size: var(--step-0);
   margin-bottom: var(--space-1);
 }
 
@@ -1312,10 +1334,11 @@ a:hover {
   background: var(--muted);
 }
 
-.project-context {
+.project .project-context {
   margin: 0 0 var(--space-1);
   color: var(--muted);
-  font-size: var(--step--1);
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
 }
 
 /* Contact */
