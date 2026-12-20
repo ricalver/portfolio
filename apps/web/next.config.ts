@@ -14,9 +14,16 @@ const nextConfig: NextConfig = {
   },
   images: {
     // The profile photo comes from GitHub (ADR 0009). The server fetches and resizes it, so
-    // visitors' browsers only talk to this site. Only this one account's avatar is allowed.
+    // visitors' browsers only talk to this site. Only this one account's avatar is allowed, at
+    // the one size the site asks for (site.photoUrl): with no `search`, any query would pass,
+    // and each made-up one would be fetched, resized and cached again.
     remotePatterns: [
-      { protocol: 'https', hostname: 'avatars.githubusercontent.com', pathname: '/u/26770808' },
+      {
+        protocol: 'https',
+        hostname: 'avatars.githubusercontent.com',
+        pathname: '/u/26770808',
+        search: '?s=480',
+      },
     ],
     // Re-fetch at most hourly, so a new GitHub photo shows within the hour.
     minimumCacheTTL: 3600,
