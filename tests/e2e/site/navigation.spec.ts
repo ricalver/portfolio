@@ -306,3 +306,52 @@ test.describe('not found page @smoke', () => {
     await expect(page).toHaveURL('/');
   });
 });
+
+// Not `@smoke`: against the live site a report would really email the owner.
+test.describe('not found page broken-link report', () => {
+  test.use({ allowedConsoleErrors: [/status of (404|500)/] });
+
+  /**
+   * Steps:
+   * 1. Open a missing address with a query and a fragment, coming from another page.
+   * 2. Press "Tell me about a broken link" and catch the request it sends.
+   * 3. Check it posts the path and query (never the fragment) and the referrer, and that the
+   *    page thanks the visitor, moves focus to the thanks and offers no second press.
+   */
+  test('one press reports the missing address and the page that linked to it', async ({ page }) => {
+    await page.goto('/no-such-page?ref=talk#top', { referer: 'https://example.com/post' });
+    const sent = page.waitForRequest('**/api/broken-link');
+    await page.getByRole('button', { name: 'Tell me about a broken link' }).click();
+
+    const request = await sent;
+    expect(request.method()).toBe('POST');
+    expect(request.postDataJSON()).toEqual({
+      path: '/no-such-page?ref=talk',
+      referrer: 'https://example.com/post',
+    });
+    expect((await request.response())?.status()).toBe(200);
+    await expect(page.getByText('Thanks, the link is reported.', { exact: false })).toBeFocused();
+    await expect(page.getByRole('button', { name: /broken link/ })).toHaveCount(0);
+  });
+
+  /**
+   * Steps:
+   * 1. Make the endpoint answer 500, then open a missing address and press the button.
+   * 2. Check the page says the report did not send, links the contact form, and keeps the
+   *    button for another try.
+   */
+  test('says when the report did not send and offers the contact form', async ({ page }) => {
+    await page.route('**/api/broken-link', (route) =>
+      route.fulfill({ status: 500, json: { status: 'failed' } }),
+    );
+    await page.goto('/no-such-page');
+    await page.getByRole('button', { name: 'Tell me about a broken link' }).click();
+
+    await expect(page.getByText('That didn’t send.', { exact: false })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'contact form' })).toHaveAttribute(
+      'href',
+      '/contact',
+    );
+    await expect(page.getByRole('button', { name: 'Tell me about a broken link' })).toBeEnabled();
+  });
+});

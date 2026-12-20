@@ -8,7 +8,7 @@
  * When the terms and privacy notice last changed, shown on both pages. Update it with any
  * change to either page's meaning.
  */
-export const legalUpdated = { iso: '2026-12-16', label: '16 December 2026' } as const;
+export const legalUpdated = { iso: '2026-12-19', label: '19 December 2026' } as const;
 
 /** The legal pages, in the order the footer lists them. */
 export const legalPages = [
