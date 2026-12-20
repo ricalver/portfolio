@@ -61,7 +61,7 @@ pnpm dev          # http://localhost:3000
 
 Or run the dev server in Docker with `pnpm dev:docker` (see [docs/local-testing.md](docs/local-testing.md)).
 
-The full local stack (`docker compose up`) arrives with M2.
+The full local stack runs with `docker compose up -d --build` on <http://localhost:8080>. It has the site now, and gains the SIP bridge, coturn and Asterisk as M2 lands.
 
 ## Running the checks
 
