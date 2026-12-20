@@ -61,7 +61,7 @@ describe('ColorPickers', () => {
       'aria-expanded',
       'true',
     );
-    expect(screen.getByRole('group', { name: backgroundButton })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: backgroundButton })).toBeInTheDocument();
     expect(document.querySelector('hex-color-picker')).not.toBeNull();
     expect(screen.getByLabelText(`${edge.label}, hex value`)).toBeInTheDocument();
     expect(screen.getByLabelText(`${background.label}, hex value`)).toBeInTheDocument();
@@ -129,7 +129,7 @@ describe('ColorPickers', () => {
     );
     await user.click(screen.getByRole('button', { name: backgroundButton }));
     await user.click(screen.getByText('Elsewhere'));
-    expect(screen.queryByRole('group', { name: backgroundButton })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: backgroundButton })).toBeNull();
   });
 
   it('switches the text to light colors on a dark background', async () => {
@@ -273,7 +273,7 @@ describe('ColorPickers', () => {
     render(<ColorPickers />);
     await user.click(screen.getByRole('button', { name: backgroundButton }));
 
-    const panel = screen.getByRole('group', { name: backgroundButton });
+    const panel = screen.getByRole('dialog', { name: backgroundButton });
     expect(panel.querySelectorAll('hex-color-picker')).toHaveLength(2);
     expect(screen.getByRole('group', { name: 'Center' })).toContainElement(
       screen.getByLabelText(`${background.label}, hex value`),

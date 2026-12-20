@@ -89,7 +89,7 @@ test.describe('header', () => {
       await page.setViewportSize(size);
       const button = page.getByRole('button', { name: 'Background color' });
       if ((await button.getAttribute('aria-expanded')) !== 'true') await button.click();
-      const panel = page.getByRole('group', { name: 'Background color' });
+      const panel = page.getByRole('dialog', { name: 'Background color' });
       await expect(panel).toBeVisible();
       const box = (await panel.boundingBox())!;
       expect(box.x).toBeGreaterThanOrEqual(8);
@@ -123,7 +123,7 @@ test.describe('header', () => {
     await button.click();
     await expect(button).toHaveAttribute('aria-expanded', 'true');
     // The reset icon sits in the panel's top-right corner.
-    const panel = await page.getByRole('group', { name: 'Background color' }).boundingBox();
+    const panel = await page.getByRole('dialog', { name: 'Background color' }).boundingBox();
     const reset = await page.getByRole('button', { name: 'Reset colors' }).boundingBox();
     expect(panel!.x + panel!.width - (reset!.x + reset!.width)).toBeLessThan(16);
     expect(reset!.y - panel!.y).toBeLessThan(16);
@@ -248,7 +248,7 @@ test.describe('header', () => {
     await expect(radius).toHaveValue('80');
     await radius.fill('150');
 
-    await expect(page.getByRole('group', { name: 'Background color' })).toContainText('150%');
+    await expect(page.getByRole('dialog', { name: 'Background color' })).toContainText('150%');
     await expect.poll(() => rootVariable(page, '--glow-size')).toBe('1.5');
     expect(await backdrop(page)).toMatch(/165% 120%/);
 

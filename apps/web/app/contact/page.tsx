@@ -7,6 +7,7 @@
 import type { Metadata } from 'next';
 import { ContactForm } from '@/components/ContactForm';
 import { ProfileLinks } from '@/components/ProfileLinks';
+import { Button } from '@/components/ui/button';
 import { site } from '@/lib/site';
 
 /** Page title and description for search results and link previews. */
@@ -29,9 +30,11 @@ export default function ContactPage() {
           below. Replies come by email.
         </p>
         <div className="contact-links">
-          <a href={site.resumeUrl} download className="button button-secondary">
-            Download resume (PDF)
-          </a>
+          <Button asChild variant="outline">
+            <a href={site.resumeUrl} download>
+              Download resume (PDF)
+            </a>
+          </Button>
           <ProfileLinks showLabels />
         </div>
       </header>

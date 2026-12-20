@@ -6,11 +6,13 @@
 
 import Image from 'next/image';
 import Link from 'next/link';
+import { FileDown } from 'lucide-react';
 import { CallFlow } from '@/components/CallFlow';
 import { ExperienceSection } from '@/components/ExperienceSection';
 import { ProfileLinks } from '@/components/ProfileLinks';
 import { ProjectsSection } from '@/components/ProjectsSection';
 import { ShareMenu } from '@/components/ShareMenu';
+import { Button } from '@/components/ui/button';
 import { site } from '@/lib/site';
 
 /** The "How I work" points, each backed by something from the resume. */
@@ -84,16 +86,15 @@ export default function HomePage() {
             ))}
           </dl>
           <div className="actions">
-            <Link href="/contact" className="button button-primary">
-              Get in touch
-            </Link>
-            <a href={site.resumeUrl} download className="button button-secondary button-icon">
-              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
-                <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
-                <path d="M14 3v5h5M12 11v6M9 14l3 3 3-3" />
-              </svg>
-              Download resume
-            </a>
+            <Button asChild>
+              <Link href="/contact">Get in touch</Link>
+            </Button>
+            <Button asChild variant="outline">
+              <a href={site.resumeUrl} download>
+                <FileDown className="size-5" aria-hidden="true" />
+                Download resume
+              </a>
+            </Button>
           </div>
         </div>
         <CallFlow />

@@ -36,7 +36,9 @@
   --color-popover: var(--surface);
   --color-popover-foreground: var(--ink);
   --color-primary: var(--signal);
-  --color-primary-foreground: var(--surface);
+  /* Text on filled buttons takes the edge color, as the old buttons did (contrast tests). */
+  --color-primary-foreground: var(--paper-edge);
+  --color-primary-strong: var(--signal-strong);
   --color-secondary: var(--signal-wash);
   --color-secondary-foreground: var(--ink);
   --color-muted: var(--signal-wash);
@@ -49,10 +51,11 @@
   --color-ring: var(--signal);
   --color-provisional: var(--provisional);
 
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+  /* rounded-md, the components' usual corner, is the site's --radius. */
+  --radius-sm: calc(var(--radius) - 2px);
+  --radius-md: var(--radius);
+  --radius-lg: calc(var(--radius) + 2px);
+  --radius-xl: calc(var(--radius) + 6px);
 }
 
 /* Without preflight, borders default to currentColor; shadcn/ui parts expect the rule color. */
