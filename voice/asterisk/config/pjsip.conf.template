@@ -1,0 +1,69 @@
+; PJSIP for the sample IVR. docker-entrypoint.sh fills the @...@ placeholders from the
+; environment when the container starts, so no password is ever committed.
+;
+; Two transports, both on the private network only (ADR 0004):
+; - ws: SIP over WebSocket through Asterisk's HTTP server (http.conf). The SIP bridge in the
+;   DMZ forwards browser calls here.
+; - udp: for the SIPp tests (tests/sip), which can't speak WebSocket.
+
+[global]
+type = global
+user_agent = portfolio-ivr
+; Don't say which usernames exist.
+unidentified_request_count = 3
+unidentified_request_period = 5
+
+; Only the private network may send SIP at all, whatever the endpoint.
+[private-only]
+type = acl
+deny = 0.0.0.0/0.0.0.0
+permit = @SIP_ALLOWED_NET@
+
+[transport-ws]
+type = transport
+protocol = ws
+bind = 0.0.0.0
+
+[transport-udp]
+type = transport
+protocol = udp
+bind = 0.0.0.0:5060
+
+; Shared settings for both callers: the IVR context and nothing else, no video, short calls.
+[ivr-caller](!)
+type = endpoint
+context = ivr
+allow_subscribe = no
+max_audio_streams = 1
+max_video_streams = 0
+rtp_timeout = 30
+direct_media = no
+
+; The browser phone, through the bridge. webrtc=yes turns on ICE, DTLS-SRTP, AVPF and RTCP mux.
+[browser](ivr-caller)
+transport = transport-ws
+webrtc = yes
+disallow = all
+allow = opus,ulaw
+dtmf_mode = rfc4733
+auth = browser-auth
+
+[browser-auth]
+type = auth
+auth_type = digest
+username = browser
+password = @SIP_BROWSER_PASSWORD@
+
+; SIPp in the tests: plain RTP and G.711, DTMF as SIP INFO.
+[tester](ivr-caller)
+transport = transport-udp
+disallow = all
+allow = ulaw
+dtmf_mode = info
+auth = tester-auth
+
+[tester-auth]
+type = auth
+auth_type = digest
+username = tester
+password = @SIP_TESTER_PASSWORD@
