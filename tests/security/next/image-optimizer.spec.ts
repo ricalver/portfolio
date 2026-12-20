@@ -14,6 +14,15 @@ const refused = [
   { name: 'another site', url: 'https://example.com/a.png' },
   { name: 'another GitHub avatar', url: 'https://avatars.githubusercontent.com/u/1' },
   {
+    // Each made-up query would be fetched, resized and cached again.
+    name: 'the allowed avatar with another query string',
+    url: 'https://avatars.githubusercontent.com/u/26770808?s=480&x=1',
+  },
+  {
+    name: 'the allowed avatar with no query string',
+    url: 'https://avatars.githubusercontent.com/u/26770808',
+  },
+  {
     name: 'a path under the allowed avatar',
     url: 'https://avatars.githubusercontent.com/u/26770808/../1',
   },
