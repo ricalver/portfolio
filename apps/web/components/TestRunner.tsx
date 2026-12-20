@@ -27,6 +27,7 @@ import {
   starterSelection,
   type Selection,
 } from '@/lib/test-runs/selection';
+import { RunLink } from './RunLink';
 import { BrowserMenu, TestMenu } from './TestPicker';
 
 /** What `POST /api/test-runs` answers. */
@@ -40,7 +41,8 @@ interface StartAnswer {
 const refusals: Record<string, string> = {
   busy: 'Another visitor’s run is still going. Try again in a few minutes.',
   'daily-limit': 'Visitors have used up today’s runs. They start again at midnight UTC.',
-  wait: 'You started a run a short while ago.',
+  running: 'Your last run is still going.',
+  wait: 'Your last run ended a moment ago.',
 };
 
 const stepMarks: Record<RunStep['state'], { Icon: typeof CheckIcon; label: string; tint: string }> =
@@ -103,13 +105,16 @@ export function TestRunner({
     return () => window.clearInterval(timer);
   }, [waiting]);
 
-  // Hand over each finished run once.
+  // When a run ends, start the wait and hand the run over, once.
   const finished = progress?.run;
   useEffect(() => {
-    if (!finished || reported.current === finished.id) return;
-    reported.current = finished.id;
-    onFinish(finished);
-  }, [finished, onFinish]);
+    if (!started || !ended || reported.current === started.id) return;
+    reported.current = started.id;
+    const time = Date.now();
+    setNow(time);
+    setNextAt(time + runner.waitSeconds * 1000);
+    if (finished) onFinish(finished);
+  }, [started, ended, finished, onFinish, runner.waitSeconds]);
 
   async function start() {
     setStarting(true);
@@ -165,9 +170,9 @@ export function TestRunner({
         {mode === 'github' ? (
           <>
             This starts a real GitHub Actions job: it builds <code>{branch}</code>, the version this
-            site runs, and tests that copy, which takes a few minutes. The live site is never
-            touched. One run goes at a time, and each visitor can start one every{' '}
-            {waitLabel(runner.waitSeconds)}.
+            site runs, and tests that copy, which takes a minute or more. The live site is never
+            touched. One run goes at a time, and you can start your next one{' '}
+            {waitLabel(runner.waitSeconds)} after yours ends.
           </>
         ) : mode === 'simulated' ? (
           <>
@@ -248,7 +253,7 @@ export function TestRunner({
       ) : null}
       {started?.url && (steps.length > 0 || ended) ? (
         <p className="mt-3 mb-0">
-          <a href={started.url}>See it on GitHub</a>
+          <RunLink url={started.url}>See it on GitHub</RunLink>
         </p>
       ) : null}
     </section>

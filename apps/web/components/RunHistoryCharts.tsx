@@ -66,7 +66,11 @@ function RunTick({
     </text>
   );
   if (!linked || !run.url) return label;
-  return <a href={run.url}>{label}</a>;
+  return (
+    <a href={run.url} target="_blank" rel="noreferrer">
+      {label}
+    </a>
+  );
 }
 
 /**

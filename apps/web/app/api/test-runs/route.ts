@@ -5,7 +5,7 @@
  */
 
 import { isIP } from 'node:net';
-import { RateLimiterMemory, RateLimiterRes } from 'rate-limiter-flexible';
+import { LRUCache } from 'lru-cache';
 import { z } from 'zod';
 import { declaredWithin, isJson, parseJsonObject, readLimited, reply, sameSite } from '@/lib/http';
 import { testRunsBackend } from '@/lib/test-runs/backend';
@@ -19,12 +19,20 @@ const bodySchema = z.object({
   projects: z.array(z.string().max(40)).max(20),
 });
 
-let limiter: RateLimiterMemory | undefined;
+/**
+ * Each visitor's last run, by IP address. Forgotten after twenty minutes: a run's job stops after
+ * fifteen, and the wait is a minute.
+ */
+const lastRuns = new LRUCache<string, string>({
+  max: 1000,
+  ttl: 20 * 60_000,
+  ttlAutopurge: true,
+});
 
 /**
  * Who is asking, for the wait between runs. Cloudflare sets this header on every request it
  * passes on, replacing whatever the visitor sent, and the origin only admits Cloudflare. Without
- * it, as on a local server, everyone shares one wait.
+ * it, as on a local server, everyone counts as one visitor.
  */
 function visitorOf(request: Request): string {
   const address = request.headers.get('cf-connecting-ip') ?? '';
@@ -36,8 +44,8 @@ function visitorOf(request: Request): string {
  * a visitor can never send text of their own to GitHub.
  *
  * @param request - JSON with `tests` (ids) and `projects` (browser names).
- * @returns 202 with the run's id; 409 while another visitor's run is going; 429 with the seconds
- * to wait, or when the day's runs are used up; 503 when runs are off or GitHub refuses; or 400,
+ * @returns 202 with the run's id; 409 while this visitor's or another's run is going; 429 with the
+ * seconds to wait, or when the day's runs are used up; 503 when runs are off or GitHub refuses; or 400,
  * 403, 413, 415 or 422 for a bad request.
  */
 export async function POST(request: Request): Promise<Response> {
@@ -61,25 +69,23 @@ export async function POST(request: Request): Promise<Response> {
   const plan = planRun(live, selection);
   if (!plan.count) return reply(422, { status: 'invalid' });
 
-  limiter ??= new RateLimiterMemory({ points: 1, duration: backend.waitSeconds });
   const visitor = visitorOf(request);
   try {
-    await limiter.consume(visitor);
-  } catch (refused) {
-    if (!(refused instanceof RateLimiterRes)) throw refused;
-    return reply(429, { status: 'wait', waitSeconds: Math.ceil(refused.msBeforeNext / 1000) });
-  }
-
-  try {
+    const lastRun = lastRuns.get(visitor);
+    const last = lastRun ? await backend.progress(lastRun) : null;
+    if (last && !last.endedAt) return reply(409, { status: 'running' });
+    if (last?.endedAt) {
+      const readyAt = Date.parse(last.endedAt) + backend.waitSeconds * 1000;
+      const waitSeconds = Math.ceil((readyAt - Date.now()) / 1000);
+      if (waitSeconds > 0) return reply(429, { status: 'wait', waitSeconds });
+    }
     const result = await backend.start(plan);
     if (result.status === 'started') {
-      return reply(202, { ...result, waitSeconds: backend.waitSeconds });
+      lastRuns.set(visitor, result.id);
+      return reply(202, result);
     }
-    // Nothing ran, so the visitor does not have to wait.
-    await limiter.delete(visitor);
     return reply(result.status === 'busy' ? 409 : 429, result);
   } catch (error) {
-    await limiter.delete(visitor);
     console.error('Could not start a test run:', error);
     return reply(503, { status: 'error' });
   }

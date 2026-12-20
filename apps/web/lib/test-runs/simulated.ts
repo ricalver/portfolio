@@ -69,7 +69,12 @@ export function simulatedBackend(): TestRunsBackend {
           name,
           state: index < current ? 'passed' : index === current ? 'running' : 'waiting',
         })),
-        ...(done ? { run: replay(id, run.plan, run.at) } : {}),
+        ...(done
+          ? {
+              endedAt: new Date(run.at + stepNames.length * simulatedStepMs).toISOString(),
+              run: replay(id, run.plan, run.at),
+            }
+          : {}),
       });
     },
   };

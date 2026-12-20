@@ -40,8 +40,8 @@ const artifactName = 'test-results';
 /** The most visitor runs started per UTC day, over all visitors. */
 export const dailyRunCap = 20;
 
-/** How long one visitor waits between runs, in seconds. */
-export const visitorWaitSeconds = 600;
+/** How long one visitor waits after their run ends before the next, in seconds. */
+export const visitorWaitSeconds = 60;
 
 /** The largest report accepted, zipped. A full run's is well under 100 KB. */
 const maxArtifactBytes = 5 * 1024 * 1024;
@@ -82,17 +82,15 @@ const ended = ({ status }: RunProgress) => status === 'done' || status === 'fail
  * A backend on GitHub Actions.
  *
  * @param options - The token, which needs "Actions: read and write" on this repo and nothing
- * else; the branch to take the workflow
- * from, to try changes to it before a release; how long each visitor waits between runs; and a stand-in
- * for `fetch` in tests.
+ * else; the branch to take the workflow from, to try changes to it before a release; and a
+ * stand-in for `fetch` in tests.
  */
 export function githubBackend(options: {
   token: string;
   workflowRef?: string;
-  waitSeconds?: number;
   fetch?: typeof globalThis.fetch;
 }): TestRunsBackend {
-  const { workflowRef = testedBranch, waitSeconds = visitorWaitSeconds } = options;
+  const { workflowRef = testedBranch } = options;
   const { rest, request } = new Octokit({
     auth: options.token,
     request: {
@@ -213,13 +211,16 @@ export function githubBackend(options: {
       ...{ id: runId, name: `Visitor run ${run.run_number}` },
       ...{ html_url: url, head_branch: run.head_branch },
     });
-    return finished ? { status: 'done', steps, run: finished } : { status: 'failed', steps };
+    const endedAt = run.updated_at;
+    return finished
+      ? { status: 'done', steps, endedAt, run: finished }
+      : { status: 'failed', steps, endedAt };
   }
 
   return {
     mode: 'github',
     branch: testedBranch,
-    waitSeconds,
+    waitSeconds: visitorWaitSeconds,
 
     async list() {
       if (Date.now() - listedAt > listMs) {

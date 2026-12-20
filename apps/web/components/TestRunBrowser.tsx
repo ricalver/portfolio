@@ -6,6 +6,7 @@
  * @packageDocumentation
  */
 
+import { ChevronDownIcon, ChevronUpIcon } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useInView } from 'react-intersection-observer';
@@ -16,6 +17,7 @@ import {
   AccordionTrigger,
 } from '@/components/ui/accordion';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import {
@@ -50,6 +52,7 @@ import {
   type TestFilter,
   type TestRun,
 } from '@/lib/test-runs/model';
+import { RunLink } from './RunLink';
 
 const TestCode = dynamic(() => import('./TestCode'), {
   loading: () => <p className="text-muted-foreground">Loading the code…</p>,
@@ -57,6 +60,9 @@ const TestCode = dynamic(() => import('./TestCode'), {
 
 /** How many tests the list shows at first, and adds each time the visitor nears its end. */
 export const pageSize = 20;
+
+/** How many runs the list shows until the visitor expands it. */
+export const newestRuns = 3;
 
 const statusWords: Record<ResultStatus, string> = {
   passed: 'Passed',
@@ -76,7 +82,10 @@ function StatusLabel({ status, compact = false }: { status: ResultStatus; compac
   );
 }
 
-/** Every run as a card, in a box that scrolls, and a menu to narrow them to one branch. */
+/**
+ * The newest runs as cards, a menu to narrow them to one branch, and a button that shows the rest
+ * in a box that scrolls.
+ */
 function RunPicker({
   history,
   selected,
@@ -89,12 +98,14 @@ function RunPicker({
   const id = useId();
   const [branch, setBranch] = useState('');
   const branches = [...new Set(history.map((run) => run.branch))];
-  const shown = history.filter((run) => !branch || run.branch === branch);
+  const [expanded, setExpanded] = useState(false);
+  const matching = history.filter((run) => !branch || run.branch === branch);
+  const shown = expanded ? matching : matching.slice(0, newestRuns);
   return (
     <>
       <div className="mb-4 flex flex-wrap items-end justify-between gap-4">
         <p id={`${id}-label`} className="m-0 font-semibold">
-          Run <span className="font-normal text-muted-foreground">({shown.length})</span>
+          Run <span className="font-normal text-muted-foreground">({matching.length})</span>
         </p>
         <div className="grid min-w-0 gap-1.5">
           <label htmlFor={`${id}-branch`} className="text-sm font-semibold">
@@ -122,31 +133,50 @@ function RunPicker({
           </Select>
         </div>
       </div>
-      <RadioGroup
-        value={selected}
-        onValueChange={onSelect}
-        aria-labelledby={`${id}-label`}
-        className="run-list"
-      >
-        {shown.map((run) => (
-          <label key={run.id} htmlFor={`${id}-${run.id}`} className="run-option">
-            <RadioGroupItem id={`${id}-${run.id}`} value={run.id} className="mt-1" />
-            <span className="grid min-w-0 flex-1 gap-0.5 text-sm">
-              <span className="flex justify-between gap-4 text-base font-bold">
-                {run.name}
-                <StatusLabel status={run.failed ? 'failed' : 'passed'} />
+      <div className="mb-6 flex flex-col gap-4 md:flex-row md:items-start">
+        <RadioGroup
+          id={`${id}-list`}
+          value={selected}
+          onValueChange={onSelect}
+          aria-labelledby={`${id}-label`}
+          className={`run-list ${expanded ? 'run-list-expanded' : ''}`}
+        >
+          {shown.map((run) => (
+            <label key={run.id} htmlFor={`${id}-${run.id}`} className="run-option">
+              <RadioGroupItem id={`${id}-${run.id}`} value={run.id} className="mt-1" />
+              <span className="grid min-w-0 flex-1 gap-0.5 text-sm">
+                <span className="flex justify-between gap-4 text-base font-bold">
+                  {run.name}
+                  <StatusLabel status={run.failed ? 'failed' : 'passed'} />
+                </span>
+                <span className="wrap-anywhere">
+                  <code>{run.branch}</code> at <code>{run.commit}</code>
+                </span>
+                <span className="text-muted-foreground">
+                  {formatDateTime(run.startedAt)} ·{' '}
+                  {countLabel(run.passed + run.failed + run.skipped, 'result')}
+                </span>
               </span>
-              <span className="wrap-anywhere">
-                <code>{run.branch}</code> at <code>{run.commit}</code>
-              </span>
-              <span className="text-muted-foreground">
-                {formatDateTime(run.startedAt)} ·{' '}
-                {countLabel(run.passed + run.failed + run.skipped, 'result')}
-              </span>
-            </span>
-          </label>
-        ))}
-      </RadioGroup>
+            </label>
+          ))}
+        </RadioGroup>
+        {matching.length > newestRuns ? (
+          <Button
+            variant="outline"
+            aria-expanded={expanded}
+            aria-controls={`${id}-list`}
+            onClick={() => setExpanded(!expanded)}
+            className="h-11 bg-background text-base text-foreground md:mt-1"
+          >
+            {expanded ? 'Show fewer' : `Show all ${matching.length}`}
+            {expanded ? (
+              <ChevronUpIcon aria-hidden="true" />
+            ) : (
+              <ChevronDownIcon aria-hidden="true" />
+            )}
+          </Button>
+        ) : null}
+      </div>
     </>
   );
 }
@@ -262,7 +292,7 @@ function RunSummary({ run }: { run: TestRun }) {
           {run.url ? (
             <>
               {' · '}
-              <a href={run.url}>{run.name} on GitHub</a>
+              <RunLink url={run.url}>{run.name} on GitHub</RunLink>
             </>
           ) : null}
         </p>
@@ -309,7 +339,7 @@ function RunSummary({ run }: { run: TestRun }) {
 
 /** What shows in place of a run's results: that they are loading, or why there are none. */
 function NoResults({ run, failed }: { run: HistoryEntry; failed: boolean }) {
-  const link = run.url ? <a href={run.url}>{run.name} on GitHub</a> : null;
+  const link = run.url ? <RunLink url={run.url}>{run.name} on GitHub</RunLink> : null;
   if (run.detailed && !failed) {
     return (
       <p role="status" className="run-card min-h-96 text-muted-foreground">

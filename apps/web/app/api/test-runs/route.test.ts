@@ -9,6 +9,7 @@
 import { testRunsBackend, type StartResult } from '@/lib/test-runs/backend';
 import { savedRuns } from '@/lib/test-runs/saved';
 import { starterSelection } from '@/lib/test-runs/selection';
+import { simulatedStepMs } from '@/lib/test-runs/simulated';
 import { GET } from './[id]/route';
 import { POST } from './route';
 
@@ -43,6 +44,7 @@ describe('POST /api/test-runs', () => {
   const start = () => vi.spyOn(testRunsBackend(), 'start');
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
   });
 
@@ -50,7 +52,7 @@ describe('POST /api/test-runs', () => {
     const started = start();
     const response = await post(picked);
     expect(response.status).toBe(202);
-    expect(await response.json()).toMatchObject({ status: 'started', waitSeconds: 10 });
+    expect(await response.json()).toMatchObject({ status: 'started' });
     expect(started.mock.lastCall?.[0]).toMatchObject({
       projects: ['chromium'],
       count: picked.tests.length,
@@ -72,13 +74,22 @@ describe('POST /api/test-runs', () => {
     expect(started).not.toHaveBeenCalled();
   });
 
-  it('makes one visitor wait between runs, but not another', async () => {
+  it('makes one visitor wait from when their run ends, but not another', async () => {
+    vi.useFakeTimers();
     const headers = { 'cf-connecting-ip': newVisitor() };
+    const again = async () => {
+      const response = await post(picked, headers);
+      return [response.status, await response.json()];
+    };
     expect((await post(picked, headers)).status).toBe(202);
-    const again = await post(picked, headers);
-    expect(again.status).toBe(429);
-    expect(await again.json()).toEqual({ status: 'wait', waitSeconds: 10 });
+    expect(await again()).toEqual([409, { status: 'running' }]);
     expect((await post(picked)).status).toBe(202);
+
+    // The run takes four seconds, and the simulated wait is ten.
+    vi.advanceTimersByTime(4 * simulatedStepMs + 3000);
+    expect(await again()).toEqual([429, { status: 'wait', waitSeconds: 7 }]);
+    vi.advanceTimersByTime(7000);
+    expect((await again())[0]).toBe(202);
   });
 
   it.each([

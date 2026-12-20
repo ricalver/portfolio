@@ -66,8 +66,8 @@ export default function PrivacyPage() {
         <p>
           If you run tests on the test runs page, the site&rsquo;s server asks GitHub to run them
           and passes on which tests and browsers you picked, nothing about you. The server keeps
-          your IP address in memory for ten minutes to space out runs. The run itself is public on
-          GitHub.
+          your IP address in memory for up to twenty minutes to space out runs. The run itself is
+          public on GitHub.
         </p>
 
         <h2>What the server records</h2>

@@ -19,6 +19,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { formatDateTime, formatDuration, type HistoryEntry } from '@/lib/test-runs/model';
+import { RunLink } from './RunLink';
 
 // Recharts is big and draws only in the browser, so it loads after the page.
 const RunHistoryCharts = dynamic(() => import('./RunHistoryCharts'), {
@@ -65,7 +66,7 @@ export function RunHistory({ history }: { history: readonly HistoryEntry[] }) {
               {history.toReversed().map((run) => (
                 <TableRow key={run.id}>
                   <TableHead scope="row">
-                    {run.url ? <a href={run.url}>{run.name}</a> : run.name}
+                    {run.url ? <RunLink url={run.url}>{run.name}</RunLink> : run.name}
                   </TableHead>
                   <TableCell>
                     <code>{run.branch}</code>

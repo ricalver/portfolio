@@ -131,6 +131,8 @@ export interface RunProgress {
   status: 'queued' | 'running' | 'done' | 'failed';
   /** The job's steps so far. */
   steps: RunStep[];
+  /** When a run started here ended, results or not. */
+  endedAt?: string;
   /** The run and its report, once it is done. */
   run?: FullRun;
 }
@@ -147,7 +149,7 @@ export interface Runner {
   mode: RunnerMode;
   /** The branch visitors' runs test. */
   branch: string;
-  /** How long one visitor waits between runs, in seconds. */
+  /** How long one visitor waits after their run ends before the next, in seconds. */
   waitSeconds: number;
 }
 

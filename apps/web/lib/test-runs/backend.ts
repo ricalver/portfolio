@@ -58,8 +58,7 @@ const offBackend: TestRunsBackend = {
  *
  * - `TEST_RUNS=simulate`: simulated, whatever else is set, so tests never start a real job.
  * - `TEST_RUNS_TOKEN` set: real runs on GitHub Actions, of `main`. They use the workflow as it is on
- *   `main`, or on the branch in `TEST_RUNS_REF`. Outside production the wait between runs is ten
- *   seconds.
+ *   `main`, or on the branch in `TEST_RUNS_REF`.
  * - Otherwise simulated outside production, and off in production, so the live site never
  *   passes a simulation off as a real run.
  *
@@ -73,7 +72,6 @@ export function backendFromEnv(env: NodeJS.ProcessEnv = process.env): TestRunsBa
     return githubBackend({
       token,
       ...(ref ? { workflowRef: ref } : {}),
-      ...(env.NODE_ENV === 'production' ? {} : { waitSeconds: 10 }),
     });
   }
   return env.NODE_ENV === 'production' ? offBackend : simulatedBackend();

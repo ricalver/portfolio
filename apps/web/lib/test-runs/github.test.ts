@@ -14,6 +14,7 @@ import { planRun, starterSelection } from './selection';
 
 const latest = savedRuns.live;
 const plan = planRun(latest, starterSelection(latest));
+const endedAt = '2026-12-20T12:00:05Z';
 const runUrl = 'https://github.com/ricalver/portfolio/actions/runs/900';
 
 /** GitHub as the tests set it up. */
@@ -85,7 +86,7 @@ function setUp(changes: Partial<FakeGitHub> = {}, options: { workflowRef?: strin
       return { artifacts: found ? [{ id, expired: false, size_in_bytes: 1000 }] : [] };
     }
     if (path.endsWith('/jobs')) return { jobs: [{ steps: github.steps }] };
-    return { status: github.status, run_number: 12, head_branch: 'feature/x' };
+    return { status: github.status, run_number: 12, head_branch: 'feature/x', updated_at: endedAt };
   };
   const backend = githubBackend({
     token: 'test-token',
@@ -213,7 +214,7 @@ describe('GitHub Actions backend', () => {
     github.reports = [900];
     vi.advanceTimersByTime(5000);
     const done = await backend.progress('900');
-    expect(done).toMatchObject({ status: 'done', run: { id: '900', url: runUrl } });
+    expect(done).toMatchObject({ status: 'done', endedAt, run: { id: '900', url: runUrl } });
     expect(done?.run?.report.tests).toEqual(latest.report.tests);
     // Listed for every visitor from now on, without waiting for the next look at GitHub.
     expect((await backend.list()).history.at(-1)).toMatchObject({
@@ -227,7 +228,7 @@ describe('GitHub Actions backend', () => {
     const { backend } = setUp({ status: 'completed' });
     await backend.start(plan);
     vi.advanceTimersByTime(5000);
-    expect(await backend.progress('900')).toMatchObject({ status: 'failed' });
+    expect(await backend.progress('900')).toMatchObject({ status: 'failed', endedAt });
   });
 
   it('asks GitHub once however many pages poll', async () => {
@@ -313,12 +314,12 @@ describe('backendFromEnv', () => {
     expect(backendFromEnv(env).mode).toBe(mode);
   });
 
-  it('waits ten seconds between local runs, and always tests main', () => {
+  it('waits a minute after a run and tests main, on a local server too', () => {
     const env = { TEST_RUNS_TOKEN: 'x', TEST_RUNS_REF: 'feature/x' };
     const local = backendFromEnv({ ...env, NODE_ENV: 'development' });
-    expect(local).toMatchObject({ mode: 'github', branch: 'main', waitSeconds: 10 });
+    expect(local).toMatchObject({ mode: 'github', branch: 'main', waitSeconds: 60 });
     const live = backendFromEnv({ TEST_RUNS_TOKEN: 'x', NODE_ENV: 'production' });
-    expect(live).toMatchObject({ branch: 'main', waitSeconds: 600 });
+    expect(live).toMatchObject({ branch: 'main', waitSeconds: 60 });
   });
 
   it('starts nothing when off, but still shows the saved runs and their code', async () => {

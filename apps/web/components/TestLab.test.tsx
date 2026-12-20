@@ -37,7 +37,7 @@ function Lab({ newest = live, mode = 'simulated' }: { newest?: TestRun; mode?: R
         live={live}
         newest={newest}
         history={savedRuns.history}
-        runner={{ mode, branch: 'main', waitSeconds: 600 }}
+        runner={{ mode, branch: 'main', waitSeconds: 10 }}
       />
     </SWRConfig>
   );
@@ -78,10 +78,7 @@ describe('TestLab', () => {
       }
       const { tests, projects } = JSON.parse(String(init.body)) as Record<string, string[]>;
       const plan = planRun(live, { testIds: new Set(tests), projects: new Set(projects) });
-      return Response.json(
-        { ...(await backend.start(plan)), waitSeconds: backend.waitSeconds },
-        { status: 202 },
-      );
+      return Response.json(await backend.start(plan), { status: 202 });
     });
   });
 
@@ -96,6 +93,8 @@ describe('TestLab', () => {
     within(screen.getByRole('region', { name: 'Run the tests' })).getByRole('status');
 
   const runButton = () => screen.getByRole('button', { name: `Run ${count} tests` });
+
+  const showAll = () => fireEvent.click(screen.getByRole('button', { name: /^Show all/ }));
 
   const runCards = () =>
     within(screen.getByRole('radiogroup', { name: /^Run/ })).getAllByRole('radio');
@@ -157,12 +156,25 @@ describe('TestLab', () => {
     expect(screen.getByRole('radio', { name: /Your run 2/ })).toBeChecked();
     expect(screen.getByRole('radio', { name: /Your run 1/ })).not.toBeChecked();
 
-    expect(runCards()).toHaveLength(savedRuns.history.length + 2);
+    expect(runCards()).toHaveLength(3);
     expect(runCards()[0]).toHaveAccessibleName(/^Your run 2/);
+  });
+
+  it('shows the three newest runs, then all of them, and back', () => {
+    render(<Lab />);
+    expect(runCards()).toHaveLength(3);
+    const total = savedRuns.history.length;
+    const more = screen.getByRole('button', { name: `Show all ${total}` });
+    expect(more).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(more);
+    expect(runCards()).toHaveLength(total);
+    fireEvent.click(screen.getByRole('button', { name: 'Show fewer', expanded: true }));
+    expect(runCards()).toHaveLength(3);
   });
 
   it('lists every run on every branch, newest first, and narrows them to one branch', () => {
     render(<Lab />);
+    showAll();
     expect(runCards()).toHaveLength(savedRuns.history.length);
     expect(runCards()[0]).toHaveAccessibleName(/^Visitor run/);
     expect(
@@ -170,21 +182,24 @@ describe('TestLab', () => {
     ).toBeEnabled();
 
     fireEvent.keyDown(screen.getByRole('combobox', { name: 'Branch' }), { key: 'Enter' });
-    fireEvent.keyDown(screen.getByRole('option', { name: 'main' }), { key: 'Enter' });
-    const onMain = savedRuns.history.filter(({ branch }) => branch === 'main');
-    expect(runCards()).toHaveLength(onMain.length);
-    for (const card of runCards()) expect(card).toHaveAccessibleName(/main at/);
+    fireEvent.keyDown(screen.getByRole('option', { name: 'develop' }), { key: 'Enter' });
+    const onDevelop = savedRuns.history.filter(({ branch }) => branch === 'develop');
+    expect(runCards()).toHaveLength(onDevelop.length);
+    fireEvent.click(screen.getByRole('button', { name: 'Show fewer' }));
+    expect(runCards()).toHaveLength(3);
+    for (const card of runCards()) expect(card).toHaveAccessibleName(/develop at/);
   });
 
   it('loads the results of an older run when it is picked', async () => {
     const older = savedRuns.history.find(({ name }) => name === 'Run 16')!;
     render(<Lab />);
+    showAll();
     fireEvent.click(screen.getByRole('radio', { name: /^Run 16/ }));
     expect(screen.getByText('Loading the results…')).toBeInTheDocument();
     await wait(100);
     const { tests } = savedRun(older.id)!.report;
     expect(screen.getByText(`${tests.length} tests match.`)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Run 16 on GitHub' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: /^Run 16 on GitHub/ })).toHaveAttribute(
       'href',
       older.url,
     );
@@ -197,6 +212,7 @@ describe('TestLab', () => {
         : undefined,
     );
     render(<Lab />);
+    showAll();
     fireEvent.click(screen.getByRole('radio', { name: /^Run 81/ }));
     expect(screen.getByText(/^This run kept only its totals/)).toBeInTheDocument();
     expect(screen.getByText(/^21 passed, 0 failed, 0 skipped/)).toBeInTheDocument();
@@ -209,7 +225,8 @@ describe('TestLab', () => {
   it.each([
     ['busy', 409, /^Another visitor’s run is still going/],
     ['daily-limit', 429, /^Visitors have used up today’s runs/],
-    ['wait', 429, /^You started a run a short while ago/],
+    ['running', 409, /^Your last run is still going/],
+    ['wait', 429, /^Your last run ended a moment ago/],
     ['error', 503, /^The run did not start/],
   ])('explains a refusal: %s', async (reason, code, text) => {
     answers.push((_path, init) =>
@@ -236,9 +253,15 @@ describe('TestLab', () => {
     );
     render(<Lab mode="github" />);
     fireEvent.click(runButton());
-    await wait(6000);
+    await wait(100);
     expect(status()).toHaveTextContent('The run ended without results.');
-    expect(screen.getByRole('link', { name: 'See it on GitHub' })).toHaveAttribute('href', url);
+    expect(screen.getByRole('link', { name: /^See it on GitHub/ })).toHaveAttribute('href', url);
+    expect(screen.getByRole('link', { name: /^See it on GitHub/ })).toHaveAttribute(
+      'target',
+      '_blank',
+    );
+    expect(runButton()).toBeDisabled();
+    await wait(10_000);
     expect(runButton()).toBeEnabled();
   });
 
@@ -256,11 +279,11 @@ describe('TestLab', () => {
     fireEvent.click(runButton());
     await wait(100);
     expect(status()).toHaveTextContent('Waiting for a GitHub Actions runner.');
-    expect(screen.queryByRole('link', { name: 'See it on GitHub' })).toBeNull();
+    expect(screen.queryByRole('link', { name: /^See it on GitHub/ })).toBeNull();
 
     progress = { status: 'running', steps: [{ name: 'Build the site', state: 'running' }] };
     await wait(5000);
-    const link = screen.getByRole('link', { name: 'See it on GitHub' });
+    const link = screen.getByRole('link', { name: /^See it on GitHub/ });
     const steps = screen.getByRole('list', { name: 'Job steps' });
     expect(steps.compareDocumentPosition(link)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
@@ -283,9 +306,9 @@ describe('TestLab', () => {
     const table = screen.getByRole('table', { name: 'Run history' });
     expect(within(table).getAllByRole('row')).toHaveLength(savedRuns.history.length + 1);
     expect(
-      within(table).getByRole('row', { name: /Run 63 develop .* 600 0 8 7 min 7 s$/ }),
+      within(table).getByRole('row', { name: /Run 63 .*develop .* 600 0 8 7 min 7 s$/ }),
     ).toBeVisible();
-    expect(within(table).getByRole('link', { name: 'Run 63' })).toHaveAttribute(
+    expect(within(table).getByRole('link', { name: /^Run 63/ })).toHaveAttribute(
       'href',
       'https://github.com/ricalver/portfolio/actions/runs/50167739323',
     );
