@@ -57,6 +57,18 @@ The `claude-bughunter` plugin (elementalsouls/Claude-BugHunter) is enabled for t
 
 ## Save tokens
 
+### context-mode
+
+The `context-mode` plugin (mksglu/context-mode) is enabled for this project. Its hooks already send big Reads, WebFetch and curl to its sandbox; follow the `ctx_*` call a hook names instead of retrying the original tool. Use it on purpose too:
+
+- Commands with long output (`pnpm check`, `pnpm e2e`, `pnpm security`, `pnpm py:test`, `git log`, `gh api` JSON, `docker compose logs`): run them with `ctx_execute` or `ctx_batch` and print or search only what the task needs.
+- Docs and web pages: `ctx_index` the page or file once, then `ctx_search` it. After a compaction, call `ctx_resume` before re-reading files.
+- Files you will edit still go through `Read` (with a line range when the file is big), because `Edit` needs it.
+- `ctx_execute` and `ctx_batch` run any code, so they still ask for permission, and the Bash deny rules in `.claude/settings.json` apply to them. Never use them to get around a rule in this file.
+- If the `ctx_*` tools aren't loaded (for example, a cloud session without the plugin), carry on with the rules below; don't try to install it.
+
+### Other rules
+
 - Don't read these unless the task needs them: `pnpm-lock.yaml`, `tests/sip/uv.lock`, `*.png` (including `tests/e2e/__screenshots__/`), `playwright-report/`, `test-results/`, `coverage/`, `logs/`, `.next/`, `docs/api/`.
 - UI work: load the `ui-essentials` skill. The full guidelines (`docs/vendor/`, `web-design-guidelines` skill) are for `/design-review` only.
 - To look at a running page, load the `playwright-cli` skill instead of asking for screenshots.
