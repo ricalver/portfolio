@@ -43,6 +43,7 @@ jobs:
       web: ${{ steps.tier.outputs.all == 'true' || steps.filter.outputs.web == 'true' }}
       python: ${{ steps.tier.outputs.all == 'true' || steps.filter.outputs.python == 'true' }}
       security: ${{ steps.tier.outputs.all == 'true' || steps.filter.outputs.security == 'true' }}
+      voice: ${{ steps.tier.outputs.all == 'true' || steps.filter.outputs.voice == 'true' }}
     steps:
       - name: Pick the tier
         id: tier
@@ -89,6 +90,12 @@ jobs:
               - 'tests/sip/**'
               - 'apps/sip-bridge/**'
               - 'voice/**'
+              - '.github/workflows/ci.yml'
+            voice:
+              - 'voice/**'
+              - 'tests/sip/**'
+              - 'compose.yaml'
+              - 'compose.test.yaml'
               - '.github/workflows/ci.yml'
             security:
               - 'tests/security/**'
@@ -241,8 +248,36 @@ jobs:
         run: |
           uv run --project tests/sip ruff check tests/sip
           uv run --project tests/sip ruff format --check tests/sip
+          uv run --project tests/sip ruff check --config tests/sip/pyproject.toml voice/asterisk/agi
+          uv run --project tests/sip ruff format --check --config tests/sip/pyproject.toml voice/asterisk/agi
       - name: pytest
         run: uv run --project tests/sip pytest tests/sip
+
+  voice:
+    name: Voice (Asterisk, Piper, SIPp calls)
+    needs: changes
+    if: needs.changes.outputs.voice == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      COMPOSE_FILE: compose.yaml:compose.test.yaml
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2 (no major tags published)
+        with:
+          enable-cache: true
+      - name: Start Asterisk and Piper
+        run: docker compose up -d --build --wait --wait-timeout 300 asterisk
+      - name: Build SIPp
+        run: docker compose build sipp
+      - name: SIP calls to every IVR branch
+        run: uv run --project tests/sip pytest tests/sip -m sip
+      - name: Voice logs (on failure only)
+        if: failure()
+        run: docker compose logs --no-color --tail 300 asterisk piper
+      - name: Stop the stack
+        if: always()
+        run: docker compose down
 
   repo-lint:
     name: Workflows, Dockerfiles, shell, CloudFormation
@@ -301,7 +336,7 @@ jobs:
   ci-passed:
     name: CI passed
     if: always()
-    needs: [changes, lint, node, e2e, python, repo-lint, image]
+    needs: [changes, lint, node, e2e, python, voice, repo-lint, image]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
