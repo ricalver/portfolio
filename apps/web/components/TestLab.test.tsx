@@ -51,11 +51,18 @@ class NoopResizeObserver {
 }
 
 describe('TestLab', () => {
+  /** Records each element the page scrolls to. */
+  const scrolled = vi.fn(function (this: Element) {
+    return this;
+  });
   let answers: ((path: string, init?: RequestInit) => Promise<Response> | undefined)[];
 
   beforeEach(() => {
     vi.stubGlobal('ResizeObserver', NoopResizeObserver);
     setupIntersectionMocking(vi.fn);
+    // jsdom has no layout, so it has no scrollIntoView either.
+    Element.prototype.scrollIntoView = scrolled;
+    scrolled.mockClear();
     vi.useFakeTimers();
     answers = [];
     const backend = simulatedBackend();
@@ -185,6 +192,41 @@ describe('TestLab', () => {
     expect(status()).toHaveTextContent('The run ended without results.');
     expect(screen.getByRole('link', { name: 'See it on GitHub' })).toHaveAttribute('href', url);
     expect(runButton()).toBeEnabled();
+  });
+
+  it('shows the GitHub link under the steps, once there are steps', async () => {
+    const url = 'https://github.com/ricalver/portfolio/actions/runs/900';
+    let progress: RunProgress = { status: 'queued', steps: [] };
+    answers.push((_path, init) =>
+      Promise.resolve(
+        init?.method === 'POST'
+          ? Response.json({ status: 'started', id: '900', url }, { status: 202 })
+          : Response.json(progress),
+      ),
+    );
+    render(<Lab mode="github" />);
+    fireEvent.click(runButton());
+    await wait(100);
+    expect(status()).toHaveTextContent('Waiting for a GitHub Actions runner.');
+    expect(screen.queryByRole('link', { name: 'See it on GitHub' })).toBeNull();
+
+    progress = { status: 'running', steps: [{ name: 'Build the site', state: 'running' }] };
+    await wait(5000);
+    const link = screen.getByRole('link', { name: 'See it on GitHub' });
+    const steps = screen.getByRole('list', { name: 'Job steps' });
+    expect(steps.compareDocumentPosition(link)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it('scrolls to the report when a run completes, and not before', async () => {
+    render(<Lab />);
+    fireEvent.click(runButton());
+    await wait(simulatedStepMs);
+    expect(scrolled).not.toHaveBeenCalled();
+    await wait(runTime);
+    expect(scrolled).toHaveBeenCalledTimes(1);
+    expect(scrolled.mock.results[0]?.value).toBe(
+      screen.getByRole('heading', { name: 'Browse a CI run' }),
+    );
   });
 
   it('shows the run history as a table', () => {

@@ -6,7 +6,7 @@
  * @packageDocumentation
  */
 
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   maxRuns,
   runTotals,
@@ -23,7 +23,7 @@ import { TestRunner } from './TestRunner';
 /**
  * Holds the runs a visitor finished on this page. Each one goes to the top of the run browser,
  * which opens on it with its filters cleared and drops the oldest, and to the end of the
- * history chart. They are gone after a reload.
+ * history chart, and the page scrolls to it. They are gone after a reload.
  */
 export function TestLab({
   runs,
@@ -46,6 +46,11 @@ export function TestLab({
       ]),
     [],
   );
+  // To the new run's report, smoothly unless the visitor asked for less motion (globals.css).
+  useEffect(() => {
+    if (finished.length > 0) document.getElementById('browser-title')?.scrollIntoView();
+  }, [finished.length]);
+
   const [latest] = runs;
   return (
     <>

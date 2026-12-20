@@ -243,7 +243,8 @@ test.describe('starting a run', () => {
    * 1. Check the panel says runs are simulated here, with a few tests and Chromium picked.
    * 2. Press Run and check the button shows "Running…" and the job's steps are listed.
    * 3. Check the run ends with a full bar, and the next run has to wait.
-   * 4. Check the run is at the end of the history.
+   * 4. Check the page scrolled to the report by itself, below the sticky header.
+   * 5. Check the run is at the end of the history.
    */
   test('follows a run to the end, then waits before the next', async ({ page }) => {
     const panel = runner(page);
@@ -262,6 +263,16 @@ test.describe('starting a run', () => {
     await expect(panel.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '100');
     await expect(run).toBeDisabled();
     await expect(panel.getByText(/^Next run in \d+ s$/)).toBeVisible();
+
+    const report = page.getByRole('heading', { name: 'Browse a CI run' });
+    const header = page.getByRole('banner');
+    await expect
+      .poll(async () => {
+        const [title, bar] = [await report.boundingBox(), await header.boundingBox()];
+        return title && bar ? title.y - (bar.y + bar.height) : -1;
+      })
+      .toBeGreaterThanOrEqual(0);
+    await expect(report).toBeInViewport();
 
     const history = page.getByRole('region', { name: 'Run history' });
     await history.getByRole('button', { name: 'Show as a table' }).click();

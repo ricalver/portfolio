@@ -229,8 +229,7 @@ export function TestRunner({
 
       <p className="mt-3 mb-0 font-semibold">
         <span role="status">{status}</span>{' '}
-        {finished ? <a href="#browser-title">See the results</a> : null}{' '}
-        {started?.url ? <a href={started.url}>See it on GitHub</a> : null}
+        {finished ? <a href="#browser-title">See the results</a> : null}
       </p>
 
       {steps.length > 0 ? (
@@ -245,6 +244,11 @@ export function TestRunner({
             );
           })}
         </ol>
+      ) : null}
+      {started?.url && (steps.length > 0 || ended) ? (
+        <p className="mt-3 mb-0">
+          <a href={started.url}>See it on GitHub</a>
+        </p>
       ) : null}
     </section>
   );
