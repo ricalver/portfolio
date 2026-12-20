@@ -1,0 +1,34 @@
+# Full local stack for the voice demo (M2): the site and, as each M2 phase lands, the SIP
+# bridge, coturn and Asterisk. Two networks mirror the AWS subnets (ADR 0002, ADR 0004):
+#
+# - dmz: what the internet reaches in production. The site and, later, the bridge and coturn.
+# - private: Asterisk's network. `internal: true` gives it no route out, and only the bridge
+#   and coturn join it, so the browser can never reach Asterisk directly.
+#
+#   docker compose up -d --build     then open http://localhost:8080
+#   docker compose down
+#
+# For design work with hot reload, use compose.dev.yaml instead.
+name: portfolio-local
+
+services:
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    environment:
+      NEXT_TELEMETRY_DISABLED: '1'
+    ports:
+      # Bound to this machine only. 8080 so it can run beside the dev server on 3000.
+      - '127.0.0.1:8080:3000'
+    networks:
+      - dmz
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+networks:
+  dmz:
+  private:
+    internal: true

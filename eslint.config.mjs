@@ -39,6 +39,29 @@ export default defineConfig([
     rules: { 'tsdoc/syntax': 'error' },
   },
   {
+    // The SIP phone stays modular so it could become its own package (ADR 0025): it may use
+    // the shadcn/ui parts and `cn`, but nothing else from the site.
+    files: ['apps/web/sip-phone/**'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex: '^@/(?!components/ui/|lib/utils$)',
+              message:
+                'The SIP phone may import only @/components/ui/* and @/lib/utils from the site.',
+            },
+            {
+              group: ['../../*', '../../../*'],
+              message: 'The SIP phone must not reach outside apps/web/sip-phone.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     // Playwright fixtures call a parameter named `use`; it is not the React hook.
     files: ['tests/e2e/**'],
     rules: { 'react-hooks/rules-of-hooks': 'off' },
