@@ -9,6 +9,11 @@ A trimmed checklist drawn from Vercel's [Web Interface Guidelines](../../../docs
 
 Do not read the full guidelines for everyday work. They are for a full design review only: `/design-review`, or when the owner asks for one.
 
+## Components
+
+- Use shadcn/ui first: buttons, inputs, popovers, dialogs, menus, badges, checkboxes, and the rest. Add a missing one with the shadcn CLI rather than writing it; style it with Tailwind classes on the site tokens.
+- Prefer a popular library to homemade code (icons from `lucide-react`, sharing from `react-share`), and suggest one when a task needs something new.
+
 ## Keyboard and focus
 
 - Everything works from the keyboard. Use native `button`, `a`, `label` before ARIA.

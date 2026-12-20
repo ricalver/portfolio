@@ -43,6 +43,7 @@ On the owner's laptop, run Playwright with few workers (`--workers=2`): a full p
 - **TypeScript:** strict, including `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes`. `@/` maps to `apps/web/`. Every export has TSDoc; `pnpm docs:api` fails on gaps.
 - **Formatting:** Prettier (100 cols, single quotes), Ruff for Python, LF line endings only.
 - **Tests:** never skip, delete or weaken a failing test. Every bug fix gets a test that fails first. Playwright uses role locators, no fixed sleeps, tags `@smoke` and `@sip`.
+- **Libraries over homemade code:** build UI from shadcn/ui (`apps/web/components/ui/`, add more with `pnpm dlx shadcn@latest add <name>` in `apps/web`) wherever a component fits. For anything else, reach for a popular, maintained library before writing your own, and name it to the owner when you propose it. Hand-written code needs a reason.
 - **Decisions:** hosting, deploy, security boundary or tooling changes need an ADR in `docs/adr/`.
 - **Boundaries:** no AWS or other external service changes without the owner's go-ahead. No `.env` or secrets in commits. Asterisk is never exposed to the internet.
 
