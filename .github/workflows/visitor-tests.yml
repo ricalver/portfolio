@@ -8,9 +8,6 @@ name: Visitor tests
 run-name: Visitor tests
 
 on:
-  # Temporary: registers the workflow with GitHub so it can be started from this branch.
-  push:
-    branches: [claude/project-thread-nfb8t4]
   workflow_dispatch:
     inputs:
       tests:
@@ -36,7 +33,6 @@ env:
 jobs:
   tests:
     name: Run the picked tests
-    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     container:
