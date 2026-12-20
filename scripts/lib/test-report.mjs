@@ -37,57 +37,73 @@ function testBlocks(file, text) {
 }
 
 /**
- * The small report. `readSpec` gets a spec file's text, as it was at the commit that was tested,
+ * The small report of one or more HTML reports: a pull request runs the smoke tests and the specs
+ * it changed separately. `readSpec` gets a spec file's text, as it was at the commit that was tested,
  * from its path under tests/e2e.
  */
-export function testReport(html, { commit, readSpec }) {
-  const zip = html.match(/data:application\/zip;base64,([\w+/=]+)/)?.[1];
-  if (!zip) throw new Error('No data in the HTML report');
-  const files = unzipSync(Buffer.from(zip, 'base64'));
-  const read = (name) => JSON.parse(strFromU8(files[name]));
-  const report = read('report.json');
-
+export function testReport(htmls, { commit, readSpec }) {
   const projects = [];
   const tests = new Map();
   const results = {};
   const blocks = [];
   const codeOf = {};
-  for (const { fileName, fileId, tests: inFile } of report.files) {
-    const code = testBlocks(fileName, readSpec(fileName));
-    for (const test of inFile) {
-      const { title, projectName: project, location } = test;
-      const describe = test.path.join(' › ');
-      // The same test has the same id in every run, whatever line it is on.
-      const key = [fileName, describe, title].join('|');
-      const id = createHash('sha1').update(key).digest('hex').slice(0, 12);
-      const status = statusOf[test.outcome];
-      const ms = Math.round(test.duration);
-      (results[id] ??= {})[project] =
-        status === 'failed'
-          ? ['failed', ms, errorOf(read(`${fileId}.json`), test.testId)]
-          : [status, ms];
-      if (!projects.includes(project)) projects.push(project);
-      if (tests.has(id)) {
-        tests.get(id).projects.push(project);
-        continue;
+
+  function add(html) {
+    const zip = html.match(/data:application\/zip;base64,([\w+/=]+)/)?.[1];
+    if (!zip) throw new Error('No data in the HTML report');
+    const files = unzipSync(Buffer.from(zip, 'base64'));
+    const read = (name) => JSON.parse(strFromU8(files[name]));
+    const report = read('report.json');
+    for (const { fileName, fileId, tests: inFile } of report.files) {
+      const code = testBlocks(fileName, readSpec(fileName));
+      for (const test of inFile) {
+        const { title, projectName: project, location } = test;
+        const describe = test.path.join(' › ');
+        // The same test has the same id in every run, whatever line it is on.
+        const key = [fileName, describe, title].join('|');
+        const id = createHash('sha1').update(key).digest('hex').slice(0, 12);
+        const status = statusOf[test.outcome];
+        const ms = Math.round(test.duration);
+        (results[id] ??= {})[project] =
+          status === 'failed'
+            ? ['failed', ms, errorOf(read(`${fileId}.json`), test.testId)]
+            : [status, ms];
+        if (!projects.includes(project)) projects.push(project);
+        const known = tests.get(id);
+        if (known) {
+          if (!known.projects.includes(project)) known.projects.push(project);
+          continue;
+        }
+        const tags = [...new Set(`${describe} ${title}`.match(/@\w+/g) ?? [])];
+        const line = location.line;
+        tests.set(id, { id, file: fileName, line, describe, title, projects: [project], tags });
+        // Tests written in a loop share one block.
+        const block = code.get(line) ?? '';
+        const same = blocks.indexOf(block);
+        codeOf[id] = same === -1 ? blocks.push(block) - 1 : same;
       }
-      const tags = [...new Set(`${describe} ${title}`.match(/@\w+/g) ?? [])];
-      const line = location.line;
-      tests.set(id, { id, file: fileName, line, describe, title, projects: [project], tags });
-      // Tests written in a loop share one block.
-      const block = code.get(line) ?? '';
-      const same = blocks.indexOf(block);
-      codeOf[id] = same === -1 ? blocks.push(block) - 1 : same;
     }
+    return { startedAt: report.startTime ?? report.metadata.startTime, ms: report.duration };
   }
+
+  const parts = htmls.map(add);
   return {
     commit: commit.slice(0, 7),
-    startedAt: new Date(report.startTime ?? report.metadata.startTime).toISOString(),
-    durationMs: Math.round(report.duration),
+    startedAt: new Date(parts[0].startedAt).toISOString(),
+    durationMs: Math.round(parts.reduce((sum, part) => sum + part.ms, 0)),
     projects,
     tests: [...tests.values()],
     results,
     blocks,
     codeOf,
   };
+}
+
+/** How many results a small report has of each kind. */
+export function countResults(report) {
+  const counts = { passed: 0, failed: 0, skipped: 0 };
+  for (const byProject of Object.values(report.results)) {
+    for (const [status] of Object.values(byProject)) counts[status] += 1;
+  }
+  return counts;
 }

@@ -16,6 +16,7 @@ docs/api/
 # Tests and reports
 coverage/
 playwright-report/
+smoke-report/
 test-results/
 /test-results.json
 blob-report/

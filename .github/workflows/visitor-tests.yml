@@ -69,6 +69,8 @@ jobs:
         env:
           TESTS: ${{ inputs.tests }}
           PROJECTS: ${{ inputs.projects }}
+        # Jobs in a container use sh unless told otherwise, and sh has no arrays.
+        shell: bash
         run: |
           printf '%s\n' "$TESTS" > "$RUNNER_TEMP/tests.txt"
           args=()
