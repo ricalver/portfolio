@@ -128,7 +128,7 @@ describe('ContactForm', () => {
     await user.type(message, 'We have a senior SDET role.');
     await user.click(submit);
 
-    expect(await screen.findByRole('status')).toHaveTextContent(/on its way/);
+    expect(await screen.findByRole('status')).toHaveTextContent(/your message was sent/i);
     expect(fetchMock).toHaveBeenCalledOnce();
     const [url, init] = fetchMock.mock.calls[0]!;
     expect(url).toBe('/api/contact');
@@ -152,7 +152,7 @@ describe('ContactForm', () => {
     await user.type(message, 'We have a senior SDET role.');
     await user.click(submit);
 
-    expect(await screen.findByRole('status')).toHaveTextContent(/on its way/);
+    expect(await screen.findByRole('status')).toHaveTextContent(/your message was sent/i);
   });
 
   it('flags a job link that is not a web address, without posting', async () => {
