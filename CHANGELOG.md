@@ -2,6 +2,29 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.2.0] - 2026-12-20
+
+### Added
+
+- **Test me!:** the new `/tests` page lets visitors pick Playwright tests and browsers, run them on GitHub Actions against the live version's code, and read each test's result and code. It also charts every past run (ADR 0022).
+- **Broken-link reports:** one press on the 404 page tells the owner about a broken link, with nothing to type (ADR 0019).
+- **Past projects:** nine earlier projects join the Projects section, now a two-column grid.
+- **Crawler files:** the site serves `robots.txt`, `sitemap.xml` and `llms.txt`.
+
+### Changed
+
+- **Hero:** a new headline, tagline and summary, three numbers from the resume, and buttons to get in touch or download the resume.
+- **Components:** buttons, the contact form, the share menu, the color panel and status badges are built with shadcn/ui and Tailwind CSS (ADR 0021).
+- **Copy and resume:** tighter wording across the site, the Voxeo integration testing added to Experience, and a refreshed resume PDF.
+- **Privacy notice:** explains what happens when a visitor runs tests.
+- **CI:** pull requests run a quick set of checks, and the full suite runs once before each release (ADR 0017). Logs are shorter, and every run keeps its test results for the `/tests` page.
+- **Agent setup:** a shorter repo map, a brief UI checklist, a page-viewing skill, and commands that cut releases and look for bugs before them.
+
+### Fixed
+
+- **Contact form:** messages are now emailed to the owner, and the form says so when one could not be sent (ADR 0018).
+- **Color panel:** it fits phone screens and scrolls when the screen is short.
+
 ## [1.1.0] - 2026-12-17
 
 ### Added
@@ -38,5 +61,6 @@ The first release: the portfolio site, its test suite and the AWS environment it
 - **AWS:** a CloudFormation stack for the environment, plus scripts that deploy the stack and store its secrets in Parameter Store. The site sits behind Cloudflare with an origin certificate.
 - **Agent setup:** a git-flow branching skill and repo rules for Claude Code.
 
+[1.2.0]: https://github.com/ricalver/portfolio/releases/tag/v1.2.0
 [1.1.0]: https://github.com/ricalver/portfolio/releases/tag/v1.1.0
 [1.0.0]: https://github.com/ricalver/portfolio/releases/tag/v1.0.0
