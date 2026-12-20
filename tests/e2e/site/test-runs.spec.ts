@@ -29,10 +29,13 @@ test.describe('test run browser', () => {
 
   /**
    * Steps:
-   * 1. Check the latest run is picked and its verdict says every result passed.
+   * 1. Check three runs are listed, all of develop, and the latest is picked and passed.
    * 2. Check the per-project table has a row for each browser and the API project.
    */
   test('opens on the latest run with its totals per project', async ({ page }) => {
+    const runs = page.getByRole('radiogroup', { name: 'Run', exact: true }).getByRole('radio');
+    await expect(runs).toHaveCount(3);
+    for (const run of await runs.all()) await expect(run).toHaveAccessibleName(/develop at/);
     await expect(page.getByRole('radio', { name: /Run 2481/ })).toBeChecked();
     await expect(page.getByText(/All \d+ passed$/)).toBeVisible();
 
@@ -44,7 +47,7 @@ test.describe('test run browser', () => {
 
   /**
    * Steps:
-   * 1. Pick the feature branch run.
+   * 1. Pick the failing run.
    * 2. Check the verdict counts two failures and the failed test is listed first, already open.
    * 3. Check it shows why it failed in WebKit.
    */
@@ -84,7 +87,7 @@ test.describe('test run browser', () => {
      * Steps (once per color scheme):
      * 1. Set the color scheme, then load the page in it, so no color is mid-transition.
      * 2. Open a test and wait for its code.
-     * 3. Run axe and check there are no violations, syntax colors included.
+     * 3. Scroll to the top, run axe and check there are no violations, syntax colors included.
      */
     test(`an open test in ${colorScheme} mode has no accessibility violations`, async ({
       page,
@@ -94,13 +97,15 @@ test.describe('test run browser', () => {
       await page.reload();
       await page.getByRole('radio', { name: /Run 2476/ }).click();
       await expect(page.getByRole('region', { name: /^Code of/ })).toBeVisible();
+      // From the top, so the sticky header does not happen to cover half of a button.
+      await page.evaluate(() => window.scrollTo(0, 0));
       expect((await makeAxeBuilder().analyze()).violations).toEqual([]);
     });
   }
 
   /**
    * Steps:
-   * 1. Pick the feature branch run and show failed tests only, then narrow to Chromium.
+   * 1. Pick the failing run and show failed tests only, then narrow to Chromium.
    * 2. Check one test matches, then none, and the empty message shows.
    * 3. Search for `@smoke` across all projects and check every listed test is a smoke test.
    */
@@ -140,6 +145,32 @@ test.describe('test run browser', () => {
   });
 });
 
+test.describe('run history', () => {
+  /**
+   * Steps:
+   * 1. Check both charts are drawn, with a legend for the three results.
+   * 2. Focus the first chart, move to the next run with the arrow key and check its numbers show.
+   * 3. Open the table and check it lists each run's date, counts and total time.
+   */
+  test('charts past runs and lists them as a table', async ({ page }) => {
+    await page.goto('/tests');
+    const history = page.getByRole('region', { name: 'Run history' });
+    const results = history.getByRole('application', { name: 'Results per run' });
+    await expect(history.getByRole('application', { name: 'Total time per run' })).toBeVisible();
+    await expect(results).toBeVisible();
+    await expect(history.getByText('✕ 2')).toBeVisible();
+
+    await results.focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(history.getByText(/^Run \d+ · Dec \d+, 2026/).first()).toBeVisible();
+
+    await history.getByRole('button', { name: 'Show as a table' }).click();
+    const row = history.getByRole('row', { name: /^2476/ });
+    await expect(row).toContainText('Dec 18, 2026');
+    await expect(row).toContainText('7 min 12 s');
+  });
+});
+
 test.describe('demo test run', () => {
   test.beforeEach(async ({ page }) => {
     // The fake clock must be installed before the page's scripts start their timers.
@@ -152,13 +183,13 @@ test.describe('demo test run', () => {
     const status = page.getByRole('region', { name: 'Run the tests' }).getByRole('status');
     await expect(async () => {
       await page.clock.fastForward(1000);
-      await expect(status).toHaveText(/^Done: (\d+) of \1 passed/, { timeout: 0 });
+      await expect(status).toHaveText(/^Done: \d+ of \d+ passed/, { timeout: 0 });
     }).toPass({ intervals: [0] });
   }
 
   /**
    * Steps:
-   * 1. Check the panel says it is a demo, with the smoke tests and Chromium picked.
+   * 1. Check the panel says it is a demo, with a few tests and Chromium picked.
    * 2. Press Run and check the button shows "Running…" and the first step is announced.
    * 3. Fast-forward to the end: check the bar is full and the next run has to wait.
    * 4. Fast-forward past the wait and check the button is ready again.
@@ -166,7 +197,7 @@ test.describe('demo test run', () => {
   test('plays a run to the end, then waits before the next', async ({ page }) => {
     const demo = page.getByRole('region', { name: 'Run the tests' });
     await expect(demo.getByText('Demo', { exact: true })).toBeVisible();
-    await expect(demo.getByRole('button', { name: /^Tests Smoke tests/ })).toBeVisible();
+    await expect(demo.getByRole('button', { name: 'Tests 5 tests' })).toBeVisible();
     await expect(demo.getByRole('button', { name: 'Browsers Chromium' })).toBeVisible();
 
     const run = demo.getByRole('button', { name: /^Run \d+ tests$/ });
@@ -186,23 +217,25 @@ test.describe('demo test run', () => {
 
   /**
    * Steps:
-   * 1. In the Tests menu, clear the smoke tests, search for "share" and pick its whole file.
+   * 1. In the Tests tree, untick the site folder, search for "share" and pick that file.
    * 2. In the Browsers menu, swap Chromium for Firefox and WebKit.
-   * 3. Run, and check the run browser switches to "Your run 1" with those tests and browsers.
+   * 3. Run, and check the run browser switches to "Your run 1" with those tests and browsers,
+   *    and the oldest run is dropped.
    */
   test('runs the picked tests in the picked browsers and shows that run', async ({ page }) => {
     await page.getByRole('button', { name: /^Tests/ }).click();
     const menu = page.getByRole('dialog', { name: 'Pick tests' });
-    const smoke = menu.getByRole('option', { name: /^Smoke tests/ });
-    await expect(smoke).toHaveAttribute('aria-checked', 'true');
-    await smoke.click();
-    await expect(smoke).toHaveAttribute('aria-checked', 'false');
-    await menu.getByPlaceholder('Search tests…').fill('share.spec');
-    // The whole file and its three tests: the list has stopped moving, so the click lands.
-    await expect(menu.getByRole('option')).toHaveCount(4);
-    const share = menu.getByRole('option', { name: 'All of share.spec.ts (3)' });
+    const site = menu.getByRole('checkbox', { name: /^site/ });
+    await expect(site).toHaveAttribute('aria-checked', 'mixed');
+    await site.click();
+    await site.click();
+    await expect(site).not.toBeChecked();
+    await menu.getByRole('searchbox', { name: 'Find tests' }).fill('share.spec');
+    // The folder, the file and its three tests.
+    await expect(menu.getByRole('checkbox')).toHaveCount(5);
+    const share = menu.getByRole('checkbox', { name: /^share\.spec\.ts/ });
     await share.click();
-    await expect(share).toHaveAttribute('aria-checked', 'true');
+    await expect(share).toBeChecked();
     await page.keyboard.press('Escape');
     // Focus goes back to the menu's button once it has faded out, which closes any other menu.
     await expect(menu).toHaveCount(0);
@@ -217,7 +250,9 @@ test.describe('demo test run', () => {
     await playToEnd(page);
 
     await expect(page.getByRole('radio', { name: /Your run 1/ })).toBeChecked();
-    await expect(page.getByText(/All 6 passed$/)).toBeVisible();
+    await expect(page.getByRole('radio', { name: /Run 2469/ })).toHaveCount(0);
+    // The clipboard test only runs in Chromium, so two of the six results are skipped.
+    await expect(page.getByText(/All 4 passed$/)).toBeVisible();
     await expect(testRows(page)).toHaveCount(3);
     const table = page.getByRole('table', { name: 'Results by browser project' });
     await expect(table.getByRole('rowheader')).toHaveText(['Firefox', 'WebKit']);
