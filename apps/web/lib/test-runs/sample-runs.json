@@ -598,7 +598,7 @@
     {
       "id": "a5b4a3d486cd80af4118-4de34c9e73fc71883332",
       "file": "site/header.spec.ts",
-      "line": 67,
+      "line": 81,
       "describe": "header",
       "title": "favicon present",
       "projects": ["chromium", "firefox", "webkit", "mobile-chrome", "mobile-safari"],
@@ -607,7 +607,7 @@
     {
       "id": "a5b4a3d486cd80af4118-d3f2145c9bf3215a4521",
       "file": "site/header.spec.ts",
-      "line": 84,
+      "line": 98,
       "describe": "header",
       "title": "the background panel fits on small screens",
       "projects": ["chromium", "firefox", "webkit", "mobile-chrome", "mobile-safari"],
@@ -616,7 +616,7 @@
     {
       "id": "a5b4a3d486cd80af4118-87f00dea47dcdfd4cc28",
       "file": "site/header.spec.ts",
-      "line": 119,
+      "line": 133,
       "describe": "header",
       "title": "the background picker opens with Center and Edge, and closes from the keyboard",
       "projects": ["chromium", "firefox", "webkit", "mobile-chrome", "mobile-safari"],
@@ -625,7 +625,7 @@
     {
       "id": "a5b4a3d486cd80af4118-b4bdf85e79c8ed673db5",
       "file": "site/header.spec.ts",
-      "line": 152,
+      "line": 166,
       "describe": "header",
       "title": "the background gradient colors apply, persist and reset",
       "projects": ["chromium", "firefox", "webkit", "mobile-chrome", "mobile-safari"],
@@ -634,7 +634,7 @@
     {
       "id": "a5b4a3d486cd80af4118-15405d0c9b49a22c6fe4",
       "file": "site/header.spec.ts",
-      "line": 182,
+      "line": 196,
       "describe": "header",
       "title": "page text follows the edge and box text follows the center",
       "projects": ["chromium", "firefox", "webkit", "mobile-chrome", "mobile-safari"],
@@ -643,7 +643,7 @@
     {
       "id": "a5b4a3d486cd80af4118-f6f5e8e5143f67979840",
       "file": "site/header.spec.ts",
-      "line": 204,
+      "line": 219,
       "describe": "header",
       "title": "the glow center follows a drag and is remembered",
       "projects": ["chromium", "firefox", "webkit", "mobile-chrome", "mobile-safari"],
@@ -652,7 +652,7 @@
     {
       "id": "a5b4a3d486cd80af4118-3a295ace7d69fa929498",
       "file": "site/header.spec.ts",
-      "line": 228,
+      "line": 243,
       "describe": "header",
       "title": "the glow center moves with the arrow keys",
       "projects": ["chromium", "firefox", "webkit", "mobile-chrome", "mobile-safari"],
@@ -661,7 +661,7 @@
     {
       "id": "a5b4a3d486cd80af4118-ded39cf1b07b5ddcbba6",
       "file": "site/header.spec.ts",
-      "line": 245,
+      "line": 260,
       "describe": "header",
       "title": "the radius slider sizes the glow",
       "projects": ["chromium", "firefox", "webkit", "mobile-chrome", "mobile-safari"],
@@ -670,7 +670,7 @@
     {
       "id": "a5b4a3d486cd80af4118-a7aa326553daace56b62",
       "file": "site/header.spec.ts",
-      "line": 265,
+      "line": 280,
       "describe": "header",
       "title": "the company boxes follow the background center color",
       "projects": ["chromium", "firefox", "webkit", "mobile-chrome", "mobile-safari"],
@@ -679,7 +679,7 @@
     {
       "id": "a5b4a3d486cd80af4118-35166784cfcd18f0409d",
       "file": "site/header.spec.ts",
-      "line": 280,
+      "line": 295,
       "describe": "header",
       "title": "a dark center leaves the edge alone and keeps the boxes readable",
       "projects": ["chromium", "firefox", "webkit", "mobile-chrome", "mobile-safari"],
@@ -688,7 +688,7 @@
     {
       "id": "a5b4a3d486cd80af4118-466d466eac363dadb094",
       "file": "site/header.spec.ts",
-      "line": 301,
+      "line": 316,
       "describe": "header",
       "title": "the dark mode toggle switches palettes and is remembered",
       "projects": ["chromium", "firefox", "webkit", "mobile-chrome", "mobile-safari"],
@@ -697,7 +697,7 @@
     {
       "id": "a5b4a3d486cd80af4118-fe39342b82d24b254600",
       "file": "site/header.spec.ts",
-      "line": 334,
+      "line": 349,
       "describe": "header",
       "title": "the toggle keeps a picked color, as its dark counterpart at the other end",
       "projects": ["chromium", "firefox", "webkit", "mobile-chrome", "mobile-safari"],
