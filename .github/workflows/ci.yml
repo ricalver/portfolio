@@ -74,6 +74,7 @@ jobs:
             web:
               - 'apps/web/**'
               - 'apps/sip-bridge/**'
+              - 'packages/**'
               - 'tests/e2e/**'
               - 'tests/security/**'
               - 'deploy/**'
