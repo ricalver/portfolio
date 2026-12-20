@@ -26,6 +26,11 @@ __pycache__/
 *.pyc
 .venv/
 
+# claude-bughunter working files and private findings (/bug-hunt)
+/findings/
+/targets/
+/recon/
+
 # Env and secrets
 .env
 .env.*
