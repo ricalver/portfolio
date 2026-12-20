@@ -55,6 +55,13 @@ export default function PrivacyPage() {
           request.
         </p>
 
+        <h2>Broken-link reports</h2>
+        <p>
+          If you press &ldquo;Tell me about a broken link&rdquo; on a page-not-found page, the site
+          emails me the address you tried and the page you came from, if your browser shares it, so
+          I can fix the link. Nothing about you is included.
+        </p>
+
         <h2>What the server records</h2>
         <p>
           Like most web servers, this site&rsquo;s server keeps a short log of requests: your IP
