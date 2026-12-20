@@ -5,7 +5,13 @@
  */
 
 import { githubBackend } from './github';
-import type { FullRun, HistoryEntry, RunnerMode, RunProgress } from './model';
+import {
+  shownBranch,
+  type FullRun,
+  type HistoryEntry,
+  type Runner,
+  type RunProgress,
+} from './model';
 import { savedRuns } from './saved';
 import type { Plan } from './selection';
 import { simulatedBackend } from './simulated';
@@ -18,12 +24,11 @@ export type StartResult =
   { status: 'started'; id: string; url?: string } | { status: 'busy' } | { status: 'daily-limit' };
 
 /** A source of test runs. */
-export interface TestRunsBackend {
-  /** Who runs the tests. */
-  mode: RunnerMode;
-  /** How long one visitor waits between runs, in seconds. */
-  waitSeconds: number;
-  /** Full runs of `develop`: the newest with reports, newest first; all totals, oldest first. */
+export interface TestRunsBackend extends Runner {
+  /**
+   * The newest full runs of `develop` with their reports, newest first, and the totals of every
+   * CI run, oldest first.
+   */
   list(): Promise<{ runs: FullRun[]; history: HistoryEntry[] }>;
   /**
    * Starts a run.
@@ -38,6 +43,7 @@ export interface TestRunsBackend {
 /** Shows the saved runs and starts nothing. */
 const offBackend: TestRunsBackend = {
   mode: 'off',
+  branch: shownBranch,
   waitSeconds: 0,
   list: () => Promise.resolve(savedRuns),
   start: () => Promise.reject(new Error('Test runs are off: set TEST_RUNS_TOKEN.')),
@@ -51,7 +57,8 @@ const offBackend: TestRunsBackend = {
  * Picks the backend from the environment:
  *
  * - `TEST_RUNS=simulate`: simulated, whatever else is set, so tests never start a real job.
- * - `TEST_RUNS_TOKEN` set: real runs on GitHub Actions.
+ * - `TEST_RUNS_TOKEN` set: real runs on GitHub Actions, of `develop` or the branch in
+ *   `TEST_RUNS_REF`. Outside production the wait between runs is ten seconds.
  * - Otherwise simulated outside production, and off in production, so the live site never
  *   passes a simulation off as a real run.
  *
@@ -60,7 +67,14 @@ const offBackend: TestRunsBackend = {
 export function backendFromEnv(env: NodeJS.ProcessEnv = process.env): TestRunsBackend {
   if (env.TEST_RUNS === 'simulate') return simulatedBackend();
   const token = env.TEST_RUNS_TOKEN?.trim();
-  if (token) return githubBackend({ token });
+  if (token) {
+    const ref = env.TEST_RUNS_REF?.trim();
+    return githubBackend({
+      token,
+      ...(ref ? { branch: ref } : {}),
+      ...(env.NODE_ENV === 'production' ? {} : { waitSeconds: 10 }),
+    });
+  }
   return env.NODE_ENV === 'production' ? offBackend : simulatedBackend();
 }
 

@@ -20,8 +20,8 @@ const runUrl = 'https://github.com/ricalver/portfolio/actions/runs/900';
 interface FakeGitHub {
   /** Visitor runs created today, newest first. */
   today: { status: string }[];
-  /** Runs of `ci.yml` on develop. */
-  ci: { id: number; run_number: number; event: string }[];
+  /** Runs of `ci.yml`. */
+  ci: { id: number; run_number: number; event: string; head_branch: string; fork?: boolean }[];
   /** Ids of runs that uploaded a report. */
   reports: number[];
   /** The visitor run's status, once started. */
@@ -30,7 +30,7 @@ interface FakeGitHub {
   down: boolean;
 }
 
-function setUp(changes: Partial<FakeGitHub> = {}) {
+function setUp(changes: Partial<FakeGitHub> = {}, options: { branch?: string } = {}) {
   const github: FakeGitHub = {
     today: [],
     ci: [],
@@ -47,10 +47,14 @@ function setUp(changes: Partial<FakeGitHub> = {}) {
       return { total_count: github.today.length, workflow_runs: github.today };
     }
     if (path.includes('/workflows/ci.yml/runs')) {
-      expect(search.get('branch')).toBe('develop');
+      expect(search.get('created')).toMatch(/^>=2026-12-\d\d$/);
       return {
         total_count: github.ci.length,
-        workflow_runs: github.ci.map((run) => ({ ...run, html_url: `${runUrl}${run.id}` })),
+        workflow_runs: github.ci.map(({ fork, ...run }) => ({
+          ...run,
+          html_url: `${runUrl}${run.id}`,
+          head_repository: { full_name: fork ? 'someone/portfolio' : 'ricalver/portfolio' },
+        })),
       };
     }
     const artifacts = /runs\/(\d+)\/artifacts/.exec(path);
@@ -64,6 +68,7 @@ function setUp(changes: Partial<FakeGitHub> = {}) {
   };
   const backend = githubBackend({
     token: 'test-token',
+    ...options,
     fetch: (input, init) => {
       const { pathname, searchParams } = new URL(String(input));
       calls.push({
@@ -112,6 +117,13 @@ describe('GitHub Actions backend', () => {
       inputs: { tests: testList(plan), projects: 'chromium' },
       return_run_details: true,
     });
+  });
+
+  it('can test another branch, for trying changes on a local server', async () => {
+    const { backend, calls } = setUp({}, { branch: 'feature/x' });
+    await backend.start(plan);
+    expect(calls.find((call) => call.method === 'POST')?.body).toMatchObject({ ref: 'feature/x' });
+    expect(backend.branch).toBe('feature/x');
   });
 
   it('lists tests the way Playwright does, one per line', () => {
@@ -200,20 +212,21 @@ describe('GitHub Actions backend', () => {
     expect(calls).toEqual([]);
   });
 
-  it('adds newer full runs of develop to the saved ones, and skips the rest', async () => {
+  it('lists newer runs of develop, charts those of every branch, and skips forks', async () => {
     const { backend, calls } = setUp({
       ci: [
-        { id: 33, run_number: 103, event: 'workflow_dispatch' },
-        { id: 32, run_number: 102, event: 'pull_request' },
-        { id: 31, run_number: 101, event: 'push' },
-        { id: 30, run_number: 100, event: 'workflow_dispatch' },
+        { id: 34, run_number: 104, event: 'pull_request', head_branch: 'develop', fork: true },
+        { id: 33, run_number: 103, event: 'workflow_dispatch', head_branch: 'develop' },
+        { id: 32, run_number: 102, event: 'pull_request', head_branch: 'feature/x' },
+        { id: 31, run_number: 101, event: 'push', head_branch: 'develop' },
+        { id: 30, run_number: 100, event: 'workflow_dispatch', head_branch: 'develop' },
       ],
-      reports: [30, 32, 33],
+      reports: [30, 32, 33, 34],
     });
     const { runs, history } = await backend.list();
     expect(runs.map(({ name }) => name)).toEqual(['Run 103', 'Run 100', latest.name]);
-    expect(history.slice(-2).map(({ name }) => name)).toEqual(['Run 100', 'Run 103']);
-    expect(history).toHaveLength(savedRuns.history.length + 2);
+    expect(history.slice(-3).map(({ name }) => name)).toEqual(['Run 100', 'Run 102', 'Run 103']);
+    expect(history).toHaveLength(savedRuns.history.length + 3);
 
     const asked = calls.length;
     await backend.list();
@@ -236,6 +249,14 @@ describe('backendFromEnv', () => {
     [{ NODE_ENV: 'development' }, 'simulated'],
   ] as const)('%o is %s', (env, mode) => {
     expect(backendFromEnv(env).mode).toBe(mode);
+  });
+
+  it('waits ten seconds between local runs, and tests the branch in TEST_RUNS_REF', () => {
+    const env = { TEST_RUNS_TOKEN: 'x', TEST_RUNS_REF: 'feature/x' };
+    const local = backendFromEnv({ ...env, NODE_ENV: 'development' });
+    expect(local).toMatchObject({ mode: 'github', branch: 'feature/x', waitSeconds: 10 });
+    const live = backendFromEnv({ TEST_RUNS_TOKEN: 'x', NODE_ENV: 'production' });
+    expect(live).toMatchObject({ branch: 'develop', waitSeconds: 600 });
   });
 
   it('starts nothing when off, but still shows the saved runs and their code', async () => {

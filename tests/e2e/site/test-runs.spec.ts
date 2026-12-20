@@ -152,10 +152,10 @@ test.describe('test run browser', () => {
     };
 
     await page.getByRole('radio', { name: 'Failed', exact: true }).click();
-    await expect(count).toHaveText('1 test matches.');
+    await expect(count).toHaveText('1 test matches, with 1 failed result.');
 
     await pickProject('Chromium');
-    await expect(count).toHaveText('0 tests match.');
+    await expect(count).toHaveText(/^0 tests match/);
     await expect(page.getByText(/^No tests match/)).toBeVisible();
 
     await page.getByRole('radio', { name: 'All', exact: true }).click();
@@ -169,13 +169,28 @@ test.describe('test run browser', () => {
 
   /**
    * Steps:
-   * 1. Check the list stops at 20 tests with a "Show 20 more" button.
-   * 2. Press it and check 40 tests are listed.
+   * 1. Check the list starts with 20 tests.
+   * 2. Keep scrolling to its last test, and check it grows until every test is listed.
    */
-  test('shows more tests on request', async ({ page }) => {
+  test('loads more tests while scrolling', async ({ page }) => {
     await expect(testRows(page)).toHaveCount(20);
-    await page.getByRole('button', { name: 'Show 20 more' }).click();
-    await expect(testRows(page)).toHaveCount(40);
+    await expect(async () => {
+      await testRows(page).last().scrollIntoViewIfNeeded();
+      await expect(page.getByText('Loading more tests…')).toHaveCount(0, { timeout: 250 });
+    }).toPass();
+    await expect(page.getByText('148 tests match.')).toBeVisible();
+    await expect(testRows(page)).toHaveCount(148);
+  });
+
+  /**
+   * Steps:
+   * 1. Show skipped tests only, in a run where every test also passed in some browser.
+   * 2. Check the three tests with the run's eight skipped results are listed.
+   */
+  test('finds tests that only some browsers skipped', async ({ page }) => {
+    await page.getByRole('radio', { name: 'Skipped', exact: true }).click();
+    await expect(page.getByText('3 tests match, with 8 skipped results.')).toBeVisible();
+    await expect(testRows(page)).toHaveCount(3);
   });
 });
 
@@ -192,11 +207,11 @@ test.describe('run history', () => {
     const results = history.getByRole('application', { name: 'Results per run' });
     await expect(history.getByRole('application', { name: 'Total time per run' })).toBeVisible();
     await expect(results).toBeVisible();
-    await expect(history.getByRole('link', { name: /^#68/ })).toBeVisible();
+    await expect(history.getByRole('link', { name: /^#\d+/ }).last()).toBeVisible();
 
     await results.focus();
     await page.keyboard.press('ArrowRight');
-    await expect(history.getByText(/^Run \d+ · Dec \d+, 2026/).first()).toBeVisible();
+    await expect(history.getByText(/^Run \d+ · \S+ · Dec \d+, 2026/).first()).toBeVisible();
 
     await history.getByRole('button', { name: 'Show as a table' }).click();
     const row = history.getByRole('row', { name: /^Run 63/ });

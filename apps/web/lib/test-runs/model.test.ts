@@ -21,6 +21,7 @@ import { savedRuns } from './saved';
 const run: FullRun = {
   id: '1',
   name: 'Run 1',
+  branch: 'develop',
   report: {
     commit: 'abc1234',
     startedAt: '2026-12-17T09:42:00Z',
@@ -68,11 +69,14 @@ describe('test run model', () => {
     for (const address of addresses) expect(address).toMatch(/[@.]example(\.com)?$/);
   });
 
-  it('ends the saved history with the saved runs and their totals', () => {
+  it('has the saved runs and their totals in the saved history, oldest first', () => {
     expect(savedRuns.runs).toHaveLength(3);
-    for (const [index, saved] of savedRuns.runs.entries()) {
-      expect(savedRuns.history.at(-1 - index)).toEqual(runTotals(saved));
+    for (const saved of savedRuns.runs) {
+      expect(savedRuns.history.find(({ id }) => id === saved.id)).toEqual(runTotals(saved));
     }
+    const times = savedRuns.history.map(({ startedAt }) => startedAt);
+    expect(times).toEqual(times.toSorted());
+    expect(times[0]).toMatch(/^2026-12-1[56]/);
   });
 
   it('has a result in each of its projects, and the code, for every saved test', () => {
@@ -139,6 +143,14 @@ describe('test run model', () => {
     expect(chromiumFailed).toEqual([]);
     const webkitSkipped = filterTests(run, { ...all, project: 'webkit', status: 'skipped' });
     expect(webkitSkipped.map((test) => test.id)).toEqual(['a']);
+  });
+
+  it('finds tests skipped in some browsers and passed in others', () => {
+    const skipped = filterTests(run, { ...all, status: 'skipped' });
+    expect(skipped.map((test) => test.id)).toEqual(['a']);
+    const [saved] = savedRuns.runs;
+    expect(countRun(saved!).overall.skipped).toBe(8);
+    expect(filterTests(saved!, { ...all, status: 'skipped' }).length).toBeGreaterThan(0);
   });
 
   it('finds every word of the query in the file, describe block or title, case ignored', () => {

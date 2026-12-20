@@ -56,6 +56,8 @@ export const runSchema = z.object({
   name: z.string(),
   /** Its page on GitHub. A simulated run has none. */
   url: z.url().optional(),
+  /** The branch it tested. */
+  branch: z.string(),
   report: reportSchema,
 });
 
@@ -64,6 +66,7 @@ export const historySchema = z.object({
   id: z.string(),
   name: z.string(),
   url: z.url().optional(),
+  branch: z.string(),
   commit: z.string(),
   startedAt: z.iso.datetime(),
   durationMs: z.number().int().nonnegative(),
@@ -76,7 +79,7 @@ export const historySchema = z.object({
 export const savedRunsSchema = z.object({
   /** Full runs of `develop` with their reports, newest first. */
   runs: z.array(runSchema),
-  /** Totals of full `develop` runs, oldest first. */
+  /** Totals of every CI run that ran Playwright tests, on any branch, oldest first. */
   history: z.array(historySchema),
 });
 
@@ -118,6 +121,16 @@ export interface RunProgress {
  * tests), or nobody (a production server with no token).
  */
 export type RunnerMode = 'github' | 'simulated' | 'off';
+
+/** What the page needs to know about starting runs on this server. */
+export interface Runner {
+  /** Who runs the tests. */
+  mode: RunnerMode;
+  /** The branch visitors' runs test. */
+  branch: string;
+  /** How long one visitor waits between runs, in seconds. */
+  waitSeconds: number;
+}
 
 /** One test's outcome in one project. */
 export interface ProjectResult {
@@ -217,14 +230,14 @@ export function countRun(run: TestRun): { overall: Counts; byProject: Map<string
 /** A run's totals, as the history chart draws them. */
 export function runTotals(run: TestRun): HistoryEntry {
   const { passed, failed, skipped } = countRun(run).overall;
-  const { id, name, url } = run;
+  const { id, name, url, branch } = run;
   const { commit, startedAt, durationMs } = run.report;
-  return { id, name, url, commit, startedAt, durationMs, passed, failed, skipped };
+  return { id, name, url, branch, commit, startedAt, durationMs, passed, failed, skipped };
 }
 
 /** What the visitor narrowed the list to. */
 export interface TestFilter {
-  /** Only tests whose overall status, or status in {@link TestFilter.project}, is this. */
+  /** Only tests that ended this way in {@link TestFilter.project}, or in any project. */
   status: ResultStatus | 'all';
   /** Only tests that run in this project; `all` for every project. */
   project: string;
@@ -240,7 +253,9 @@ export function filterTests(run: TestRun, filter: TestFilter): TestCase[] {
     const results =
       filter.project === 'all' ? all : all.filter((result) => result.project === filter.project);
     if (results.length === 0) return false;
-    if (filter.status !== 'all' && overallStatus(results) !== filter.status) return false;
+    if (filter.status !== 'all' && !results.some(({ status }) => status === filter.status)) {
+      return false;
+    }
     const haystack = `${test.file} ${test.describe} ${test.title}`.toLowerCase();
     return words.every((word) => haystack.includes(word));
   });

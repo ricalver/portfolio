@@ -18,12 +18,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import {
-  formatDateTime,
-  formatDuration,
-  shownBranch,
-  type HistoryEntry,
-} from '@/lib/test-runs/model';
+import { formatDateTime, formatDuration, type HistoryEntry } from '@/lib/test-runs/model';
 
 // Recharts is big and draws only in the browser, so it loads after the page.
 const RunHistoryCharts = dynamic(() => import('./RunHistoryCharts'), {
@@ -38,8 +33,9 @@ export function RunHistory({ history }: { history: readonly HistoryEntry[] }) {
     <section className="run-card run-history" aria-labelledby="history-title">
       <h2 id="history-title">Run history</h2>
       <p className="run-note">
-        Full CI runs against <code>{shownBranch}</code>, then any runs you start above. Select a bar
-        or a point to open its run on GitHub.
+        Every CI run that ran Playwright tests since the project started, on any branch, then any
+        runs you start above. Short bars are pull requests, which run only the smoke tests and the
+        specs they changed. Select a bar or a point to open its run on GitHub.
       </p>
 
       <RunHistoryCharts history={history} />
@@ -56,6 +52,7 @@ export function RunHistory({ history }: { history: readonly HistoryEntry[] }) {
             <TableHeader>
               <TableRow>
                 <TableHead>Run</TableHead>
+                <TableHead>Branch</TableHead>
                 <TableHead>Date</TableHead>
                 <TableHead className="text-right">Passed</TableHead>
                 <TableHead className="text-right">Failed</TableHead>
@@ -69,6 +66,9 @@ export function RunHistory({ history }: { history: readonly HistoryEntry[] }) {
                   <TableHead scope="row">
                     {run.url ? <a href={run.url}>{run.name}</a> : run.name}
                   </TableHead>
+                  <TableCell>
+                    <code>{run.branch}</code>
+                  </TableCell>
                   <TableCell>{formatDateTime(run.startedAt)}</TableCell>
                   <TableCell className="text-right tabular-nums">{run.passed}</TableCell>
                   <TableCell

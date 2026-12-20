@@ -6,6 +6,11 @@
 
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
+import {
+  mockAllIsIntersecting,
+  resetIntersectionMocking,
+  setupIntersectionMocking,
+} from 'react-intersection-observer/test-utils';
 import { SWRConfig } from 'swr';
 import {
   withoutCode,
@@ -29,7 +34,11 @@ const runTime = simulatedStepMs * 4 + 1000;
 function Lab({ shown = runs, mode = 'simulated' }: { shown?: TestRun[]; mode?: RunnerMode }) {
   return (
     <SWRConfig value={{ provider: () => new Map() }}>
-      <TestLab runs={shown} history={savedRuns.history} mode={mode} />
+      <TestLab
+        runs={shown}
+        history={savedRuns.history}
+        runner={{ mode, branch: 'develop', waitSeconds: 600 }}
+      />
     </SWRConfig>
   );
 }
@@ -46,6 +55,7 @@ describe('TestLab', () => {
 
   beforeEach(() => {
     vi.stubGlobal('ResizeObserver', NoopResizeObserver);
+    setupIntersectionMocking(vi.fn);
     vi.useFakeTimers();
     answers = [];
     const backend = simulatedBackend();
@@ -69,6 +79,7 @@ describe('TestLab', () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
+    resetIntersectionMocking();
   });
 
   /** The runner's status line, the first live region on the page. */
@@ -181,7 +192,9 @@ describe('TestLab', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Show as a table' }));
     const table = screen.getByRole('table', { name: 'Run history' });
     expect(within(table).getAllByRole('row')).toHaveLength(savedRuns.history.length + 1);
-    expect(within(table).getByRole('row', { name: /Run 63 .* 600 0 8 7 min 7 s$/ })).toBeVisible();
+    expect(
+      within(table).getByRole('row', { name: /Run 63 develop .* 600 0 8 7 min 7 s$/ }),
+    ).toBeVisible();
     expect(within(table).getByRole('link', { name: 'Run 63' })).toHaveAttribute(
       'href',
       'https://github.com/ricalver/portfolio/actions/runs/50167739323',
@@ -195,8 +208,27 @@ describe('TestLab', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Show as a table' }));
     const table = screen.getByRole('table', { name: 'Run history' });
     expect(within(table).getAllByRole('row')[1]).toHaveTextContent(
-      new RegExp(`^Your run 1.*UTC${count}00`),
+      new RegExp(`^Your run 1develop.*UTC${count}00`),
     );
+  });
+
+  it('lists the tests that were skipped in any browser', () => {
+    render(<Lab />);
+    fireEvent.click(screen.getByRole('radio', { name: 'Skipped' }));
+    expect(screen.getByText('3 tests match, with 8 skipped results.')).toBeInTheDocument();
+    const list = within(screen.getByRole('list', { name: 'Tests' }));
+    for (const row of list.getAllByRole('listitem')) expect(row).toHaveTextContent('Skipped');
+  });
+
+  it('loads more tests when the visitor nears the end of the list', () => {
+    render(<Lab />);
+    const rows = () =>
+      within(screen.getByRole('list', { name: 'Tests' })).getAllByRole('listitem').length;
+    expect(rows()).toBe(20);
+    // Every later page is in view at once too, so the list loads to its end.
+    mockAllIsIntersecting(true);
+    expect(rows()).toBe(runs[0]!.report.tests.length);
+    expect(screen.queryByText('Loading more tests…')).toBeNull();
   });
 
   it('lists a failed test first, open, with the reason', () => {

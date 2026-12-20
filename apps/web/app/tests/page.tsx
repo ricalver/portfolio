@@ -23,6 +23,7 @@ export const metadata: Metadata = {
 /** The test runs page: an intro, then the runner, the run history and the run browser. */
 export default async function TestsPage() {
   const backend = testRunsBackend();
+  const { mode, branch, waitSeconds } = backend;
   const { runs, history } = await backend.list();
   const shown = runs.map(withoutCode);
   const count = shown[0] ? runnableTests(shown[0]).length : 0;
@@ -36,7 +37,7 @@ export default async function TestsPage() {
           the code behind each result.
         </p>
       </header>
-      <TestLab runs={shown} history={history} mode={backend.mode} />
+      <TestLab runs={shown} history={history} runner={{ mode, branch, waitSeconds }} />
     </div>
   );
 }

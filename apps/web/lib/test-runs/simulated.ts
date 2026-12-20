@@ -6,7 +6,7 @@
  */
 
 import type { TestRunsBackend } from './backend';
-import type { FullRun } from './model';
+import { shownBranch, type FullRun } from './model';
 import { savedRuns } from './saved';
 import type { Plan } from './selection';
 
@@ -31,6 +31,7 @@ function replay(id: string, plan: Plan, startedAt: number): FullRun {
   return {
     id,
     name: 'Simulated run',
+    branch: shownBranch,
     report: {
       ...report,
       startedAt: new Date(startedAt).toISOString(),
@@ -47,6 +48,7 @@ export function simulatedBackend(): TestRunsBackend {
   const started = new Map<string, { plan: Plan; at: number }>();
   return {
     mode: 'simulated',
+    branch: shownBranch,
     waitSeconds: 10,
     list: () => Promise.resolve(savedRuns),
     start(plan) {

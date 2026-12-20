@@ -14,6 +14,7 @@ import {
   runTotals,
   shownBranch,
   type FullRun,
+  type HistoryEntry,
   type Report,
   type RunProgress,
   type RunStep,
@@ -71,12 +72,16 @@ const ended = ({ status }: RunProgress) => status === 'done' || status === 'fail
  * A backend on GitHub Actions.
  *
  * @param options - The token, which needs "Actions: read and write" on this repo and nothing
- * else, and a stand-in for `fetch` in tests.
+ * else; the branch visitors' runs test; how long each visitor waits between runs; and a stand-in
+ * for `fetch` in tests.
  */
 export function githubBackend(options: {
   token: string;
+  branch?: string;
+  waitSeconds?: number;
   fetch?: typeof globalThis.fetch;
 }): TestRunsBackend {
+  const { branch = shownBranch, waitSeconds = visitorWaitSeconds } = options;
   const { rest, request } = new Octokit({
     auth: options.token,
     request: {
@@ -93,8 +98,10 @@ export function githubBackend(options: {
 
   /** Runs visitors started here, with their last known progress. */
   const started = new Map<string, { url: string; checkedAt: number; progress: RunProgress }>();
-  /** Full CI runs newer than the saved ones; null for a run with no report. */
-  const ciRuns = new Map<string, FullRun | null>();
+  /** CI runs newer than the saved ones; null for a run with no report. */
+  const ciRuns = new Map<string, HistoryEntry | null>();
+  /** Those of them the page lists: full runs of develop, with their reports. */
+  const listedRuns = new Map<string, FullRun>();
   let listedAt = 0;
   let listing: Promise<void> | undefined;
   let starting = false;
@@ -121,17 +128,27 @@ export function githubBackend(options: {
     const { data } = await actions.listWorkflowRuns({
       ...repo,
       workflow_id: 'ci.yml',
-      branch: shownBranch,
       status: 'completed',
-      per_page: 20,
+      // Runs finish out of order, so look back a little past the newest saved one.
+      created: `>=${savedRuns.history.at(-1)?.startedAt.slice(0, 10) ?? '2026-12-15'}`,
+      per_page: 100,
     });
     for (const run of data.workflow_runs) {
       const id = String(run.id);
-      // Runs of develop itself, not of a pull request from a branch of that name.
-      if (run.event !== 'push' && run.event !== 'workflow_dispatch') continue;
       if (ciRuns.has(id) || savedRuns.history.some((saved) => saved.id === id)) continue;
+      // A pull request from a fork could upload anything under this name.
+      if (run.head_repository?.full_name !== `${repo.owner}/${repo.repo}`) continue;
       const report = await readReport(run.id);
-      ciRuns.set(id, report && { id, name: `Run ${run.run_number}`, url: run.html_url, report });
+      const found = report && {
+        id,
+        name: `Run ${run.run_number}`,
+        url: run.html_url,
+        branch: run.head_branch ?? '',
+        report,
+      };
+      ciRuns.set(id, found && runTotals(found));
+      // Runs of develop itself, which are full, not of a pull request from it.
+      if (found?.branch === shownBranch && run.event !== 'pull_request') listedRuns.set(id, found);
     }
   }
 
@@ -147,12 +164,13 @@ export function githubBackend(options: {
     if (run.status !== 'completed') return { status: steps.length ? 'running' : 'queued', steps };
     const report = await readReport(runId);
     if (!report) return { status: 'failed', steps };
-    return { status: 'done', steps, run: { id, name: 'Visitor run', url, report } };
+    return { status: 'done', steps, run: { id, name: 'Visitor run', url, branch, report } };
   }
 
   return {
     mode: 'github',
-    waitSeconds: visitorWaitSeconds,
+    branch,
+    waitSeconds,
 
     async list() {
       if (Date.now() - listedAt > listMs) {
@@ -164,12 +182,15 @@ export function githubBackend(options: {
           });
         await Promise.race([listing, new Promise((resolve) => setTimeout(resolve, patienceMs))]);
       }
-      const newer = [...ciRuns.values()]
-        .filter((run) => run !== null)
-        .sort((a, b) => b.report.startedAt.localeCompare(a.report.startedAt));
+      const newest = [...listedRuns.values()].sort((a, b) =>
+        b.report.startedAt.localeCompare(a.report.startedAt),
+      );
+      const newer = [...ciRuns.values()].filter((run) => run !== null);
       return {
-        runs: [...newer, ...savedRuns.runs].slice(0, maxRuns),
-        history: [...savedRuns.history, ...newer.map(runTotals).reverse()],
+        runs: [...newest, ...savedRuns.runs].slice(0, maxRuns),
+        history: [...savedRuns.history, ...newer].sort((a, b) =>
+          a.startedAt.localeCompare(b.startedAt),
+        ),
       };
     },
 
@@ -199,7 +220,7 @@ export function githubBackend(options: {
           {
             ...repo,
             workflow_id: visitorWorkflow,
-            ref: shownBranch,
+            ref: branch,
             inputs: { tests: testList(plan), projects: plan.projects.join(' ') },
             return_run_details: true,
           },
@@ -217,7 +238,7 @@ export function githubBackend(options: {
     },
 
     async progress(id) {
-      const listed = ciRuns.get(id) ?? savedRuns.runs.find((run) => run.id === id);
+      const listed = listedRuns.get(id) ?? savedRuns.runs.find((run) => run.id === id);
       if (listed) return { status: 'done', steps: [], run: listed };
       const known = started.get(id);
       if (!known) return null;

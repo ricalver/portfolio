@@ -15,9 +15,8 @@ import { useRunProgress } from '@/lib/test-runs/client';
 import {
   countLabel,
   countRun,
-  shownBranch,
   type FullRun,
-  type RunnerMode,
+  type Runner,
   type RunStep,
   type TestRun,
 } from '@/lib/test-runs/model';
@@ -66,16 +65,17 @@ const waitLabel = (seconds: number) =>
  */
 export function TestRunner({
   latest,
-  mode,
+  runner,
   onFinish,
 }: {
   /** The newest full run, whose tests are the ones to pick from. */
   latest: TestRun;
-  /** Who runs the tests. */
-  mode: RunnerMode;
+  /** Who runs the tests, and on what terms. */
+  runner: Runner;
   /** Gets each finished run, once. */
   onFinish: (run: FullRun) => void;
 }) {
+  const { mode, branch } = runner;
   const [selection, setSelection] = useState<Selection>(() => starterSelection(latest));
   const [started, setStarted] = useState<{ id: string; url: string | undefined } | null>(null);
   const [starting, setStarting] = useState(false);
@@ -164,9 +164,9 @@ export function TestRunner({
       <p className="run-note">
         {mode === 'github' ? (
           <>
-            This starts a real GitHub Actions job: it builds the site from{' '}
-            <code>{shownBranch}</code> and runs your tests against that copy, which takes a few
-            minutes. One run goes at a time, and each visitor can start one every ten minutes.
+            This starts a real GitHub Actions job: it builds the site from <code>{branch}</code> and
+            runs your tests against that copy, which takes a few minutes. One run goes at a time,
+            and each visitor can start one every {waitLabel(runner.waitSeconds)}.
           </>
         ) : mode === 'simulated' ? (
           <>

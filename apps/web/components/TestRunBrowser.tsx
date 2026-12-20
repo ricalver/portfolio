@@ -8,6 +8,7 @@
 
 import dynamic from 'next/dynamic';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useInView } from 'react-intersection-observer';
 import {
   Accordion,
   AccordionContent,
@@ -15,7 +16,6 @@ import {
   AccordionTrigger,
 } from '@/components/ui/accordion';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import {
@@ -55,7 +55,7 @@ const TestCode = dynamic(() => import('./TestCode'), {
   loading: () => <p className="text-muted-foreground">Loading the code…</p>,
 });
 
-/** How many tests the list shows before "Show more". */
+/** How many tests the list shows at first, and adds each time the visitor nears its end. */
 export const pageSize = 20;
 
 const statusWords: Record<ResultStatus, string> = {
@@ -107,7 +107,7 @@ function RunPicker({
                 <StatusLabel status={countRun(run).overall.failed ? 'failed' : 'passed'} />
               </span>
               <span className="wrap-anywhere">
-                <code>{shownBranch}</code> at <code>{run.report.commit}</code>
+                <code>{run.branch}</code> at <code>{run.report.commit}</code>
               </span>
               <span className="text-muted-foreground">{formatDateTime(run.report.startedAt)}</span>
             </span>
@@ -118,14 +118,25 @@ function RunPicker({
   );
 }
 
-/** One test, opening to show why it failed, its code and its result in each project. */
-function TestRow({ test, run }: { test: TestCase; run: TestRun }) {
+/**
+ * One test, opening to show why it failed, its code and its result in each project. Its mark is
+ * the status filtered by, if any, else its overall status.
+ */
+function TestRow({
+  test,
+  run,
+  shown,
+}: {
+  test: TestCase;
+  run: TestRun;
+  shown: TestFilter['status'];
+}) {
   const results = resultsFor(run, test);
   return (
     <AccordionItem value={test.id} asChild>
       <li>
         <AccordionTrigger className="group text-base hover:no-underline">
-          <StatusLabel status={overallStatus(results)} compact />
+          <StatusLabel status={shown === 'all' ? overallStatus(results) : shown} compact />
           <span className="grid min-w-0 flex-1 gap-0.5">
             <span className="font-semibold group-hover:underline">{test.title}</span>
             <span className="font-mono text-xs font-normal wrap-anywhere text-muted-foreground">
@@ -185,6 +196,21 @@ function TestRow({ test, run }: { test: TestCase; run: TestRun }) {
   );
 }
 
+/** Sits below the list and reports when the visitor has scrolled close to it. */
+function MoreBelow({ onVisible }: { onVisible: () => void }) {
+  const { ref } = useInView({
+    rootMargin: '600px 0px',
+    onChange: (visible) => {
+      if (visible) onVisible();
+    },
+  });
+  return (
+    <p ref={ref} className="text-muted-foreground">
+      Loading more tests…
+    </p>
+  );
+}
+
 /** A run's verdict, commit and totals per browser project. */
 function RunSummary({ run }: { run: TestRun }) {
   const { overall, byProject } = countRun(run);
@@ -197,7 +223,7 @@ function RunSummary({ run }: { run: TestRun }) {
           {status === 'failed' ? `${overall.failed} failed` : `All ${overall.passed} passed`}
         </p>
         <p className="m-0 text-sm text-muted-foreground">
-          <code>{shownBranch}</code> at <code>{run.report.commit}</code> ·{' '}
+          <code>{run.branch}</code> at <code>{run.report.commit}</code> ·{' '}
           {formatDuration(run.report.durationMs)} · {countLabel(overall.total, 'result')} from{' '}
           {countLabel(run.report.tests.length, 'test')}
           {run.url ? (
@@ -268,6 +294,13 @@ export function TestRunBrowser({ runs }: { runs: readonly TestRun[] }) {
 
   const run = runs.find((candidate) => candidate.id === runId) ?? runs[0];
   const tests = useMemo(() => (run ? filterTests(run, filter) : []), [run, filter]);
+
+  const matching = tests
+    .flatMap((test) => (run ? resultsFor(run, test) : []))
+    .filter(({ project, status }) => {
+      const inProject = filter.project === 'all' || project === filter.project;
+      return inProject && status === filter.status;
+    }).length;
 
   if (!run) return <p>No runs are published yet.</p>;
 
@@ -369,7 +402,11 @@ export function TestRunBrowser({ runs }: { runs: readonly TestRun[] }) {
 
       <p className="mt-4 mb-2 text-sm text-muted-foreground">
         <span role="status">
-          {tests.length === 1 ? '1 test matches.' : `${tests.length} tests match.`}
+          {tests.length === 1 ? '1 test matches' : `${tests.length} tests match`}
+          {filter.status === 'all'
+            ? ''
+            : `, with ${countLabel(matching, `${filter.status} result`)}`}
+          .
         </span>{' '}
         Open a test to see its code.
       </p>
@@ -379,7 +416,7 @@ export function TestRunBrowser({ runs }: { runs: readonly TestRun[] }) {
         <Accordion key={run.id} type="multiple" defaultValue={failed} asChild>
           <ul aria-label="Tests" className="mt-0 mb-4 list-none border-y p-0">
             {tests.slice(0, limit).map((test) => (
-              <TestRow key={test.id} test={test} run={run} />
+              <TestRow key={test.id} test={test} run={run} shown={filter.status} />
             ))}
           </ul>
         </Accordion>
@@ -390,13 +427,8 @@ export function TestRunBrowser({ runs }: { runs: readonly TestRun[] }) {
       )}
 
       {tests.length > limit ? (
-        <Button
-          variant="outline"
-          className="h-11 text-foreground"
-          onClick={() => setLimit((current) => current + pageSize)}
-        >
-          Show {Math.min(pageSize, tests.length - limit)} more
-        </Button>
+        // A new key per page, so a sentinel still in view after loading asks for the next one.
+        <MoreBelow key={limit} onVisible={() => setLimit((current) => current + pageSize)} />
       ) : null}
     </section>
   );

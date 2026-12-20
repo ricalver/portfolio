@@ -13,7 +13,7 @@ import {
   withoutCode,
   type FullRun,
   type HistoryEntry,
-  type RunnerMode,
+  type Runner,
   type TestRun,
 } from '@/lib/test-runs/model';
 import { RunHistory } from './RunHistory';
@@ -28,14 +28,14 @@ import { TestRunner } from './TestRunner';
 export function TestLab({
   runs,
   history,
-  mode,
+  runner,
 }: {
   /** Full CI runs, newest first. */
   runs: readonly TestRun[];
-  /** Totals of full CI runs, oldest first. */
+  /** Totals of every CI run, oldest first. */
   history: readonly HistoryEntry[];
-  /** Who runs the tests a visitor picks. */
-  mode: RunnerMode;
+  /** Who runs the tests a visitor picks, and on what terms. */
+  runner: Runner;
 }) {
   const [finished, setFinished] = useState<TestRun[]>([]);
   const onFinish = useCallback(
@@ -49,7 +49,7 @@ export function TestLab({
   const [latest] = runs;
   return (
     <>
-      {latest ? <TestRunner latest={latest} mode={mode} onFinish={onFinish} /> : null}
+      {latest ? <TestRunner latest={latest} runner={runner} onFinish={onFinish} /> : null}
       <RunHistory history={[...history, ...finished.map(runTotals).reverse()]} />
       {/* A new key starts the browser afresh on the newest run. */}
       <TestRunBrowser key={finished.length} runs={[...finished, ...runs].slice(0, maxRuns)} />

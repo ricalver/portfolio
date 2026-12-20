@@ -6,11 +6,10 @@
  * @packageDocumentation
  */
 
+import { useEffect, useRef } from 'react';
 import { Bar, BarChart, CartesianGrid, LabelList, Line, LineChart, XAxis, YAxis } from 'recharts';
 import {
   ChartContainer,
-  ChartLegend,
-  ChartLegendContent,
   ChartTooltip,
   ChartTooltipContent,
   type ChartConfig,
@@ -29,7 +28,12 @@ const config = {
   durationMs: { label: 'Total time', color: 'var(--provisional)' },
 } satisfies ChartConfig;
 
+/** Bottom to top in each bar. */
+const statuses = ['passed', 'skipped', 'failed'] as const;
+
 const margin = { top: 20, right: 12, bottom: 0, left: 0 };
+/** The least room each run gets, in pixels; past that, the charts scroll sideways. */
+const barSpace = 16;
 const tooltipClass = 'bg-(--card)';
 const tick = { fill: 'var(--muted)' };
 
@@ -71,19 +75,14 @@ function RunTick({
  * or number opens it on GitHub.
  */
 export default function RunHistoryCharts({ history }: { history: readonly HistoryEntry[] }) {
-  // Marks above a bar: failures too few to see among hundreds of passes, and the size of a
-  // visitor's run, which is tiny beside a full one.
+  // Failures are too few to see among hundreds of passes, so they get a mark above the bar.
   const data = history.map((run) => ({
     ...run,
-    mark: run.failed
-      ? `✕\u00a0${run.failed}`
-      : run.name.startsWith('Run ')
-        ? ''
-        : String(run.passed + run.skipped),
+    mark: run.failed ? `✕\u00a0${run.failed}` : '',
   }));
   const heading = (_: unknown, items: readonly { payload?: HistoryEntry }[]) => {
     const run = items[0]?.payload;
-    return run ? `${run.name} · ${formatDateTime(run.startedAt)}` : null;
+    return run ? `${run.name} · ${run.branch} · ${formatDateTime(run.startedAt)}` : null;
   };
   const xAxis = (linked: boolean) => (
     <XAxis
@@ -105,85 +104,106 @@ export default function RunHistoryCharts({ history }: { history: readonly Histor
     />
   );
 
+  // Open on the newest runs when there are more than fit.
+  const scroller = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const element = scroller.current;
+    if (element) element.scrollLeft = element.scrollWidth;
+  }, [history.length]);
+
   return (
-    <div className="mt-4 grid gap-6">
-      <div>
-        <h3 className="m-0 text-sm font-semibold">Results per run</h3>
-        <ChartContainer config={config} className="aspect-auto h-64 w-full">
-          <BarChart data={data} margin={margin} syncId="run-history" title="Results per run">
-            <CartesianGrid vertical={false} />
-            {xAxis(true)}
-            <YAxis width={44} tick={tick} tickLine={false} axisLine={false} />
-            <ChartTooltip
-              cursor={false}
-              isAnimationActive={false}
-              content={<ChartTooltipContent className={tooltipClass} labelFormatter={heading} />}
-            />
-            <ChartLegend itemSorter={null} content={<ChartLegendContent />} />
-            {(['passed', 'skipped', 'failed'] as const).map((status) => (
-              <Bar
-                key={status}
-                dataKey={status}
-                stackId="results"
-                maxBarSize={24}
-                minPointSize={status === 'passed' ? 3 : 0}
-                fill={`var(--color-${status})`}
-                isAnimationActive={false}
-                className="cursor-pointer"
-                onClick={({ payload }) => openRun(payload)}
-              >
-                {status === 'failed' ? (
-                  <LabelList
-                    dataKey="mark"
-                    position="top"
-                    className="fill-foreground font-semibold"
-                  />
-                ) : null}
-              </Bar>
-            ))}
-          </BarChart>
-        </ChartContainer>
-      </div>
-      <div>
-        <h3 className="m-0 text-sm font-semibold">Total time per run</h3>
-        <ChartContainer config={config} className="aspect-auto h-44 w-full">
-          <LineChart data={data} margin={margin} syncId="run-history" title="Total time per run">
-            <CartesianGrid vertical={false} />
-            {xAxis(false)}
-            <YAxis
-              width={44}
-              tick={tick}
-              tickLine={false}
-              axisLine={false}
-              tickFormatter={(ms: number) => `${ms / 60_000} min`}
-              ticks={[0, 180_000, 360_000, 540_000]}
-              domain={[0, (max: number) => Math.max(max, 600_000)]}
-            />
-            <ChartTooltip
-              isAnimationActive={false}
-              content={
-                <ChartTooltipContent
-                  className={tooltipClass}
-                  labelFormatter={heading}
-                  formatter={(ms) => `Total time: ${formatDuration(Number(ms))}`}
+    <div ref={scroller} className="mt-4 overflow-x-auto">
+      <div className="grid gap-6" style={{ minWidth: `${history.length * barSpace + 56}px` }}>
+        <div>
+          <h3 className="sticky left-0 m-0 w-fit text-sm font-semibold">Results per run</h3>
+          {/* Not in the chart, where it would scroll out of view on a phone. */}
+          <ul className="sticky left-0 mt-1 mb-0 flex w-fit list-none gap-4 p-0 text-xs">
+            {statuses.map((status) => (
+              <li key={status} className="flex items-center gap-1.5">
+                <span
+                  aria-hidden="true"
+                  className="size-2 rounded-[2px]"
+                  style={{ background: config[status].color }}
                 />
-              }
-            />
-            <Line
-              dataKey="durationMs"
-              stroke="var(--color-durationMs)"
-              strokeWidth={2}
-              dot={{ r: 4, fill: 'var(--color-durationMs)' }}
-              activeDot={{
-                r: 6,
-                className: 'cursor-pointer',
-                onClick: (_: unknown, dot: unknown) =>
-                  openRun((dot as { payload?: HistoryEntry }).payload),
-              }}
-              isAnimationActive={false}
-            />
-          </LineChart>
-        </ChartContainer>
+                {config[status].label}
+              </li>
+            ))}
+          </ul>
+          <ChartContainer config={config} className="aspect-auto h-64 w-full">
+            <BarChart data={data} margin={margin} syncId="run-history" title="Results per run">
+              <CartesianGrid vertical={false} />
+              {xAxis(true)}
+              <YAxis width={44} tick={tick} tickLine={false} axisLine={false} />
+              <ChartTooltip
+                cursor={false}
+                isAnimationActive={false}
+                content={<ChartTooltipContent className={tooltipClass} labelFormatter={heading} />}
+              />
+              {statuses.map((status) => (
+                <Bar
+                  key={status}
+                  dataKey={status}
+                  stackId="results"
+                  maxBarSize={24}
+                  minPointSize={status === 'passed' ? 3 : 0}
+                  fill={`var(--color-${status})`}
+                  isAnimationActive={false}
+                  className="cursor-pointer"
+                  onClick={({ payload }) => openRun(payload)}
+                >
+                  {status === 'failed' ? (
+                    <LabelList
+                      dataKey="mark"
+                      position="top"
+                      className="fill-foreground font-semibold"
+                    />
+                  ) : null}
+                </Bar>
+              ))}
+            </BarChart>
+          </ChartContainer>
+        </div>
+        <div>
+          <h3 className="sticky left-0 m-0 w-fit text-sm font-semibold">Total time per run</h3>
+          <ChartContainer config={config} className="aspect-auto h-44 w-full">
+            <LineChart data={data} margin={margin} syncId="run-history" title="Total time per run">
+              <CartesianGrid vertical={false} />
+              {xAxis(false)}
+              <YAxis
+                width={44}
+                tick={tick}
+                tickLine={false}
+                axisLine={false}
+                tickFormatter={(ms: number) => `${ms / 60_000} min`}
+                ticks={[0, 180_000, 360_000, 540_000]}
+                domain={[0, (max: number) => Math.max(max, 600_000)]}
+              />
+              <ChartTooltip
+                isAnimationActive={false}
+                content={
+                  <ChartTooltipContent
+                    className={tooltipClass}
+                    labelFormatter={heading}
+                    formatter={(ms) => `Total time: ${formatDuration(Number(ms))}`}
+                  />
+                }
+              />
+              <Line
+                dataKey="durationMs"
+                stroke="var(--color-durationMs)"
+                strokeWidth={2}
+                dot={{ r: 4, fill: 'var(--color-durationMs)' }}
+                activeDot={{
+                  r: 6,
+                  className: 'cursor-pointer',
+                  onClick: (_: unknown, dot: unknown) =>
+                    openRun((dot as { payload?: HistoryEntry }).payload),
+                }}
+                isAnimationActive={false}
+              />
+            </LineChart>
+          </ChartContainer>
+        </div>
       </div>
     </div>
   );
