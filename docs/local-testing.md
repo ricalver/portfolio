@@ -55,7 +55,7 @@ The `/tests` page simulates runs on a local server. To start real GitHub Actions
 "TEST_RUNS_TOKEN=$(Read-Host 'GitHub token')" | Set-Content -Encoding ascii apps/web/.env.local
 ```
 
-Restart the dev server to pick it up. Runs test `develop`; add a line `TEST_RUNS_REF=<branch>` to test another pushed branch. Delete the file to go back to simulated runs. See ADR 0022.
+Restart the dev server to pick it up. Runs test `main`, the version on the live site. To try a change to the workflow itself, add a line `TEST_RUNS_REF=<branch>`: the run then uses that pushed branch's `visitor-tests.yml` and report script, and still tests `main`. Delete the file to go back to simulated runs. See ADR 0022.
 
 ### The production build
 

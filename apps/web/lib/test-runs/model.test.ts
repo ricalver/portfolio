@@ -11,11 +11,13 @@ import {
   overallStatus,
   resultsFor,
   runSchema,
+  isFullRun,
   runTotals,
   withoutCode,
   type FullRun,
 } from './model';
-import { savedRuns } from './saved';
+import { savedLive, savedRun, savedRuns } from './saved';
+import raw from './saved-runs.json';
 
 /** Two tests in two projects, one failing in WebKit. */
 const run: FullRun = {
@@ -55,23 +57,24 @@ const run: FullRun = {
     codeOf: { a: 0, b: 0 },
   },
 };
+const detailed = savedRuns.history.flatMap(({ id }) => savedRun(id) ?? []);
 const all = { status: 'all', project: 'all', query: '' } as const;
 
 describe('test run model', () => {
   it('links every saved run to its page on GitHub', () => {
-    for (const { id, url } of [...savedRuns.runs, ...savedRuns.history]) {
+    for (const { id, url } of [...detailed, ...savedRuns.history]) {
       expect(url).toBe(`https://github.com/ricalver/portfolio/actions/runs/${id}`);
     }
   });
 
   it('saves no email address but the made-up ones in the tests', () => {
-    const addresses = JSON.stringify(savedRuns).match(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g) ?? [];
+    const addresses = JSON.stringify(raw).match(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g) ?? [];
     for (const address of addresses) expect(address).toMatch(/[@.]example(\.com)?$/);
   });
 
-  it('has the saved runs and their totals in the saved history, oldest first', () => {
-    expect(savedRuns.runs).toHaveLength(3);
-    for (const saved of savedRuns.runs) {
+  it('has every saved report match its totals in the history, oldest first', () => {
+    expect(detailed.length).toBeGreaterThan(40);
+    for (const saved of detailed) {
       expect(savedRuns.history.find(({ id }) => id === saved.id)).toEqual(runTotals(saved));
     }
     const times = savedRuns.history.map(({ startedAt }) => startedAt);
@@ -80,12 +83,17 @@ describe('test run model', () => {
   });
 
   it('has a result in each of its projects, and the code, for every saved test', () => {
-    for (const saved of savedRuns.runs) {
+    for (const saved of detailed) {
       for (const test of saved.report.tests) {
         expect(resultsFor(saved, test)).toHaveLength(test.projects.length);
         expect(saved.report.blocks[saved.report.codeOf[test.id] ?? -1]).toMatch(/\btest\(/);
       }
     }
+  });
+
+  it('lets visitors pick from a full run', () => {
+    expect(isFullRun(savedLive.report)).toBe(true);
+    expect(isFullRun(run.report)).toBe(false);
   });
 
   it('leaves out the code for the page', () => {
@@ -148,9 +156,8 @@ describe('test run model', () => {
   it('finds tests skipped in some browsers and passed in others', () => {
     const skipped = filterTests(run, { ...all, status: 'skipped' });
     expect(skipped.map((test) => test.id)).toEqual(['a']);
-    const [saved] = savedRuns.runs;
-    expect(countRun(saved!).overall.skipped).toBe(8);
-    expect(filterTests(saved!, { ...all, status: 'skipped' }).length).toBeGreaterThan(0);
+    expect(countRun(savedLive).overall.skipped).toBe(8);
+    expect(filterTests(savedLive, { ...all, status: 'skipped' }).length).toBeGreaterThan(0);
   });
 
   it('finds every word of the query in the file, describe block or title, case ignored', () => {

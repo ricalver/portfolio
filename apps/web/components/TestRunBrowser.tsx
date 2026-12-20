@@ -34,6 +34,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { useRunProgress } from '@/lib/test-runs/client';
 import {
   countLabel,
   countRun,
@@ -43,8 +44,7 @@ import {
   overallStatus,
   projectLabel,
   resultsFor,
-  maxRuns,
-  shownBranch,
+  type HistoryEntry,
   type ResultStatus,
   type TestCase,
   type TestFilter,
@@ -76,40 +76,73 @@ function StatusLabel({ status, compact = false }: { status: ResultStatus; compac
   );
 }
 
-/** Lets a visitor pick one of the runs. */
+/** Every run as a card, in a box that scrolls, and a menu to narrow them to one branch. */
 function RunPicker({
-  runs,
+  history,
   selected,
   onSelect,
 }: {
-  runs: readonly TestRun[];
+  history: readonly HistoryEntry[];
   selected: string;
   onSelect: (id: string) => void;
 }) {
   const id = useId();
+  const [branch, setBranch] = useState('');
+  const branches = [...new Set(history.map((run) => run.branch))];
+  const shown = history.filter((run) => !branch || run.branch === branch);
   return (
     <>
-      <p id={`${id}-label`} className="mb-1.5 font-semibold">
-        Run
-      </p>
+      <div className="mb-4 flex flex-wrap items-end justify-between gap-4">
+        <p id={`${id}-label`} className="m-0 font-semibold">
+          Run <span className="font-normal text-muted-foreground">({shown.length})</span>
+        </p>
+        <div className="grid min-w-0 gap-1.5">
+          <label htmlFor={`${id}-branch`} className="text-sm font-semibold">
+            Branch
+          </label>
+          <Select
+            value={branch || 'all branches'}
+            // A branch name cannot hold a space, so this never clashes with a real one.
+            onValueChange={(next) => setBranch(next === 'all branches' ? '' : next)}
+          >
+            <SelectTrigger
+              id={`${id}-branch`}
+              className="max-w-full min-w-56 bg-background text-base text-foreground data-[size=default]:h-11"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent position="popper" className="max-h-80">
+              <SelectItem value="all branches">All branches</SelectItem>
+              {branches.map((name) => (
+                <SelectItem key={name} value={name}>
+                  {name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
       <RadioGroup
         value={selected}
         onValueChange={onSelect}
         aria-labelledby={`${id}-label`}
-        className="mb-6 grid-cols-[repeat(auto-fit,minmax(min(16rem,100%),1fr))] gap-4"
+        className="run-list"
       >
-        {runs.map((run) => (
+        {shown.map((run) => (
           <label key={run.id} htmlFor={`${id}-${run.id}`} className="run-option">
             <RadioGroupItem id={`${id}-${run.id}`} value={run.id} className="mt-1" />
             <span className="grid min-w-0 flex-1 gap-0.5 text-sm">
               <span className="flex justify-between gap-4 text-base font-bold">
                 {run.name}
-                <StatusLabel status={countRun(run).overall.failed ? 'failed' : 'passed'} />
+                <StatusLabel status={run.failed ? 'failed' : 'passed'} />
               </span>
               <span className="wrap-anywhere">
-                <code>{run.branch}</code> at <code>{run.report.commit}</code>
+                <code>{run.branch}</code> at <code>{run.commit}</code>
               </span>
-              <span className="text-muted-foreground">{formatDateTime(run.report.startedAt)}</span>
+              <span className="text-muted-foreground">
+                {formatDateTime(run.startedAt)} ·{' '}
+                {countLabel(run.passed + run.failed + run.skipped, 'result')}
+              </span>
             </span>
           </label>
         ))}
@@ -274,14 +307,72 @@ function RunSummary({ run }: { run: TestRun }) {
   );
 }
 
+/** What shows in place of a run's results: that they are loading, or why there are none. */
+function NoResults({ run, failed }: { run: HistoryEntry; failed: boolean }) {
+  const link = run.url ? <a href={run.url}>{run.name} on GitHub</a> : null;
+  if (run.detailed && !failed) {
+    return (
+      <p role="status" className="run-card min-h-96 text-muted-foreground">
+        Loading the results…
+      </p>
+    );
+  }
+  return (
+    <div className="run-card">
+      <p className="m-0 font-semibold">
+        {run.passed} passed, {run.failed} failed, {run.skipped} skipped in{' '}
+        {formatDuration(run.durationMs)}
+      </p>
+      <p className="mt-2 mb-0 text-muted-foreground">
+        {run.detailed
+          ? 'The results of each test did not load. Try again in a minute.'
+          : 'This run kept only its totals, not the result of each test.'}{' '}
+        {link}
+      </p>
+    </div>
+  );
+}
+
 /**
  * Browses test runs: pick a run, see totals per browser project, then filter and search the
  * tests and open one to see its Playwright code, its result in each project and why it failed.
- * Opens on the first run.
+ * Opens on the first loaded run, and fetches the others when they are picked.
  */
-export function TestRunBrowser({ runs }: { runs: readonly TestRun[] }) {
+export function TestRunBrowser({
+  history,
+  loaded,
+}: {
+  /** Totals of every run, newest first. */
+  history: readonly HistoryEntry[];
+  /** The runs whose results the page already has. */
+  loaded: readonly TestRun[];
+}) {
+  const [runId, setRunId] = useState(loaded[0]?.id ?? '');
+  const entry = history.find(({ id }) => id === runId);
+  const here = loaded.find(({ id }) => id === runId);
+  const { data, error } = useRunProgress(here || !entry?.detailed ? null : runId);
+  const run = here ?? data?.run;
+  return (
+    <section className="run-browser" aria-labelledby="browser-title">
+      <h2 id="browser-title">Browse a CI run</h2>
+      <p className="run-note">
+        Every run on every branch, newest first, and the runs visitors started. Each test&apos;s
+        code is shown as it was then.
+      </p>
+      <RunPicker history={history} selected={runId} onSelect={setRunId} />
+      {run ? (
+        // A new key per run, so each starts with its own filters and its own failures open.
+        <RunResults key={run.id} run={run} />
+      ) : entry ? (
+        <NoResults run={entry} failed={Boolean(error)} />
+      ) : null}
+    </section>
+  );
+}
+
+/** One run's totals and its tests, with filters. */
+function RunResults({ run }: { run: TestRun }) {
   const id = useId();
-  const [runId, setRunId] = useState(runs[0]?.id ?? '');
   const [filter, setFilter] = useState<TestFilter>({ status: 'all', project: 'all', query: '' });
   const [limit, setLimit] = useState(pageSize);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -292,17 +383,14 @@ export function TestRunBrowser({ runs }: { runs: readonly TestRun[] }) {
     if (typed) setFilter((current) => ({ ...current, query: typed }));
   }, []);
 
-  const run = runs.find((candidate) => candidate.id === runId) ?? runs[0];
-  const tests = useMemo(() => (run ? filterTests(run, filter) : []), [run, filter]);
+  const tests = useMemo(() => filterTests(run, filter), [run, filter]);
 
   const matching = tests
-    .flatMap((test) => (run ? resultsFor(run, test) : []))
+    .flatMap((test) => resultsFor(run, test))
     .filter(({ project, status }) => {
       const inProject = filter.project === 'all' || project === filter.project;
       return inProject && status === filter.status;
     }).length;
-
-  if (!run) return <p>No runs are published yet.</p>;
 
   const update = (change: Partial<TestFilter>) => {
     setFilter((current) => ({ ...current, ...change }));
@@ -313,22 +401,7 @@ export function TestRunBrowser({ runs }: { runs: readonly TestRun[] }) {
     .map((test) => test.id);
 
   return (
-    <section className="run-browser" aria-labelledby="browser-title">
-      <h2 id="browser-title">Browse a CI run</h2>
-      <p className="run-note">
-        The last {maxRuns} full CI runs against <code>{shownBranch}</code>, with each test&apos;s
-        code as it was then. Runs you start above join them until you reload the page.
-      </p>
-
-      <RunPicker
-        runs={runs}
-        selected={run.id}
-        onSelect={(next) => {
-          setRunId(next);
-          // The new run may not have the project picked for the last one.
-          update({ project: 'all' });
-        }}
-      />
+    <>
       <RunSummary run={run} />
 
       <div
@@ -412,8 +485,7 @@ export function TestRunBrowser({ runs }: { runs: readonly TestRun[] }) {
       </p>
 
       {tests.length > 0 ? (
-        // A new key per run, so each run starts with its own failures open.
-        <Accordion key={run.id} type="multiple" defaultValue={failed} asChild>
+        <Accordion type="multiple" defaultValue={failed} asChild>
           <ul aria-label="Tests" className="mt-0 mb-4 list-none border-y p-0">
             {tests.slice(0, limit).map((test) => (
               <TestRow key={test.id} test={test} run={run} shown={filter.status} />
@@ -430,6 +502,6 @@ export function TestRunBrowser({ runs }: { runs: readonly TestRun[] }) {
         // A new key per page, so a sentinel still in view after loading asks for the next one.
         <MoreBelow key={limit} onVisible={() => setLimit((current) => current + pageSize)} />
       ) : null}
-    </section>
+    </>
   );
 }

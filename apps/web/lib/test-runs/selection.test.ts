@@ -7,7 +7,7 @@
 import { savedRuns } from './saved';
 import { browserProjects, planRun, runnableTests, smokeTests, starterSelection } from './selection';
 
-const latest = savedRuns.runs[0]!;
+const latest = savedRuns.live;
 const tests = runnableTests(latest);
 const apiTests = new Set(tests.filter((test) => test.file.startsWith('api/')).map(({ id }) => id));
 

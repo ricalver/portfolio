@@ -19,25 +19,25 @@ import {
   type RunProgress,
   type TestRun,
 } from '@/lib/test-runs/model';
-import { savedRuns } from '@/lib/test-runs/saved';
+import { savedLive, savedRun, savedRuns } from '@/lib/test-runs/saved';
 import { planRun, starterSelection } from '@/lib/test-runs/selection';
 import { simulatedBackend, simulatedStepMs } from '@/lib/test-runs/simulated';
 import { TestLab } from './TestLab';
 
-const runs = savedRuns.runs.map(withoutCode);
-const starters = starterSelection(runs[0]!);
-const { count } = planRun(runs[0]!, starters);
+const live = withoutCode(savedLive);
+const { count } = planRun(live, starterSelection(live));
 /** Long enough for a simulated run to end and the page to notice. */
 const runTime = simulatedStepMs * 4 + 1000;
 
 /** The page's parts with the saved runs, unless told otherwise, and an empty request cache. */
-function Lab({ shown = runs, mode = 'simulated' }: { shown?: TestRun[]; mode?: RunnerMode }) {
+function Lab({ newest = live, mode = 'simulated' }: { newest?: TestRun; mode?: RunnerMode }) {
   return (
     <SWRConfig value={{ provider: () => new Map() }}>
       <TestLab
-        runs={shown}
+        live={live}
+        newest={newest}
         history={savedRuns.history}
-        runner={{ mode, branch: 'develop', waitSeconds: 600 }}
+        runner={{ mode, branch: 'main', waitSeconds: 600 }}
       />
     </SWRConfig>
   );
@@ -59,6 +59,8 @@ describe('TestLab', () => {
 
   beforeEach(() => {
     vi.stubGlobal('ResizeObserver', NoopResizeObserver);
+    // Nor can it capture the pointer, which Radix asks about when a menu opens.
+    Element.prototype.hasPointerCapture = () => false;
     setupIntersectionMocking(vi.fn);
     // jsdom has no layout, so it has no scrollIntoView either.
     Element.prototype.scrollIntoView = scrolled;
@@ -75,7 +77,7 @@ describe('TestLab', () => {
         return Response.json(await backend.progress(path.split('/').at(-1) ?? ''));
       }
       const { tests, projects } = JSON.parse(String(init.body)) as Record<string, string[]>;
-      const plan = planRun(runs[0]!, { testIds: new Set(tests), projects: new Set(projects) });
+      const plan = planRun(live, { testIds: new Set(tests), projects: new Set(projects) });
       return Response.json(
         { ...(await backend.start(plan)), waitSeconds: backend.waitSeconds },
         { status: 202 },
@@ -94,6 +96,9 @@ describe('TestLab', () => {
     within(screen.getByRole('region', { name: 'Run the tests' })).getByRole('status');
 
   const runButton = () => screen.getByRole('button', { name: `Run ${count} tests` });
+
+  const runCards = () =>
+    within(screen.getByRole('radiogroup', { name: /^Run/ })).getAllByRole('radio');
 
   const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 
@@ -152,10 +157,53 @@ describe('TestLab', () => {
     expect(screen.getByRole('radio', { name: /Your run 2/ })).toBeChecked();
     expect(screen.getByRole('radio', { name: /Your run 1/ })).not.toBeChecked();
 
-    // Three runs at most: the two new ones pushed out the oldest two.
-    const listed = within(screen.getByRole('radiogroup', { name: 'Run' })).getAllByRole('radio');
-    expect(listed).toHaveLength(3);
-    expect(screen.queryByRole('radio', { name: /Run 63/ })).toBeNull();
+    expect(runCards()).toHaveLength(savedRuns.history.length + 2);
+    expect(runCards()[0]).toHaveAccessibleName(/^Your run 2/);
+  });
+
+  it('lists every run on every branch, newest first, and narrows them to one branch', () => {
+    render(<Lab />);
+    expect(runCards()).toHaveLength(savedRuns.history.length);
+    expect(runCards()[0]).toHaveAccessibleName(/^Visitor run/);
+    expect(
+      screen.getByRole('radio', { name: /^Run 81.*update\/voxeo-integrations/ }),
+    ).toBeEnabled();
+
+    fireEvent.keyDown(screen.getByRole('combobox', { name: 'Branch' }), { key: 'Enter' });
+    fireEvent.keyDown(screen.getByRole('option', { name: 'main' }), { key: 'Enter' });
+    const onMain = savedRuns.history.filter(({ branch }) => branch === 'main');
+    expect(runCards()).toHaveLength(onMain.length);
+    for (const card of runCards()) expect(card).toHaveAccessibleName(/main at/);
+  });
+
+  it('loads the results of an older run when it is picked', async () => {
+    const older = savedRuns.history.find(({ name }) => name === 'Run 16')!;
+    render(<Lab />);
+    fireEvent.click(screen.getByRole('radio', { name: /^Run 16/ }));
+    expect(screen.getByText('Loading the results…')).toBeInTheDocument();
+    await wait(100);
+    const { tests } = savedRun(older.id)!.report;
+    expect(screen.getByText(`${tests.length} tests match.`)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Run 16 on GitHub' })).toHaveAttribute(
+      'href',
+      older.url,
+    );
+  });
+
+  it('says so when a run kept only its totals, or its results do not load', async () => {
+    answers.push((path) =>
+      path.endsWith(savedRuns.history[0]!.id)
+        ? Promise.resolve(Response.json({ status: 'error' }, { status: 503 }))
+        : undefined,
+    );
+    render(<Lab />);
+    fireEvent.click(screen.getByRole('radio', { name: /^Run 81/ }));
+    expect(screen.getByText(/^This run kept only its totals/)).toBeInTheDocument();
+    expect(screen.getByText(/^21 passed, 0 failed, 0 skipped/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('radio', { name: /^Run 16/ }));
+    await wait(100);
+    expect(screen.getByText(/^The results of each test did not load/)).toBeInTheDocument();
   });
 
   it.each([
@@ -250,7 +298,7 @@ describe('TestLab', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Show as a table' }));
     const table = screen.getByRole('table', { name: 'Run history' });
     expect(within(table).getAllByRole('row')[1]).toHaveTextContent(
-      new RegExp(`^Your run 1develop.*UTC${count}00`),
+      new RegExp(`^Your run 1main.*UTC${count}00`),
     );
   });
 
@@ -269,16 +317,15 @@ describe('TestLab', () => {
     expect(rows()).toBe(20);
     // Every later page is in view at once too, so the list loads to its end.
     mockAllIsIntersecting(true);
-    expect(rows()).toBe(runs[0]!.report.tests.length);
+    expect(rows()).toBe(live.report.tests.length);
     expect(screen.queryByText('Loading more tests…')).toBeNull();
   });
 
   it('lists a failed test first, open, with the reason', () => {
-    const [latest, ...older] = savedRuns.runs;
-    const broken = latest!.report.tests.at(-1)!;
-    const failing: FullRun = structuredClone(latest!);
+    const broken = savedLive.report.tests.at(-1)!;
+    const failing: FullRun = structuredClone(savedLive);
     failing.report.results[broken.id]![broken.projects[0]!] = ['failed', 5, 'Error: boom'];
-    render(<Lab shown={[failing, ...older].map(withoutCode)} />);
+    render(<Lab newest={withoutCode(failing)} />);
     expect(screen.getByText('1 failed')).toBeInTheDocument();
     const first = within(screen.getByRole('list', { name: 'Tests' })).getAllByRole('listitem')[0]!;
     expect(first).toHaveTextContent(broken.title);

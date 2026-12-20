@@ -32,7 +32,7 @@ function visitorOf(request: Request): string {
 }
 
 /**
- * Starts a run. The browser sends ids only; what runs is looked up in the newest full CI run, so
+ * Starts a run. The browser sends ids only; what runs is looked up in the newest full run of `main`, so
  * a visitor can never send text of their own to GitHub.
  *
  * @param request - JSON with `tests` (ids) and `projects` (browser names).
@@ -53,13 +53,13 @@ export async function POST(request: Request): Promise<Response> {
 
   const backend = testRunsBackend();
   if (backend.mode === 'off') return reply(503, { status: 'off' });
-  const [latest] = (await backend.list()).runs;
+  const { live } = await backend.list();
   const selection = {
     testIds: new Set(picked.data.tests),
     projects: new Set(picked.data.projects),
   };
-  const plan = latest && planRun(latest, selection);
-  if (!plan?.count) return reply(422, { status: 'invalid' });
+  const plan = planRun(live, selection);
+  if (!plan.count) return reply(422, { status: 'invalid' });
 
   limiter ??= new RateLimiterMemory({ points: 1, duration: backend.waitSeconds });
   const visitor = visitorOf(request);

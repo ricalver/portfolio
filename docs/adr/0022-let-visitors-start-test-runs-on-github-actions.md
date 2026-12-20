@@ -10,14 +10,15 @@ The `/tests` page shows this site's Playwright runs. The owner wants visitors to
 
 ## Decision
 
-- **A workflow of its own**, `visitor-tests.yml`, started by `workflow_dispatch` on `develop`. It builds the site on the runner and tests that copy, never the live site. It has no secrets, a read-only token, and a 15 minute limit. Contact mail is dropped and test runs inside the run are simulated, as in every suite.
-- **The server starts it**, through `POST /api/test-runs`. The browser sends test ids and browser names; the server looks them up in the newest full CI run and builds the job's input from that, so no visitor text reaches GitHub. The same request checks apply as on the contact endpoint. API tests always run in the API project, without a browser to pick.
+- **A workflow of its own**, `visitor-tests.yml`, started by `workflow_dispatch`. It builds `main`, the version visitors are looking at, on the runner and tests that copy, never the live site. It has no secrets, a read-only token, and a 15 minute limit. Contact mail is dropped and test runs inside the run are simulated, as in every suite.
+- **The server starts it**, through `POST /api/test-runs`. The browser sends test ids and browser names; the server looks them up in the newest full CI run of a commit on `main` and builds the job's input from that, so no visitor text reaches GitHub. The same request checks apply as on the contact endpoint. API tests always run in the API project, without a browser to pick.
+- **No way to deploy.** `deploy.yml` runs on a push to `main` or by hand. A visitor run does neither, and its own token cannot write anything. The server only ever starts `visitor-tests.yml`. Unit tests check the workflow files for this.
 - **A fine-grained token**, limited to this repository and "Actions: read and write", created by the owner and kept in Parameter Store as `test-runs-token`. Without it the page still shows saved runs and starts none.
 - **Limits:** one visitor run at a time, one per visitor every 10 minutes, 20 per UTC day. The first and last are checked against GitHub's own list, so a restart does not reset them.
-- **Results come back as data.** Every CI run and visitor run uploads a small `test-results` artifact with only the fields the page shows. The HTML report is not used directly because it holds commit authors' email addresses. The server reads the artifact and caches it. Artifacts from forks are ignored.
-- **Saved runs in the repo** (`saved-runs.json`) cover runs from before this and any time GitHub does not answer.
-- **Simulated elsewhere.** The Playwright suites, and local servers without a token, replay a saved run and say so on the page. Production never simulates. A local server with `TEST_RUNS_TOKEN` starts real runs, of the branch in `TEST_RUNS_REF` if set.
-- Libraries: `react-intersection-observer` (loading tests while scrolling), `@octokit/rest` (GitHub's client), `rate-limiter-flexible` (the per-visitor wait), `swr` (polling), `fflate` (unzipping).
+- **Results come back as data.** Every CI run and visitor run uploads a small `test-results` artifact with only the fields the page shows. The HTML report is not used directly because it holds commit authors' email addresses. The server reads the artifact and caches it. Artifacts from forks are ignored. The page lists every run on every branch and every visitor run, and fetches a run's results when it is picked.
+- **Saved runs in the repo** (`saved-runs.json`) cover runs from before this and any time GitHub does not answer. GitHub is asked for the newest 100 runs of each workflow since the last saved one, and deletes artifacts after 90 days, so `scripts/pull-test-runs.mjs` should be run and committed now and then, such as with each release. Pull request runs from before this kept only their totals.
+- **Simulated elsewhere.** The Playwright suites, and local servers without a token, replay a saved run and say so on the page. Production never simulates. A local server with `TEST_RUNS_TOKEN` starts real runs, with the workflow from the branch in `TEST_RUNS_REF` if set.
+- Libraries: `react-intersection-observer` (loading tests while scrolling), `@octokit/rest` (GitHub's client), `rate-limiter-flexible` (the per-visitor wait), `swr` (polling), `fflate` (unzipping), `lru-cache` (keeping recent reports in memory).
 
 ## Consequences
 

@@ -7,25 +7,32 @@
 
 import { Octokit } from '@octokit/rest';
 import { strFromU8, unzipSync } from 'fflate';
+import { LRUCache } from 'lru-cache';
 import type { TestRunsBackend } from './backend';
 import {
-  maxRuns,
+  isFullRun,
   reportSchema,
   runTotals,
-  shownBranch,
+  testedBranch,
   type FullRun,
   type HistoryEntry,
   type Report,
   type RunProgress,
   type RunStep,
 } from './model';
-import { savedRuns } from './saved';
+import { savedHistory, savedLive, savedRun } from './saved';
 import type { Plan } from './selection';
 
 const repo = { owner: 'ricalver', repo: 'portfolio' };
 
 /** The workflow visitors' runs use. */
 export const visitorWorkflow = 'visitor-tests.yml';
+
+/** The workflows whose runs the page lists, and what it calls them. */
+const listedWorkflows = [
+  { workflow: 'ci.yml', prefix: 'Run' },
+  { workflow: visitorWorkflow, prefix: 'Visitor run' },
+] as const;
 
 /** The artifact each run's report is in. */
 const artifactName = 'test-results';
@@ -39,7 +46,10 @@ export const visitorWaitSeconds = 600;
 /** The largest report accepted, zipped. A full run's is well under 100 KB. */
 const maxArtifactBytes = 5 * 1024 * 1024;
 
-/** How long the list of CI runs is reused before asking GitHub again. */
+/** How many reports stay in memory, at up to 200 KB each. */
+const keptReports = 30;
+
+/** How long the list of runs is reused before asking GitHub again. */
 const listMs = 5 * 60_000;
 
 /** How long a run's progress is reused, however many pages ask. */
@@ -72,16 +82,17 @@ const ended = ({ status }: RunProgress) => status === 'done' || status === 'fail
  * A backend on GitHub Actions.
  *
  * @param options - The token, which needs "Actions: read and write" on this repo and nothing
- * else; the branch visitors' runs test; how long each visitor waits between runs; and a stand-in
+ * else; the branch to take the workflow
+ * from, to try changes to it before a release; how long each visitor waits between runs; and a stand-in
  * for `fetch` in tests.
  */
 export function githubBackend(options: {
   token: string;
-  branch?: string;
+  workflowRef?: string;
   waitSeconds?: number;
   fetch?: typeof globalThis.fetch;
 }): TestRunsBackend {
-  const { branch = shownBranch, waitSeconds = visitorWaitSeconds } = options;
+  const { workflowRef = testedBranch, waitSeconds = visitorWaitSeconds } = options;
   const { rest, request } = new Octokit({
     auth: options.token,
     request: {
@@ -98,10 +109,14 @@ export function githubBackend(options: {
 
   /** Runs visitors started here, with their last known progress. */
   const started = new Map<string, { url: string; checkedAt: number; progress: RunProgress }>();
-  /** CI runs newer than the saved ones; null for a run with no report. */
-  const ciRuns = new Map<string, HistoryEntry | null>();
-  /** Those of them the page lists: full runs of develop, with their reports. */
-  const listedRuns = new Map<string, FullRun>();
+  /** Runs newer than the saved ones, without their reports; null for a run with no report. */
+  const newerRuns = new Map<string, HistoryEntry | null>();
+  /** Reports read lately. GitHub keeps the rest, so this server does not have to. */
+  const reports = new LRUCache<string, Report>({
+    max: keptReports,
+    fetchMethod: async (id) => (await readReport(Number(id))) ?? undefined,
+  });
+  let live = savedLive;
   let listedAt = 0;
   let listing: Promise<void> | undefined;
   let starting = false;
@@ -124,31 +139,63 @@ export function githubBackend(options: {
     return json ? reportSchema.parse(JSON.parse(strFromU8(json))) : null;
   }
 
-  async function refreshList(): Promise<void> {
-    const { data } = await actions.listWorkflowRuns({
+  /** Adds a finished run to the list, when it has a report. */
+  async function addRun(run: {
+    id: number;
+    name: string;
+    html_url: string;
+    head_branch: string | null;
+  }): Promise<FullRun | null> {
+    const id = String(run.id);
+    const report = await reports.fetch(id);
+    const { name, html_url: url } = run;
+    const found = report && {
+      ...{ id, name, url, branch: report.branch ?? run.head_branch ?? '' },
+      report,
+    };
+    newerRuns.set(id, found ? runTotals(found) : null);
+    return found ?? null;
+  }
+
+  /** Whether a commit is on `main`, so part of the live version. */
+  async function isReleased(commit: string): Promise<boolean> {
+    const { data } = await rest.repos.compareCommitsWithBasehead({
       ...repo,
-      workflow_id: 'ci.yml',
-      status: 'completed',
-      // Runs finish out of order, so look back a little past the newest saved one.
-      created: `>=${savedRuns.history.at(-1)?.startedAt.slice(0, 10) ?? '2026-12-15'}`,
-      per_page: 100,
+      basehead: `${commit}...${testedBranch}`,
+      per_page: 1,
     });
-    for (const run of data.workflow_runs) {
-      const id = String(run.id);
-      if (ciRuns.has(id) || savedRuns.history.some((saved) => saved.id === id)) continue;
-      // A pull request from a fork could upload anything under this name.
-      if (run.head_repository?.full_name !== `${repo.owner}/${repo.repo}`) continue;
-      const report = await readReport(run.id);
-      const found = report && {
-        id,
-        name: `Run ${run.run_number}`,
-        url: run.html_url,
-        branch: run.head_branch ?? '',
-        report,
-      };
-      ciRuns.set(id, found && runTotals(found));
-      // Runs of develop itself, which are full, not of a pull request from it.
-      if (found?.branch === shownBranch && run.event !== 'pull_request') listedRuns.set(id, found);
+    return data.status === 'ahead' || data.status === 'identical';
+  }
+
+  async function refreshList(): Promise<void> {
+    for (const { workflow, prefix } of listedWorkflows) {
+      const { data } = await actions.listWorkflowRuns({
+        ...repo,
+        workflow_id: workflow,
+        status: 'completed',
+        // Runs finish out of order, so look back a little past the newest saved one.
+        created: `>=${savedHistory.at(-1)?.startedAt.slice(0, 10) ?? '2026-12-15'}`,
+        per_page: 100,
+      });
+      for (const run of data.workflow_runs) {
+        const id = String(run.id);
+        if (newerRuns.has(id) || savedHistory.some((saved) => saved.id === id)) continue;
+        // A pull request from a fork could upload anything under this name.
+        if (run.head_repository?.full_name !== `${repo.owner}/${repo.repo}`) continue;
+        await addRun({ ...run, name: `${prefix} ${run.run_number}` });
+      }
+    }
+    // A release brings a newer version, and with it maybe other tests to pick from.
+    const newest = [...newerRuns.values()]
+      .filter((run) => run !== null)
+      .filter((run) => run.startedAt > live.report.startedAt)
+      .sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+    for (const run of newest) {
+      const report = await reports.fetch(run.id);
+      if (!report || !isFullRun(report) || !(await isReleased(run.commit))) continue;
+      const { id, name, url, branch } = run;
+      live = { id, name, ...(url ? { url } : {}), branch, report };
+      break;
     }
   }
 
@@ -162,35 +209,32 @@ export function githubBackend(options: {
       .filter((step) => !/^(Post |Complete job)/.test(step.name))
       .map(({ name, status, conclusion }) => ({ name, state: stepState(status, conclusion) }));
     if (run.status !== 'completed') return { status: steps.length ? 'running' : 'queued', steps };
-    const report = await readReport(runId);
-    if (!report) return { status: 'failed', steps };
-    return { status: 'done', steps, run: { id, name: 'Visitor run', url, branch, report } };
+    const finished = await addRun({
+      ...{ id: runId, name: `Visitor run ${run.run_number}` },
+      ...{ html_url: url, head_branch: run.head_branch },
+    });
+    return finished ? { status: 'done', steps, run: finished } : { status: 'failed', steps };
   }
 
   return {
     mode: 'github',
-    branch,
+    branch: testedBranch,
     waitSeconds,
 
     async list() {
       if (Date.now() - listedAt > listMs) {
         listing ??= refreshList()
-          .catch((error: unknown) => console.error('Could not list CI runs:', error))
+          .catch((error: unknown) => console.error('Could not list test runs:', error))
           .finally(() => {
             listedAt = Date.now();
             listing = undefined;
           });
         await Promise.race([listing, new Promise((resolve) => setTimeout(resolve, patienceMs))]);
       }
-      const newest = [...listedRuns.values()].sort((a, b) =>
-        b.report.startedAt.localeCompare(a.report.startedAt),
-      );
-      const newer = [...ciRuns.values()].filter((run) => run !== null);
+      const newer = [...newerRuns.values()].filter((run) => run !== null);
       return {
-        runs: [...newest, ...savedRuns.runs].slice(0, maxRuns),
-        history: [...savedRuns.history, ...newer].sort((a, b) =>
-          a.startedAt.localeCompare(b.startedAt),
-        ),
+        live,
+        history: [...savedHistory, ...newer].sort((a, b) => a.startedAt.localeCompare(b.startedAt)),
       };
     },
 
@@ -220,7 +264,7 @@ export function githubBackend(options: {
           {
             ...repo,
             workflow_id: visitorWorkflow,
-            ref: branch,
+            ref: workflowRef,
             inputs: { tests: testList(plan), projects: plan.projects.join(' ') },
             return_run_details: true,
           },
@@ -238,10 +282,19 @@ export function githubBackend(options: {
     },
 
     async progress(id) {
-      const listed = listedRuns.get(id) ?? savedRuns.runs.find((run) => run.id === id);
-      if (listed) return { status: 'done', steps: [], run: listed };
       const known = started.get(id);
-      if (!known) return null;
+      if (!known) {
+        const saved = savedRun(id);
+        if (saved) return { status: 'done', steps: [], run: saved };
+        const listed = newerRuns.get(id);
+        const report = listed && (await reports.fetch(id));
+        if (!report) return null;
+        const { name, url, branch } = listed;
+        return {
+          ...{ status: 'done', steps: [] },
+          run: { id, name, ...(url ? { url } : {}), branch, report },
+        };
+      }
       if (!ended(known.progress) && Date.now() - known.checkedAt > progressMs) {
         known.checkedAt = Date.now();
         known.progress = await readProgress(id, known.url);

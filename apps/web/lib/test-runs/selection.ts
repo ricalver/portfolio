@@ -21,12 +21,12 @@ const apiProject = 'api';
 /** Visual tests compare screenshots from one fixed setup, so visitors cannot run them. */
 const isVisual = (project: string) => project.startsWith('visual');
 
-/** The browsers a visitor can pick: those in the newest full run. */
+/** The browsers a visitor can pick: those in the newest full run of `main`. */
 export function browserProjects(latest: TestRun): string[] {
   return latest.report.projects.filter((project) => project !== apiProject && !isVisual(project));
 }
 
-/** The tests a visitor can pick: those in the newest full run, but not visual ones. */
+/** The tests a visitor can pick: those in the newest full run of `main`, but not visual ones. */
 export function runnableTests(latest: TestRun): TestCase[] {
   return latest.report.tests.filter((test) => !test.projects.every(isVisual));
 }

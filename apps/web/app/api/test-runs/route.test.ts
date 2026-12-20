@@ -13,7 +13,7 @@ import { GET } from './[id]/route';
 import { POST } from './route';
 
 const site = 'http://localhost:3000';
-const latest = savedRuns.runs[0]!;
+const latest = savedRuns.live;
 const picked = { tests: [...starterSelection(latest).testIds], projects: ['chromium'] };
 
 let visitors = 0;

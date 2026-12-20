@@ -68,7 +68,7 @@ export function TestRunner({
   runner,
   onFinish,
 }: {
-  /** The newest full run, whose tests are the ones to pick from. */
+  /** The newest full run of `main`, whose tests are the ones to pick from. */
   latest: TestRun;
   /** Who runs the tests, and on what terms. */
   runner: Runner;
@@ -164,9 +164,10 @@ export function TestRunner({
       <p className="run-note">
         {mode === 'github' ? (
           <>
-            This starts a real GitHub Actions job: it builds the site from <code>{branch}</code> and
-            runs your tests against that copy, which takes a few minutes. One run goes at a time,
-            and each visitor can start one every {waitLabel(runner.waitSeconds)}.
+            This starts a real GitHub Actions job: it builds <code>{branch}</code>, the version this
+            site runs, and tests that copy, which takes a few minutes. The live site is never
+            touched. One run goes at a time, and each visitor can start one every{' '}
+            {waitLabel(runner.waitSeconds)}.
           </>
         ) : mode === 'simulated' ? (
           <>

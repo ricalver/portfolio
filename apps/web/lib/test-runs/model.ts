@@ -35,6 +35,8 @@ export const testSchema = z.object({
 /** What one run tested and how it went, as the `test-results` artifact holds it. */
 export const reportSchema = z.object({
   commit: z.string(),
+  /** The branch it tested, when that is not the one GitHub lists the run under. */
+  branch: z.string().optional(),
   startedAt: z.iso.datetime(),
   durationMs: z.number().int().nonnegative(),
   /** The browser projects that ran, in the suite's order. */
@@ -61,7 +63,7 @@ export const runSchema = z.object({
   report: reportSchema,
 });
 
-/** One run's totals, kept long after its detailed results are dropped. */
+/** One run's totals, which outlive its detailed results. */
 export const historySchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -73,14 +75,31 @@ export const historySchema = z.object({
   passed: z.number().int().nonnegative(),
   failed: z.number().int().nonnegative(),
   skipped: z.number().int().nonnegative(),
+  /** Whether each test's result is known, not only the totals. */
+  detailed: z.boolean(),
 });
 
 /** The runs saved in the repo, `saved-runs.json`. */
 export const savedRunsSchema = z.object({
-  /** Full runs of `develop` with their reports, newest first. */
-  runs: z.array(runSchema),
-  /** Totals of every CI run that ran Playwright tests, on any branch, oldest first. */
-  history: z.array(historySchema),
+  /** Id of the newest full run of a commit on `main`, whose tests visitors pick from. */
+  live: z.string(),
+  /** Totals of every run that ran Playwright tests, on any branch, oldest first. */
+  history: z.array(historySchema.omit({ detailed: true })),
+  /** What each run's report adds to its totals, by run id. */
+  reports: z.record(
+    z.string(),
+    z.object({
+      projects: z.array(z.string()),
+      /** Each test as an index into `tests`, one into `blocks`, and its result by project. */
+      tests: z.array(
+        z.tuple([z.number().int(), z.number().int(), z.record(z.string(), resultSchema)]),
+      ),
+    }),
+  ),
+  /** Every version of every test in `reports`, once. */
+  tests: z.array(testSchema),
+  /** Their code, once. */
+  blocks: z.array(z.string()),
 });
 
 /** A test as Playwright lists it, with the browser projects it runs in. */
@@ -173,11 +192,16 @@ export function projectLabel(project: string): string {
   return projectLabels[project] ?? project;
 }
 
-/** The branch whose runs the page shows. */
-export const shownBranch = 'develop';
+/** The branch visitors' runs test: the one the live site is built from. */
+export const testedBranch = 'main';
 
-/** How many runs the page lists; older ones are dropped. */
-export const maxRuns = 3;
+/**
+ * Whether a run was of the whole suite. Pull requests leave out WebKit, and visitors cannot pick
+ * the visual tests.
+ */
+export function isFullRun({ projects }: Pick<Report, 'projects'>): boolean {
+  return projects.includes('webkit') && projects.includes('visual-desktop');
+}
 
 /** The run without its tests' code. */
 export function withoutCode({ report, ...about }: FullRun): TestRun {
@@ -227,12 +251,13 @@ export function countRun(run: TestRun): { overall: Counts; byProject: Map<string
   return { overall, byProject };
 }
 
-/** A run's totals, as the history chart draws them. */
+/** A run's totals, as the history chart and the list of runs show them. */
 export function runTotals(run: TestRun): HistoryEntry {
   const { passed, failed, skipped } = countRun(run).overall;
   const { id, name, url, branch } = run;
   const { commit, startedAt, durationMs } = run.report;
-  return { id, name, url, branch, commit, startedAt, durationMs, passed, failed, skipped };
+  const about = { id, name, url, branch, commit, startedAt, durationMs };
+  return { ...about, passed, failed, skipped, detailed: true };
 }
 
 /** What the visitor narrowed the list to. */

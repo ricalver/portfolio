@@ -1,13 +1,13 @@
 /**
  * Stands in for GitHub Actions on local servers and in tests: a run takes a few seconds and
- * replays the newest saved run's results. The page labels it as simulated.
+ * replays results from the newest full run of `main`. The page labels it as simulated.
  *
  * @packageDocumentation
  */
 
 import type { TestRunsBackend } from './backend';
-import { shownBranch, type FullRun } from './model';
-import { savedRuns } from './saved';
+import { testedBranch, type FullRun } from './model';
+import { savedLive, savedRun, savedRuns } from './saved';
 import type { Plan } from './selection';
 
 /** The steps a simulated run goes through, named as in `visitor-tests.yml`. */
@@ -16,9 +16,9 @@ const stepNames = ['Install packages', 'Build the site', 'Run the tests', 'Uploa
 /** How long each step takes. */
 export const simulatedStepMs = 1000;
 
-/** The newest saved run, cut down to what was picked. */
+/** The saved run, cut down to what was picked. */
 function replay(id: string, plan: Plan, startedAt: number): FullRun {
-  const { report } = savedRuns.runs[0]!;
+  const { report } = savedLive;
   const results: FullRun['report']['results'] = {};
   let durationMs = 0;
   for (const test of plan.tests) {
@@ -31,7 +31,7 @@ function replay(id: string, plan: Plan, startedAt: number): FullRun {
   return {
     id,
     name: 'Simulated run',
-    branch: shownBranch,
+    branch: testedBranch,
     report: {
       ...report,
       startedAt: new Date(startedAt).toISOString(),
@@ -48,7 +48,7 @@ export function simulatedBackend(): TestRunsBackend {
   const started = new Map<string, { plan: Plan; at: number }>();
   return {
     mode: 'simulated',
-    branch: shownBranch,
+    branch: testedBranch,
     waitSeconds: 10,
     list: () => Promise.resolve(savedRuns),
     start(plan) {
@@ -57,7 +57,7 @@ export function simulatedBackend(): TestRunsBackend {
       return Promise.resolve({ status: 'started', id });
     },
     progress(id) {
-      const saved = savedRuns.runs.find((run) => run.id === id);
+      const saved = savedRun(id);
       if (saved) return Promise.resolve({ status: 'done', steps: [], run: saved });
       const run = started.get(id);
       if (!run) return Promise.resolve(null);

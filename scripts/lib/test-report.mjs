@@ -17,10 +17,14 @@ function errorOf(details, testId) {
   return text.replace(/\u001b\[[\d;]*m/g, '').slice(0, 1500);
 }
 
-/** The test call that starts on each line of a spec file, with its doc comment. */
-function testBlocks(file, text) {
+/**
+ * Looks up a test's code in a spec file, doc comment included, by its line and title. A pull
+ * request's run tests a merge, so its lines can be off from the branch's own file; then the title
+ * alone finds the test.
+ */
+function codeFinder(file, text) {
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
-  const blocks = new Map();
+  const calls = [];
   (function visit(node) {
     if (ts.isExpressionStatement(node) && ts.isCallExpression(node.expression)) {
       const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
@@ -29,11 +33,22 @@ function testBlocks(file, text) {
       const indent = source.getLineAndCharacterOfPosition(start).character;
       const code = text.slice(start, node.getEnd()).split('\n');
       const dedent = new RegExp(`^ {0,${indent}}`);
-      blocks.set(line, code.map((row, i) => (i ? row.replace(dedent, '') : row)).join('\n'));
+      const [name] = node.expression.arguments;
+      calls.push({
+        line,
+        // Undefined for a title made in a loop.
+        title: name && ts.isStringLiteralLike(name) ? name.text : undefined,
+        code: code.map((row, i) => (i ? row.replace(dedent, '') : row)).join('\n'),
+      });
     }
     ts.forEachChild(node, visit);
   })(source);
-  return blocks;
+  return (line, title) => {
+    const onLine = calls.find((call) => call.line === line);
+    if (onLine && (onLine.title ?? title) === title) return onLine.code;
+    const named = calls.filter((call) => call.title === title);
+    return named.length === 1 ? named[0].code : '';
+  };
 }
 
 /**
@@ -55,7 +70,7 @@ export function testReport(htmls, { commit, readSpec }) {
     const read = (name) => JSON.parse(strFromU8(files[name]));
     const report = read('report.json');
     for (const { fileName, fileId, tests: inFile } of report.files) {
-      const code = testBlocks(fileName, readSpec(fileName));
+      const codeOfTest = codeFinder(fileName, readSpec(fileName));
       for (const test of inFile) {
         const { title, projectName: project, location } = test;
         const describe = test.path.join(' › ');
@@ -78,7 +93,7 @@ export function testReport(htmls, { commit, readSpec }) {
         const line = location.line;
         tests.set(id, { id, file: fileName, line, describe, title, projects: [project], tags });
         // Tests written in a loop share one block.
-        const block = code.get(line) ?? '';
+        const block = codeOfTest(line, title);
         const same = blocks.indexOf(block);
         codeOf[id] = same === -1 ? blocks.push(block) - 1 : same;
       }

@@ -1460,6 +1460,18 @@ a:hover {
   margin-bottom: var(--space-1);
 }
 
+.run-list {
+  grid-template-columns: repeat(auto-fill, minmax(min(17rem, 100%), 1fr));
+  align-items: start;
+  gap: var(--space-2);
+  /* Part of the next row shows, so it is clear that the list scrolls. */
+  max-height: 23rem;
+  overflow-y: auto;
+  margin-bottom: var(--space-3);
+  /* Room for focus rings, which the scrolling box would cut off. */
+  padding: 4px;
+}
+
 .run-option {
   display: flex;
   align-items: flex-start;

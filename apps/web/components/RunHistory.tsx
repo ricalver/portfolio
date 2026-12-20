@@ -33,9 +33,10 @@ export function RunHistory({ history }: { history: readonly HistoryEntry[] }) {
     <section className="run-card run-history" aria-labelledby="history-title">
       <h2 id="history-title">Run history</h2>
       <p className="run-note">
-        Every CI run that ran Playwright tests since the project started, on any branch, then any
-        runs you start above. Short bars are pull requests, which run only the smoke tests and the
-        specs they changed. Select a bar or a point to open its run on GitHub.
+        Every CI run that ran Playwright tests since the project started, on any branch, and every
+        run visitors started. Short bars are visitors&apos; picks and pull requests, which run only
+        the smoke tests and the specs they changed. Select a bar or a point to open its run on
+        GitHub.
       </p>
 
       <RunHistoryCharts history={history} />

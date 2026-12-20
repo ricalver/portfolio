@@ -6,13 +6,13 @@
 
 import { githubBackend } from './github';
 import {
-  shownBranch,
+  testedBranch,
   type FullRun,
   type HistoryEntry,
   type Runner,
   type RunProgress,
 } from './model';
-import { savedRuns } from './saved';
+import { savedRun, savedRuns } from './saved';
 import type { Plan } from './selection';
 import { simulatedBackend } from './simulated';
 
@@ -26,10 +26,10 @@ export type StartResult =
 /** A source of test runs. */
 export interface TestRunsBackend extends Runner {
   /**
-   * The newest full runs of `develop` with their reports, newest first, and the totals of every
-   * CI run, oldest first.
+   * The newest full run of a commit on `main`, whose tests visitors pick from, and the totals of
+   * every run, oldest first: CI's on any branch, and visitors'.
    */
-  list(): Promise<{ runs: FullRun[]; history: HistoryEntry[] }>;
+  list(): Promise<{ live: FullRun; history: HistoryEntry[] }>;
   /**
    * Starts a run.
    *
@@ -43,12 +43,12 @@ export interface TestRunsBackend extends Runner {
 /** Shows the saved runs and starts nothing. */
 const offBackend: TestRunsBackend = {
   mode: 'off',
-  branch: shownBranch,
+  branch: testedBranch,
   waitSeconds: 0,
   list: () => Promise.resolve(savedRuns),
   start: () => Promise.reject(new Error('Test runs are off: set TEST_RUNS_TOKEN.')),
   progress(id) {
-    const run = savedRuns.runs.find((saved) => saved.id === id);
+    const run = savedRun(id);
     return Promise.resolve(run ? { status: 'done', steps: [], run } : null);
   },
 };
@@ -57,8 +57,9 @@ const offBackend: TestRunsBackend = {
  * Picks the backend from the environment:
  *
  * - `TEST_RUNS=simulate`: simulated, whatever else is set, so tests never start a real job.
- * - `TEST_RUNS_TOKEN` set: real runs on GitHub Actions, of `develop` or the branch in
- *   `TEST_RUNS_REF`. Outside production the wait between runs is ten seconds.
+ * - `TEST_RUNS_TOKEN` set: real runs on GitHub Actions, of `main`. They use the workflow as it is on
+ *   `main`, or on the branch in `TEST_RUNS_REF`. Outside production the wait between runs is ten
+ *   seconds.
  * - Otherwise simulated outside production, and off in production, so the live site never
  *   passes a simulation off as a real run.
  *
@@ -71,7 +72,7 @@ export function backendFromEnv(env: NodeJS.ProcessEnv = process.env): TestRunsBa
     const ref = env.TEST_RUNS_REF?.trim();
     return githubBackend({
       token,
-      ...(ref ? { branch: ref } : {}),
+      ...(ref ? { workflowRef: ref } : {}),
       ...(env.NODE_ENV === 'production' ? {} : { waitSeconds: 10 }),
     });
   }

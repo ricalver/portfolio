@@ -39,7 +39,7 @@ const brokenTitle = 'a valid message is accepted and the form resets';
  * page's requests itself, with a full run's real results and that one changed.
  */
 async function finishWithFailure(page: Page) {
-  const latest = await page.request.get('/api/test-runs/50170296189');
+  const latest = await page.request.get('/api/test-runs/50167777328');
   const answer = (await latest.json()) as RunAnswer;
   answer.run.id = 'broken';
   const { tests, results } = answer.run.report;
@@ -56,6 +56,12 @@ async function finishWithFailure(page: Page) {
   await expect(page.getByRole('radio', { name: /Your run 1/ })).toBeChecked();
 }
 
+/** Picks a run of the whole suite on main. */
+async function pickFullRun(page: Page) {
+  await page.getByRole('radio', { name: /^Run 64 / }).click();
+  await expect(page.getByRole('link', { name: 'Run 64 on GitHub' })).toBeVisible();
+}
+
 test.describe('test run browser', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/tests');
@@ -63,20 +69,45 @@ test.describe('test run browser', () => {
 
   /**
    * Steps:
-   * 1. Check three runs are listed, all of develop, and the latest is picked and passed.
-   * 2. Check the per-project table has a row for each browser and the API project.
+   * 1. Check runs of other branches and of visitors are listed, and the first one that kept its
+   *    results is picked and shown.
+   * 2. Narrow the list to main and check only its runs are left.
+   * 3. Pick a full run and check the per-project table has a row for each browser and the API.
    */
-  test('opens on the latest run with its totals per project', async ({ page }) => {
-    const runs = page.getByRole('radiogroup', { name: 'Run', exact: true }).getByRole('radio');
-    await expect(runs).toHaveCount(3);
-    for (const run of await runs.all()) await expect(run).toHaveAccessibleName(/develop at/);
-    await expect(page.getByRole('radio', { name: /Run 68/ })).toBeChecked();
+  test('lists runs of every branch, and shows the one picked', async ({ page }) => {
+    const runs = page.getByRole('radiogroup', { name: /^Run/ }).getByRole('radio');
+    expect(await runs.count()).toBeGreaterThan(50);
+    for (const name of [/^Visitor run 10 /, /^Run 81 .*update\/voxeo-integrations/, /^Run 68 /]) {
+      await expect(runs.and(page.getByRole('radio', { name }))).toHaveCount(1);
+    }
+    await expect(runs.and(page.getByRole('radio', { checked: true }))).toHaveCount(1);
     await expect(page.getByText(/All \d+ passed$/)).toBeVisible();
 
+    await page.getByRole('combobox', { name: 'Branch' }).click();
+    await page.getByRole('option', { name: 'main', exact: true }).click();
+    await expect(runs.and(page.getByRole('radio', { name: /^Run 68 / }))).toHaveCount(0);
+    for (const run of await runs.all()) await expect(run).toHaveAccessibleName(/main at/);
+
+    await pickFullRun(page);
     const table = page.getByRole('table', { name: 'Results by browser project' });
     for (const project of ['Chromium', 'Firefox', 'WebKit', 'Pixel 7', 'iPhone 15', 'API']) {
       await expect(table.getByRole('rowheader', { name: project, exact: true })).toBeVisible();
     }
+  });
+
+  /**
+   * Steps:
+   * 1. Pick a pull request's run from before CI kept each test's result.
+   * 2. Check its totals show, with why there is no more and a link to the run on GitHub.
+   */
+  test('a run that kept only totals says so and links to GitHub', async ({ page }) => {
+    await page.getByRole('radio', { name: /^Run 81 / }).click();
+    await expect(page.getByText(/^21 passed, 0 failed, 0 skipped/)).toBeVisible();
+    await expect(page.getByText(/^This run kept only its totals/)).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Run 81 on GitHub' })).toHaveAttribute(
+      'href',
+      /\/actions\/runs\/50564821941$/,
+    );
   });
 
   /**
@@ -97,13 +128,14 @@ test.describe('test run browser', () => {
 
   /**
    * Steps:
-   * 1. Search for one test and check its code is not shown yet.
+   * 1. Pick a full run, search for one test and check its code is not shown yet.
    * 2. Click the test and check its Playwright code shows, steps comment included.
    * 3. Click it again and check the code is gone.
    */
   test('clicking a test shows its Playwright code', async ({ page }) => {
     const title = 'Copy link puts the site address on the clipboard';
     const code = page.getByRole('region', { name: `Code of ${title}` });
+    await pickFullRun(page);
     await page.getByRole('searchbox', { name: 'Search tests' }).fill('Copy link puts');
     await expect(code).toHaveCount(0);
 
@@ -169,10 +201,11 @@ test.describe('test run browser', () => {
 
   /**
    * Steps:
-   * 1. Check the list starts with 20 tests.
+   * 1. Pick a full run and check the list starts with 20 tests.
    * 2. Keep scrolling to its last test, and check it grows until every test is listed.
    */
   test('loads more tests while scrolling', async ({ page }) => {
+    await pickFullRun(page);
     await expect(testRows(page)).toHaveCount(20);
     await expect(async () => {
       await testRows(page).last().scrollIntoViewIfNeeded();
@@ -188,6 +221,7 @@ test.describe('test run browser', () => {
    * 2. Check the three tests with the run's eight skipped results are listed.
    */
   test('finds tests that only some browsers skipped', async ({ page }) => {
+    await pickFullRun(page);
     await page.getByRole('radio', { name: 'Skipped', exact: true }).click();
     await expect(page.getByText('3 tests match, with 8 skipped results.')).toBeVisible();
     await expect(testRows(page)).toHaveCount(3);
@@ -207,7 +241,7 @@ test.describe('run history', () => {
     const results = history.getByRole('application', { name: 'Results per run' });
     await expect(history.getByRole('application', { name: 'Total time per run' })).toBeVisible();
     await expect(results).toBeVisible();
-    await expect(history.getByRole('link', { name: /^#\d+/ }).last()).toBeVisible();
+    await expect(history.getByRole('link', { name: /^(#|V)\d+/ }).last()).toBeVisible();
 
     await results.focus();
     await page.keyboard.press('ArrowRight');
@@ -284,7 +318,7 @@ test.describe('starting a run', () => {
    * 1. In the Tests tree, untick the site folder, search for "share" and pick that file.
    * 2. In the Browsers menu, swap Chromium for Firefox and WebKit.
    * 3. Run, and check the run browser switches to "Your run 1" with those tests and browsers,
-   *    and the oldest run is dropped.
+   *    and the older runs are still listed.
    */
   test('runs the picked tests in the picked browsers and shows that run', async ({ page }) => {
     await page.getByRole('button', { name: /^Tests/ }).click();
@@ -314,7 +348,7 @@ test.describe('starting a run', () => {
     await waitForEnd(page);
 
     await expect(page.getByRole('radio', { name: /Your run 1/ })).toBeChecked();
-    await expect(page.getByRole('radio', { name: /Run 57/ })).toHaveCount(0);
+    await expect(page.getByRole('radio', { name: /^Run 57 / })).toHaveCount(1);
     // The clipboard test only runs in Chromium, so two of the six results are skipped.
     await expect(page.getByText(/All 4 passed$/)).toBeVisible();
     await expect(testRows(page)).toHaveCount(3);

@@ -58,7 +58,7 @@ function RunTick({
   const label = (
     <text x={x} y={y} textAnchor="middle" fill="var(--muted)">
       <tspan x={x} dy="0.7em" className={run.url && linked ? 'underline' : ''}>
-        {`${run.name.replace('Your run', 'You').replace('Run ', '#')} `}
+        {`${run.name.replace('Your run', 'You').replace('Visitor run ', 'V').replace('Run ', '#')} `}
       </tspan>
       <tspan x={x} dy="1.3em">
         {formatDay(run.startedAt)}

@@ -12,7 +12,7 @@ import { dailyRunCap, githubBackend, testList } from './github';
 import { savedRuns } from './saved';
 import { planRun, starterSelection } from './selection';
 
-const latest = savedRuns.runs[0]!;
+const latest = savedRuns.live;
 const plan = planRun(latest, starterSelection(latest));
 const runUrl = 'https://github.com/ricalver/portfolio/actions/runs/900';
 
@@ -24,17 +24,23 @@ interface FakeGitHub {
   ci: { id: number; run_number: number; event: string; head_branch: string; fork?: boolean }[];
   /** Ids of runs that uploaded a report. */
   reports: number[];
+  /** Finished visitor runs. */
+  visits: { id: number; run_number: number }[];
+  /** Commits on `main`, besides the saved ones. */
+  released: string[];
   /** The visitor run's status, once started. */
   status: string;
   steps: { name: string; status: string; conclusion: string | null }[];
   down: boolean;
 }
 
-function setUp(changes: Partial<FakeGitHub> = {}, options: { branch?: string } = {}) {
+function setUp(changes: Partial<FakeGitHub> = {}, options: { workflowRef?: string } = {}) {
   const github: FakeGitHub = {
     today: [],
     ci: [],
     reports: [],
+    visits: [],
+    released: [],
     status: 'queued',
     steps: [],
     down: false,
@@ -43,6 +49,21 @@ function setUp(changes: Partial<FakeGitHub> = {}, options: { branch?: string } =
   const calls: { method: string; path: string; body: unknown; auth: string | null }[] = [];
   const answer = (path: string, search: URLSearchParams): unknown => {
     if (path.endsWith('/dispatches')) return { workflow_run_id: 900, html_url: runUrl };
+    const compared = /compare\/(\w+)\.\.\.main$/.exec(path);
+    if (compared) {
+      return { status: github.released.includes(compared[1]!) ? 'ahead' : 'diverged' };
+    }
+    if (path.includes('/workflows/visitor-tests.yml/runs') && search.get('status')) {
+      return {
+        total_count: github.visits.length,
+        workflow_runs: github.visits.map((run) => ({
+          ...run,
+          html_url: `${runUrl}${run.id}`,
+          head_branch: 'feature/x',
+          head_repository: { full_name: 'ricalver/portfolio' },
+        })),
+      };
+    }
     if (path.includes('/workflows/visitor-tests.yml/runs')) {
       return { total_count: github.today.length, workflow_runs: github.today };
     }
@@ -64,7 +85,7 @@ function setUp(changes: Partial<FakeGitHub> = {}, options: { branch?: string } =
       return { artifacts: found ? [{ id, expired: false, size_in_bytes: 1000 }] : [] };
     }
     if (path.endsWith('/jobs')) return { jobs: [{ steps: github.steps }] };
-    return { status: github.status };
+    return { status: github.status, run_number: 12, head_branch: 'feature/x' };
   };
   const backend = githubBackend({
     token: 'test-token',
@@ -82,7 +103,13 @@ function setUp(changes: Partial<FakeGitHub> = {}, options: { branch?: string } =
         const id = Number(/artifacts\/(\d+)/.exec(pathname)?.[1]);
         // Later ids are later runs.
         const startedAt = new Date(Date.UTC(2027, 0, 1) + id * 1000).toISOString();
-        const json = JSON.stringify({ ...latest.report, startedAt });
+        const visit = github.visits.some((run) => run.id === id);
+        const json = JSON.stringify({
+          ...latest.report,
+          ...(visit ? { branch: 'main', projects: ['chromium'] } : {}),
+          commit: `c${id}`,
+          startedAt,
+        });
         const zip = zipSync({ 'test-results.json': strToU8(json) });
         return Promise.resolve(
           new Response(zip.slice().buffer, { headers: { 'content-type': 'application/zip' } }),
@@ -104,7 +131,7 @@ describe('GitHub Actions backend', () => {
     vi.restoreAllMocks();
   });
 
-  it('starts the visitor workflow on develop with the picked tests', async () => {
+  it('starts the visitor workflow on main with the picked tests', async () => {
     const { backend, calls } = setUp();
     expect(await backend.start(plan)).toEqual({ status: 'started', id: '900', url: runUrl });
     const dispatch = calls.find((call) => call.method === 'POST');
@@ -113,17 +140,17 @@ describe('GitHub Actions backend', () => {
     );
     expect(dispatch?.auth).toContain('test-token');
     expect(dispatch?.body).toEqual({
-      ref: 'develop',
+      ref: 'main',
       inputs: { tests: testList(plan), projects: 'chromium' },
       return_run_details: true,
     });
   });
 
-  it('can test another branch, for trying changes on a local server', async () => {
-    const { backend, calls } = setUp({}, { branch: 'feature/x' });
+  it('can use the workflow of another branch, but still says it tests main', async () => {
+    const { backend, calls } = setUp({}, { workflowRef: 'feature/x' });
     await backend.start(plan);
     expect(calls.find((call) => call.method === 'POST')?.body).toMatchObject({ ref: 'feature/x' });
-    expect(backend.branch).toBe('feature/x');
+    expect(backend.branch).toBe('main');
   });
 
   it('lists tests the way Playwright does, one per line', () => {
@@ -188,6 +215,12 @@ describe('GitHub Actions backend', () => {
     const done = await backend.progress('900');
     expect(done).toMatchObject({ status: 'done', run: { id: '900', url: runUrl } });
     expect(done?.run?.report.tests).toEqual(latest.report.tests);
+    // Listed for every visitor from now on, without waiting for the next look at GitHub.
+    expect((await backend.list()).history.at(-1)).toMatchObject({
+      id: '900',
+      name: 'Visitor run 12',
+      detailed: true,
+    });
   });
 
   it('says so when a run ends with no report', async () => {
@@ -212,25 +245,54 @@ describe('GitHub Actions backend', () => {
     expect(calls).toEqual([]);
   });
 
-  it('lists newer runs of develop, charts those of every branch, and skips forks', async () => {
+  it('lists newer runs of every branch and of visitors, and skips forks', async () => {
     const { backend, calls } = setUp({
       ci: [
         { id: 34, run_number: 104, event: 'pull_request', head_branch: 'develop', fork: true },
         { id: 33, run_number: 103, event: 'workflow_dispatch', head_branch: 'develop' },
         { id: 32, run_number: 102, event: 'pull_request', head_branch: 'feature/x' },
         { id: 31, run_number: 101, event: 'push', head_branch: 'develop' },
-        { id: 30, run_number: 100, event: 'workflow_dispatch', head_branch: 'develop' },
       ],
-      reports: [30, 32, 33, 34],
+      visits: [{ id: 40, run_number: 7 }],
+      reports: [32, 33, 34, 40],
     });
-    const { runs, history } = await backend.list();
-    expect(runs.map(({ name }) => name)).toEqual(['Run 103', 'Run 100', latest.name]);
-    expect(history.slice(-3).map(({ name }) => name)).toEqual(['Run 100', 'Run 102', 'Run 103']);
+    const { history } = await backend.list();
     expect(history).toHaveLength(savedRuns.history.length + 3);
+    expect(history.slice(-3).map(({ name, branch }) => `${name}: ${branch}`)).toEqual([
+      'Run 102: feature/x',
+      'Run 103: develop',
+      // GitHub lists it under the workflow's branch; its report says what it tested.
+      'Visitor run 7: main',
+    ]);
 
     const asked = calls.length;
     await backend.list();
     expect(calls).toHaveLength(asked);
+    expect(await backend.progress('32')).toMatchObject({
+      status: 'done',
+      run: { name: 'Run 102', report: { commit: 'c32' } },
+    });
+    expect(await backend.progress('31')).toBeNull();
+    expect(await backend.progress('34')).toBeNull();
+  });
+
+  it('offers the tests of the newest full run that is on main', async () => {
+    const ci = [35, 34, 33].map((id) => ({
+      ...{ id, run_number: id, event: 'workflow_dispatch', head_branch: 'develop' },
+    }));
+    const visits = [{ id: 40, run_number: 7 }];
+    const { backend } = setUp({
+      ...{ ci, visits, reports: [33, 34, 35, 40] },
+      // 35 is not released yet, and 40 ran only a visitor's picks.
+      released: ['c33', 'c34', 'c40'],
+    });
+    expect((await backend.list()).live).toMatchObject({ id: '34', report: { commit: 'c34' } });
+  });
+
+  it('keeps the saved tests when nothing newer is released', async () => {
+    const ci = [{ id: 33, run_number: 33, event: 'workflow_dispatch', head_branch: 'develop' }];
+    const { backend } = setUp({ ci, reports: [33] });
+    expect((await backend.list()).live).toEqual(latest);
   });
 
   it('shows the saved runs when GitHub does not answer', async () => {
@@ -251,12 +313,12 @@ describe('backendFromEnv', () => {
     expect(backendFromEnv(env).mode).toBe(mode);
   });
 
-  it('waits ten seconds between local runs, and tests the branch in TEST_RUNS_REF', () => {
+  it('waits ten seconds between local runs, and always tests main', () => {
     const env = { TEST_RUNS_TOKEN: 'x', TEST_RUNS_REF: 'feature/x' };
     const local = backendFromEnv({ ...env, NODE_ENV: 'development' });
-    expect(local).toMatchObject({ mode: 'github', branch: 'feature/x', waitSeconds: 10 });
+    expect(local).toMatchObject({ mode: 'github', branch: 'main', waitSeconds: 10 });
     const live = backendFromEnv({ TEST_RUNS_TOKEN: 'x', NODE_ENV: 'production' });
-    expect(live).toMatchObject({ branch: 'develop', waitSeconds: 600 });
+    expect(live).toMatchObject({ branch: 'main', waitSeconds: 600 });
   });
 
   it('starts nothing when off, but still shows the saved runs and their code', async () => {
