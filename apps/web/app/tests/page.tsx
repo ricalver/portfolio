@@ -1,21 +1,21 @@
 /**
- * Route `/tests`: this site's Playwright runs, and a demo of running the smoke tests.
+ * Route `/tests`: this site's Playwright runs, and a demo of running them.
  *
  * @packageDocumentation
  */
 
 import type { Metadata } from 'next';
-import { SmokeRunDemo } from '@/components/SmokeRunDemo';
-import { TestRunBrowser } from '@/components/TestRunBrowser';
+import { TestLab } from '@/components/TestLab';
 import { sampleRuns } from '@/lib/test-runs/sample';
 
 /** Page title and description for search results and link previews. */
 export const metadata: Metadata = {
   title: 'Test runs',
-  description: 'Browse the Playwright runs behind this site, and watch the smoke tests run.',
+  description:
+    'Browse the Playwright runs behind this site, read the code of each test, and try a run.',
 };
 
-/** The test runs page: an intro, the smoke test demo and the run browser. */
+/** The test runs page: an intro, then the demo runner and the run browser. */
 export default function TestsPage() {
   return (
     <div className="shell page tests-page">
@@ -23,12 +23,11 @@ export default function TestsPage() {
         <h1>Test runs</h1>
         <p className="lede">
           Before each release, this site has to pass {sampleRuns.tests.length} Playwright tests in
-          three browsers, on two emulated phones and against its API. Watch the smoke tests run, or
-          open a CI run and see what each test checked.
+          three browsers, on two emulated phones and against its API. Pick some and run them, or
+          open a CI run and read the code behind each result.
         </p>
       </header>
-      <SmokeRunDemo file={sampleRuns} />
-      <TestRunBrowser file={sampleRuns} />
+      <TestLab file={sampleRuns} />
     </div>
   );
 }

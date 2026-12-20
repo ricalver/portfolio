@@ -3,8 +3,8 @@
  * the test run browser uses to count, filter and format results.
  *
  * @remarks
- * Prototype: the runs come from `sample-runs.json`, built from the suite's real test list with
- * made-up timings. The real version would have CI turn each run's Playwright JSON report into
+ * Prototype: the runs come from `sample-runs.json`, which `scripts/sample-test-runs.mjs` builds
+ * from the suite's real test list with made-up timings. The real version would have CI turn each run's Playwright JSON report into
  * this shape and publish it next to the HTML report and traces.
  *
  * @packageDocumentation
@@ -37,6 +37,8 @@ export const testSchema = z.object({
 /** One CI run and its results, keyed by test id, then project. */
 export const runSchema = z.object({
   id: z.string(),
+  /** Shown instead of "Run" and the id, for runs a visitor started. */
+  name: z.string().optional(),
   branch: z.string(),
   commit: z.string(),
   message: z.string(),
@@ -98,6 +100,11 @@ export const projectLabels: Record<string, string> = {
 /** The label for a project, falling back to its name. */
 export function projectLabel(project: string): string {
   return projectLabels[project] ?? project;
+}
+
+/** What a run is called on the page. */
+export function runName(run: TestRun): string {
+  return run.name ?? `Run ${run.id}`;
 }
 
 /** Every result of `test` in `run`, in the order the test lists its projects. */

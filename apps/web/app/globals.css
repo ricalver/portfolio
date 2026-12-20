@@ -1560,24 +1560,7 @@ a:hover {
   color: var(--muted);
 }
 
-/* Test runs */
-
-/* Hidden from sight, still read by screen readers. */
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  padding: 0;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-  border: 0;
-}
-
-.tabular {
-  font-variant-numeric: tabular-nums;
-}
+/* Test runs. Layout and controls use Tailwind and shadcn/ui; the rest is here. */
 
 /* Panels and run choices take the box colors, like the company boxes on the home page. */
 .run-card,
@@ -1599,91 +1582,43 @@ a:hover {
   padding: var(--card-pad);
 }
 
-/* Filled buttons knock their text out of the box color, the color --signal is worked out against. */
-.run-card .button-primary,
-.run-card .button-primary:hover {
-  color: var(--card);
-}
-
 .run-card h2 {
   font-size: var(--step-1);
   margin-bottom: var(--space-1);
 }
 
-.demo-badge {
-  display: inline-block;
-  margin-right: 0.35rem;
-  padding: 0.05rem 0.5rem;
-  border: 1.5px dashed var(--provisional);
-  border-radius: 999px;
-  color: var(--ink);
-  font-size: var(--step--1);
-  font-weight: 700;
+.run-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  padding: var(--space-2);
+  cursor: pointer;
 }
 
-.smoke-note {
+.run-option:has([data-state='checked']) {
+  border-color: var(--signal);
+  box-shadow: inset 0 0 0 1px var(--signal);
+}
+
+.run-browser {
+  margin-top: var(--space-5);
+}
+
+.run-browser h3 {
+  margin: 0;
+}
+
+.run-note {
   max-width: var(--measure);
   color: var(--muted);
   font-size: var(--step--1);
 }
 
-.smoke-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-2) var(--space-3);
+.demo-badge {
+  border: 1.5px dashed var(--provisional);
 }
 
-.smoke-actions {
-  display: grid;
-  justify-items: end;
-  gap: 0.35rem;
-}
-
-.smoke-cooldown {
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--step--1);
-}
-
-.smoke-progress {
-  display: grid;
-  gap: 0.35rem;
-  margin-top: var(--space-2);
-  font-size: var(--step--1);
-  font-weight: 650;
-}
-
-/* Drawn like the bars in the results table. The fill needs a rule per engine. */
-.smoke-progress progress {
-  appearance: none;
-  width: 100%;
-  height: 0.5rem;
-  overflow: hidden;
-  border: 0;
-  border-radius: 999px;
-  background: var(--rule);
-}
-
-.smoke-progress progress::-webkit-progress-bar {
-  background: var(--rule);
-}
-
-.smoke-progress progress::-webkit-progress-value {
-  background: var(--signal);
-}
-
-.smoke-progress progress::-moz-progress-bar {
-  background: var(--signal);
-}
-
-.smoke-status {
-  margin: var(--space-1) 0 0;
-  font-weight: 650;
-}
-
-.smoke-log {
+.run-log {
   max-height: 16rem;
   overflow-y: auto;
   margin: var(--space-2) 0 0;
@@ -1696,82 +1631,13 @@ a:hover {
   line-height: 1.6;
 }
 
-.smoke-log li {
+.run-log .log-test {
   display: grid;
   grid-template-columns: 1.25rem minmax(0, 1fr) auto;
   gap: 0.5rem;
 }
 
-.smoke-log .log-phase {
-  grid-template-columns: minmax(0, 1fr);
-  color: var(--muted);
-}
-
-.log-mark {
-  color: var(--signal);
-  font-weight: 700;
-}
-
-.log-time {
-  color: var(--muted);
-}
-
-.run-browser {
-  margin-top: var(--space-5);
-}
-
-.run-picker {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
-  gap: var(--space-2);
-  margin: 0 0 var(--space-3);
-  padding: 0;
-  border: 0;
-}
-
-.run-picker legend,
-.status-filter legend {
-  margin-bottom: 0.35rem;
-  padding: 0;
-  font-weight: 650;
-}
-
-.run-option {
-  position: relative;
-  display: flex;
-  align-items: flex-start;
-  gap: 0.6rem;
-  padding: var(--space-2);
-  cursor: pointer;
-}
-
-.run-option:has(input:checked) {
-  border-color: var(--signal);
-  box-shadow: inset 0 0 0 1px var(--signal);
-}
-
-.run-option input {
-  margin-top: 0.3rem;
-  accent-color: var(--signal);
-}
-
-.run-option-body {
-  display: grid;
-  flex: 1;
-  min-width: 0;
-  gap: 0.15rem;
-  font-size: var(--step--1);
-}
-
-.run-option-head {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--space-2);
-  font-size: var(--step-0);
-  font-weight: 700;
-}
-
-.run-option-date {
+.run-log .log-phase {
   color: var(--muted);
 }
 
@@ -1780,10 +1646,6 @@ a:hover {
   align-items: center;
   gap: 0.3rem;
   font-weight: 650;
-}
-
-.result-mark {
-  font-weight: 800;
 }
 
 .result-passed {
@@ -1798,273 +1660,56 @@ a:hover {
   color: var(--muted);
 }
 
-.run-summary-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-1) var(--space-3);
-  margin-bottom: var(--space-2);
-}
-
 .run-verdict {
   margin: 0;
   font-size: var(--step-2);
   font-weight: 800;
 }
 
-.run-verdict .result-mark {
-  margin-right: 0.4rem;
-}
-
-.run-meta {
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--step--1);
-}
-
-.project-table,
-.result-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: var(--step--1);
-}
-
-.project-table caption {
-  margin-bottom: 0.35rem;
-  text-align: left;
-  font-weight: 650;
-}
-
-.project-table th,
-.project-table td,
-.result-table th,
-.result-table td {
-  padding: 0.4rem 0.6rem 0.4rem 0;
-  border-top: 1px solid var(--rule);
-  text-align: left;
-}
-
-.project-table thead th,
-.result-table thead th {
-  border-top: 0;
-  color: var(--muted);
-  font-weight: 600;
-}
-
-.num {
-  text-align: right !important;
-}
-
-.has-failures {
-  color: var(--danger);
-  font-weight: 750;
-}
-
-.project-table .bar-cell {
-  width: 40%;
-  padding-left: var(--space-2);
-}
-
-.bar {
-  display: flex;
-  height: 0.5rem;
-  overflow: hidden;
-  border-radius: 999px;
-  background: var(--rule);
-}
-
-.bar-passed {
-  background: var(--signal);
-}
-
-.bar-failed {
-  background: var(--danger);
-}
-
-.test-filters {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: var(--space-2) var(--space-3);
-  margin-top: var(--space-4);
-}
-
-.status-filter {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.status-filter legend {
-  width: 100%;
-}
-
-.status-filter label {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  min-height: 44px;
-  padding: 0 0.8rem;
-  border: 1.5px solid var(--rule);
-  border-radius: 999px;
-  background: var(--surface);
-  cursor: pointer;
-  font-weight: 600;
-}
-
-.status-filter label:has(input:checked) {
-  border-color: var(--signal);
-  color: var(--signal-strong);
-}
-
-.status-filter input {
-  accent-color: var(--signal);
-}
-
-.test-filters select,
-.test-filters input[type='search'] {
-  min-height: 44px;
-  padding: 0.4rem 0.7rem;
-  border: 1.5px solid var(--rule);
-  border-radius: var(--radius);
-  background: var(--surface);
-  color: var(--ink);
-  font: inherit;
-}
-
-.test-filters input[type='search'] {
-  min-width: min(18rem, 100%);
-}
-
-.test-count {
-  margin: var(--space-2) 0 var(--space-1);
-  color: var(--muted);
-  font-size: var(--step--1);
-}
-
-.test-list {
-  margin: 0 0 var(--space-2);
-  padding: 0;
-  list-style: none;
-  border-top: 1px solid var(--rule);
-}
-
-.test-row {
-  border-bottom: 1px solid var(--rule);
-}
-
-.test-row summary {
-  display: grid;
-  grid-template-columns: 1.5rem minmax(0, 1fr) auto;
-  align-items: start;
-  gap: 0.6rem;
-  padding: 0.7rem 0.25rem;
-  cursor: pointer;
-  list-style: none;
-}
-
-.test-row summary::-webkit-details-marker {
-  display: none;
-}
-
-.test-row summary:hover {
-  background: color-mix(in srgb, var(--signal) 6%, transparent);
-}
-
-.test-name {
-  display: grid;
-  gap: 0.1rem;
-}
-
-.test-title {
-  font-weight: 600;
-}
-
-.test-where {
-  color: var(--muted);
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
-  overflow-wrap: anywhere;
-}
-
-.test-chips {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 0.25rem;
-  max-width: 22rem;
-}
-
-.chip {
-  padding: 0.05rem 0.45rem;
-  border: 1px solid var(--rule);
-  border-radius: 999px;
-  font-size: 0.75rem;
-  white-space: nowrap;
-}
-
-.chip-failed {
-  border-color: var(--danger);
-  color: var(--danger);
-  font-weight: 700;
-}
-
-.test-row details > :not(summary) {
-  margin: 0 0.25rem var(--space-2) 2.1rem;
-}
-
-.result-table {
-  max-width: 28rem;
-}
-
-.failure h4 {
-  margin: var(--space-2) 0 0.35rem;
-  font-size: var(--step-0);
-}
-
-.failure pre {
+.failure,
+.test-code {
   margin: 0;
   padding: var(--space-2);
-  overflow-x: auto;
-  border-left: 3px solid var(--danger);
   border-radius: var(--radius);
-  background: color-mix(in srgb, var(--danger) 8%, transparent);
   font-family: var(--font-mono);
   font-size: 0.8125rem;
+  line-height: 1.6;
+}
+
+.failure {
+  border-left: 3px solid var(--danger);
+  background: color-mix(in srgb, var(--danger) 8%, transparent);
   white-space: pre-wrap;
 }
 
-.failure-artifacts {
-  margin: 0.5rem 0 0;
-  color: var(--muted);
-  font-size: var(--step--1);
+.test-code {
+  max-height: 32rem;
+  overflow: auto;
+  border: 1px solid var(--rule);
+  background: var(--surface);
+  color: var(--ink);
 }
 
-.test-empty {
-  padding: var(--space-3) 0;
+/* Syntax colors from the palette, so they follow the theme and keep its contrast. */
+.test-code .comment {
   color: var(--muted);
 }
 
-@media (max-width: 48rem) {
-  .smoke-actions {
-    justify-items: start;
-  }
+.test-code .keyword,
+.test-code .boolean,
+.test-code .number {
+  color: var(--provisional);
+}
 
-  .test-row summary {
-    grid-template-columns: 1.5rem minmax(0, 1fr);
-  }
+.test-code .function {
+  color: var(--signal-strong);
+  font-weight: 650;
+}
 
-  .test-chips {
-    grid-column: 2;
-    justify-content: flex-start;
-  }
-
-  .project-table .bar-cell {
-    display: none;
-  }
+.test-code .string,
+.test-code .template-string,
+.test-code .regex {
+  color: var(--signal);
 }
 
 /* Small screens */
