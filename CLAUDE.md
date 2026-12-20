@@ -43,8 +43,17 @@ On the owner's laptop, run Playwright with few workers (`--workers=2`): a full p
 - **TypeScript:** strict, including `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes`. `@/` maps to `apps/web/`. Every export has TSDoc; `pnpm docs:api` fails on gaps.
 - **Formatting:** Prettier (100 cols, single quotes), Ruff for Python, LF line endings only.
 - **Tests:** never skip, delete or weaken a failing test. Every bug fix gets a test that fails first. Playwright uses role locators, no fixed sleeps, tags `@smoke` and `@sip`.
+- **Libraries over homemade code:** build UI from shadcn/ui (`apps/web/components/ui/`, add more with `pnpm dlx shadcn@latest add <name>` in `apps/web`) wherever a component fits. For anything else, reach for a popular, maintained library before writing your own, and name it to the owner when you propose it. Hand-written code needs a reason.
 - **Decisions:** hosting, deploy, security boundary or tooling changes need an ADR in `docs/adr/`.
 - **Boundaries:** no AWS or other external service changes without the owner's go-ahead. No `.env` or secrets in commits. Asterisk is never exposed to the internet.
+
+## BugHunter
+
+The `claude-bughunter` plugin (elementalsouls/Claude-BugHunter) is enabled for this project, and its skills load by topic. Keep it switched off in practice:
+
+- Don't run its commands or follow its `hunt-*`, recon or red-team skills unless the owner asks for a bug hunt in their own words, or `/release` reaches its BugHunter step. Everyday security work (the `tests/security/` suite, `security-reviewer`) doesn't use it.
+- Start it only through `/bug-hunt`, which sets the scope (`.claude/bughunter/scope.md`: the local production build only), the report format and the fix rules.
+- Findings go to the owner privately (git-ignored `findings/`), never into commits, PRs, issues or comments: the repo is public. The owner picks which to fix; each picked fix gets a `bugfix/*` PR with a regression test that fails first.
 
 ## Save tokens
 
@@ -57,5 +66,7 @@ On the owner's laptop, run Playwright with few workers (`--workers=2`): a full p
 
 - `/review-ui`: changed UI files against `ui-essentials` and AGENTS.md.
 - `/design-review`: occasional full review against the complete guidelines.
+- `/bug-hunt`: BugHunter pass on the local build, only on the owner's request or from `/release`.
+- `/release`: full suite on `develop`, BugHunter pass, then the release branch and PR.
 - `/new-e2e-test`, `/new-sip-scenario`: scaffold tests in the house style. `/release-notes`: notes from merged PRs.
 - Agents: `qa-reviewer` (missing tests, flaky patterns), `security-reviewer` (threat model).

@@ -144,22 +144,40 @@ const notConfigured: Delivery = {
   },
 };
 
+/** How the server sends mail, as read from the environment. */
+export type MailMode = { kind: 'ses'; config: SesConfig } | { kind: 'drop' } | { kind: 'unset' };
+
 /**
- * Picks the delivery from the environment:
+ * Reads how mail is sent from the environment. Shared by contact delivery and the 404 page's
+ * broken-link report, so both follow the same rules:
  *
  * - `CONTACT_TO` and `CONTACT_FROM` both set: email through SES (region from `AWS_REGION`).
- * - Otherwise, `CONTACT_DELIVERY=drop` or any non-production run: drop the message.
- * - Otherwise (production with no inbox): fail every send, so a misconfigured server never
- *   thanks a visitor for a message nobody receives.
+ * - Otherwise, `CONTACT_DELIVERY=drop` or any non-production run: drop the mail.
+ * - Otherwise (production with no inbox): unset, so every send fails rather than vanish.
+ *
+ * @param env - The environment to read; the process environment by default.
+ * @returns The mail mode.
+ */
+export function mailModeFromEnv(env: NodeJS.ProcessEnv = process.env): MailMode {
+  const to = env.CONTACT_TO?.trim();
+  const from = env.CONTACT_FROM?.trim();
+  if (to && from) return { kind: 'ses', config: { to, from } };
+  if (env.CONTACT_DELIVERY === 'drop' || env.NODE_ENV !== 'production') return { kind: 'drop' };
+  return { kind: 'unset' };
+}
+
+/**
+ * Picks the delivery from the environment with {@link mailModeFromEnv}: SES, drop, or (in
+ * production with no inbox) fail every send, so a misconfigured server never thanks a visitor
+ * for a message nobody receives.
  *
  * @param env - The environment to read; the process environment by default.
  * @returns The delivery to use.
  */
 export function deliveryFromEnv(env: NodeJS.ProcessEnv = process.env): Delivery {
-  const to = env.CONTACT_TO?.trim();
-  const from = env.CONTACT_FROM?.trim();
-  if (to && from) return sesDelivery({ to, from });
-  if (env.CONTACT_DELIVERY === 'drop' || env.NODE_ENV !== 'production') return dropDelivery;
+  const mode = mailModeFromEnv(env);
+  if (mode.kind === 'ses') return sesDelivery(mode.config);
+  if (mode.kind === 'drop') return dropDelivery;
   return notConfigured;
 }
 

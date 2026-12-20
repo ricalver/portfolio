@@ -49,7 +49,7 @@ export const projects: readonly Project[] = [
     name: 'Autobot CDN Test Driver',
     status: 'Past work',
     context: 'StackPath, 2019 to 2023',
-    body: 'Ruby and RSpec framework behind the 10k+ test CDN suite. It pushes edge configs only when they drift and runs mock origins that return chosen cache headers, compression and redirects. It drives HTTP/1.1, HTTP/2 and WebSocket traffic across 25 suites covering caching, origin pull and shielding, purge, URL signing and edge scripting. Results report to TestRail.',
+    body: 'Ruby and RSpec framework behind the CDN suite of 10,000+ tests. It pushes edge configs only when they drift and runs mock origins that return chosen cache headers, compression and redirects. It drives HTTP/1.1, HTTP/2 and WebSocket traffic across 25 suites covering caching, origin pull and shielding, purge, URL signing and edge scripting. Results report to TestRail.',
   },
   {
     id: 'webex-load-test',

@@ -6,13 +6,14 @@
 
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { BrokenLinkReport } from '@/components/BrokenLinkReport';
 
 /** Title for the 404 page. */
 export const metadata: Metadata = {
   title: 'Page not found',
 };
 
-/** Shown for any unknown address, with a way back home and a way to report the link. */
+/** Shown for any unknown address, with a way back home and a one-click report of the broken link. */
 export default function NotFound() {
   return (
     <div className="shell page">
@@ -24,9 +25,7 @@ export default function NotFound() {
         <Link href="/" className="button button-primary">
           Go to the home page
         </Link>
-        <Link href="/contact" className="text-link">
-          Tell me about a broken link
-        </Link>
+        <BrokenLinkReport />
       </p>
     </div>
   );
