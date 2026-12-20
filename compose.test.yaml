@@ -1,0 +1,22 @@
+# Test settings for the voice stack: known SIP passwords and a SIPp container on the private
+# network. Never used in production.
+#
+#   docker compose -f compose.yaml -f compose.test.yaml up -d --build --wait asterisk
+#   pnpm py:test:sip
+services:
+  asterisk:
+    environment:
+      SIP_BROWSER_PASSWORD: browser-test-password
+      SIP_TESTER_PASSWORD: tester-test-password
+
+  # Runs one SIPp scenario and exits; tests/sip starts it with `docker compose run`.
+  sipp:
+    build: tests/sip/sipp
+    profiles: [test]
+    networks:
+      private:
+        ipv4_address: 172.31.250.20
+    volumes:
+      - ./tests/sip/scenarios:/scenarios:ro
+    security_opt:
+      - no-new-privileges:true

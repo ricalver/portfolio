@@ -21,7 +21,8 @@ testpaths = ["tests"]
 markers = [
     "sip: needs the compose voice stack running",
 ]
-addopts = "-ra --strict-markers"
+# Calls need the voice stack, so plain pytest skips them; `pytest -m sip` runs only them.
+addopts = "-ra --strict-markers -m 'not sip'"
 
 [tool.ruff]
 line-length = 100
