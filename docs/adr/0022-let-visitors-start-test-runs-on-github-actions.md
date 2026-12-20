@@ -1,0 +1,34 @@
+# 0022. Let visitors start test runs on GitHub Actions
+
+- Status: proposed
+- Date: 2026-12-20
+- Builds on: [0017](0017-run-the-full-suite-once-per-release.md)
+
+## Context
+
+The `/tests` page shows this site's Playwright runs. The owner wants visitors to start real runs from it, in this repository, with the site's server starting them. That puts a credential on a public server and lets strangers use the account's CI runners.
+
+## Decision
+
+- **A workflow of its own**, `visitor-tests.yml`, started by `workflow_dispatch` on `develop`. It builds the site on the runner and tests that copy, never the live site. It has no secrets, a read-only token, and a 15 minute limit. Contact mail is dropped and test runs inside the run are simulated, as in every suite.
+- **The server starts it**, through `POST /api/test-runs`. The browser sends test ids and browser names; the server looks them up in the newest full CI run and builds the job's input from that, so no visitor text reaches GitHub. The same request checks apply as on the contact endpoint. API tests always run in the API project, without a browser to pick.
+- **A fine-grained token**, limited to this repository and "Actions: read and write", created by the owner and kept in Parameter Store as `test-runs-token`. Without it the page still shows saved runs and starts none.
+- **Limits:** one visitor run at a time, one per visitor every 10 minutes, 20 per UTC day. The first and last are checked against GitHub's own list, so a restart does not reset them.
+- **Results come back as data.** Full `develop` runs and visitor runs upload a small `test-results` artifact with only the fields the page shows. The HTML report is not used directly because it holds commit authors' email addresses. The server reads the artifact and caches it.
+- **Saved runs in the repo** (`saved-runs.json`) cover runs from before this and any time GitHub does not answer.
+- **Simulated elsewhere.** Local servers and the Playwright suites replay a saved run and say so on the page. Production never simulates.
+- Libraries: `@octokit/rest` (GitHub's client), `rate-limiter-flexible` (the per-visitor wait), `swr` (polling), `fflate` (unzipping).
+
+## Consequences
+
+- GitHub only starts a workflow that exists on the default branch, so visitor runs begin working with the release that brings `visitor-tests.yml` to `main`.
+- "Actions: write" also allows canceling, rerunning and deleting runs, deleting artifacts and caches, and starting any other workflow with a manual trigger, including `deploy.yml` (the `production` environment's branch rule limits what that can deploy). Someone who took over the web container could do those, but could not change code, read secrets or approve anything. Revoking the token stops it.
+- Runs are free in a public repository but share the account's job limit, so a visitor's run can delay CI by one job.
+- The page, a few times a minute at most, depends on GitHub's API and shows what it has when that fails.
+
+## Alternatives considered
+
+- Only the owner starts runs, visitors browse: no token and nothing to abuse, but less to try.
+- A separate repository for visitor runs: would keep the token away from this one. The owner chose this repository.
+- A GitHub App: short-lived tokens, but a private key to guard instead and more to set up. Worth it if the token becomes a concern.
+- Testing the live site: real traffic against a small host, and tests that change state.

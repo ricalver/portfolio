@@ -21,6 +21,7 @@ Status: placeholder for M0. The full model is written in M3 and M4; the `securit
 | Contact endpoint DoS        | JSON only, 32 KB body read in pieces, same limit on the server action                 |
 | Cross-site posts (CSRF)     | Origin host must match Host; `Sec-Fetch-Site: cross-site` refused; JSON content type  |
 | Phishing via the job link   | http(s) and a real domain only; shown as unverified text; never fetched by the server |
+| Visitor test runs abused    | Known test ids only; one at a time, 20 a day; token limited to Actions on this repo   |
 | Personal data in logs       | Delivery errors logged by name only; no message, address or link in logs              |
 
 ## Before the contact form sends real email
