@@ -48,6 +48,20 @@ async function chooseColor(page: Page, color: keyof typeof fields, hex: string) 
   await field.press('Enter');
 }
 
+/**
+ * Opens the background panel and waits for its open animation (a short zoom and fade from
+ * shadcn/ui's Popover) to finish, so positions measured afterward are where the panel stays.
+ */
+async function openBackgroundPanel(page: Page) {
+  await page.getByRole('button', { name: 'Background color' }).click();
+  const panel = page.getByRole('dialog', { name: 'Background color' });
+  await expect(panel).toBeVisible();
+  await panel.evaluate((element) =>
+    Promise.all(element.getAnimations().map((animation) => animation.finished)),
+  );
+  return panel;
+}
+
 /** The backdrop's gradient layer, as the browser resolved it. */
 function backdrop(page: Page) {
   return page.evaluate(() => getComputedStyle(document.body, '::before').backgroundImage);
@@ -196,13 +210,14 @@ test.describe('header', () => {
 
   /**
    * Steps:
-   * 1. Open the background panel and drag across the picture from its top middle to a point a quarter across and three quarters down.
+   * 1. Open the background panel, wait for it to finish opening, and drag across the picture
+   *    from its top middle to a point a quarter across and three quarters down.
    * 2. Check the slider reports the new center, `--glow-x` and `--glow-y` on <html> follow it,
    *    and the backdrop's gradient is now drawn around that point.
    * 3. Reload and check the center stayed (it is saved in localStorage).
    */
   test('the glow center follows a drag and is remembered', async ({ page }) => {
-    await page.getByRole('button', { name: 'Background color' }).click();
+    await openBackgroundPanel(page);
     const pad = page.getByRole('slider', { name: 'Glow center' });
     const box = (await pad.boundingBox())!;
     await page.mouse.move(box.x + box.width / 2, box.y + 2);
