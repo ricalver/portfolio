@@ -4,7 +4,7 @@
  *
  * Variations: each test runs in light and dark color schemes, for every page in `sitePages`,
  * in two projects: `visual-desktop` (Desktop Chrome) and `visual-mobile` (Pixel 7). That is
- * eight baselines. The comparison allows no pixel difference at all, so any change to the look
+ * four baselines per page. The comparison allows no pixel difference at all, so any change to the look
  * fails until a new baseline is reviewed and committed. The profile photo is the local
  * placeholder from the `stubPhoto` fixture, so a new GitHub photo never breaks a baseline.
  *
@@ -23,7 +23,7 @@ test.describe('visual @visual', () => {
       /**
        * Steps (once per page, color scheme and project):
        * 1. Set the color scheme, and reduced motion so every block is already standing.
-       * 2. Open the page, wait for the h1, the web fonts and every image to finish loading.
+       * 2. Open the page, wait for the h1, the web fonts, every image and any charts to load.
        * 3. Take a full-page screenshot, with the backdrop drawn as part of the page, and compare
        *    it with the stored baseline.
        */
@@ -35,6 +35,7 @@ test.describe('visual @visual', () => {
         await expect
           .poll(() => page.evaluate(() => [...document.images].every((image) => image.complete)))
           .toBe(true);
+        await expect(page.getByText(/^Loading the/)).toHaveCount(0);
 
         await expect(page).toHaveScreenshot(`${sitePage.name}-${scheme}.png`, {
           fullPage: true,
