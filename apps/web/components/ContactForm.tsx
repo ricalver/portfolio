@@ -224,7 +224,7 @@ export function ContactForm() {
 // shadcn/ui fields sized for the site: 44px tall, 16px text so phones do not zoom, the page's
 // surface behind them, and a heavier red border while a field is wrong (also when focused).
 const controlClass =
-  'h-auto min-h-11 border-[1.5px] bg-background px-3 py-2.5 text-base md:text-base dark:bg-background hover:border-muted-foreground aria-invalid:border-2 aria-invalid:border-destructive';
+  'h-auto min-h-11 border-[1.5px] font-sans bg-background px-3 py-2.5 text-base md:text-base dark:bg-background hover:border-muted-foreground aria-invalid:border-2 aria-invalid:border-destructive';
 const labelClass = 'text-base leading-normal font-semibold';
 
 /** Props for one labeled single-line field. */

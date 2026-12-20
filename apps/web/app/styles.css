@@ -66,16 +66,15 @@
     border-color: var(--color-border);
   }
 
-  /* Without preflight, form controls keep the browser's font; take the page's instead. */
-  button[data-slot],
-  input[data-slot],
-  textarea[data-slot] {
-    font: inherit;
-  }
-
-  /* ...and buttons keep the browser's border and fill; variants add their own. */
-  button[data-slot] {
+  /* Browsers give buttons and inputs their own font, border and fill; shadcn/ui expects none.
+     :where() keeps this below every other rule. */
+  :where(button[data-slot], input[data-slot]) {
+    margin: 0;
+    padding: 0;
     border: 0 solid;
-    background-color: transparent;
+    border-radius: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
   }
 }
