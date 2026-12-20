@@ -34,21 +34,27 @@ export default defineConfig([
   },
   {
     // Doc comments must be valid TSDoc, so TypeDoc renders them as written (pnpm docs:api).
-    files: ['apps/**/*.{ts,tsx}', 'packages/**/*.{ts,tsx}', 'tests/e2e/**/*.ts'],
+    files: ['apps/**/*.{ts,tsx}', 'tests/e2e/**/*.ts'],
     plugins: { tsdoc },
     rules: { 'tsdoc/syntax': 'error' },
   },
   {
-    // Reusable packages stand alone (ADR 0025): no imports from the site.
-    files: ['packages/**'],
+    // The SIP phone stays modular so it could become its own package (ADR 0025): it may use
+    // the shadcn/ui parts and `cn`, but nothing else from the site.
+    files: ['apps/web/sip-phone/**'],
     rules: {
       'no-restricted-imports': [
         'error',
         {
           patterns: [
             {
-              group: ['@/*', '@portfolio/web', '**/apps/**'],
-              message: 'Packages must not import from the site.',
+              regex: '^@/(?!components/ui/|lib/utils$)',
+              message:
+                'The SIP phone may import only @/components/ui/* and @/lib/utils from the site.',
+            },
+            {
+              group: ['../../*', '../../../*'],
+              message: 'The SIP phone must not reach outside apps/web/sip-phone.',
             },
           ],
         },

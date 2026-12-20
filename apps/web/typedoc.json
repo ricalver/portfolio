@@ -2,7 +2,7 @@
   "$schema": "https://typedoc.org/schema.json",
   "extends": ["../../typedoc.base.json"],
   "entryPointStrategy": "expand",
-  "entryPoints": ["app", "components", "lib"],
+  "entryPoints": ["app", "components", "lib", "sip-phone"],
   "exclude": ["**/*.test.ts", "**/*.test.tsx", "components/ui/**"],
   "tsconfig": "tsconfig.json"
 }

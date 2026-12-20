@@ -1,34 +1,24 @@
-# @portfolio/web-phone
+# SIP phone
 
-A browser SIP phone, built so it can become a standalone library ([ADR 0025](../../docs/adr/0025-build-the-phone-as-a-reusable-package.md)). The site uses it to call the sample Asterisk IVR.
+The browser phone that calls the sample Asterisk IVR. It lives inside the web app, but is kept modular so it could become its own package later ([ADR 0025](../../../docs/adr/0025-keep-the-sip-phone-modular-in-the-web-app.md)).
 
-## Layers
+## Layout
 
-| Layer | Entry point                  | Status                                                          |
-| ----- | ---------------------------- | --------------------------------------------------------------- |
-| Core  | `@portfolio/web-phone`       | Call state machine and the `SipAdapter` interface               |
-| React | `@portfolio/web-phone/react` | Planned: provider and `useWebPhone()` hook                      |
-| UI    | shadcn registry item         | Planned: `PhoneCard` with `DialPad`, `CallStatus`, and controls |
-
-The JsSIP adapter ([ADR 0024](../../docs/adr/0024-use-jssip-for-the-browser-phone.md)) comes with the React layer.
+| Folder        | Holds                                                                                     | Status  |
+| ------------- | ----------------------------------------------------------------------------------------- | ------- |
+| `core/`       | Call state machine (`callReducer`) and the `SipAdapter` interface                         | Started |
+| `adapters/`   | The JsSIP adapter ([ADR 0024](../../../docs/adr/0024-use-jssip-for-the-browser-phone.md)) | Planned |
+| `react/`      | Provider and `useWebPhone()` hook over the core                                           | Planned |
+| `components/` | `PhoneCard` and its parts (`DialPad`, `CallStatus`, controls)                             | Planned |
 
 ## Rules
 
-- Nothing here imports from `apps/web`. The host app passes everything site-specific as config.
-- The core has no React, DOM UI or SIP library imports.
-
-## Use the state machine
-
-```ts
-import { callReducer, initialCallState } from '@portfolio/web-phone';
-
-let state = initialCallState;
-state = callReducer(state, { type: 'connect' }); // { status: 'connecting' }
-```
+- Code here imports only from this folder, `@/components/ui/*` (shadcn/ui) and `@/lib/utils`. ESLint enforces it.
+- The site passes everything site-specific in as config: the WebSocket URL, ICE servers, a credentials callback, the number to dial and the labels.
+- `core/` has no React, DOM UI or SIP library imports.
 
 ## Run its tests
 
 ```sh
-pnpm --filter @portfolio/web-phone test
-pnpm --filter @portfolio/web-phone typecheck
+pnpm --filter @portfolio/web exec vitest run sip-phone
 ```

@@ -352,18 +352,6 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@24.19.5)(@vitest/coverage-v8@5.1.2)(jsdom@31.3.0(@napi-rs/canvas@1.2.1))(vite@8.4.3(@types/node@24.19.5)(jiti@2.7.0)(yaml@2.9.1))
 
-  packages/web-phone:
-    devDependencies:
-      '@vitest/coverage-v8':
-        specifier: ^5.1.2
-        version: 5.1.2(vitest@5.1.2)
-      typescript:
-        specifier: ~6.0.3
-        version: 6.0.3
-      vitest:
-        specifier: ^5.1.2
-        version: 5.1.2(@types/node@24.19.5)(@vitest/coverage-v8@5.1.2)(jsdom@31.3.0(@napi-rs/canvas@1.2.1))(vite@8.4.3(@types/node@24.19.5)(jiti@2.7.0)(yaml@2.9.1))
-
   tests/e2e:
     devDependencies:
       '@axe-core/playwright':

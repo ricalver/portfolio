@@ -1,6 +1,6 @@
 /**
  * Core of the browser phone: the call state machine and the SIP adapter interface
- * (ADR 0025). Framework-free, so React and other UIs build on top of it.
+ * (ADR 0025). Framework-free, so the React hook and the phone card build on top of it.
  *
  * @packageDocumentation
  */
