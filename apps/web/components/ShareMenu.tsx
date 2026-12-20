@@ -5,7 +5,8 @@
  *
  * @packageDocumentation
  */
-import { useEffect, useId, useRef, useState } from 'react';
+import { useState } from 'react';
+import { Link2, Share2 } from 'lucide-react';
 import {
   EmailIcon,
   EmailShareButton,
@@ -18,6 +19,8 @@ import {
   canNativeShare,
   shareNative,
 } from 'react-share';
+import { Button } from '@/components/ui/button';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { site } from '@/lib/site';
 
 /** The address every share points at: the live site, never the address being browsed. */
@@ -46,45 +49,23 @@ export const shareEmail = {
 } as const;
 
 /**
- * A small round button at the bottom right of the profile photo. Pressing it opens a menu of
- * share links (LinkedIn, X, Facebook, email), a copy-link button and, where the device has
- * one, its own share sheet. Each network opens in a popup only when its button is pressed, so
- * nothing loads from those networks until then. Escape or a click outside closes the menu.
+ * A small round button at the bottom right of the profile photo. Pressing it opens a shadcn/ui
+ * popover of share links (LinkedIn, X, Facebook, email), a copy-link button and, where the
+ * device has one, its own share sheet. Each network opens in a popup only when its button is
+ * pressed, so nothing loads from those networks until then. Radix handles Escape, outside
+ * clicks and returning focus to the button.
  */
 export function ShareMenu() {
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [native, setNative] = useState(false);
-  const menuId = useId();
-  const wrapper = useRef<HTMLDivElement>(null);
-  const button = useRef<HTMLButtonElement>(null);
 
-  // Outside clicks and Escape close the menu. Escape is heard on the whole document because
-  // Safari does not focus a button when it is clicked.
-  useEffect(() => {
-    if (!open) return;
-    const onPointerDown = (event: PointerEvent) => {
-      if (!wrapper.current?.contains(event.target as Node)) setOpen(false);
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      setOpen(false);
-      button.current?.focus();
-    };
-    document.addEventListener('pointerdown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [open]);
-
-  function toggle() {
-    if (!open) {
+  function onOpenChange(next: boolean) {
+    if (next) {
       setCopied(false);
       setNative(canNativeShare({ url: shareUrl, title: shareText }));
     }
-    setOpen(!open);
+    setOpen(next);
   }
 
   async function copyLink() {
@@ -97,25 +78,19 @@ export function ShareMenu() {
   }
 
   return (
-    <div className="share" ref={wrapper}>
-      <button
-        ref={button}
-        type="button"
-        className="share-button"
-        aria-label="Share this page"
-        aria-expanded={open}
-        aria-controls={menuId}
-        onClick={toggle}
-      >
-        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false">
-          <circle cx="18" cy="5" r="3" />
-          <circle cx="6" cy="12" r="3" />
-          <circle cx="18" cy="19" r="3" />
-          <path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4" />
-        </svg>
-      </button>
-      {open ? (
-        <div id={menuId} className="share-panel" role="group" aria-label="Share this page">
+    <div className="share">
+      <Popover open={open} onOpenChange={onOpenChange}>
+        <PopoverTrigger asChild>
+          <Button size="icon" className="share-button rounded-full" aria-label="Share this page">
+            <Share2 aria-hidden="true" />
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent
+          align="start"
+          sideOffset={8}
+          className="w-max rounded-xl p-4 shadow-xl"
+          aria-label="Share this page"
+        >
           <ul className="share-list">
             <li>
               <LinkedinShareButton url={shareUrl} aria-label="Share on LinkedIn">
@@ -144,25 +119,30 @@ export function ShareMenu() {
               </EmailShareButton>
             </li>
           </ul>
-          <div className="share-actions">
-            <button type="button" className="share-text-button" onClick={copyLink}>
+          <div className="mt-2 flex items-center gap-2">
+            <Button variant="outline" size="sm" className={textButton} onClick={copyLink}>
+              <Link2 aria-hidden="true" />
               Copy link
-            </button>
+            </Button>
             {native ? (
-              <button
-                type="button"
-                className="share-text-button"
+              <Button
+                variant="outline"
+                size="sm"
+                className={textButton}
                 onClick={() => void shareNative({ url: shareUrl, title: shareText })}
               >
                 More…
-              </button>
+              </Button>
             ) : null}
           </div>
           <p className="share-status" role="status">
             {copied ? 'Link copied.' : ''}
           </p>
-        </div>
-      ) : null}
+        </PopoverContent>
+      </Popover>
     </div>
   );
 }
+
+// The panel's small buttons keep the page's ink and rule colors and a 44px height.
+const textButton = 'min-h-11 border border-border font-normal text-foreground';

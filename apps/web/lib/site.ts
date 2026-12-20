@@ -33,11 +33,12 @@ export const site = {
 } as const;
 
 /**
- * Main navigation, in display order. Both are sections of the home page, so their links carry
- * a fragment. Contact is left to the hero button and the footer, so the header does not
- * repeat them.
+ * Main navigation, in display order. Experience and Projects are sections of the home page, so
+ * their links carry a fragment; Tests is a page of its own. Contact is left to the hero button
+ * and the footer, so the header does not repeat them.
  */
 export const nav = [
   { href: '/#experience', label: 'Experience' },
   { href: '/#projects', label: 'Projects' },
+  { href: '/tests', label: 'Test me!' },
 ] as const;

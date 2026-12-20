@@ -30,15 +30,18 @@ mv certs/origin.key.new certs/origin.key
 # Read into variables first: a failed read inside printf's arguments would not stop the script.
 CONTACT_TO="$(param contact-to)"
 CONTACT_FROM="$(param contact-from)"
-export WEB_IMAGE CONTACT_TO CONTACT_FROM AWS_REGION="$REGION"
+# Optional: without it the site shows saved test runs and starts none (ADR 0022).
+TEST_RUNS_TOKEN="$(param test-runs-token 2>/dev/null)" || TEST_RUNS_TOKEN=""
+export WEB_IMAGE CONTACT_TO CONTACT_FROM TEST_RUNS_TOKEN AWS_REGION="$REGION"
 
 if [ -f .env ]; then cp .env .env.previous; fi
-# Still under umask 077: .env holds the owner's inbox address.
+# Still under umask 077: .env holds the owner's inbox address and the GitHub token.
 {
   printf 'WEB_IMAGE=%s\n' "$WEB_IMAGE"
   printf 'AWS_REGION=%s\n' "$REGION"
   printf 'CONTACT_TO=%s\n' "$CONTACT_TO"
   printf 'CONTACT_FROM=%s\n' "$CONTACT_FROM"
+  printf 'TEST_RUNS_TOKEN=%s\n' "$TEST_RUNS_TOKEN"
 } >.env.new
 umask 022
 

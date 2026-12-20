@@ -757,34 +757,6 @@ a:hover {
   inset: -4px;
 }
 
-.share-button svg {
-  fill: currentColor;
-  stroke: currentColor;
-  stroke-width: 2;
-}
-
-.share-button:hover {
-  background: var(--signal-strong);
-}
-
-.share-panel,
-.color-panel {
-  position: absolute;
-  z-index: 10;
-  top: calc(100% + 0.5rem);
-  padding: var(--space-2);
-  border: 1px solid var(--rule);
-  border-radius: 12px;
-  background: var(--surface);
-  color: var(--ink);
-  box-shadow: 0 12px 32px rgb(0 0 0 / 0.18);
-}
-
-.share-panel {
-  left: 0;
-  width: max-content;
-}
-
 .share-list {
   display: flex;
   gap: var(--space-1);
@@ -799,25 +771,6 @@ a:hover {
   width: 44px;
   height: 44px;
   border-radius: 50%;
-}
-
-.share-actions {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  margin-top: var(--space-1);
-}
-
-.share-text-button {
-  min-height: 44px;
-  padding: 0 var(--space-2);
-  border: 1px solid var(--rule);
-  border-radius: var(--radius);
-  background: transparent;
-  color: var(--ink);
-  font: inherit;
-  font-size: var(--step--1);
-  cursor: pointer;
 }
 
 .share-status:empty {
@@ -835,10 +788,6 @@ a:hover {
 .color-pickers {
   display: flex;
   gap: var(--space-1);
-}
-
-.color-picker {
-  position: relative;
 }
 
 .swatch-button {
@@ -930,16 +879,6 @@ a:hover {
   stroke-linejoin: round;
 }
 
-.color-panel {
-  right: 0;
-  /* Room in the top-right corner for the reset icon. */
-  padding-right: calc(var(--space-2) + 2.25rem);
-  /* Short screens, such as a phone on its side: scroll inside the panel, never off screen. */
-  max-height: calc(100dvh - 4.5rem);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-
 /*
   The glow's center: a small picture of the backdrop, painted with the page's own gradient, with
   a handle on the center. It takes pointer drags itself, so the page does not scroll under them.
@@ -994,44 +933,6 @@ a:hover {
 }
 
 /* Reset: a small refresh icon in the panel's top-right corner, with a 44px tap target. */
-.color-reset {
-  position: absolute;
-  top: 0.5rem;
-  right: 0.5rem;
-  display: grid;
-  place-items: center;
-  width: 2rem;
-  height: 2rem;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
-  touch-action: manipulation;
-}
-
-.color-reset::after {
-  content: '';
-  position: absolute;
-  inset: -6px;
-}
-
-.color-reset:hover {
-  background: var(--signal-wash);
-  color: var(--ink);
-}
-
-.color-reset svg {
-  width: 1.1rem;
-  height: 1.1rem;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2.25;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
 /* The background panel holds two pickers: side by side where there is room, else stacked. */
 .color-panel-stops {
   display: flex;
@@ -1056,16 +957,10 @@ a:hover {
 }
 
 /*
-  Phones: the panel fits inside the screen with a margin on each side. The two pickers stay side by side and share the
-  width, and the reset icon gets a row of its own above them instead of a wide right margin.
+  Phones: the two pickers stay side by side and share the width. The panel's own size and
+  padding (a row for the reset icon) are Tailwind classes on it in ColorPickers.tsx.
 */
 @media (max-width: 30rem) {
-  .color-panel {
-    width: calc(100vw - 2 * var(--space-2));
-    max-width: 22rem;
-    padding: calc(var(--space-1) + 2rem) var(--space-2) var(--space-2);
-  }
-
   .color-panel-stops > .color-stop {
     flex: 1 1 0;
     min-width: 0;
@@ -1409,14 +1304,6 @@ a:hover {
   list-style: none;
 }
 
-.tag-list li {
-  padding: 0.15rem 0.6rem;
-  border: 1px solid var(--rule);
-  border-radius: 999px;
-  background: var(--surface);
-  font-size: var(--step--1);
-}
-
 /* Projects */
 
 /*
@@ -1469,11 +1356,7 @@ a:hover {
 }
 
 .status {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
   margin: 0;
-  font-size: var(--step--1);
   font-weight: 650;
 }
 
@@ -1519,50 +1402,10 @@ a:hover {
   gap: 0.35rem;
 }
 
-.field label {
-  font-weight: 650;
-}
-
 .field-hint {
   margin: 0;
   color: var(--muted);
   font-size: var(--step--1);
-}
-
-.field input,
-.field textarea {
-  width: 100%;
-  min-height: 44px;
-  padding: 0.6rem 0.75rem;
-  border: 1.5px solid var(--rule);
-  border-radius: var(--radius);
-  background: var(--surface);
-  color: var(--ink);
-  font: inherit;
-  font-size: max(16px, 1rem);
-}
-
-.field textarea {
-  resize: vertical;
-}
-
-.field input:hover,
-.field textarea:hover {
-  border-color: var(--muted);
-}
-
-.field input:focus-visible,
-.field textarea:focus-visible {
-  border-color: var(--signal);
-  outline-offset: 1px;
-}
-
-/* Keep the error border while focused, so focus never hides that a field is wrong. */
-.field [aria-invalid='true'],
-.field [aria-invalid='true']:hover,
-.field [aria-invalid='true']:focus-visible {
-  border-color: var(--danger);
-  border-width: 2px;
 }
 
 .field-error {
@@ -1588,6 +1431,170 @@ a:hover {
 .form-status {
   margin: 0;
   color: var(--muted);
+}
+
+/* Test runs. Layout and controls use Tailwind and shadcn/ui; the rest is here. */
+
+/* Panels and run choices take the box colors, like the company boxes on the home page. */
+.run-card,
+.run-option {
+  --ink: var(--card-ink);
+  --muted: var(--card-muted);
+  --rule: var(--card-rule);
+  --signal: var(--card-signal);
+  --signal-strong: var(--card-signal-strong);
+  --provisional: var(--card-provisional);
+  --danger: var(--card-danger);
+  border: 1px solid var(--rule);
+  border-radius: var(--card-radius);
+  background: var(--card);
+  color: var(--ink);
+}
+
+.run-card {
+  padding: var(--card-pad);
+}
+
+.run-card h2 {
+  font-size: var(--step-1);
+  margin-bottom: var(--space-1);
+}
+
+.run-list {
+  grid-template-columns: repeat(auto-fill, minmax(min(17rem, 100%), 1fr));
+  flex: 1;
+  align-items: start;
+  gap: var(--space-2);
+  /* Room for focus rings, which the scrolling box would cut off. */
+  padding: 4px;
+}
+
+.run-list-expanded {
+  /* Part of the next row shows, so it is clear that the list scrolls. */
+  max-height: 23rem;
+  overflow-y: auto;
+}
+
+.run-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  padding: var(--space-2);
+  cursor: pointer;
+}
+
+.run-option:has([data-state='checked']) {
+  border-color: var(--signal);
+  box-shadow: inset 0 0 0 1px var(--signal);
+}
+
+.run-history,
+.run-browser {
+  margin-top: var(--space-5);
+}
+
+.run-browser h3 {
+  margin: 0;
+}
+
+.run-note {
+  max-width: var(--measure);
+  color: var(--muted);
+  font-size: var(--step--1);
+}
+
+.demo-badge {
+  border: 1.5px dashed var(--provisional);
+}
+
+.run-log {
+  max-height: 16rem;
+  overflow-y: auto;
+  margin: var(--space-2) 0 0;
+  padding: var(--space-2);
+  list-style: none;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  line-height: 1.6;
+}
+
+.run-log li {
+  display: grid;
+  grid-template-columns: 1.25rem minmax(0, 1fr);
+  gap: 0.5rem;
+}
+
+.result {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-weight: 650;
+}
+
+.result-passed {
+  color: var(--signal);
+}
+
+.result-failed {
+  color: var(--danger);
+}
+
+.result-skipped {
+  color: var(--muted);
+}
+
+.run-verdict {
+  margin: 0;
+  font-size: var(--step-2);
+  font-weight: 800;
+}
+
+.failure,
+.test-code {
+  margin: 0;
+  padding: var(--space-2);
+  border-radius: var(--radius);
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  line-height: 1.6;
+}
+
+.failure {
+  border-left: 3px solid var(--danger);
+  background: color-mix(in srgb, var(--danger) 8%, transparent);
+  white-space: pre-wrap;
+}
+
+.test-code {
+  max-height: 32rem;
+  overflow: auto;
+  border: 1px solid var(--rule);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+/* Syntax colors from the palette, so they follow the theme and keep its contrast. */
+.test-code .comment {
+  color: var(--muted);
+}
+
+.test-code .keyword,
+.test-code .boolean,
+.test-code .number {
+  color: var(--provisional);
+}
+
+.test-code .function {
+  color: var(--signal-strong);
+  font-weight: 650;
+}
+
+.test-code .string,
+.test-code .template-string,
+.test-code .regex {
+  color: var(--signal);
 }
 
 /* Small screens */

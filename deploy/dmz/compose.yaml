@@ -16,6 +16,8 @@ services:
       AWS_REGION: ${AWS_REGION:-us-east-2}
       CONTACT_TO: ${CONTACT_TO:?set CONTACT_TO in .env}
       CONTACT_FROM: ${CONTACT_FROM:?set CONTACT_FROM in .env}
+      # Starts visitors' test runs on GitHub Actions (ADR 0022). Empty turns that off.
+      TEST_RUNS_TOKEN: ${TEST_RUNS_TOKEN:-}
     # Reachable only by Caddy on the compose network; no port on the host.
     expose:
       - '3000'

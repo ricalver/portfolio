@@ -48,6 +48,20 @@ async function chooseColor(page: Page, color: keyof typeof fields, hex: string) 
   await field.press('Enter');
 }
 
+/**
+ * Opens the background panel and waits for its open animation (a short zoom and fade from
+ * shadcn/ui's Popover) to finish, so positions measured afterward are where the panel stays.
+ */
+async function openBackgroundPanel(page: Page) {
+  await page.getByRole('button', { name: 'Background color' }).click();
+  const panel = page.getByRole('dialog', { name: 'Background color' });
+  await expect(panel).toBeVisible();
+  await panel.evaluate((element) =>
+    Promise.all(element.getAnimations().map((animation) => animation.finished)),
+  );
+  return panel;
+}
+
 /** The backdrop's gradient layer, as the browser resolved it. */
 function backdrop(page: Page) {
   return page.evaluate(() => getComputedStyle(document.body, '::before').backgroundImage);
@@ -89,7 +103,7 @@ test.describe('header', () => {
       await page.setViewportSize(size);
       const button = page.getByRole('button', { name: 'Background color' });
       if ((await button.getAttribute('aria-expanded')) !== 'true') await button.click();
-      const panel = page.getByRole('group', { name: 'Background color' });
+      const panel = page.getByRole('dialog', { name: 'Background color' });
       await expect(panel).toBeVisible();
       const box = (await panel.boundingBox())!;
       expect(box.x).toBeGreaterThanOrEqual(8);
@@ -123,7 +137,7 @@ test.describe('header', () => {
     await button.click();
     await expect(button).toHaveAttribute('aria-expanded', 'true');
     // The reset icon sits in the panel's top-right corner.
-    const panel = await page.getByRole('group', { name: 'Background color' }).boundingBox();
+    const panel = await page.getByRole('dialog', { name: 'Background color' }).boundingBox();
     const reset = await page.getByRole('button', { name: 'Reset colors' }).boundingBox();
     expect(panel!.x + panel!.width - (reset!.x + reset!.width)).toBeLessThan(16);
     expect(reset!.y - panel!.y).toBeLessThan(16);
@@ -196,13 +210,14 @@ test.describe('header', () => {
 
   /**
    * Steps:
-   * 1. Open the background panel and drag across the picture from its top middle to a point a quarter across and three quarters down.
+   * 1. Open the background panel, wait for it to finish opening, and drag across the picture
+   *    from its top middle to a point a quarter across and three quarters down.
    * 2. Check the slider reports the new center, `--glow-x` and `--glow-y` on <html> follow it,
    *    and the backdrop's gradient is now drawn around that point.
    * 3. Reload and check the center stayed (it is saved in localStorage).
    */
   test('the glow center follows a drag and is remembered', async ({ page }) => {
-    await page.getByRole('button', { name: 'Background color' }).click();
+    await openBackgroundPanel(page);
     const pad = page.getByRole('slider', { name: 'Glow center' });
     const box = (await pad.boundingBox())!;
     await page.mouse.move(box.x + box.width / 2, box.y + 2);
@@ -248,7 +263,7 @@ test.describe('header', () => {
     await expect(radius).toHaveValue('80');
     await radius.fill('150');
 
-    await expect(page.getByRole('group', { name: 'Background color' })).toContainText('150%');
+    await expect(page.getByRole('dialog', { name: 'Background color' })).toContainText('150%');
     await expect.poll(() => rootVariable(page, '--glow-size')).toBe('1.5');
     expect(await backdrop(page)).toMatch(/165% 120%/);
 

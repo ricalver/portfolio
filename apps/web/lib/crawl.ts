@@ -14,7 +14,7 @@ export const siteOrigin = `https://${site.domain}`;
  * Every public page, in sitemap order. Experience and Projects are sections of the home page,
  * so they have no entries of their own.
  */
-export const indexedPaths = ['/', '/contact', '/privacy', '/terms'] as const;
+export const indexedPaths = ['/', '/tests', '/contact', '/privacy', '/terms'] as const;
 
 /** Paths with nothing to index: the contact API and the CI badge proxy. */
 export const disallowedPaths = ['/api/', '/badges/'] as const;

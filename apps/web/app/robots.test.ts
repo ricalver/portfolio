@@ -26,6 +26,7 @@ describe('sitemap', () => {
   it('lists the public pages, home first, as absolute URLs', () => {
     expect(sitemap().map((entry) => entry.url)).toEqual([
       'https://rcalvert.dev/',
+      'https://rcalvert.dev/tests',
       'https://rcalvert.dev/contact',
       'https://rcalvert.dev/privacy',
       'https://rcalvert.dev/terms',
