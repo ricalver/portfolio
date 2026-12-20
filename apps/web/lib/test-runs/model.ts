@@ -4,8 +4,8 @@
  *
  * @remarks
  * Prototype: the runs come from `sample-runs.json`, which `scripts/sample-test-runs.mjs` builds
- * from the suite's real test list with made-up timings. The real version would have CI turn each run's Playwright JSON report into
- * this shape and publish it next to the HTML report and traces.
+ * from the suite's real test list with made-up timings. The real version would have CI turn each
+ * run's Playwright JSON report into this shape and publish it next to the HTML report and traces.
  *
  * @packageDocumentation
  */
@@ -47,11 +47,25 @@ export const runSchema = z.object({
   results: z.record(z.string(), z.record(z.string(), resultSchema)),
 });
 
-/** The published file: the projects, the tests, and the runs that share them. */
+/** One run's totals, kept long after its detailed results are dropped. */
+export const historySchema = z.object({
+  id: z.string(),
+  commit: z.string(),
+  startedAt: z.iso.datetime(),
+  durationMs: z.number().int().nonnegative(),
+  passed: z.number().int().nonnegative(),
+  failed: z.number().int().nonnegative(),
+  skipped: z.number().int().nonnegative(),
+});
+
+/** The published file: the projects, the tests, the runs that share them, and past totals. */
 export const runFileSchema = z.object({
   projects: z.array(z.string()),
   tests: z.array(testSchema),
+  /** Newest first. */
   runs: z.array(runSchema),
+  /** Totals of past `develop` runs, oldest first. */
+  history: z.array(historySchema),
 });
 
 /** A test as Playwright lists it, with the browser projects it runs in. */
@@ -59,6 +73,9 @@ export type TestCase = z.infer<typeof testSchema>;
 
 /** One CI run: the commit it tested and each test's result per project. */
 export type TestRun = z.infer<typeof runSchema>;
+
+/** One past run's date, totals and run time. */
+export type HistoryEntry = z.infer<typeof historySchema>;
 
 /** The whole published file. */
 export type RunFile = z.infer<typeof runFileSchema>;
@@ -100,6 +117,17 @@ export const projectLabels: Record<string, string> = {
 /** The label for a project, falling back to its name. */
 export function projectLabel(project: string): string {
   return projectLabels[project] ?? project;
+}
+
+/** The branch whose runs the page shows. */
+export const shownBranch = 'develop';
+
+/** How many runs the page lists; older ones are dropped. */
+export const maxRuns = 3;
+
+/** The runs to list: the newest {@link maxRuns} made against {@link shownBranch}. */
+export function latestRuns(runs: readonly TestRun[]): TestRun[] {
+  return runs.filter((run) => run.branch === shownBranch).slice(0, maxRuns);
 }
 
 /** What a run is called on the page. */
@@ -187,4 +215,26 @@ export function formatDuration(ms: number): string {
   const minutes = Math.floor(totalSeconds / 60);
   const seconds = totalSeconds % 60;
   return seconds ? `${minutes} min ${seconds} s` : `${minutes} min`;
+}
+
+// One fixed zone, so the server and the browser render the same text.
+const dateTimeFormat = new Intl.DateTimeFormat('en-US', {
+  dateStyle: 'medium',
+  timeStyle: 'short',
+  timeZone: 'UTC',
+});
+const dayFormat = new Intl.DateTimeFormat('en-US', {
+  month: 'short',
+  day: 'numeric',
+  timeZone: 'UTC',
+});
+
+/** A time as the page shows it: `Dec 19, 2026, 10:51 PM UTC`. */
+export function formatDateTime(iso: string): string {
+  return `${dateTimeFormat.format(new Date(iso))} UTC`;
+}
+
+/** A day short enough for a chart axis: `Dec 19`. */
+export function formatDay(iso: string): string {
+  return dayFormat.format(new Date(iso));
 }

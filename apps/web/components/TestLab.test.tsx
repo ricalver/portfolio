@@ -6,13 +6,18 @@
 
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
-import { demoCooldownMs, demoSteps, smokeSelection, stepEndTimes } from '@/lib/test-runs/demo-run';
+import {
+  demoCooldownMs,
+  demoSteps,
+  starterSelection,
+  stepEndTimes,
+} from '@/lib/test-runs/demo-run';
 import { sampleRuns } from '@/lib/test-runs/sample';
 import { TestLab } from './TestLab';
 
-const smoke = smokeSelection(sampleRuns);
-const count = smoke.testIds.size;
-const steps = demoSteps(sampleRuns, smoke);
+const starters = starterSelection(sampleRuns);
+const count = starters.testIds.size;
+const steps = demoSteps(sampleRuns, starters);
 const runTime = stepEndTimes(steps).at(-1) ?? 0;
 
 // Radix measures its controls; jsdom has no layout to measure.
@@ -37,11 +42,11 @@ describe('TestLab', () => {
   const status = () =>
     within(screen.getByRole('region', { name: 'Run the tests' })).getByRole('status');
 
-  it('says it is a demo and starts with the smoke tests picked', () => {
+  it('says it is a demo and starts with a few tests picked', () => {
     render(<TestLab file={sampleRuns} />);
     expect(screen.getByText('Demo')).toBeInTheDocument();
     expect(status()).toHaveTextContent('Not started.');
-    expect(screen.getByRole('button', { name: `Tests Smoke tests (${count})` })).toBeEnabled();
+    expect(screen.getByRole('button', { name: `Tests ${count} tests` })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Browsers Chromium' })).toBeEnabled();
   });
 
@@ -74,6 +79,41 @@ describe('TestLab', () => {
     act(() => vi.advanceTimersByTime(runTime + 250));
     expect(screen.getByRole('radio', { name: /Your run 2/ })).toBeChecked();
     expect(screen.getByRole('radio', { name: /Your run 1/ })).not.toBeChecked();
+
+    // Three runs at most: the two new ones pushed out the oldest two.
+    const runs = within(screen.getByRole('radiogroup', { name: 'Run' })).getAllByRole('radio');
+    expect(runs).toHaveLength(3);
+    expect(screen.queryByRole('radio', { name: /Run 2476/ })).toBeNull();
+  });
+
+  it('shows the run history as a table', () => {
+    render(<TestLab file={sampleRuns} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Show as a table' }));
+    const table = screen.getByRole('table', { name: 'Run history' });
+    expect(within(table).getAllByRole('row')).toHaveLength(sampleRuns.history.length + 1);
+    expect(within(table).getByRole('row', { name: /2476.* 2 9 7 min 12 s$/ })).toBeInTheDocument();
+  });
+
+  it('picks tests from a tree of folders and files', () => {
+    render(<TestLab file={sampleRuns} />);
+    fireEvent.click(screen.getByRole('button', { name: /^Tests/ }));
+    const menu = within(screen.getByRole('dialog', { name: 'Pick tests' }));
+
+    expect(menu.getByRole('checkbox', { name: /^hero\.spec\.ts/ })).toBeChecked();
+    expect(menu.getByRole('checkbox', { name: /^site/ })).toHaveAttribute('aria-checked', 'mixed');
+    expect(menu.queryByRole('checkbox', { name: /favicon/ })).toBeNull();
+
+    fireEvent.click(menu.getByRole('checkbox', { name: /^site/ }));
+    expect(menu.getByRole('checkbox', { name: /^header\.spec\.ts/ })).toBeChecked();
+    fireEvent.click(menu.getByRole('checkbox', { name: /^site/ }));
+    expect(menu.getByRole('checkbox', { name: /^site/ })).not.toBeChecked();
+
+    fireEvent.click(menu.getByRole('button', { name: 'Contents of crawlers.spec.ts' }));
+    fireEvent.click(menu.getByRole('checkbox', { name: 'allows the pages and names the sitemap' }));
+    expect(menu.getByRole('checkbox', { name: /^crawlers\.spec\.ts/ })).toHaveAttribute(
+      'aria-checked',
+      'mixed',
+    );
   });
 
   it('searches for words typed before the page was interactive', () => {

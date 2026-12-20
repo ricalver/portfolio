@@ -8,6 +8,7 @@ import {
   countRun,
   filterTests,
   formatDuration,
+  latestRuns,
   overallStatus,
   resultsFor,
   runFileSchema,
@@ -52,11 +53,37 @@ const file: RunFile = {
       },
     },
   ],
+  history: [],
 };
 const run = file.runs[0]!;
 const all = { status: 'all', project: 'all', query: '' } as const;
 
 describe('test run model', () => {
+  it('lists the newest three runs against develop', () => {
+    const runs = ['develop', 'feature/x', 'develop', 'develop', 'develop'].map((branch, index) => ({
+      ...run,
+      id: String(index),
+      branch,
+    }));
+    expect(latestRuns(runs).map(({ id }) => id)).toEqual(['0', '2', '3']);
+  });
+
+  it('ends the sample history with the listed runs and their totals', () => {
+    const listed = latestRuns(sampleRuns.runs);
+    expect(listed).toHaveLength(3);
+    for (const [index, listedRun] of listed.entries()) {
+      const { passed, failed, skipped } = countRun(sampleRuns, listedRun).overall;
+      const { id, durationMs } = listedRun;
+      expect(sampleRuns.history.at(-1 - index)).toMatchObject({
+        id,
+        durationMs,
+        passed,
+        failed,
+        skipped,
+      });
+    }
+  });
+
   it('accepts the sample file and every test has a result in each of its projects', () => {
     expect(sampleRuns.runs.length).toBeGreaterThan(0);
     for (const sample of sampleRuns.runs) {

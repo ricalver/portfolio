@@ -38,11 +38,14 @@ import { countLabel } from '@/lib/test-runs/demo-run';
 import {
   countRun,
   filterTests,
+  formatDateTime,
   formatDuration,
   overallStatus,
   projectLabel,
   resultsFor,
+  maxRuns,
   runName,
+  shownBranch,
   type ResultStatus,
   type RunFile,
   type TestCase,
@@ -64,13 +67,6 @@ const statusWords: Record<ResultStatus, string> = {
 };
 
 const statusMarks: Record<ResultStatus, string> = { passed: '✓', failed: '✕', skipped: '–' };
-
-const dateFormat = new Intl.DateTimeFormat('en-US', {
-  dateStyle: 'medium',
-  timeStyle: 'short',
-  // One fixed zone, so the server and the browser render the same text.
-  timeZone: 'UTC',
-});
 
 /** A status shown as a mark and a word, never by color alone. */
 function StatusLabel({ status, compact = false }: { status: ResultStatus; compact?: boolean }) {
@@ -115,9 +111,7 @@ function RunPicker({
               <span className="wrap-anywhere">
                 <code>{run.branch}</code> at <code>{run.commit}</code>
               </span>
-              <span className="text-muted-foreground">
-                {dateFormat.format(new Date(run.startedAt))} UTC
-              </span>
+              <span className="text-muted-foreground">{formatDateTime(run.startedAt)}</span>
             </span>
           </label>
         ))}
@@ -290,8 +284,9 @@ export function TestRunBrowser({ file }: { file: RunFile }) {
         <Badge variant="outline" className="demo-badge">
           Sample data
         </Badge>{' '}
-        The real test list and code, with made-up timings and two planted failures. Runs you start
-        above are added here until you reload the page.
+        The real test list and code, with made-up dates, timings and two planted failures. This
+        lists the last {maxRuns} runs against <code>{shownBranch}</code>. Runs you start above join
+        it until you reload the page.
       </p>
 
       <RunPicker

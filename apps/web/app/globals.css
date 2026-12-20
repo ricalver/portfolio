@@ -1473,6 +1473,7 @@ a:hover {
   box-shadow: inset 0 0 0 1px var(--signal);
 }
 
+.run-history,
 .run-browser {
   margin-top: var(--space-5);
 }
