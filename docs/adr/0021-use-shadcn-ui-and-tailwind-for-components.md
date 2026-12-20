@@ -1,4 +1,4 @@
-# 0019. Use shadcn/ui and Tailwind CSS for components
+# 0021. Use shadcn/ui and Tailwind CSS for components
 
 - Status: proposed
 - Date: 2026-12-19

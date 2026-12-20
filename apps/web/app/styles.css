@@ -1,6 +1,6 @@
 /*
   Stylesheet entry point. Tailwind CSS v4 serves the shadcn/ui components in components/ui
-  (ADR 0019). Tailwind's preflight reset is left out so the hand-written site styles in
+  (ADR 0021). Tailwind's preflight reset is left out so the hand-written site styles in
   globals.css look exactly as before; they sit in the base layer, so utilities on a component
   win over them.
 */
