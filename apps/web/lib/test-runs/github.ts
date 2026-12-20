@@ -46,8 +46,23 @@ export const visitorWaitSeconds = 60;
 /** The largest report accepted, zipped. A full run's is well under 100 KB. */
 const maxArtifactBytes = 5 * 1024 * 1024;
 
-/** How many reports stay in memory, at up to 200 KB each. */
-const keptReports = 30;
+/**
+ * How many reports stay in memory. Enough for every run the list can show (two workflows of up
+ * to 100 runs each), so opening old runs' pages in turn does not ask GitHub again.
+ */
+const keptReports = 250;
+
+/** The most memory the kept reports may use, in bytes of JSON. A full run's is about 200 KB. */
+const keptReportBytes = 64 * 1024 * 1024;
+
+/**
+ * How many reports may be read from GitHub in an hour, besides visitors' own runs as they end.
+ * Each read is two API calls, so this keeps most of the token's hourly allowance for starting
+ * and following visitors' runs, whatever anyone requests.
+ */
+const reportReadsPerHour = 100;
+
+const hourMs = 60 * 60_000;
 
 /** How long the list of runs is reused before asking GitHub again. */
 const listMs = 5 * 60_000;
@@ -82,15 +97,16 @@ const ended = ({ status }: RunProgress) => status === 'done' || status === 'fail
  * A backend on GitHub Actions.
  *
  * @param options - The token, which needs "Actions: read and write" on this repo and nothing
- * else; the branch to take the workflow from, to try changes to it before a release; and a
- * stand-in for `fetch` in tests.
+ * else; the branch to take the workflow from, to try changes to it before a release; and, for
+ * tests, smaller limits and a stand-in for `fetch`.
  */
 export function githubBackend(options: {
   token: string;
   workflowRef?: string;
+  limits?: { keptReports?: number; reportReadsPerHour?: number };
   fetch?: typeof globalThis.fetch;
 }): TestRunsBackend {
-  const { workflowRef = testedBranch } = options;
+  const { workflowRef = testedBranch, limits = {} } = options;
   const { rest, request } = new Octokit({
     auth: options.token,
     request: {
@@ -109,18 +125,39 @@ export function githubBackend(options: {
   const started = new Map<string, { url: string; checkedAt: number; progress: RunProgress }>();
   /** Runs newer than the saved ones, without their reports; null for a run with no report. */
   const newerRuns = new Map<string, HistoryEntry | null>();
-  /** Reports read lately. GitHub keeps the rest, so this server does not have to. */
-  const reports = new LRUCache<string, Report>({
-    max: keptReports,
-    fetchMethod: async (id) => (await readReport(Number(id))) ?? undefined,
+  /** Reads from GitHub in the current hour, which starts at the first read after the last. */
+  const reads = { since: 0, count: 0 };
+  /**
+   * Reports read lately. GitHub keeps the rest, so this server does not have to. The context
+   * says whether the read counts against the hourly allowance.
+   */
+  const reports = new LRUCache<string, Report, { budgeted: boolean }>({
+    max: limits.keptReports ?? keptReports,
+    maxSize: keptReportBytes,
+    fetchMethod: async (id, _stale, { options: entry, context }) => {
+      if (context.budgeted) spendRead();
+      const read = await readReport(Number(id));
+      if (!read) return undefined;
+      entry.size = read.bytes;
+      return read.report;
+    },
   });
   let live = savedLive;
   let listedAt = 0;
   let listing: Promise<void> | undefined;
   let starting = false;
 
-  /** The run's report, or null when it uploaded none. */
-  async function readReport(runId: number): Promise<Report | null> {
+  /** Counts a read against the hourly allowance, or throws when it is used up. */
+  function spendRead(): void {
+    if (Date.now() - reads.since >= hourMs) Object.assign(reads, { since: Date.now(), count: 0 });
+    if (reads.count >= (limits.reportReadsPerHour ?? reportReadsPerHour)) {
+      throw new Error('The hourly allowance of report reads is used up.');
+    }
+    reads.count += 1;
+  }
+
+  /** The run's report and its size in bytes, or null when it uploaded none. */
+  async function readReport(runId: number): Promise<{ report: Report; bytes: number } | null> {
     const { data } = await actions.listWorkflowRunArtifacts({
       ...repo,
       run_id: runId,
@@ -134,18 +171,21 @@ export function githubBackend(options: {
       archive_format: 'zip',
     });
     const json = unzipSync(new Uint8Array(zip.data as ArrayBuffer))[`${artifactName}.json`];
-    return json ? reportSchema.parse(JSON.parse(strFromU8(json))) : null;
+    if (!json) return null;
+    return { report: reportSchema.parse(JSON.parse(strFromU8(json))), bytes: json.length };
   }
 
-  /** Adds a finished run to the list, when it has a report. */
-  async function addRun(run: {
-    id: number;
-    name: string;
-    html_url: string;
-    head_branch: string | null;
-  }): Promise<FullRun | null> {
+  /**
+   * Adds a finished run to the list, when it has a report.
+   *
+   * @param budgeted - False for a visitor's own run as it ends, which is always read.
+   */
+  async function addRun(
+    run: { id: number; name: string; html_url: string; head_branch: string | null },
+    budgeted = true,
+  ): Promise<FullRun | null> {
     const id = String(run.id);
-    const report = await reports.fetch(id);
+    const report = await reports.fetch(id, { context: { budgeted } });
     const { name, html_url: url } = run;
     const found = report && {
       ...{ id, name, url, branch: report.branch ?? run.head_branch ?? '' },
@@ -189,7 +229,7 @@ export function githubBackend(options: {
       .filter((run) => run.startedAt > live.report.startedAt)
       .sort((a, b) => b.startedAt.localeCompare(a.startedAt));
     for (const run of newest) {
-      const report = await reports.fetch(run.id);
+      const report = await reports.fetch(run.id, { context: { budgeted: true } });
       if (!report || !isFullRun(report) || !(await isReleased(run.commit))) continue;
       const { id, name, url, branch } = run;
       live = { id, name, ...(url ? { url } : {}), branch, report };
@@ -207,10 +247,13 @@ export function githubBackend(options: {
       .filter((step) => !/^(Post |Complete job)/.test(step.name))
       .map(({ name, status, conclusion }) => ({ name, state: stepState(status, conclusion) }));
     if (run.status !== 'completed') return { status: steps.length ? 'running' : 'queued', steps };
-    const finished = await addRun({
-      ...{ id: runId, name: `Visitor run ${run.run_number}` },
-      ...{ html_url: url, head_branch: run.head_branch },
-    });
+    const finished = await addRun(
+      {
+        ...{ id: runId, name: `Visitor run ${run.run_number}` },
+        ...{ html_url: url, head_branch: run.head_branch },
+      },
+      false,
+    );
     const endedAt = run.updated_at;
     return finished
       ? { status: 'done', steps, endedAt, run: finished }
@@ -288,7 +331,7 @@ export function githubBackend(options: {
         const saved = savedRun(id);
         if (saved) return { status: 'done', steps: [], run: saved };
         const listed = newerRuns.get(id);
-        const report = listed && (await reports.fetch(id));
+        const report = listed && (await reports.fetch(id, { context: { budgeted: true } }));
         if (!report) return null;
         const { name, url, branch } = listed;
         return {
