@@ -62,4 +62,16 @@
   [data-slot]::after {
     border-color: var(--color-border);
   }
+
+  /* Browsers give buttons and inputs their own font, border and fill; shadcn/ui expects none.
+     :where() keeps this below every other rule. */
+  :where(button[data-slot], input[data-slot]) {
+    margin: 0;
+    padding: 0;
+    border: 0 solid;
+    border-radius: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+  }
 }
