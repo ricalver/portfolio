@@ -1,0 +1,22 @@
+{
+  "name": "@portfolio/web-phone",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Browser SIP phone: a framework-free call state machine and SIP adapter, with React and shadcn/ui layers to come.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage"
+  },
+  "devDependencies": {
+    "@vitest/coverage-v8": "^5.1.2",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.2"
+  }
+}

@@ -34,9 +34,26 @@ export default defineConfig([
   },
   {
     // Doc comments must be valid TSDoc, so TypeDoc renders them as written (pnpm docs:api).
-    files: ['apps/**/*.{ts,tsx}', 'tests/e2e/**/*.ts'],
+    files: ['apps/**/*.{ts,tsx}', 'packages/**/*.{ts,tsx}', 'tests/e2e/**/*.ts'],
     plugins: { tsdoc },
     rules: { 'tsdoc/syntax': 'error' },
+  },
+  {
+    // Reusable packages stand alone (ADR 0025): no imports from the site.
+    files: ['packages/**'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['@/*', '@portfolio/web', '**/apps/**'],
+              message: 'Packages must not import from the site.',
+            },
+          ],
+        },
+      ],
+    },
   },
   {
     // Playwright fixtures call a parameter named `use`; it is not the React hook.
