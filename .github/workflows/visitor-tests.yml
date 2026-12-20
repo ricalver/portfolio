@@ -3,8 +3,9 @@ name: Visitor tests
 # Runs the Playwright tests a visitor picked on the site's /tests page. The site's server starts
 # it, with limits on how often (ADR 0022); visitors' browsers never talk to GitHub.
 #
-# It tests a fresh build of the branch on the runner, never the live site, has no secrets, and
-# drops contact mail. Its inputs reach the shell only through environment variables and files.
+# It tests a fresh build of main, the version the live site runs, on the runner: never the live
+# site itself. It cannot deploy: its token is read-only, it has no secrets, and deploy.yml runs
+# only on a push to main or by hand. Contact mail is dropped. Its inputs reach the shell only through environment variables and files.
 run-name: Visitor tests
 
 on:
@@ -42,9 +43,10 @@ jobs:
       # Firefox refuses to start in a container whose HOME belongs to another user.
       HOME: /root
     steps:
-      - name: Get the code
+      - name: Get the live version
         uses: actions/checkout@v7
         with:
+          ref: main
           persist-credentials: false
       - name: Set up pnpm
         uses: pnpm/action-setup@v6
@@ -75,9 +77,21 @@ jobs:
             args+=("--project=$project")
           done
           pnpm e2e --test-list "$RUNNER_TEMP/tests.txt" "${args[@]}"
+      # The report is made by this workflow's own commit, so a change to both can be tried from a
+      # branch while the tests still run against main.
+      - name: Get the report script
+        if: ${{ !cancelled() }}
+        uses: actions/checkout@v7
+        with:
+          path: reporter
+          persist-credentials: false
       - name: Collect the results
         if: ${{ !cancelled() }}
-        run: node scripts/test-report.mjs
+        env:
+          TESTED_BRANCH: main
+        run: |
+          pnpm --dir reporter install --frozen-lockfile --ignore-scripts --filter portfolio
+          node reporter/scripts/test-report.mjs "$GITHUB_WORKSPACE"
       - name: Upload the results
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
