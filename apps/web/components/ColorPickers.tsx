@@ -14,6 +14,10 @@
  * @packageDocumentation
  */
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
+import { Moon, Pipette, RotateCcw, Sun } from 'lucide-react';
+import { Switch as SwitchPrimitive } from 'radix-ui';
+import { Button } from '@/components/ui/button';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { flipLightness, paletteFor, parseHex, textTokens, toHex, type Token } from '@/lib/contrast';
 import {
   applyGlow,
@@ -275,24 +279,17 @@ export function ThemeToggle() {
   }
 
   return (
-    <button
-      type="button"
-      role="switch"
+    <SwitchPrimitive.Root
       className="theme-switch"
       aria-label="Dark mode"
-      aria-checked={dark}
+      checked={dark}
       title={dark ? 'Switch to light mode' : 'Switch to dark mode'}
-      onClick={toggle}
+      onCheckedChange={toggle}
     >
-      <svg className="theme-switch-sun" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-        <circle cx="12" cy="12" r="4" />
-        <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
-      </svg>
-      <svg className="theme-switch-moon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-        <path d="M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a7 7 0 0 0 11 11Z" />
-      </svg>
-      <span className="theme-switch-knob" />
-    </button>
+      <Sun className="theme-switch-sun" aria-hidden="true" />
+      <Moon className="theme-switch-moon" aria-hidden="true" />
+      <SwitchPrimitive.Thumb className="theme-switch-knob" />
+    </SwitchPrimitive.Root>
   );
 }
 
@@ -309,9 +306,6 @@ function ColorPicker({ group }: { group: ColorGroup }) {
   const [open, setOpen] = useState(false);
   const [colors, setColors] = useState<Record<string, string>>({});
   const [glow, setGlow] = useState<Glow>(defaultGlow);
-  const panelId = useId();
-  const wrapper = useRef<HTMLDivElement>(null);
-  const button = useRef<HTMLButtonElement>(null);
 
   const readColors = useCallback(
     () => Object.fromEntries(group.targets.map((t) => [t.id, currentColor(t.variable)] as const)),
@@ -327,12 +321,12 @@ function ColorPicker({ group }: { group: ColorGroup }) {
     [readColors],
   );
 
-  function toggle() {
-    if (!open) {
+  function onOpenChange(next: boolean) {
+    if (next) {
       setColors(readColors());
       setGlow(parseGlow(readStored(glowKey)));
     }
-    setOpen(!open);
+    setOpen(next);
   }
 
   // While a drag is under way the glow is only shown; it is saved once, when the drag ends, so
@@ -343,27 +337,6 @@ function ColorPicker({ group }: { group: ColorGroup }) {
     else applyGlow(document.documentElement, glow);
     setGlow(glow);
   }, []);
-
-  // A click or tap anywhere outside closes the panel, and so does Escape. Escape is heard on
-  // the whole document: Safari does not focus a button when it is clicked, so focus may not
-  // be inside the picker at all.
-  useEffect(() => {
-    if (!open) return;
-    const onPointerDown = (event: PointerEvent) => {
-      if (!wrapper.current?.contains(event.target as Node)) setOpen(false);
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      setOpen(false);
-      button.current?.focus();
-    };
-    document.addEventListener('pointerdown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [open]);
 
   function reset() {
     // Reset clears the group's colors in both modes, so the other mode's pick does not carry
@@ -386,56 +359,53 @@ function ColorPicker({ group }: { group: ColorGroup }) {
       : `var(${first?.variable ?? '--paper'})`;
 
   return (
-    <div className="color-picker" ref={wrapper}>
-      <button
-        ref={button}
-        type="button"
-        className="swatch-button"
+    <Popover open={open} onOpenChange={onOpenChange}>
+      <PopoverTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="swatch-button rounded-full"
+          aria-label={group.label}
+          title={group.label}
+        >
+          {/* The eye-dropper on the swatch takes the text color that goes with it. */}
+          <span className={`swatch swatch-${group.id}`} style={{ background: swatch }}>
+            <Pipette aria-hidden="true" />
+          </span>
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent
+        align="end"
+        sideOffset={8}
+        collisionPadding={8}
+        className="color-panel relative max-h-[min(calc(100dvh-4.5rem),var(--radix-popover-content-available-height))] w-auto max-w-[calc(100vw-1rem)] overflow-y-auto overscroll-contain rounded-xl p-4 pr-13 shadow-xl max-[30rem]:w-[calc(100vw-2rem)] max-[30rem]:max-w-88 max-[30rem]:pt-12 max-[30rem]:pr-4"
         aria-label={group.label}
-        title={group.label}
-        aria-expanded={open}
-        aria-controls={panelId}
-        onClick={toggle}
       >
-        {/* The eye-dropper on the swatch takes the text color that goes with it. */}
-        <span className={`swatch swatch-${group.id}`} style={{ background: swatch }}>
-          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-            <path d="m2 22 1-1h3l9-9" />
-            <path d="M3 21v-3l9-9" />
-            <path d="m15 6 3.4-3.4a2.1 2.1 0 1 1 3 3L18 9l.4.4a2.1 2.1 0 1 1-3 3l-3.8-3.8a2.1 2.1 0 1 1 3-3l.4.4Z" />
-          </svg>
-        </span>
-      </button>
-      {open ? (
-        <div id={panelId} className="color-panel" role="group" aria-label={group.label}>
-          <button
-            type="button"
-            className="color-reset"
-            aria-label="Reset colors"
-            title="Reset colors"
-            onClick={reset}
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-              <path d="M3 12a9 9 0 1 0 2.6-6.4L3 8" />
-              <path d="M3 3v5h5" />
-            </svg>
-          </button>
-          <div className="color-panel-stops">
-            {group.targets.map((target) => (
-              <ColorStop
-                key={target.id}
-                target={target}
-                color={colors[target.id] ?? null}
-                onPick={apply}
-                {...(group.targets.length > 1 && target.part ? { heading: target.part } : {})}
-              />
-            ))}
-          </div>
-          <GlowCenter glow={glow} onMove={moveGlow} />
-          <GlowRadius glow={glow} onChange={moveGlow} />
+        <Button
+          variant="ghost"
+          size="icon"
+          className="absolute top-2 right-2 size-8 rounded-full text-muted-foreground after:absolute after:-inset-1.5 after:content-[''] hover:text-foreground [&_svg:not([class*='size-'])]:size-[1.1rem]"
+          aria-label="Reset colors"
+          title="Reset colors"
+          onClick={reset}
+        >
+          <RotateCcw aria-hidden="true" />
+        </Button>
+        <div className="color-panel-stops">
+          {group.targets.map((target) => (
+            <ColorStop
+              key={target.id}
+              target={target}
+              color={colors[target.id] ?? null}
+              onPick={apply}
+              {...(group.targets.length > 1 && target.part ? { heading: target.part } : {})}
+            />
+          ))}
         </div>
-      ) : null}
-    </div>
+        <GlowCenter glow={glow} onMove={moveGlow} />
+        <GlowRadius glow={glow} onChange={moveGlow} />
+      </PopoverContent>
+    </Popover>
   );
 }
 

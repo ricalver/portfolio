@@ -1,0 +1,329 @@
+/**
+ * Playwright test runs as the site shows them: the data shape, its schema, and the helpers
+ * the `/tests` page uses to count, filter and format results. Safe to use in the browser.
+ *
+ * @remarks
+ * `scripts/lib/test-report.mjs` builds each report from Playwright's own HTML report.
+ *
+ * @packageDocumentation
+ */
+
+import { z } from 'zod';
+
+/** How one test ended in one browser project. The suite never retries, so there is no "flaky". */
+export const resultStatuses = ['passed', 'failed', 'skipped'] as const;
+
+/** One of {@link resultStatuses}. */
+export type ResultStatus = (typeof resultStatuses)[number];
+
+const resultSchema = z.union([
+  z.tuple([z.enum(['passed', 'skipped']), z.number().int().nonnegative()]),
+  z.tuple([z.literal('failed'), z.number().int().nonnegative(), z.string()]),
+]);
+
+/** One test as the suite lists it. */
+export const testSchema = z.object({
+  id: z.string(),
+  file: z.string(),
+  line: z.number().int(),
+  describe: z.string(),
+  title: z.string(),
+  projects: z.array(z.string()),
+  tags: z.array(z.string()),
+});
+
+/** What one run tested and how it went, as the `test-results` artifact holds it. */
+export const reportSchema = z.object({
+  commit: z.string(),
+  /** The branch it tested, when that is not the one GitHub lists the run under. */
+  branch: z.string().optional(),
+  startedAt: z.iso.datetime(),
+  durationMs: z.number().int().nonnegative(),
+  /** The browser projects that ran, in the suite's order. */
+  projects: z.array(z.string()),
+  tests: z.array(testSchema),
+  /** Results by test id, then project. */
+  results: z.record(z.string(), z.record(z.string(), resultSchema)),
+  /** The tests' code. Tests written in a loop share a block. */
+  blocks: z.array(z.string()),
+  /** Which of `blocks` each test is, by test id. */
+  codeOf: z.record(z.string(), z.number().int()),
+});
+
+/** A run on GitHub with its full report. */
+export const runSchema = z.object({
+  /** GitHub's id for the run. */
+  id: z.string(),
+  /** What the page calls it, such as `Run 68`. */
+  name: z.string(),
+  /** Its page on GitHub. A simulated run has none. */
+  url: z.url().optional(),
+  /** The branch it tested. */
+  branch: z.string(),
+  report: reportSchema,
+});
+
+/** One run's totals, which outlive its detailed results. */
+export const historySchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  url: z.url().optional(),
+  branch: z.string(),
+  commit: z.string(),
+  startedAt: z.iso.datetime(),
+  durationMs: z.number().int().nonnegative(),
+  passed: z.number().int().nonnegative(),
+  failed: z.number().int().nonnegative(),
+  skipped: z.number().int().nonnegative(),
+  /** Whether each test's result is known, not only the totals. */
+  detailed: z.boolean(),
+});
+
+/** The runs saved in the repo, `saved-runs.json`. */
+export const savedRunsSchema = z.object({
+  /** Id of the newest full run of a commit on `main`, whose tests visitors pick from. */
+  live: z.string(),
+  /** Totals of every run that ran Playwright tests, on any branch, oldest first. */
+  history: z.array(historySchema.omit({ detailed: true })),
+  /** What each run's report adds to its totals, by run id. */
+  reports: z.record(
+    z.string(),
+    z.object({
+      projects: z.array(z.string()),
+      /** Each test as an index into `tests`, one into `blocks`, and its result by project. */
+      tests: z.array(
+        z.tuple([z.number().int(), z.number().int(), z.record(z.string(), resultSchema)]),
+      ),
+    }),
+  ),
+  /** Every version of every test in `reports`, once. */
+  tests: z.array(testSchema),
+  /** Their code, once. */
+  blocks: z.array(z.string()),
+});
+
+/** A test as Playwright lists it, with the browser projects it runs in. */
+export type TestCase = z.infer<typeof testSchema>;
+
+/** A run's full report, code included. */
+export type Report = z.infer<typeof reportSchema>;
+
+/** A run with its full report. */
+export type FullRun = z.infer<typeof runSchema>;
+
+/** A run as the page holds it: everything but the code, which is fetched when a test is opened. */
+export type TestRun = Omit<FullRun, 'report'> & { report: Omit<Report, 'blocks' | 'codeOf'> };
+
+/** One past run's date, totals and run time. */
+export type HistoryEntry = z.infer<typeof historySchema>;
+
+/** One step of a run's job on GitHub. */
+export interface RunStep {
+  /** What GitHub calls it, such as `Build the site`. */
+  name: string;
+  /** Where it is. */
+  state: 'waiting' | 'running' | 'passed' | 'failed' | 'skipped';
+}
+
+/** How far a run has got, as `GET /api/test-runs/[id]` answers. */
+export interface RunProgress {
+  /** `failed` means the run ended with no results to show; failed tests still count as `done`. */
+  status: 'queued' | 'running' | 'done' | 'failed';
+  /** The job's steps so far. */
+  steps: RunStep[];
+  /** When a run started here ended, results or not. */
+  endedAt?: string;
+  /** The run and its report, once it is done. */
+  run?: FullRun;
+}
+
+/**
+ * Who runs the tests: GitHub Actions, a stand-in that replays a saved run (local servers and
+ * tests), or nobody (a production server with no token).
+ */
+export type RunnerMode = 'github' | 'simulated' | 'off';
+
+/** What the page needs to know about starting runs on this server. */
+export interface Runner {
+  /** Who runs the tests. */
+  mode: RunnerMode;
+  /** The branch visitors' runs test. */
+  branch: string;
+  /** How long one visitor waits after their run ends before the next, in seconds. */
+  waitSeconds: number;
+}
+
+/** One test's outcome in one project. */
+export interface ProjectResult {
+  /** The browser project, such as `webkit`. */
+  project: string;
+  /** How it ended. */
+  status: ResultStatus;
+  /** How long it took. */
+  durationMs: number;
+  /** The assertion that failed, for a failed test. */
+  error?: string;
+}
+
+/** Passed, failed and skipped counts. */
+export interface Counts {
+  /** Tests that passed. */
+  passed: number;
+  /** Tests that failed. */
+  failed: number;
+  /** Tests that were skipped. */
+  skipped: number;
+  /** All of them. */
+  total: number;
+}
+
+/** Human-readable names for the browser projects in `playwright.config.ts`. */
+export const projectLabels: Record<string, string> = {
+  chromium: 'Chromium',
+  firefox: 'Firefox',
+  webkit: 'WebKit',
+  'mobile-chrome': 'Pixel 7',
+  'mobile-safari': 'iPhone 15',
+  api: 'API',
+  'visual-desktop': 'Visual, desktop',
+  'visual-mobile': 'Visual, phone',
+};
+
+/** The label for a project, falling back to its name. */
+export function projectLabel(project: string): string {
+  return projectLabels[project] ?? project;
+}
+
+/** The branch visitors' runs test: the one the live site is built from. */
+export const testedBranch = 'main';
+
+/**
+ * Whether a run was of the whole suite. Pull requests leave out WebKit, and visitors cannot pick
+ * the visual tests.
+ */
+export function isFullRun({ projects }: Pick<Report, 'projects'>): boolean {
+  return projects.includes('webkit') && projects.includes('visual-desktop');
+}
+
+/** The run without its tests' code. */
+export function withoutCode({ report, ...about }: FullRun): TestRun {
+  const { commit, startedAt, durationMs, projects, tests, results } = report;
+  return { ...about, report: { commit, startedAt, durationMs, projects, tests, results } };
+}
+
+/** Every result of `test` in `run`, in the order the test lists its projects. */
+export function resultsFor(run: TestRun, test: TestCase): ProjectResult[] {
+  const byProject = run.report.results[test.id] ?? {};
+  return test.projects.flatMap((project) => {
+    const result = byProject[project];
+    if (!result) return [];
+    const [status, durationMs] = result;
+    return [
+      result[0] === 'failed'
+        ? { project, status, durationMs, error: result[2] }
+        : { project, status, durationMs },
+    ];
+  });
+}
+
+/** The worst status among a test's results: failed beats passed beats skipped. */
+export function overallStatus(results: readonly ProjectResult[]): ResultStatus {
+  if (results.some((result) => result.status === 'failed')) return 'failed';
+  if (results.some((result) => result.status === 'passed')) return 'passed';
+  return 'skipped';
+}
+
+function emptyCounts(): Counts {
+  return { passed: 0, failed: 0, skipped: 0, total: 0 };
+}
+
+/** Counts every result in a run, overall and per project. */
+export function countRun(run: TestRun): { overall: Counts; byProject: Map<string, Counts> } {
+  const overall = emptyCounts();
+  const byProject = new Map(run.report.projects.map((project) => [project, emptyCounts()]));
+  for (const test of run.report.tests) {
+    for (const result of resultsFor(run, test)) {
+      const counts = byProject.get(result.project);
+      for (const target of counts ? [overall, counts] : [overall]) {
+        target[result.status] += 1;
+        target.total += 1;
+      }
+    }
+  }
+  return { overall, byProject };
+}
+
+/** A run's totals, as the history chart and the list of runs show them. */
+export function runTotals(run: TestRun): HistoryEntry {
+  const { passed, failed, skipped } = countRun(run).overall;
+  const { id, name, url, branch } = run;
+  const { commit, startedAt, durationMs } = run.report;
+  const about = { id, name, url, branch, commit, startedAt, durationMs };
+  return { ...about, passed, failed, skipped, detailed: true };
+}
+
+/** What the visitor narrowed the list to. */
+export interface TestFilter {
+  /** Only tests that ended this way in {@link TestFilter.project}, or in any project. */
+  status: ResultStatus | 'all';
+  /** Only tests that run in this project; `all` for every project. */
+  project: string;
+  /** Words to find in the file, describe block or title, case ignored. */
+  query: string;
+}
+
+/** The tests that match `filter`, failed ones first, then in file order. */
+export function filterTests(run: TestRun, filter: TestFilter): TestCase[] {
+  const words = filter.query.toLowerCase().split(/\s+/).filter(Boolean);
+  const matches = run.report.tests.filter((test) => {
+    const all = resultsFor(run, test);
+    const results =
+      filter.project === 'all' ? all : all.filter((result) => result.project === filter.project);
+    if (results.length === 0) return false;
+    if (filter.status !== 'all' && !results.some(({ status }) => status === filter.status)) {
+      return false;
+    }
+    const haystack = `${test.file} ${test.describe} ${test.title}`.toLowerCase();
+    return words.every((word) => haystack.includes(word));
+  });
+  const failedFirst = (test: TestCase) =>
+    overallStatus(resultsFor(run, test)) === 'failed' ? 0 : 1;
+  return matches.sort((a, b) => failedFirst(a) - failedFirst(b));
+}
+
+/** A duration as people say it: `850 ms`, `4.2 s`, `6 min 48 s`. */
+export function formatDuration(ms: number): string {
+  if (ms < 1000) return `${ms} ms`;
+  if (ms < 60_000) return `${(ms / 1000).toFixed(1)} s`;
+  const totalSeconds = Math.round(ms / 1000);
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return seconds ? `${minutes} min ${seconds} s` : `${minutes} min`;
+}
+
+// One fixed zone, so the server and the browser render the same text.
+const dateTimeFormat = new Intl.DateTimeFormat('en-US', {
+  dateStyle: 'medium',
+  timeStyle: 'short',
+  timeZone: 'UTC',
+});
+const dayFormat = new Intl.DateTimeFormat('en-US', {
+  month: 'short',
+  day: 'numeric',
+  timeZone: 'UTC',
+});
+
+/** A time as the page shows it: `Dec 19, 2026, 10:51 PM UTC`. */
+export function formatDateTime(iso: string): string {
+  return `${dateTimeFormat.format(new Date(iso))} UTC`;
+}
+
+/** A day short enough for a chart axis: `Dec 19`. */
+export function formatDay(iso: string): string {
+  return dayFormat.format(new Date(iso));
+}
+
+/** A count with its noun: `1 test`, `23 tests`. */
+export function countLabel(count: number, noun: string): string {
+  return `${count} ${noun}${count === 1 ? '' : 's'}`;
+}

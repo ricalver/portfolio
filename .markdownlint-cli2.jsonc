@@ -13,6 +13,7 @@
   "globs": ["**/*.md"],
   "ignores": [
     "**/node_modules/**",
+    ".worktrees/**",
     "**/.next/**",
     "**/playwright-report/**",
     "**/test-results/**",

@@ -6,31 +6,43 @@
 
 import Image from 'next/image';
 import Link from 'next/link';
+import { FileDown } from 'lucide-react';
 import { CallFlow } from '@/components/CallFlow';
 import { ExperienceSection } from '@/components/ExperienceSection';
 import { ProfileLinks } from '@/components/ProfileLinks';
 import { ProjectsSection } from '@/components/ProjectsSection';
 import { ShareMenu } from '@/components/ShareMenu';
+import { Button } from '@/components/ui/button';
 import { site } from '@/lib/site';
 
 /** The "How I work" points, each backed by something from the resume. */
 const practices = [
   {
     title: 'Build the framework first',
-    body: 'At Aspect I designed the test framework for the Prophecy IVR platform and ran it in every build as an early warning. At StackPath I built the libraries behind a 10,000-test CDN suite.',
+    body: 'Test frameworks for the Prophecy IVR platform at Aspect and the StackPath CDN, written before the tests that use them and run on every build.',
   },
   {
     title: 'Follow the bug down to the packet',
-    body: 'Logs, traces and packet captures settle arguments. I have chased defects through SIP, TLS, DNS and HTTP/2 with Wireshark, and written clients that misbehave on purpose.',
+    body: 'Defects traced through SIP, TLS, DNS and HTTP/2 with Wireshark, plus test clients built to misbehave on purpose.',
   },
   {
     title: 'Keep the pipeline fast',
-    body: 'At Cisco I rebuilt the Webex SDK pipeline with parallel Jenkins and Docker stages and cut build times by more than half. A slow suite is a suite people skip.',
+    body: 'Parallel Jenkins and Docker stages for the Webex SDK at Cisco, and a StackPath CDN suite sped up by cutting 10,000+ lines of technical debt.',
   },
   {
     title: 'Grow the team',
-    body: 'I recruited and led a team of seven at Aspect, and mentored engineers at StackPath on QA practice, onboarding and their careers.',
+    body: 'Recruited and led a team of seven at Aspect. Mentored StackPath engineers on QA practice, onboarding and career growth.',
   },
+] as const;
+
+/**
+ * The hero's three numbers, each from the resume. In the markup the label comes first, so a
+ * screen reader hears "Automated test suite, 10,000+"; the stylesheet shows the number on top.
+ */
+const highlights = [
+  { value: '10,000+', label: 'Automated test suite' },
+  { value: '50%+', label: 'Build time reduction' },
+  { value: '64', label: 'Config permutations per test' },
 ] as const;
 
 /**
@@ -53,19 +65,36 @@ export default function HomePage() {
             />
             <ShareMenu />
           </div>
-          <h1 id="hero-title">
-            Senior QA automation for hosted communication and content platforms.
-          </h1>
-          <p className="lede">
-            Richard Calvert, Senior QA Automation Engineer. 14 years of testing multichannel
-            communication and content delivery platforms at companies like Voxeo, Aspect, Cisco and
-            StackPath.
-          </p>
-          <div className="actions">
-            <Link href="/contact" className="button button-primary button-wide">
-              Hiring? Let’s talk
-            </Link>
+          <div className="hero-name">
+            <p>{site.name}</p>
             <ProfileLinks />
+          </div>
+          <h1 id="hero-title">Senior QA Automation Engineer | SDET</h1>
+          <p className="hero-tagline">
+            Building test frameworks for voice, messaging and CDN platforms.
+          </p>
+          <p className="hero-summary">
+            14 years of experience in API automation, network protocols, test infrastructure and
+            CI/CD across communications and content delivery platforms.
+          </p>
+          <dl className="hero-stats">
+            {highlights.map((item) => (
+              <div key={item.label}>
+                <dt>{item.label}</dt>
+                <dd>{item.value}</dd>
+              </div>
+            ))}
+          </dl>
+          <div className="actions">
+            <Button asChild>
+              <Link href="/contact">Get in touch</Link>
+            </Button>
+            <Button asChild variant="outline">
+              <a href={site.resumeUrl} download>
+                <FileDown className="size-5" aria-hidden="true" />
+                Download resume
+              </a>
+            </Button>
           </div>
         </div>
         <CallFlow />

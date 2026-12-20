@@ -33,6 +33,8 @@ The test suite is the centerpiece of this repo. Each layer exists to catch a cla
 
 Functional specs run on Chromium, Firefox, WebKit, a Pixel 7 and an iPhone 15. Visual specs run on Linux only, in the official Playwright image, so baselines match between CI and `pnpm e2e:docker`.
 
+PRs run a quick tier: unit tests, `@smoke` on Chromium and the specs the PR changed. The full suite, on every browser with visual and security tests, runs before each release through the `/release` command, or on any branch with `gh workflow run ci.yml --ref <branch>` (ADR 0017).
+
 ## Rules
 
 - Never skip or weaken a failing test to get a green build.

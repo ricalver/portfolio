@@ -23,7 +23,7 @@ export default defineConfig({
   // No retries: a flaky test is a bug to fix, not to hide.
   retries: 0,
   ...(ci ? { workers: 2 } : {}),
-  reporter: ci ? [['github'], ['list']] : [['list']],
+  reporter: ci ? [['github'], ['dot']] : [['list']],
   use: { baseURL },
   ...(externalBaseUrl
     ? {}
@@ -31,7 +31,8 @@ export default defineConfig({
         webServer: {
           // Node directly, not through pnpm, so stopping the command stops the server too.
           command: 'node ../../apps/web/scripts/serve-standalone.mjs',
-          env: { PORT: String(port) },
+          // The production build fails every send without an inbox; tests must never email.
+          env: { PORT: String(port), CONTACT_DELIVERY: 'drop' },
           url: baseURL,
           reuseExistingServer: !ci,
           timeout: 120_000,

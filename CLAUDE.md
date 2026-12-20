@@ -1,58 +1,72 @@
 # CLAUDE.md
 
-Guidance for Claude Code (and any other agent) working in this repo. Read [AGENTS.md](AGENTS.md) for UI rules and [docs/](docs/) for architecture and decisions.
+Map and rules for agents working in this repo. Read this first; it should save exploring. UI rules are in [AGENTS.md](AGENTS.md), architecture and decisions in [docs/](docs/).
 
-## What this repo is
+## Layout
 
-A pnpm monorepo for a portfolio site (Next.js), a browser SIP phone, a sample Asterisk IVR, and the tests and CI/CD around them. The repo itself is the portfolio piece, so code quality, test quality and clear history matter as much as features.
+pnpm monorepo. The repo itself is the portfolio piece, so code, tests and history quality matter.
 
-Current milestone: **M1a Site design and tests**. The site runs locally with its tests; contact delivery (M1b) and anything on AWS or other external services (M1c) wait until the owner signs off on the design and tests.
+- `apps/web/app/`: Next.js routes (home `page.tsx`, `contact/`, `privacy/`, `terms/`, `badges/`, `api/contact/`).
+- `apps/web/components/`: UI components; Vitest `*.test.tsx` files sit beside them.
+- `apps/web/lib/`: site data (`site.ts`, `resume.ts`, `legal.ts`), contact validator, color helpers.
+- `apps/sip-bridge/`, `voice/`: WebRTC-to-SIP bridge and sample Asterisk IVR (READMEs so far).
+- `tests/e2e/`: Playwright `site/`, `contact/`, `a11y/`, `api/`, `visual/`, shared `fixtures/`.
+- `tests/security/`: Playwright security suite. `tests/sip/`: pytest + SIPp (uv).
+- `deploy/aws/`: CloudFormation and parameter scripts. `deploy/dmz/`: compose, Caddyfile, `deploy.sh`.
+- `.github/workflows/`: `ci.yml` (path-filtered, one required `CI passed` check), `deploy.yml` (on `main`, then `@smoke`).
+- `docs/adr/`: numbered decision records. `docs/local-testing.md`: every suite locally, API log settings.
 
-## How to run things
+## Commands
 
-All commands run from the repo root. On Windows use PowerShell; `make` is optional and not required.
+Run from the repo root. On Windows use PowerShell; `make` is optional.
 
 ```sh
 pnpm install        # also installs git hooks (lefthook)
 pnpm dev            # Next.js dev server on :3000
-pnpm dev:docker     # same, in Docker with hot reload (compose.dev.yaml); the owner reviews design here
+pnpm dev:docker     # same, in Docker with hot reload; design reviews happen here
 pnpm check          # lint, typecheck, unit tests, build: run before saying a change is done
-pnpm e2e            # Playwright against the production build (run pnpm build first)
-pnpm e2e:docker     # Playwright in the CI Linux image; add --update-snapshots to refresh visuals
+pnpm e2e            # Playwright against the production build (pnpm build first)
+pnpm e2e:docker     # Playwright in the CI Linux image; --update-snapshots refreshes visuals
+pnpm security       # security suite
 pnpm py:lint        # Ruff for tests/sip
 pnpm py:test        # pytest for tests/sip
 ```
 
-## Conventions
+On the owner's laptop, run Playwright with few workers (`--workers=2`): a full parallel run has frozen it.
 
-- **TypeScript strict** everywhere, including `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes`. No `any` without a comment explaining why.
-- **Imports:** `@/` maps to `apps/web/`. Use `import type` for types.
-- **Docs:** every export in `apps/` and `tests/e2e` has a TSDoc comment and every file a `@packageDocumentation` summary. `pnpm docs:api` (TypeDoc) fails on gaps.
-- **Formatting:** Prettier (100 cols, single quotes). Python uses Ruff format.
-- **Commits:** Conventional Commits, enforced by commitlint. Scopes: `web`, `sip-bridge`, `voice`, `deploy`, `tests`, `docs`, `ci`, `claude`, `deps`, `repo`.
-- **Line endings:** LF only (see `.gitattributes`). CRLF breaks shell scripts and Asterisk configs inside containers.
-- **Language:** American English everywhere: site copy, code, branch names, commits, docs and PR text. The site is for an American audience.
-- **Privacy:** never add the owner's email address or phone number anywhere. The site shows GitHub and LinkedIn only; contact goes through the form.
-- **Decisions:** a change to hosting, deploy, security boundaries or tooling choices needs an ADR in `docs/adr/`.
+## Rules
 
-## Testing rules
+- **Git:** git-flow, see `.claude/skills/git-branching/`. Branch off `develop` (`feature/`, `bugfix/`, `update/`, `test/`, `doc/`, `claude/`), PR back into `develop`. One topic per commit, Conventional Commits (commitlint). Never push, commit or merge on `main` or `develop`, never force-push, never delete branches. The owner reviews and merges every PR.
+- **PR text:** don't name the owner (say "the owner"), no "Requested by" line, no chat or session links.
+- **Language:** American English everywhere: copy, code, branches, commits, docs, PRs.
+- **Privacy:** never add the owner's email or phone. The site links GitHub and LinkedIn only.
+- **TypeScript:** strict, including `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes`. `@/` maps to `apps/web/`. Every export has TSDoc; `pnpm docs:api` fails on gaps.
+- **Formatting:** Prettier (100 cols, single quotes), Ruff for Python, LF line endings only.
+- **Tests:** never skip, delete or weaken a failing test. Every bug fix gets a test that fails first. Playwright uses role locators, no fixed sleeps, tags `@smoke` and `@sip`.
+- **Libraries over homemade code:** build UI from shadcn/ui (`apps/web/components/ui/`, add more with `pnpm dlx shadcn@latest add <name>` in `apps/web`) wherever a component fits. For anything else, reach for a popular, maintained library before writing your own, and name it to the owner when you propose it. Hand-written code needs a reason.
+- **Decisions:** hosting, deploy, security boundary or tooling changes need an ADR in `docs/adr/`.
+- **Boundaries:** no AWS or other external service changes without the owner's go-ahead. No `.env` or secrets in commits. Asterisk is never exposed to the internet.
 
-- **Never skip, delete or weaken a failing test to make CI pass.** Fix the code, or stop and explain.
-- Every bug fix comes with a test that fails before the fix.
-- Playwright: role-based locators, no fixed sleeps, fixtures over copy-paste, tag suites (`@smoke`, `@sip`). See `.claude/skills/playwright-tests/`.
-- SIP tests: SIPp scenarios driven by pytest. See `.claude/skills/sip-testing/`.
-- Security scans only ever target this project's own stack (the compose network or the project's own AWS account).
+## BugHunter
 
-## Boundaries
+The `claude-bughunter` plugin (elementalsouls/Claude-BugHunter) is enabled for this project, and its skills load by topic. Keep it switched off in practice:
 
-- Agents may create and push feature branches, and open PRs into `develop` when work is ready for review. Never push to `main` or `develop`, force-push, or merge: the owner reviews and merges every PR. `.claude/settings.json` enforces this. Branch model and commands: `.claude/skills/git-branching/`.
-- Do not touch AWS or other external services without the owner's go-ahead.
-- Do not commit `.env` files or secrets. `gitleaks` runs in CI from M3.
-- Asterisk must never be exposed to the internet; only the SIP bridge and coturn on the DMZ host may reach it.
+- Don't run its commands or follow its `hunt-*`, recon or red-team skills unless the owner asks for a bug hunt in their own words, or `/release` reaches its BugHunter step. Everyday security work (the `tests/security/` suite, `security-reviewer`) doesn't use it.
+- Start it only through `/bug-hunt`, which sets the scope (`.claude/bughunter/scope.md`: the local production build only), the report format and the fix rules.
+- Findings go to the owner privately (git-ignored `findings/`), never into commits, PRs, issues or comments: the repo is public. The owner picks which to fix; each picked fix gets a `bugfix/*` PR with a regression test that fails first.
 
-## Useful Claude commands
+## Save tokens
 
-- `/review-ui` audits changed UI files against the web interface guidelines.
-- `/new-e2e-test`, `/new-sip-scenario` scaffold tests in the house style.
-- `/release-notes` drafts notes from merged PRs.
+- Don't read these unless the task needs them: `pnpm-lock.yaml`, `tests/sip/uv.lock`, `*.png` (including `tests/e2e/__screenshots__/`), `playwright-report/`, `test-results/`, `coverage/`, `logs/`, `.next/`, `docs/api/`.
+- UI work: load the `ui-essentials` skill. The full guidelines (`docs/vendor/`, `web-design-guidelines` skill) are for `/design-review` only.
+- To look at a running page, load the `playwright-cli` skill instead of asking for screenshots.
+- When running tests or watching CI, report the result and failures, not the full log. Use `--reporter=line` or `dot` locally when only the outcome matters.
+
+## Claude commands
+
+- `/review-ui`: changed UI files against `ui-essentials` and AGENTS.md.
+- `/design-review`: occasional full review against the complete guidelines.
+- `/bug-hunt`: BugHunter pass on the local build, only on the owner's request or from `/release`.
+- `/release`: full suite on `develop`, BugHunter pass, then the release branch and PR.
+- `/new-e2e-test`, `/new-sip-scenario`: scaffold tests in the house style. `/release-notes`: notes from merged PRs.
 - Agents: `qa-reviewer` (missing tests, flaky patterns), `security-reviewer` (threat model).

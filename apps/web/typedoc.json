@@ -3,6 +3,6 @@
   "extends": ["../../typedoc.base.json"],
   "entryPointStrategy": "expand",
   "entryPoints": ["app", "components", "lib"],
-  "exclude": ["**/*.test.ts", "**/*.test.tsx"],
+  "exclude": ["**/*.test.ts", "**/*.test.tsx", "components/ui/**"],
   "tsconfig": "tsconfig.json"
 }

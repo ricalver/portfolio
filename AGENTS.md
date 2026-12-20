@@ -4,9 +4,12 @@ Rules for any coding agent working on this repo's UI. Project-wide guidance live
 
 ## Web interface guidelines
 
-All UI work follows Vercel's [Web Interface Guidelines](https://github.com/vercel-labs/web-interface-guidelines) (MIT licensed). Read the vendored copy at [docs/vendor/web-interface-guidelines.md](docs/vendor/web-interface-guidelines.md) before changing UI. Refresh it with `node scripts/sync-guidelines.mjs`; never edit it by hand.
+All UI work follows Vercel's [Web Interface Guidelines](https://github.com/vercel-labs/web-interface-guidelines) (MIT licensed).
 
-The `web-design-guidelines` skill in `.claude/skills/` (also Vercel's, MIT) reviews files against the same rules, and `/review-ui` runs it on changed files.
+- **Everyday UI changes:** use the short `ui-essentials` skill in `.claude/skills/`. `/review-ui` checks changed files against it and the rules below.
+- **Full design review (occasional):** `/design-review` checks the whole site against the full vendored copy at [docs/vendor/web-interface-guidelines.md](docs/vendor/web-interface-guidelines.md) with the `web-design-guidelines` skill (also Vercel's, MIT). Only read the full copy for that, or when the owner asks.
+
+Refresh the vendored copy with `node scripts/sync-guidelines.mjs`; never edit it by hand.
 
 ## Repo-specific rules
 

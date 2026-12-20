@@ -7,6 +7,7 @@
 import type { Metadata } from 'next';
 import { ContactForm } from '@/components/ContactForm';
 import { ProfileLinks } from '@/components/ProfileLinks';
+import { Button } from '@/components/ui/button';
 import { site } from '@/lib/site';
 
 /** Page title and description for search results and link previews. */
@@ -25,13 +26,15 @@ export default function ContactPage() {
       <header className="page-header">
         <h1>Let’s talk</h1>
         <p className="lede">
-          Hiring for QA automation, SIP and WebRTC testing, or test infrastructure? Tell me about
-          the role and I’ll get back to you by email.
+          Hiring for QA automation, SIP and WebRTC testing, or test infrastructure? Share the role
+          below. Replies come by email.
         </p>
         <div className="contact-links">
-          <a href={site.resumeUrl} download className="button button-secondary">
-            Download resume (PDF)
-          </a>
+          <Button asChild variant="outline">
+            <a href={site.resumeUrl} download>
+              Download resume (PDF)
+            </a>
+          </Button>
           <ProfileLinks showLabels />
         </div>
       </header>

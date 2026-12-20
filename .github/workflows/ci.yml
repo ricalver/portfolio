@@ -1,21 +1,31 @@
 name: CI
 
-# Pushes to main or develop, manual runs and PRs into main (release and hotfix PRs) run the
-# full suite. Other PRs (into develop) skip the heavy jobs when none of their files changed:
-# a docs-only or .claude/-only PR runs only the two lint jobs. Skipped jobs count as passing.
-# Deploys are in deploy.yml: they run only from main, behind the `production` environment.
+# Three tiers, so everyday PRs stay quick and the full suite runs once per release (ADR 0017):
+#
+# - Quick: PRs (into develop, and hotfix PRs into main) and pushes to main. Lint, unit tests,
+#   build, Python, the image build, Playwright `@smoke` on Chromium, and only the Playwright
+#   specs the PR changed. On PRs, jobs whose files didn't change are skipped (ADR 0016).
+# - Full: manual runs ("Run workflow" in Actions, or `gh workflow run ci.yml --ref develop`).
+#   Every browser and device, visual and security tests. `/release` runs it on develop's HEAD
+#   and cuts the release only after it passes.
+# - Lint only: release PRs (release/* into main). The full suite already passed on the develop
+#   commit the release was cut from, and the release branch only adds the version bump.
+#
+# Skipped jobs count as passing. Deploys are in deploy.yml: they run only from main.
 on:
   pull_request:
+  # Keeps the README badge, which shows main, current after each release merge.
   push:
-    branches: [main, develop]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  # A newer push replaces a PR run, but a full run that /release is waiting on is never cancelled.
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 env:
   NEXT_TELEMETRY_DISABLED: '1'
@@ -29,20 +39,37 @@ jobs:
       contents: read
       pull-requests: read # paths-filter lists the PR's files through the API
     outputs:
-      web: ${{ steps.full.outputs.run == 'true' || steps.filter.outputs.web == 'true' }}
-      python: ${{ steps.full.outputs.run == 'true' || steps.filter.outputs.python == 'true' }}
+      full: ${{ steps.tier.outputs.full }}
+      web: ${{ steps.tier.outputs.all == 'true' || steps.filter.outputs.web == 'true' }}
+      python: ${{ steps.tier.outputs.all == 'true' || steps.filter.outputs.python == 'true' }}
+      security: ${{ steps.tier.outputs.all == 'true' || steps.filter.outputs.security == 'true' }}
     steps:
-      - name: Run everything for pushes, manual runs and PRs into main
-        id: full
-        if: github.event_name != 'pull_request' || github.base_ref == 'main'
-        run: echo "run=true" >> "$GITHUB_OUTPUT"
+      - name: Pick the tier
+        id: tier
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          full=false all=false filter=false
+          if [ "$EVENT" = workflow_dispatch ]; then
+            full=true all=true
+          elif [ "$EVENT" = pull_request ] && [ "$BASE_REF" = main ] && [[ "$HEAD_REF" == release/* ]]; then
+            : # Release PR: lint only.
+          elif [ "$EVENT" = pull_request ]; then
+            filter=true
+          else
+            all=true
+          fi
+          echo "Full suite: $full. Every quick job: $all. Filter by changed files: $filter."
+          { echo "full=$full"; echo "all=$all"; echo "filter=$filter"; } >> "$GITHUB_OUTPUT"
       - name: Filter the PR's changed files
         id: filter
-        if: steps.full.outputs.run != 'true'
+        if: steps.tier.outputs.filter == 'true'
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         with:
           # Anything that changes what is built, tested or deployed. This workflow is listed
-          # in both, so a change to CI itself always runs the whole suite.
+          # in each, so a change to CI itself runs every quick job.
           filters: |
             web:
               - 'apps/web/**'
@@ -62,6 +89,14 @@ jobs:
               - 'tests/sip/**'
               - 'apps/sip-bridge/**'
               - 'voice/**'
+              - '.github/workflows/ci.yml'
+            security:
+              - 'tests/security/**'
+              - 'apps/web/app/api/**'
+              - 'apps/web/next.config.ts'
+              - 'apps/web/Dockerfile'
+              - 'deploy/**'
+              - 'pnpm-lock.yaml'
               - '.github/workflows/ci.yml'
 
   lint:
@@ -127,8 +162,13 @@ jobs:
     env:
       # Firefox refuses to start in a container whose HOME belongs to another user.
       HOME: /root
+      FULL: ${{ needs.changes.outputs.full }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          # A PR checks out its merge commit. Its first parent is the base branch, which
+          # `--only-changed` compares against.
+          fetch-depth: 2
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
@@ -141,11 +181,39 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Build
         run: pnpm --filter @portfolio/web build
-      - name: Playwright
+      - name: Playwright (full suite, every project)
+        if: env.FULL == 'true'
         run: pnpm e2e
-      - name: Security tests (naughty strings against the contact endpoint)
-        if: ${{ !cancelled() }}
+      - name: Playwright @smoke (Chromium)
+        if: env.FULL != 'true'
+        env:
+          # A folder of its own, so the next step's report does not replace it.
+          PLAYWRIGHT_HTML_OUTPUT_DIR: smoke-report
+        run: pnpm e2e --grep @smoke --project chromium
+      - name: Playwright specs this PR changed (Chromium, API, visual)
+        if: ${{ env.FULL != 'true' && github.event_name == 'pull_request' && !cancelled() }}
+        # The spec files the PR changed, plus specs that import a changed fixture or helper.
+        # App-only changes match no spec, so they rely on @smoke and the unit tests until the
+        # full suite runs before the next release.
+        run: >-
+          pnpm e2e --only-changed=HEAD^1 --pass-with-no-tests
+          --project chromium --project api --project visual-desktop --project visual-mobile
+      - name: Security tests (scanner probes against the site's endpoints)
+        if: ${{ !cancelled() && needs.changes.outputs.security == 'true' }}
         run: pnpm security
+      # The /tests page charts every run and lists full runs of develop, read from this small
+      # file (ADR 0022).
+      - name: Collect the results for the site
+        if: ${{ !cancelled() }}
+        run: node scripts/test-report.mjs
+      - name: Upload the results for the site
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results
+          path: test-results.json
+          if-no-files-found: ignore
+          retention-days: 90
       - name: Upload report
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
@@ -153,6 +221,7 @@ jobs:
           name: playwright-report
           path: |
             tests/e2e/playwright-report
+            tests/e2e/smoke-report
             tests/e2e/test-results
           if-no-files-found: ignore
           retention-days: 14

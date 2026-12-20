@@ -1,0 +1,102 @@
+name: Visitor tests
+
+# Runs the Playwright tests a visitor picked on the site's /tests page. The site's server starts
+# it, with limits on how often (ADR 0022); visitors' browsers never talk to GitHub.
+#
+# It tests a fresh build of main, the version the live site runs, on the runner: never the live
+# site itself. It cannot deploy: its token is read-only, it has no secrets, and deploy.yml runs
+# only on a push to main or by hand. Contact mail is dropped. Its inputs reach the shell only through environment variables and files.
+run-name: Visitor tests
+
+on:
+  workflow_dispatch:
+    inputs:
+      tests:
+        description: 'Tests to run, one per line, as Playwright lists them: file › describe › title'
+        type: string
+        required: true
+      projects:
+        description: 'Playwright projects, separated by spaces'
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+# One at a time, so visitors cannot use up the account's runners.
+concurrency:
+  group: visitor-tests
+  cancel-in-progress: false
+
+env:
+  NEXT_TELEMETRY_DISABLED: '1'
+
+jobs:
+  tests:
+    name: Run the picked tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container:
+      image: mcr.microsoft.com/playwright:v1.66.0-noble
+      options: --ipc=host
+    env:
+      # Firefox refuses to start in a container whose HOME belongs to another user.
+      HOME: /root
+    steps:
+      - name: Get the live version
+        uses: actions/checkout@v7
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      # The checkout belongs to the runner user, not the container's root; without this, git
+      # (and the lefthook install that pnpm runs) refuses to work in it.
+      - name: Trust the checkout
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - name: Install packages
+        run: pnpm install --frozen-lockfile
+      - name: Build the site
+        run: pnpm --filter @portfolio/web build
+      - name: Run the tests
+        env:
+          TESTS: ${{ inputs.tests }}
+          PROJECTS: ${{ inputs.projects }}
+        # Jobs in a container use sh unless told otherwise, and sh has no arrays.
+        shell: bash
+        run: |
+          printf '%s\n' "$TESTS" > "$RUNNER_TEMP/tests.txt"
+          args=()
+          for project in $PROJECTS; do
+            if ! [[ "$project" =~ ^[a-z-]+$ ]]; then echo "::error::Bad project name"; exit 1; fi
+            args+=("--project=$project")
+          done
+          pnpm e2e --test-list "$RUNNER_TEMP/tests.txt" "${args[@]}"
+      # The report is made by this workflow's own commit, so a change to both can be tried from a
+      # branch while the tests still run against main.
+      - name: Get the report script
+        if: ${{ !cancelled() }}
+        uses: actions/checkout@v7
+        with:
+          path: reporter
+          persist-credentials: false
+      - name: Collect the results
+        if: ${{ !cancelled() }}
+        env:
+          TESTED_BRANCH: main
+        run: |
+          pnpm --dir reporter install --frozen-lockfile --ignore-scripts --filter portfolio
+          node reporter/scripts/test-report.mjs "$GITHUB_WORKSPACE"
+      - name: Upload the results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results
+          path: test-results.json
+          if-no-files-found: ignore
+          retention-days: 90

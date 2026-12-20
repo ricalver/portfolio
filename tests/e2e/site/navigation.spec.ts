@@ -6,7 +6,7 @@
  *
  * Variations: every test runs in all five functional projects (desktop Chromium, Firefox and
  * WebKit; Pixel 7 and iPhone 15 emulation).
- * The first test repeats for every page in `sitePages` (home, contact, terms and privacy), and the old-address
+ * The first test repeats for every page in `sitePages` (home, tests, contact, terms and privacy), and the old-address
  * test for every home page section. The `@smoke` tag means this file can also run against the
  * live site: `BASE_URL=https://rcalvert.dev pnpm e2e --grep @smoke`.
  *
@@ -83,7 +83,7 @@ test.describe('site navigation @smoke', () => {
    */
   test('the hero and the contact page link the GitHub and LinkedIn profiles', async ({ page }) => {
     await page.goto('/');
-    const hero = page.getByRole('region', { name: /Senior QA automation/ });
+    const hero = page.getByRole('region', { name: /Senior QA Automation Engineer/ });
     await expect(hero.getByRole('link', { name: 'GitHub profile' })).toHaveAttribute(
       'href',
       githubUrl,
@@ -208,7 +208,7 @@ test.describe('site navigation @smoke', () => {
   /**
    * Steps:
    * 1. Open the home page and check no navigation link is marked as the current page.
-   * 2. Click the hero's "Hiring? Let's talk" button and check the contact page opens, still
+   * 2. Click the hero's "Get in touch" button and check the contact page opens, still
    *    with no navigation link marked (the header holds only home page sections).
    * 3. Click the site name to go home and check nothing is marked there either.
    */
@@ -217,7 +217,7 @@ test.describe('site navigation @smoke', () => {
     await page.goto('/');
     await expect(mainNav.locator('[aria-current="page"]')).toHaveCount(0);
 
-    await page.getByRole('link', { name: 'Hiring? Let’s talk' }).click();
+    await page.getByRole('link', { name: 'Get in touch' }).click();
     await expect(page).toHaveURL('/contact');
     await expect(page.getByRole('heading', { level: 1, name: 'Let’s talk' })).toBeVisible();
     await expect(mainNav.locator('[aria-current="page"]')).toHaveCount(0);
@@ -304,5 +304,54 @@ test.describe('not found page @smoke', () => {
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('404 Not Found');
     await page.getByRole('link', { name: 'Go to the home page' }).click();
     await expect(page).toHaveURL('/');
+  });
+});
+
+// Not `@smoke`: against the live site a report would really email the owner.
+test.describe('not found page broken-link report', () => {
+  test.use({ allowedConsoleErrors: [/status of (404|500)/] });
+
+  /**
+   * Steps:
+   * 1. Open a missing address with a query and a fragment, coming from another page.
+   * 2. Press "Tell me about a broken link" and catch the request it sends.
+   * 3. Check it posts the path and query (never the fragment) and the referrer, and that the
+   *    page thanks the visitor, moves focus to the thanks and offers no second press.
+   */
+  test('one press reports the missing address and the page that linked to it', async ({ page }) => {
+    await page.goto('/no-such-page?ref=talk#top', { referer: 'https://example.com/post' });
+    const sent = page.waitForRequest('**/api/broken-link');
+    await page.getByRole('button', { name: 'Tell me about a broken link' }).click();
+
+    const request = await sent;
+    expect(request.method()).toBe('POST');
+    expect(request.postDataJSON()).toEqual({
+      path: '/no-such-page?ref=talk',
+      referrer: 'https://example.com/post',
+    });
+    expect((await request.response())?.status()).toBe(200);
+    await expect(page.getByText('Thanks, the link is reported.', { exact: false })).toBeFocused();
+    await expect(page.getByRole('button', { name: /broken link/ })).toHaveCount(0);
+  });
+
+  /**
+   * Steps:
+   * 1. Make the endpoint answer 500, then open a missing address and press the button.
+   * 2. Check the page says the report did not send, links the contact form, and keeps the
+   *    button for another try.
+   */
+  test('says when the report did not send and offers the contact form', async ({ page }) => {
+    await page.route('**/api/broken-link', (route) =>
+      route.fulfill({ status: 500, json: { status: 'failed' } }),
+    );
+    await page.goto('/no-such-page');
+    await page.getByRole('button', { name: 'Tell me about a broken link' }).click();
+
+    await expect(page.getByText('That didn’t send.', { exact: false })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'contact form' })).toHaveAttribute(
+      'href',
+      '/contact',
+    );
+    await expect(page.getByRole('button', { name: 'Tell me about a broken link' })).toBeEnabled();
   });
 });

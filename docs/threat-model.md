@@ -21,11 +21,12 @@ Status: placeholder for M0. The full model is written in M3 and M4; the `securit
 | Contact endpoint DoS        | JSON only, 32 KB body read in pieces, same limit on the server action                 |
 | Cross-site posts (CSRF)     | Origin host must match Host; `Sec-Fetch-Site: cross-site` refused; JSON content type  |
 | Phishing via the job link   | http(s) and a real domain only; shown as unverified text; never fetched by the server |
+| Visitor test runs abused    | Known test ids only; one at a time, 20 a day; token limited to Actions on this repo   |
 | Personal data in logs       | Delivery errors logged by name only; no message, address or link in logs              |
 
 ## Before the contact form sends real email
 
-The endpoint and server action are in place with delivery stubbed (ADR 0011). A review on 2026-12-16 listed what must exist before SES sending is switched on:
+SES sending is on (ADR 0018). Done from the list below: fixed recipient and From, Reply-To only for the visitor, an encoded Subject, a CR/LF check in the adapter, text/plain, and a global daily send cap. Still to do: the honeypot, time-to-submit and per-IP rate limit, and the submission log decision. A review on 2026-12-16 listed:
 
 - Spam and abuse controls on the shared `submitContact` path (both entry points): honeypot, minimum time-to-submit, per-IP rate limit keyed on the client address Caddy sets, a link filter, and a global daily send cap.
 - Fixed recipient and From; the visitor's address only in Reply-To, built with the mail library's address type; a fixed or encoded Subject; a CR/LF check in the adapter as well.

@@ -47,6 +47,16 @@ pnpm dev
 
 Same URL. Only one of the two can use port 3000 at a time.
 
+### Real test runs from localhost
+
+The `/tests` page simulates runs on a local server. To start real GitHub Actions jobs instead, create a [fine-grained token](https://github.com/settings/personal-access-tokens/new) for this repository only, with "Actions: Read and write", and save it in `apps/web/.env.local`, which git ignores:
+
+```powershell
+"TEST_RUNS_TOKEN=$(Read-Host 'GitHub token')" | Set-Content -Encoding ascii apps/web/.env.local
+```
+
+Restart the dev server to pick it up. Runs test `main`, the version on the live site. To try a change to the workflow itself, add a line `TEST_RUNS_REF=<branch>`: the run then uses that pushed branch's `visitor-tests.yml` and report script, and still tests `main`. Delete the file to go back to simulated runs. See ADR 0022.
+
 ### The production build
 
 The tests and the Docker image use the production build:
@@ -101,7 +111,7 @@ The small button on the photo opens share links from [react-share](https://githu
 
 ### The contact endpoint
 
-The form posts JSON to `POST /api/contact`, which validates everything again (ADR 0011). Nothing is emailed yet: a valid message is accepted and dropped. Try it by hand against the dev server:
+The form posts JSON to `POST /api/contact`, which validates everything again (ADR 0011). On the dev server and in the Playwright suites nothing is emailed: a valid message is accepted and dropped (`CONTACT_DELIVERY=drop`; ADR 0018). Only the production server with `CONTACT_TO` and `CONTACT_FROM` set sends through SES. Try it by hand against the dev server:
 
 ```powershell
 Invoke-RestMethod -Method Post -Uri http://localhost:3000/api/contact -ContentType 'application/json' -Body '{"name":"Jane Smith","email":"jane@example.com","jobUrl":"https://example.com/jobs/1","message":"We have a senior SDET role."}'
@@ -174,7 +184,7 @@ Some exercises to try:
 
 ### API test logs
 
-The endpoint tests (`pnpm e2e -- --project=api`) and the security tests (`pnpm security`) log every call they make: the method and URL, the request headers and payload, then the response status, headers and body, and how long it took. Authorization and cookie headers are shown as `[redacted]`. On your machine the log goes to the console in full. In CI (`CI` set) and against a deployed site (`BASE_URL` set, such as the `@smoke` run against rcalvert.dev after a deploy), it switches to one compact line per call with no header tables: the time, method, URL, request data and outcome. Set `API_LOG_CONSOLE` to pick a level yourself in either place; the settings live in `tests/logging.config.json`, and environment variables override them for one run:
+The endpoint tests (`pnpm e2e -- --project=api`) and the security tests (`pnpm security`) log every call they make: the method and URL, the request headers and payload, then the response status, headers and body, and how long it took. Authorization and cookie headers are shown as `[redacted]`. On your machine the log goes to the console in full. In CI (`CI` set) and against a deployed site (`BASE_URL` set, such as the `@smoke` run against rcalvert.dev after a deploy), the console log is off, so CI and deploy output stay short. Each test's report attachments still carry its calls. Set `API_LOG_CONSOLE` to pick a level yourself in either place; the settings live in `tests/logging.config.json`, and environment variables override them for one run:
 
 | Variable              | Values                                      | Default |
 | --------------------- | ------------------------------------------- | ------- |
@@ -191,9 +201,9 @@ The levels:
 - `compact`: one line, `[time]: POST https://.../api/contact {"name":...} -> 200 OK (71 ms)`. No headers.
 - `summary`: the same line without the request data.
 - `off`: nothing on the console (files and attachments are still written).
-- `auto`: `compact` when `CI` or `BASE_URL` is set, otherwise `full`.
+- `auto`: `off` when `CI` or `BASE_URL` is set, otherwise `full`.
 
-To see the CI layout locally, or the full layout in CI:
+To see compact lines locally, or the full log in CI:
 
 ```powershell
 $env:API_LOG_CONSOLE='compact'; pnpm e2e -- --project=api; Remove-Item Env:API_LOG_CONSOLE
