@@ -17,6 +17,7 @@ docs/api/
 coverage/
 playwright-report/
 test-results/
+/test-results.json
 blob-report/
 # On-disk API test logs (API_LOG_FILE=1)
 logs/
