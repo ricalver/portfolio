@@ -47,6 +47,16 @@ pnpm dev
 
 Same URL. Only one of the two can use port 3000 at a time.
 
+### Real test runs from localhost
+
+The `/tests` page simulates runs on a local server. To start real GitHub Actions jobs instead, create a [fine-grained token](https://github.com/settings/personal-access-tokens/new) for this repository only, with "Actions: Read and write", and save it in `apps/web/.env.local`, which git ignores:
+
+```powershell
+"TEST_RUNS_TOKEN=$(Read-Host 'GitHub token')" | Set-Content -Encoding ascii apps/web/.env.local
+```
+
+Restart the dev server to pick it up. Runs test `develop`; add a line `TEST_RUNS_REF=<branch>` to test another pushed branch. Delete the file to go back to simulated runs. See ADR 0022.
+
 ### The production build
 
 The tests and the Docker image use the production build:

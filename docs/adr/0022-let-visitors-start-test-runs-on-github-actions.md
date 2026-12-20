@@ -14,10 +14,10 @@ The `/tests` page shows this site's Playwright runs. The owner wants visitors to
 - **The server starts it**, through `POST /api/test-runs`. The browser sends test ids and browser names; the server looks them up in the newest full CI run and builds the job's input from that, so no visitor text reaches GitHub. The same request checks apply as on the contact endpoint. API tests always run in the API project, without a browser to pick.
 - **A fine-grained token**, limited to this repository and "Actions: read and write", created by the owner and kept in Parameter Store as `test-runs-token`. Without it the page still shows saved runs and starts none.
 - **Limits:** one visitor run at a time, one per visitor every 10 minutes, 20 per UTC day. The first and last are checked against GitHub's own list, so a restart does not reset them.
-- **Results come back as data.** Full `develop` runs and visitor runs upload a small `test-results` artifact with only the fields the page shows. The HTML report is not used directly because it holds commit authors' email addresses. The server reads the artifact and caches it.
+- **Results come back as data.** Every CI run and visitor run uploads a small `test-results` artifact with only the fields the page shows. The HTML report is not used directly because it holds commit authors' email addresses. The server reads the artifact and caches it. Artifacts from forks are ignored.
 - **Saved runs in the repo** (`saved-runs.json`) cover runs from before this and any time GitHub does not answer.
-- **Simulated elsewhere.** Local servers and the Playwright suites replay a saved run and say so on the page. Production never simulates.
-- Libraries: `@octokit/rest` (GitHub's client), `rate-limiter-flexible` (the per-visitor wait), `swr` (polling), `fflate` (unzipping).
+- **Simulated elsewhere.** The Playwright suites, and local servers without a token, replay a saved run and say so on the page. Production never simulates. A local server with `TEST_RUNS_TOKEN` starts real runs, of the branch in `TEST_RUNS_REF` if set.
+- Libraries: `react-intersection-observer` (loading tests while scrolling), `@octokit/rest` (GitHub's client), `rate-limiter-flexible` (the per-visitor wait), `swr` (polling), `fflate` (unzipping).
 
 ## Consequences
 
