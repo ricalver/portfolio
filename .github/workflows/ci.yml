@@ -186,6 +186,9 @@ jobs:
         run: pnpm e2e
       - name: Playwright @smoke (Chromium)
         if: env.FULL != 'true'
+        env:
+          # A folder of its own, so the next step's report does not replace it.
+          PLAYWRIGHT_HTML_OUTPUT_DIR: smoke-report
         run: pnpm e2e --grep @smoke --project chromium
       - name: Playwright specs this PR changed (Chromium, API, visual)
         if: ${{ env.FULL != 'true' && github.event_name == 'pull_request' && !cancelled() }}
@@ -198,12 +201,13 @@ jobs:
       - name: Security tests (scanner probes against the site's endpoints)
         if: ${{ !cancelled() && needs.changes.outputs.security == 'true' }}
         run: pnpm security
-      # The /tests page shows full runs of develop, read from this small file (ADR 0022).
+      # The /tests page charts every run and lists full runs of develop, read from this small
+      # file (ADR 0022).
       - name: Collect the results for the site
-        if: ${{ !cancelled() && env.FULL == 'true' }}
+        if: ${{ !cancelled() }}
         run: node scripts/test-report.mjs
       - name: Upload the results for the site
-        if: ${{ !cancelled() && env.FULL == 'true' }}
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
           name: test-results
@@ -217,6 +221,7 @@ jobs:
           name: playwright-report
           path: |
             tests/e2e/playwright-report
+            tests/e2e/smoke-report
             tests/e2e/test-results
           if-no-files-found: ignore
           retention-days: 14
