@@ -127,7 +127,7 @@ export const experience: readonly Employer[] = [
         highlights: [
           'Rewrote the CI/CD smoke test suite, merging six microservices into one Python application for the SIP IVR platform.',
           'Ran performance testing against customers’ technical and business requirements, and trained customers on telephony integration.',
-          'Built manual test applications for T.38 fax, SMS, WebRTC and SIPS/SRTP.',
+          'Built manual test applications for T.38 fax, SMS, WebRTC and SIPS/SRTP, and tested the IVR platform’s email, chat client and Twitter integrations.',
         ],
       },
       {
