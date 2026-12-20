@@ -6,20 +6,14 @@
  * @packageDocumentation
  */
 
-import { CheckIcon, ChevronsUpDownIcon, MinusIcon } from 'lucide-react';
-import { useId, useMemo, type ReactNode } from 'react';
+import { ChevronRightIcon, ChevronsUpDownIcon } from 'lucide-react';
+import { useId, useMemo, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from '@/components/ui/command';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { countLabel, smokeSelection } from '@/lib/test-runs/demo-run';
+import { countLabel, smokeTests } from '@/lib/test-runs/demo-run';
 import { projectLabel, type RunFile, type TestCase } from '@/lib/test-runs/model';
 import { cn } from '@/lib/utils';
 
@@ -58,67 +52,100 @@ function PickerTrigger({
   );
 }
 
-type Checked = boolean | 'mixed';
+/** Whether all, some or none of `tests` are picked. */
+function checkedState(
+  tests: readonly TestCase[],
+  picked: ReadonlySet<string>,
+): boolean | 'indeterminate' {
+  const count = tests.filter((test) => picked.has(test.id)).length;
+  return count === 0 ? false : count === tests.length ? true : 'indeterminate';
+}
 
-/** A menu row with a check mark. `aria-checked` says what the mark shows. */
-function CheckItem({
-  value,
+/** Groups tests by `key`, keeping suite order. */
+function groupTests(
+  tests: readonly TestCase[],
+  key: (test: TestCase) => string,
+): [string, TestCase[]][] {
+  const groups = new Map<string, TestCase[]>();
+  for (const test of tests) {
+    const group = groups.get(key(test));
+    if (group) group.push(test);
+    else groups.set(key(test), [test]);
+  }
+  return [...groups];
+}
+
+const folderOf = (test: TestCase) => test.file.split('/')[0] ?? '';
+
+/** A checkbox with its label, for one test or a group of them. */
+function CheckRow({
   checked,
   onToggle,
   children,
 }: {
-  value: string;
-  checked: Checked;
+  checked: boolean | 'indeterminate';
   onToggle: () => void;
   children: ReactNode;
 }) {
+  const id = useId();
   return (
-    <CommandItem
-      value={value}
-      onSelect={onToggle}
-      aria-checked={checked}
-      className="items-start py-2"
+    <label
+      htmlFor={id}
+      className="flex min-h-9 min-w-0 flex-1 cursor-pointer items-start gap-2 rounded-sm px-2 py-2 text-sm hover:bg-accent pointer-coarse:min-h-11 pointer-coarse:py-3"
     >
-      <span
-        aria-hidden="true"
-        className={cn(
-          'mt-0.5 grid size-4 shrink-0 place-content-center rounded-[4px] border',
-          checked && 'border-primary bg-primary text-primary-foreground',
-        )}
-      >
-        {checked === 'mixed' ? (
-          <MinusIcon className="size-3 text-current" />
-        ) : checked ? (
-          <CheckIcon className="size-3 text-current" />
-        ) : null}
-      </span>
-      <span className="min-w-0">{children}</span>
-    </CommandItem>
+      <Checkbox
+        id={id}
+        checked={checked}
+        onCheckedChange={onToggle}
+        className="mt-0.5 border-muted-foreground"
+      />
+      <span className="min-w-0 wrap-anywhere">{children}</span>
+    </label>
   );
 }
 
-/** Whether all, some or none of `tests` are picked. */
-function checkedState(tests: readonly TestCase[], picked: ReadonlySet<string>): Checked {
-  const count = tests.filter((test) => picked.has(test.id)).length;
-  return count === 0 ? false : count === tests.length ? true : 'mixed';
-}
-
-/** Matches a menu row when it contains every typed word, in any order. */
-function matchWords(value: string, search: string): number {
-  const text = value.toLowerCase();
-  const words = search.toLowerCase().split(/\s+/);
-  return words.every((word) => text.includes(word)) ? 1 : 0;
-}
-
-/** Tests by spec file, in suite order. */
-function groupByFile(tests: readonly TestCase[]): [string, TestCase[]][] {
-  const groups = new Map<string, TestCase[]>();
-  for (const test of tests) {
-    const group = groups.get(test.file);
-    if (group) group.push(test);
-    else groups.set(test.file, [test]);
-  }
-  return [...groups];
+/** A folder or spec file in the tree: an arrow that opens it and a checkbox for all it holds. */
+function TreeBranch({
+  name,
+  open,
+  onOpenChange,
+  checked,
+  onToggle,
+  count,
+  children,
+}: {
+  name: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  checked: boolean | 'indeterminate';
+  onToggle: () => void;
+  count: number;
+  children: ReactNode;
+}) {
+  return (
+    <Collapsible open={open} onOpenChange={onOpenChange} asChild>
+      <li>
+        <div className="flex items-start">
+          <CollapsibleTrigger
+            aria-label={`Contents of ${name}`}
+            className="group grid size-9 shrink-0 cursor-pointer place-content-center rounded-sm hover:bg-accent pointer-coarse:size-11"
+          >
+            <ChevronRightIcon
+              aria-hidden="true"
+              className="size-4 group-data-[state=open]:rotate-90"
+            />
+          </CollapsibleTrigger>
+          <CheckRow checked={checked} onToggle={onToggle}>
+            <span className="font-semibold">{name}</span>{' '}
+            <span className="text-muted-foreground">({count})</span>
+          </CheckRow>
+        </div>
+        <CollapsibleContent asChild>
+          <ul className="m-0 ml-4.5 list-none border-l border-border p-0 pl-2">{children}</ul>
+        </CollapsibleContent>
+      </li>
+    </Collapsible>
+  );
 }
 
 /** What both menus take: the suite, what is picked, and what to do when that changes. */
@@ -134,15 +161,21 @@ export interface MenuProps {
 }
 
 /**
- * A searchable menu of every test, grouped by spec file. Whole files, the smoke tests or all
- * tests can be picked at once.
+ * A searchable tree of the suite: folders, their spec files, then tests. A checkbox picks one
+ * test or everything in a file or folder. Searching opens the branches that match.
  */
 export function TestMenu({ file, picked, onChange, disabled }: MenuProps) {
-  const specs = useMemo(() => groupByFile(file.tests), [file]);
-  const smoke = useMemo(() => {
-    const { testIds } = smokeSelection(file);
-    return file.tests.filter((test) => testIds.has(test.id));
-  }, [file]);
+  const [query, setQuery] = useState('');
+  const [open, setOpen] = useState<ReadonlySet<string>>(
+    () => new Set(file.tests.map((test) => folderOf(test))),
+  );
+  const smoke = useMemo(() => smokeTests(file), [file]);
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const searching = words.length > 0;
+  const found = file.tests.filter((test) => {
+    const text = `${test.file} ${test.describe} ${test.title}`.toLowerCase();
+    return words.every((word) => text.includes(word));
+  });
 
   const toggle = (tests: readonly TestCase[]) => {
     const next = new Set(picked);
@@ -154,13 +187,28 @@ export function TestMenu({ file, picked, onChange, disabled }: MenuProps) {
     onChange(next);
   };
 
+  const branch = (path: string, name: string, tests: readonly TestCase[]) => ({
+    name,
+    count: tests.length,
+    checked: checkedState(tests, picked),
+    onToggle: () => toggle(tests),
+    open: searching || open.has(path),
+    onOpenChange: (isOpen: boolean) =>
+      setOpen((current) => {
+        const next = new Set(current);
+        if (isOpen) next.add(path);
+        else next.delete(path);
+        return next;
+      }),
+  });
+
   const onlySmoke = picked.size === smoke.length && checkedState(smoke, picked) === true;
   let value = countLabel(picked.size, 'test');
   if (onlySmoke) value = `Smoke tests (${picked.size})`;
   if (picked.size === file.tests.length) value = `All ${picked.size} tests`;
 
   return (
-    <Popover>
+    <Popover onOpenChange={() => setQuery('')}>
       <PickerTrigger
         label="Tests"
         value={value}
@@ -173,51 +221,54 @@ export function TestMenu({ file, picked, onChange, disabled }: MenuProps) {
         aria-label="Pick tests"
         className="w-[min(36rem,calc(100vw-2.5rem))] p-0"
       >
-        <Command filter={matchWords} label="Search tests">
-          <CommandInput placeholder="Search tests…" className="text-base md:text-sm" />
-          <CommandList label="Tests to run" className="max-h-80">
-            <CommandEmpty>No tests match.</CommandEmpty>
-            <CommandGroup heading="Quick picks">
-              <CheckItem
-                value="quick all tests"
+        <div className="border-b border-border p-2">
+          <Input
+            type="search"
+            aria-label="Find tests"
+            placeholder="Find tests…"
+            autoComplete="off"
+            spellCheck={false}
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            className="h-10"
+          />
+        </div>
+        <div className="max-h-80 overflow-y-auto p-2">
+          {searching ? null : (
+            <div className="mb-2 flex flex-wrap border-b border-border pb-2">
+              <CheckRow
                 checked={checkedState(file.tests, picked)}
                 onToggle={() => toggle(file.tests)}
               >
                 All tests ({file.tests.length})
-              </CheckItem>
-              <CheckItem
-                value="quick smoke tests"
-                checked={checkedState(smoke, picked)}
-                onToggle={() => toggle(smoke)}
-              >
+              </CheckRow>
+              <CheckRow checked={checkedState(smoke, picked)} onToggle={() => toggle(smoke)}>
                 Smoke tests ({smoke.length})
-              </CheckItem>
-            </CommandGroup>
-            {specs.map(([spec, tests]) => (
-              <CommandGroup key={spec} heading={spec}>
-                <CheckItem
-                  value={`${spec} all`}
-                  checked={checkedState(tests, picked)}
-                  onToggle={() => toggle(tests)}
-                >
-                  <span className="font-semibold">
-                    All of {spec.split('/').at(-1)} ({tests.length})
-                  </span>
-                </CheckItem>
-                {tests.map((test) => (
-                  <CheckItem
-                    key={test.id}
-                    value={`${spec} ${test.describe} ${test.title} ${test.id}`}
-                    checked={picked.has(test.id)}
-                    onToggle={() => toggle([test])}
-                  >
-                    {test.title}
-                  </CheckItem>
-                ))}
-              </CommandGroup>
-            ))}
-          </CommandList>
-        </Command>
+              </CheckRow>
+            </div>
+          )}
+          {found.length === 0 ? (
+            <p className="m-0 p-2 text-sm text-muted-foreground">No tests match.</p>
+          ) : (
+            <ul aria-label="Test suite" className="m-0 list-none p-0">
+              {groupTests(found, folderOf).map(([folder, inFolder]) => (
+                <TreeBranch key={folder} {...branch(folder, folder, inFolder)}>
+                  {groupTests(inFolder, (test) => test.file).map(([spec, inSpec]) => (
+                    <TreeBranch key={spec} {...branch(spec, spec.slice(folder.length + 1), inSpec)}>
+                      {inSpec.map((test) => (
+                        <li key={test.id} className="flex pl-5">
+                          <CheckRow checked={picked.has(test.id)} onToggle={() => toggle([test])}>
+                            {test.title}
+                          </CheckRow>
+                        </li>
+                      ))}
+                    </TreeBranch>
+                  ))}
+                </TreeBranch>
+              ))}
+            </ul>
+          )}
+        </div>
       </PopoverContent>
     </Popover>
   );
@@ -255,6 +306,7 @@ export function BrowserMenu({ file, picked, onChange, disabled }: MenuProps) {
             <Checkbox
               id={`${id}-${project}`}
               checked={picked.has(project)}
+              className="border-muted-foreground"
               onCheckedChange={(checked) => set(project, checked === true)}
             />
             {project === 'api' ? 'API (no browser)' : projectLabel(project)}

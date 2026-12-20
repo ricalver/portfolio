@@ -45,10 +45,18 @@ export const demoCooldownMs = 10_000;
 /** The longest the tests take to play back; bigger runs are sped up to fit. */
 export const demoPlaybackMs = 20_000;
 
-/** The tests tagged `@smoke`, in Chromium: what is picked before the visitor changes it. */
-export function smokeSelection(file: RunFile): DemoSelection {
-  const smoke = file.tests.filter((test) => test.tags.includes('@smoke'));
-  return { testIds: new Set(smoke.map((test) => test.id)), projects: new Set(['chromium']) };
+/** Spec files picked before the visitor changes anything: short ones, easy to read. */
+export const starterFiles: readonly string[] = ['site/hero.spec.ts', 'site/photo.spec.ts'];
+
+/** The few tests in {@link starterFiles}, in Chromium. */
+export function starterSelection(file: RunFile): DemoSelection {
+  const starters = file.tests.filter((test) => starterFiles.includes(test.file));
+  return { testIds: new Set(starters.map((test) => test.id)), projects: new Set(['chromium']) };
+}
+
+/** The tests tagged `@smoke`. */
+export function smokeTests(file: RunFile): TestCase[] {
+  return file.tests.filter((test) => test.tags.includes('@smoke'));
 }
 
 /**

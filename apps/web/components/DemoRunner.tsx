@@ -6,7 +6,7 @@
  * @packageDocumentation
  */
 
-import { CheckIcon, PlayIcon, XIcon } from 'lucide-react';
+import { CheckIcon, MinusIcon, PlayIcon, XIcon } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -17,7 +17,7 @@ import {
   demoRun,
   demoSteps,
   pickedResults,
-  smokeSelection,
+  starterSelection,
   stepEndTimes,
   type DemoSelection,
   type DemoStep,
@@ -50,7 +50,7 @@ export function DemoRunner({
   file: RunFile;
   onFinish: (run: TestRun) => void;
 }) {
-  const [selection, setSelection] = useState<DemoSelection>(() => smokeSelection(file));
+  const [selection, setSelection] = useState<DemoSelection>(() => starterSelection(file));
   // Times, not counters: what shows is worked out from how long ago the run started, so the
   // panel stays right however late a timer fires (or however far a test's fake clock jumps).
   const [playback, setPlayback] = useState<Playback | null>(null);
@@ -93,13 +93,17 @@ export function DemoRunner({
   const results = visible.flatMap((step) => step.result ?? []);
   const total = steps.filter((step) => step.kind === 'test').length;
   const passed = results.filter((result) => result.status === 'passed').length;
+  const skipped = results.filter((result) => result.status === 'skipped').length;
   const testTime = results.reduce((sum, result) => sum + result.durationMs, 0);
   const lastPhase = visible.findLast((step) => step.kind === 'phase');
   const percent = total ? (results.length / total) * 100 : 0;
 
   let status = 'Not started.';
   if (running) status = lastPhase ? `${lastPhase.text}.` : 'Starting the run.';
-  if (done) status = `Done: ${passed} of ${total} passed in ${formatDuration(testTime)}.`;
+  if (done) {
+    const skips = skipped ? `, ${skipped} skipped,` : '';
+    status = `Done: ${passed} of ${total} passed${skips} in ${formatDuration(testTime)}.`;
+  }
 
   function start() {
     const startedAt = Date.now();
@@ -183,6 +187,8 @@ export function DemoRunner({
             <li key={index} className={`log-${step.kind}`}>
               {step.result?.status === 'failed' ? (
                 <XIcon role="img" aria-label="Failed:" className="mt-1 size-3.5 text-destructive" />
+              ) : step.result?.status === 'skipped' ? (
+                <MinusIcon role="img" aria-label="Skipped:" className="mt-1 size-3.5" />
               ) : step.result ? (
                 <CheckIcon role="img" aria-label="Passed:" className="mt-1 size-3.5 text-primary" />
               ) : null}

@@ -9,7 +9,8 @@ import {
   demoRun,
   demoSteps,
   pickedResults,
-  smokeSelection,
+  starterFiles,
+  starterSelection,
   type DemoSelection,
 } from './demo-run';
 import { countRun, filterTests, runFileSchema } from './model';
@@ -25,17 +26,18 @@ const apiTests = new Set(
 );
 
 describe('demo run', () => {
-  it('starts with the @smoke tests in Chromium', () => {
-    const picked = pickedResults(sampleRuns, smokeSelection(sampleRuns));
+  it('starts with a small set of tests in Chromium', () => {
+    const picked = pickedResults(sampleRuns, starterSelection(sampleRuns));
     expect(picked.length).toBeGreaterThan(0);
+    expect(picked.length).toBeLessThanOrEqual(10);
     for (const { test, result } of picked) {
-      expect(test.tags).toContain('@smoke');
+      expect(starterFiles).toContain(test.file);
       expect(result.project).toBe('chromium');
     }
   });
 
   it('plays one line per picked test in each picked browser', () => {
-    const { testIds } = smokeSelection(sampleRuns);
+    const { testIds } = starterSelection(sampleRuns);
     const projects = new Set(['firefox', 'webkit']);
     const lines = demoSteps(sampleRuns, { testIds, projects }).filter((s) => s.kind === 'test');
     expect(lines).toHaveLength(testIds.size * 2);
@@ -60,7 +62,7 @@ describe('demo run', () => {
   });
 
   it('leaves a run the browser can show, holding only the picked tests', () => {
-    const selection = smokeSelection(sampleRuns);
+    const selection = starterSelection(sampleRuns);
     const run = demoRun(sampleRuns, selection, { number: 1, startedAt: new Date(0) });
     const file = runFileSchema.parse({ ...sampleRuns, runs: [run, ...sampleRuns.runs] });
 
