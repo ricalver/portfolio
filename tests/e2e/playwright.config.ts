@@ -67,7 +67,8 @@ export default defineConfig({
           // Node directly, not through pnpm, so stopping the command stops the server too.
           command: 'node ../../apps/web/scripts/serve-standalone.mjs',
           // The production build fails every send without an inbox; tests must never email.
-          env: { PORT: String(port), CONTACT_DELIVERY: 'drop' },
+          // Test runs started on /tests are simulated, so the suite never starts a GitHub job.
+          env: { PORT: String(port), CONTACT_DELIVERY: 'drop', TEST_RUNS: 'simulate' },
           url: baseURL,
           reuseExistingServer: !ci,
           timeout: 120_000,

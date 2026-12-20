@@ -34,8 +34,8 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import { countLabel } from '@/lib/test-runs/demo-run';
 import {
+  countLabel,
   countRun,
   filterTests,
   formatDateTime,
@@ -44,10 +44,8 @@ import {
   projectLabel,
   resultsFor,
   maxRuns,
-  runName,
   shownBranch,
   type ResultStatus,
-  type RunFile,
   type TestCase,
   type TestFilter,
   type TestRun,
@@ -80,11 +78,11 @@ function StatusLabel({ status, compact = false }: { status: ResultStatus; compac
 
 /** Lets a visitor pick one of the runs. */
 function RunPicker({
-  file,
+  runs,
   selected,
   onSelect,
 }: {
-  file: RunFile;
+  runs: readonly TestRun[];
   selected: string;
   onSelect: (id: string) => void;
 }) {
@@ -100,18 +98,18 @@ function RunPicker({
         aria-labelledby={`${id}-label`}
         className="mb-6 grid-cols-[repeat(auto-fit,minmax(min(16rem,100%),1fr))] gap-4"
       >
-        {file.runs.map((run) => (
+        {runs.map((run) => (
           <label key={run.id} htmlFor={`${id}-${run.id}`} className="run-option">
             <RadioGroupItem id={`${id}-${run.id}`} value={run.id} className="mt-1" />
             <span className="grid min-w-0 flex-1 gap-0.5 text-sm">
               <span className="flex justify-between gap-4 text-base font-bold">
-                {runName(run)}
-                <StatusLabel status={countRun(file, run).overall.failed ? 'failed' : 'passed'} />
+                {run.name}
+                <StatusLabel status={countRun(run).overall.failed ? 'failed' : 'passed'} />
               </span>
               <span className="wrap-anywhere">
-                <code>{run.branch}</code> at <code>{run.commit}</code>
+                <code>{shownBranch}</code> at <code>{run.report.commit}</code>
               </span>
-              <span className="text-muted-foreground">{formatDateTime(run.startedAt)}</span>
+              <span className="text-muted-foreground">{formatDateTime(run.report.startedAt)}</span>
             </span>
           </label>
         ))}
@@ -157,7 +155,7 @@ function TestRow({ test, run }: { test: TestCase; run: TestRun }) {
             ))}
           <div>
             <h4 className="mt-0 mb-1.5">Playwright code</h4>
-            <TestCode test={test} />
+            <TestCode test={test} run={run} />
           </div>
           <Table className="max-w-md" aria-label={`Results of ${test.title}`}>
             <TableHeader>
@@ -188,8 +186,8 @@ function TestRow({ test, run }: { test: TestCase; run: TestRun }) {
 }
 
 /** A run's verdict, commit and totals per browser project. */
-function RunSummary({ file, run }: { file: RunFile; run: TestRun }) {
-  const { overall, byProject } = countRun(file, run);
+function RunSummary({ run }: { run: TestRun }) {
+  const { overall, byProject } = countRun(run);
   const status: ResultStatus = overall.failed > 0 ? 'failed' : 'passed';
   return (
     <div className="run-card">
@@ -199,11 +197,15 @@ function RunSummary({ file, run }: { file: RunFile; run: TestRun }) {
           {status === 'failed' ? `${overall.failed} failed` : `All ${overall.passed} passed`}
         </p>
         <p className="m-0 text-sm text-muted-foreground">
-          {run.message}
-          <br />
-          <code>{run.branch}</code> at <code>{run.commit}</code> · {formatDuration(run.durationMs)}{' '}
-          · {countLabel(overall.total, 'result')} from{' '}
-          {countLabel(Object.keys(run.results).length, 'test')}
+          <code>{shownBranch}</code> at <code>{run.report.commit}</code> ·{' '}
+          {formatDuration(run.report.durationMs)} · {countLabel(overall.total, 'result')} from{' '}
+          {countLabel(run.report.tests.length, 'test')}
+          {run.url ? (
+            <>
+              {' · '}
+              <a href={run.url}>{run.name} on GitHub</a>
+            </>
+          ) : null}
         </p>
       </div>
       <Table aria-label="Results by browser project">
@@ -217,7 +219,7 @@ function RunSummary({ file, run }: { file: RunFile; run: TestRun }) {
           </TableRow>
         </TableHeader>
         <TableBody>
-          {file.projects.map((project) => {
+          {run.report.projects.map((project) => {
             const row = byProject.get(project);
             if (!row || row.total === 0) return null;
             const share = (count: number) => ({ width: `${(count / row.total) * 100}%` });
@@ -249,11 +251,11 @@ function RunSummary({ file, run }: { file: RunFile; run: TestRun }) {
 /**
  * Browses test runs: pick a run, see totals per browser project, then filter and search the
  * tests and open one to see its Playwright code, its result in each project and why it failed.
- * Opens on the first run in `file`.
+ * Opens on the first run.
  */
-export function TestRunBrowser({ file }: { file: RunFile }) {
+export function TestRunBrowser({ runs }: { runs: readonly TestRun[] }) {
   const id = useId();
-  const [runId, setRunId] = useState(file.runs[0]?.id ?? '');
+  const [runId, setRunId] = useState(runs[0]?.id ?? '');
   const [filter, setFilter] = useState<TestFilter>({ status: 'all', project: 'all', query: '' });
   const [limit, setLimit] = useState(pageSize);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -264,8 +266,8 @@ export function TestRunBrowser({ file }: { file: RunFile }) {
     if (typed) setFilter((current) => ({ ...current, query: typed }));
   }, []);
 
-  const run = file.runs.find((candidate) => candidate.id === runId) ?? file.runs[0];
-  const tests = useMemo(() => (run ? filterTests(file, run, filter) : []), [file, run, filter]);
+  const run = runs.find((candidate) => candidate.id === runId) ?? runs[0];
+  const tests = useMemo(() => (run ? filterTests(run, filter) : []), [run, filter]);
 
   if (!run) return <p>No runs are published yet.</p>;
 
@@ -273,7 +275,7 @@ export function TestRunBrowser({ file }: { file: RunFile }) {
     setFilter((current) => ({ ...current, ...change }));
     setLimit(pageSize);
   };
-  const failed = file.tests
+  const failed = run.report.tests
     .filter((test) => overallStatus(resultsFor(run, test)) === 'failed')
     .map((test) => test.id);
 
@@ -281,23 +283,20 @@ export function TestRunBrowser({ file }: { file: RunFile }) {
     <section className="run-browser" aria-labelledby="browser-title">
       <h2 id="browser-title">Browse a CI run</h2>
       <p className="run-note">
-        <Badge variant="outline" className="demo-badge">
-          Sample data
-        </Badge>{' '}
-        The real test list and code, with made-up dates, timings and two planted failures. This
-        lists the last {maxRuns} runs against <code>{shownBranch}</code>. Runs you start above join
-        it until you reload the page.
+        The last {maxRuns} full CI runs against <code>{shownBranch}</code>, with each test&apos;s
+        code as it was then. Runs you start above join them until you reload the page.
       </p>
 
       <RunPicker
-        file={file}
+        runs={runs}
         selected={run.id}
         onSelect={(next) => {
           setRunId(next);
-          setLimit(pageSize);
+          // The new run may not have the project picked for the last one.
+          update({ project: 'all' });
         }}
       />
-      <RunSummary file={file} run={run} />
+      <RunSummary run={run} />
 
       <div
         className="mt-10 flex flex-wrap items-end gap-x-6 gap-y-4"
@@ -342,7 +341,7 @@ export function TestRunBrowser({ file }: { file: RunFile }) {
             </SelectTrigger>
             <SelectContent position="popper">
               <SelectItem value="all">All projects</SelectItem>
-              {file.projects.map((project) => (
+              {run.report.projects.map((project) => (
                 <SelectItem key={project} value={project}>
                   {projectLabel(project)}
                 </SelectItem>

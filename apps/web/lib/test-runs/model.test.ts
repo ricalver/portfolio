@@ -8,101 +8,99 @@ import {
   countRun,
   filterTests,
   formatDuration,
-  latestRuns,
   overallStatus,
   resultsFor,
-  runFileSchema,
-  type RunFile,
+  runSchema,
+  runTotals,
+  withoutCode,
+  type FullRun,
 } from './model';
-import { sampleRuns } from './sample';
+import { savedRuns } from './saved';
 
 /** Two tests in two projects, one failing in WebKit. */
-const file: RunFile = {
-  projects: ['chromium', 'webkit'],
-  tests: [
-    {
-      id: 'a',
-      file: 'site/header.spec.ts',
-      line: 10,
-      describe: 'header',
-      title: 'favicon present',
-      projects: ['chromium', 'webkit'],
-      tags: [],
-    },
-    {
-      id: 'b',
-      file: 'contact/form.spec.ts',
-      line: 20,
-      describe: 'contact form @smoke',
-      title: 'a valid message is accepted',
-      projects: ['chromium', 'webkit'],
-      tags: ['@smoke'],
-    },
-  ],
-  runs: [
-    {
-      id: '1',
-      branch: 'main',
-      commit: 'abc1234',
-      message: 'test',
-      startedAt: '2026-12-17T09:42:00Z',
-      durationMs: 1000,
-      results: {
-        a: { chromium: ['passed', 100], webkit: ['skipped', 0] },
-        b: { chromium: ['passed', 200], webkit: ['failed', 900, 'Error: boom'] },
+const run: FullRun = {
+  id: '1',
+  name: 'Run 1',
+  report: {
+    commit: 'abc1234',
+    startedAt: '2026-12-17T09:42:00Z',
+    durationMs: 1000,
+    projects: ['chromium', 'webkit'],
+    tests: [
+      {
+        id: 'a',
+        file: 'site/header.spec.ts',
+        line: 10,
+        describe: 'header',
+        title: 'favicon present',
+        projects: ['chromium', 'webkit'],
+        tags: [],
       },
+      {
+        id: 'b',
+        file: 'contact/form.spec.ts',
+        line: 20,
+        describe: 'contact form @smoke',
+        title: 'a valid message is accepted',
+        projects: ['chromium', 'webkit'],
+        tags: ['@smoke'],
+      },
+    ],
+    results: {
+      a: { chromium: ['passed', 100], webkit: ['skipped', 0] },
+      b: { chromium: ['passed', 200], webkit: ['failed', 900, 'Error: boom'] },
     },
-  ],
-  history: [],
+    blocks: ["test('favicon present', …);"],
+    codeOf: { a: 0, b: 0 },
+  },
 };
-const run = file.runs[0]!;
 const all = { status: 'all', project: 'all', query: '' } as const;
 
 describe('test run model', () => {
-  it('lists the newest three runs against develop', () => {
-    const runs = ['develop', 'feature/x', 'develop', 'develop', 'develop'].map((branch, index) => ({
-      ...run,
-      id: String(index),
-      branch,
-    }));
-    expect(latestRuns(runs).map(({ id }) => id)).toEqual(['0', '2', '3']);
-  });
-
-  it('ends the sample history with the listed runs and their totals', () => {
-    const listed = latestRuns(sampleRuns.runs);
-    expect(listed).toHaveLength(3);
-    for (const [index, listedRun] of listed.entries()) {
-      const { passed, failed, skipped } = countRun(sampleRuns, listedRun).overall;
-      const { id, durationMs } = listedRun;
-      expect(sampleRuns.history.at(-1 - index)).toMatchObject({
-        id,
-        durationMs,
-        passed,
-        failed,
-        skipped,
-      });
+  it('links every saved run to its page on GitHub', () => {
+    for (const { id, url } of [...savedRuns.runs, ...savedRuns.history]) {
+      expect(url).toBe(`https://github.com/ricalver/portfolio/actions/runs/${id}`);
     }
   });
 
-  it('accepts the sample file and every test has a result in each of its projects', () => {
-    expect(sampleRuns.runs.length).toBeGreaterThan(0);
-    for (const sample of sampleRuns.runs) {
-      for (const test of sampleRuns.tests) {
-        expect(resultsFor(sample, test)).toHaveLength(test.projects.length);
+  it('saves no email address but the made-up ones in the tests', () => {
+    const addresses = JSON.stringify(savedRuns).match(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g) ?? [];
+    for (const address of addresses) expect(address).toMatch(/[@.]example(\.com)?$/);
+  });
+
+  it('ends the saved history with the saved runs and their totals', () => {
+    expect(savedRuns.runs).toHaveLength(3);
+    for (const [index, saved] of savedRuns.runs.entries()) {
+      expect(savedRuns.history.at(-1 - index)).toEqual(runTotals(saved));
+    }
+  });
+
+  it('has a result in each of its projects, and the code, for every saved test', () => {
+    for (const saved of savedRuns.runs) {
+      for (const test of saved.report.tests) {
+        expect(resultsFor(saved, test)).toHaveLength(test.projects.length);
+        expect(saved.report.blocks[saved.report.codeOf[test.id] ?? -1]).toMatch(/\btest\(/);
       }
     }
   });
 
+  it('leaves out the code for the page', () => {
+    const light = withoutCode(run);
+    expect(light.report).not.toHaveProperty('blocks');
+    expect(light.report).not.toHaveProperty('codeOf');
+    expect(runTotals(light)).toEqual(runTotals(run));
+  });
+
   it('rejects a failed result with no error message', () => {
-    const bad = structuredClone(file) as unknown as {
-      runs: [{ results: { b: { webkit: unknown[] } } }];
+    const bad = structuredClone(run) as unknown as {
+      report: { results: { b: { webkit: unknown[] } } };
     };
-    bad.runs[0].results.b.webkit = ['failed', 900];
-    expect(runFileSchema.safeParse(bad).success).toBe(false);
+    bad.report.results.b.webkit = ['failed', 900];
+    expect(runSchema.safeParse(bad).success).toBe(false);
   });
 
   it('keeps the error with a failed result', () => {
-    const [, webkit] = resultsFor(run, file.tests[1]!);
+    const [, webkit] = resultsFor(run, run.report.tests[1]!);
     expect(webkit).toEqual({
       project: 'webkit',
       status: 'failed',
@@ -123,34 +121,30 @@ describe('test run model', () => {
   });
 
   it('counts every result, overall and per project', () => {
-    const { overall, byProject } = countRun(file, run);
+    const { overall, byProject } = countRun(run);
     expect(overall).toEqual({ passed: 2, failed: 1, skipped: 1, total: 4 });
     expect(byProject.get('webkit')).toEqual({ passed: 0, failed: 1, skipped: 1, total: 2 });
   });
 
   it('lists failed tests first', () => {
-    expect(filterTests(file, run, all).map((test) => test.id)).toEqual(['b', 'a']);
+    expect(filterTests(run, all).map((test) => test.id)).toEqual(['b', 'a']);
   });
 
   it('filters by status within one project', () => {
-    const chromiumFailed = filterTests(file, run, {
+    const chromiumFailed = filterTests(run, {
       ...all,
       project: 'chromium',
       status: 'failed',
     });
     expect(chromiumFailed).toEqual([]);
-    const webkitSkipped = filterTests(file, run, { ...all, project: 'webkit', status: 'skipped' });
+    const webkitSkipped = filterTests(run, { ...all, project: 'webkit', status: 'skipped' });
     expect(webkitSkipped.map((test) => test.id)).toEqual(['a']);
   });
 
   it('finds every word of the query in the file, describe block or title, case ignored', () => {
-    expect(filterTests(file, run, { ...all, query: '@SMOKE valid' }).map((t) => t.id)).toEqual([
-      'b',
-    ]);
-    expect(filterTests(file, run, { ...all, query: 'header.spec' }).map((t) => t.id)).toEqual([
-      'a',
-    ]);
-    expect(filterTests(file, run, { ...all, query: 'header nothing' })).toEqual([]);
+    expect(filterTests(run, { ...all, query: '@SMOKE valid' }).map((t) => t.id)).toEqual(['b']);
+    expect(filterTests(run, { ...all, query: 'header.spec' }).map((t) => t.id)).toEqual(['a']);
+    expect(filterTests(run, { ...all, query: 'header nothing' })).toEqual([]);
   });
 
   it.each([

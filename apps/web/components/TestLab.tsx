@@ -1,34 +1,58 @@
 'use client';
 
 /**
- * The interactive part of `/tests`: the demo runner, the run history and the run browser.
+ * The interactive part of `/tests`: the runner, the run history and the run browser.
  *
  * @packageDocumentation
  */
 
-import { useMemo, useState } from 'react';
-import { latestRuns, type RunFile, type TestRun } from '@/lib/test-runs/model';
-import { DemoRunner } from './DemoRunner';
+import { useCallback, useState } from 'react';
+import {
+  maxRuns,
+  runTotals,
+  withoutCode,
+  type FullRun,
+  type HistoryEntry,
+  type RunnerMode,
+  type TestRun,
+} from '@/lib/test-runs/model';
 import { RunHistory } from './RunHistory';
 import { TestRunBrowser } from './TestRunBrowser';
+import { TestRunner } from './TestRunner';
 
 /**
  * Holds the runs a visitor finished on this page. Each one goes to the top of the run browser,
- * which opens on it with its filters cleared and drops the oldest. They are gone after a reload,
- * and the history chart counts CI runs only.
+ * which opens on it with its filters cleared and drops the oldest, and to the end of the
+ * history chart. They are gone after a reload.
  */
-export function TestLab({ file }: { file: RunFile }) {
+export function TestLab({
+  runs,
+  history,
+  mode,
+}: {
+  /** Full CI runs, newest first. */
+  runs: readonly TestRun[];
+  /** Totals of full CI runs, oldest first. */
+  history: readonly HistoryEntry[];
+  /** Who runs the tests a visitor picks. */
+  mode: RunnerMode;
+}) {
   const [finished, setFinished] = useState<TestRun[]>([]);
-  const shown = useMemo(
-    () => ({ ...file, runs: latestRuns([...finished, ...file.runs]) }),
-    [file, finished],
+  const onFinish = useCallback(
+    (run: FullRun) =>
+      setFinished((mine) => [
+        { ...withoutCode(run), name: `Your run ${mine.length + 1}` },
+        ...mine,
+      ]),
+    [],
   );
+  const [latest] = runs;
   return (
     <>
-      <DemoRunner file={file} onFinish={(run) => setFinished((runs) => [run, ...runs])} />
-      <RunHistory history={file.history} />
+      {latest ? <TestRunner latest={latest} mode={mode} onFinish={onFinish} /> : null}
+      <RunHistory history={[...history, ...finished.map(runTotals).reverse()]} />
       {/* A new key starts the browser afresh on the newest run. */}
-      <TestRunBrowser key={finished.length} file={shown} />
+      <TestRunBrowser key={finished.length} runs={[...finished, ...runs].slice(0, maxRuns)} />
     </>
   );
 }

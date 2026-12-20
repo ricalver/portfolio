@@ -1505,14 +1505,10 @@ a:hover {
   line-height: 1.6;
 }
 
-.run-log .log-test {
+.run-log li {
   display: grid;
-  grid-template-columns: 1.25rem minmax(0, 1fr) auto;
+  grid-template-columns: 1.25rem minmax(0, 1fr);
   gap: 0.5rem;
-}
-
-.run-log .log-phase {
-  color: var(--muted);
 }
 
 .result {

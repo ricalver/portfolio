@@ -8,7 +8,6 @@
 
 import { ChevronRightIcon } from 'lucide-react';
 import dynamic from 'next/dynamic';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import {
@@ -32,18 +31,15 @@ const RunHistoryCharts = dynamic(() => import('./RunHistoryCharts'), {
   loading: () => <p className="h-112 text-muted-foreground">Loading the charts…</p>,
 });
 
-/** Charts of past runs against `develop`, oldest to newest, with a table for exact numbers. */
+/** Charts of past runs, oldest to newest, with a table for exact numbers. */
 export function RunHistory({ history }: { history: readonly HistoryEntry[] }) {
   if (history.length === 0) return null;
   return (
     <section className="run-card run-history" aria-labelledby="history-title">
       <h2 id="history-title">Run history</h2>
       <p className="run-note">
-        <Badge variant="outline" className="demo-badge">
-          Sample data
-        </Badge>{' '}
-        The last {history.length} CI runs against <code>{shownBranch}</code>, with made-up numbers.
-        Runs you start above are not counted.
+        Full CI runs against <code>{shownBranch}</code>, then any runs you start above. Select a bar
+        or a point to open its run on GitHub.
       </p>
 
       <RunHistoryCharts history={history} />
@@ -70,7 +66,9 @@ export function RunHistory({ history }: { history: readonly HistoryEntry[] }) {
             <TableBody>
               {history.toReversed().map((run) => (
                 <TableRow key={run.id}>
-                  <TableHead scope="row">{run.id}</TableHead>
+                  <TableHead scope="row">
+                    {run.url ? <a href={run.url}>{run.name}</a> : run.name}
+                  </TableHead>
                   <TableCell>{formatDateTime(run.startedAt)}</TableCell>
                   <TableCell className="text-right tabular-nums">{run.passed}</TableCell>
                   <TableCell

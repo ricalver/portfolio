@@ -1,9 +1,9 @@
 /**
- * The test runs page: the demo runner with its menus, and the run browser.
+ * The test runs page: starting a run, the run history and the run browser.
  *
- * The runner plays back a script on timers. Instead of waiting for it in real time, its tests
- * install Playwright's fake clock before the page loads and fast-forward it, so a run that
- * takes half a minute on screen takes a moment in the test, with no sleeps.
+ * The suite's server simulates runs (`TEST_RUNS=simulate` in `playwright.config.ts`), so nothing
+ * here starts a GitHub job. Tests that press Run are never tagged `@smoke`, because smoke tests
+ * also run against the live site, where Run is real.
  *
  * Variations: every test runs in all five functional projects (desktop Chromium, Firefox and
  * WebKit; Pixel 7 and iPhone 15 emulation).
@@ -11,8 +11,17 @@
  * @packageDocumentation
  */
 
+import { randomInt } from 'node:crypto';
 import type { Page } from '@playwright/test';
 import { expect, test } from '../fixtures';
+
+/** Any run's answer from the API, as far as these tests change it. */
+interface RunAnswer {
+  run: {
+    id: string;
+    report: { tests: { id: string; title: string }[]; results: Record<string, unknown> };
+  };
+}
 
 /** The rows of the run browser's test list. */
 const testRows = (page: Page) =>
@@ -21,6 +30,31 @@ const testRows = (page: Page) =>
 /** The button that opens a test in the list. */
 const testButton = (page: Page, title: string) =>
   testRows(page).getByRole('button', { name: title });
+
+/** The title of the test that fails in {@link finishWithFailure}. */
+const brokenTitle = 'a valid message is accepted and the form resets';
+
+/**
+ * Finishes a run in which one test failed in WebKit. Saved runs all passed, so this answers the
+ * page's requests itself, with a full run's real results and that one changed.
+ */
+async function finishWithFailure(page: Page) {
+  const latest = await page.request.get('/api/test-runs/50170296189');
+  const answer = (await latest.json()) as RunAnswer;
+  answer.run.id = 'broken';
+  const { tests, results } = answer.run.report;
+  const broken = tests.find(({ title }) => title === brokenTitle);
+  results[broken?.id ?? ''] = {
+    chromium: ['passed', 900],
+    webkit: ['failed', 5900, 'Error: expect(locator).toHaveValue(expected) failed'],
+  };
+  await page.route('**/api/test-runs', (route) =>
+    route.fulfill({ status: 202, json: { status: 'started', id: 'broken', waitSeconds: 10 } }),
+  );
+  await page.route('**/api/test-runs/broken', (route) => route.fulfill({ json: answer }));
+  await page.getByRole('button', { name: /^Run \d+ tests$/ }).click();
+  await expect(page.getByRole('radio', { name: /Your run 1/ })).toBeChecked();
+}
 
 test.describe('test run browser', () => {
   test.beforeEach(async ({ page }) => {
@@ -36,7 +70,7 @@ test.describe('test run browser', () => {
     const runs = page.getByRole('radiogroup', { name: 'Run', exact: true }).getByRole('radio');
     await expect(runs).toHaveCount(3);
     for (const run of await runs.all()) await expect(run).toHaveAccessibleName(/develop at/);
-    await expect(page.getByRole('radio', { name: /Run 2481/ })).toBeChecked();
+    await expect(page.getByRole('radio', { name: /Run 68/ })).toBeChecked();
     await expect(page.getByText(/All \d+ passed$/)).toBeVisible();
 
     const table = page.getByRole('table', { name: 'Results by browser project' });
@@ -47,16 +81,16 @@ test.describe('test run browser', () => {
 
   /**
    * Steps:
-   * 1. Pick the failing run.
-   * 2. Check the verdict counts two failures and the failed test is listed first, already open.
+   * 1. Finish a run with one failure.
+   * 2. Check the verdict counts it and the failed test is listed first, already open.
    * 3. Check it shows why it failed in WebKit.
    */
   test('a failing run lists its failure first, open, with the error', async ({ page }) => {
-    await page.getByRole('radio', { name: /Run 2476/ }).click();
-    await expect(page.getByText(/\b2 failed$/)).toBeVisible();
+    await finishWithFailure(page);
+    await expect(page.getByText(/\b1 failed$/)).toBeVisible();
 
     const first = testRows(page).first();
-    await expect(first).toContainText('a valid message is accepted and the form resets');
+    await expect(first).toContainText(brokenTitle);
     await expect(first.getByRole('heading', { name: 'Why it failed in WebKit' })).toBeVisible();
     await expect(first.getByText(/toHaveValue\(expected\) failed/).first()).toBeVisible();
   });
@@ -86,7 +120,7 @@ test.describe('test run browser', () => {
     /**
      * Steps (once per color scheme):
      * 1. Set the color scheme, then load the page in it, so no color is mid-transition.
-     * 2. Open a test and wait for its code.
+     * 2. Finish a run with one failure, whose test opens by itself, and wait for its code.
      * 3. Scroll to the top, run axe and check there are no violations, syntax colors included.
      */
     test(`an open test in ${colorScheme} mode has no accessibility violations`, async ({
@@ -95,7 +129,7 @@ test.describe('test run browser', () => {
     }) => {
       await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
       await page.reload();
-      await page.getByRole('radio', { name: /Run 2476/ }).click();
+      await finishWithFailure(page);
       await expect(page.getByRole('region', { name: /^Code of/ })).toBeVisible();
       // From the top, so the sticky header does not happen to cover half of a button.
       await page.evaluate(() => window.scrollTo(0, 0));
@@ -105,12 +139,12 @@ test.describe('test run browser', () => {
 
   /**
    * Steps:
-   * 1. Pick the failing run and show failed tests only, then narrow to Chromium.
+   * 1. Finish a run with one failure and show failed tests only, then narrow to Chromium.
    * 2. Check one test matches, then none, and the empty message shows.
    * 3. Search for `@smoke` across all projects and check every listed test is a smoke test.
    */
   test('filters by status, project and search words', async ({ page }) => {
-    await page.getByRole('radio', { name: /Run 2476/ }).click();
+    await finishWithFailure(page);
     const count = page.getByRole('status').filter({ hasText: /match/ });
     const pickProject = async (name: string) => {
       await page.getByRole('combobox', { name: 'Project' }).click();
@@ -148,7 +182,7 @@ test.describe('test run browser', () => {
 test.describe('run history', () => {
   /**
    * Steps:
-   * 1. Check both charts are drawn, with a legend for the three results.
+   * 1. Check both charts are drawn, and the newest run's label links to GitHub.
    * 2. Focus the first chart, move to the next run with the arrow key and check its numbers show.
    * 3. Open the table and check it lists each run's date, counts and total time.
    */
@@ -158,61 +192,65 @@ test.describe('run history', () => {
     const results = history.getByRole('application', { name: 'Results per run' });
     await expect(history.getByRole('application', { name: 'Total time per run' })).toBeVisible();
     await expect(results).toBeVisible();
-    await expect(history.getByText('✕ 2')).toBeVisible();
+    await expect(history.getByRole('link', { name: /^#68/ })).toBeVisible();
 
     await results.focus();
     await page.keyboard.press('ArrowRight');
     await expect(history.getByText(/^Run \d+ · Dec \d+, 2026/).first()).toBeVisible();
 
     await history.getByRole('button', { name: 'Show as a table' }).click();
-    const row = history.getByRole('row', { name: /^2476/ });
-    await expect(row).toContainText('Dec 18, 2026');
-    await expect(row).toContainText('7 min 12 s');
+    const row = history.getByRole('row', { name: /^Run 63/ });
+    await expect(row).toContainText('Dec 17, 2026');
+    await expect(row).toContainText('7 min 7 s');
   });
 });
 
-test.describe('demo test run', () => {
+test.describe('starting a run', () => {
   test.beforeEach(async ({ page }) => {
-    // The fake clock must be installed before the page's scripts start their timers.
-    await page.clock.install();
+    // Each visitor waits between runs, so every test is a visitor of its own.
+    const part = () => randomInt(1, 0xffff).toString(16);
+    await page.setExtraHTTPHeaders({
+      'cf-connecting-ip': `2001:db8:${part()}:${part()}:${part()}::1`,
+    });
     await page.goto('/tests');
   });
 
-  /** Jumps the clock until the run ends: a second at a time, so it stops inside the wait. */
-  async function playToEnd(page: Page) {
-    const status = page.getByRole('region', { name: 'Run the tests' }).getByRole('status');
-    await expect(async () => {
-      await page.clock.fastForward(1000);
-      await expect(status).toHaveText(/^Done: \d+ of \d+ passed/, { timeout: 0 });
-    }).toPass({ intervals: [0] });
-  }
+  const runner = (page: Page) => page.getByRole('region', { name: 'Run the tests' });
+
+  /** Waits for the simulated run, which takes about four seconds, to end. */
+  const waitForEnd = (page: Page) =>
+    expect(runner(page).getByRole('status')).toHaveText(/^Done: \d+ passed, 0 failed/, {
+      timeout: 15_000,
+    });
 
   /**
    * Steps:
-   * 1. Check the panel says it is a demo, with a few tests and Chromium picked.
-   * 2. Press Run and check the button shows "Running…" and the first step is announced.
-   * 3. Fast-forward to the end: check the bar is full and the next run has to wait.
-   * 4. Fast-forward past the wait and check the button is ready again.
+   * 1. Check the panel says runs are simulated here, with a few tests and Chromium picked.
+   * 2. Press Run and check the button shows "Running…" and the job's steps are listed.
+   * 3. Check the run ends with a full bar, and the next run has to wait.
+   * 4. Check the run is at the end of the history.
    */
-  test('plays a run to the end, then waits before the next', async ({ page }) => {
-    const demo = page.getByRole('region', { name: 'Run the tests' });
-    await expect(demo.getByText('Demo', { exact: true })).toBeVisible();
-    await expect(demo.getByRole('button', { name: 'Tests 5 tests' })).toBeVisible();
-    await expect(demo.getByRole('button', { name: 'Browsers Chromium' })).toBeVisible();
+  test('follows a run to the end, then waits before the next', async ({ page }) => {
+    const panel = runner(page);
+    await expect(panel.getByText('Simulated', { exact: true })).toBeVisible();
+    await expect(panel.getByRole('button', { name: 'Tests 5 tests' })).toBeVisible();
+    await expect(panel.getByRole('button', { name: 'Browsers Chromium' })).toBeVisible();
 
-    const run = demo.getByRole('button', { name: /^Run \d+ tests$/ });
+    const run = panel.getByRole('button', { name: 'Run 5 tests' });
     await run.click();
-    await expect(demo.getByRole('button', { name: 'Running…' })).toBeDisabled();
-    await page.clock.runFor(1000);
-    await expect(demo.getByRole('status')).toHaveText(/^Queued/);
+    await expect(panel.getByRole('button', { name: 'Running…' })).toBeDisabled();
+    await expect(panel.getByRole('list', { name: 'Job steps' }).getByRole('listitem')).toHaveCount(
+      4,
+    );
 
-    await playToEnd(page);
-    await expect(demo.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '100');
+    await waitForEnd(page);
+    await expect(panel.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '100');
     await expect(run).toBeDisabled();
-    await expect(demo.getByText(/^Next run in \d+ s$/)).toBeVisible();
+    await expect(panel.getByText(/^Next run in \d+ s$/)).toBeVisible();
 
-    await page.clock.fastForward(10_000);
-    await expect(run).toBeEnabled();
+    const history = page.getByRole('region', { name: 'Run history' });
+    await history.getByRole('button', { name: 'Show as a table' }).click();
+    await expect(history.getByRole('row').nth(1)).toContainText('Your run 1');
   });
 
   /**
@@ -247,10 +285,10 @@ test.describe('demo test run', () => {
     }
     await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Run 6 tests' }).click();
-    await playToEnd(page);
+    await waitForEnd(page);
 
     await expect(page.getByRole('radio', { name: /Your run 1/ })).toBeChecked();
-    await expect(page.getByRole('radio', { name: /Run 2469/ })).toHaveCount(0);
+    await expect(page.getByRole('radio', { name: /Run 57/ })).toHaveCount(0);
     // The clipboard test only runs in Chromium, so two of the six results are skipped.
     await expect(page.getByText(/All 4 passed$/)).toBeVisible();
     await expect(testRows(page)).toHaveCount(3);
@@ -269,5 +307,33 @@ test.describe('demo test run', () => {
     await page.keyboard.press('Escape');
     await expect(page.getByRole('button', { name: 'Run 0 tests' })).toBeDisabled();
     await expect(page.getByText(/^Nothing to run: pick at least one test/)).toBeVisible();
+  });
+
+  /**
+   * Steps:
+   * 1. In the Browsers menu, check only browsers are offered.
+   * 2. Untick Chromium, clear the tests and pick the API folder.
+   * 3. Run, and check the results come from the API project alone.
+   */
+  test('runs API tests without a browser', async ({ page }) => {
+    await page.getByRole('button', { name: /^Browsers/ }).click();
+    const browsers = page.getByRole('dialog', { name: 'Pick browsers' });
+    await expect(browsers.getByRole('checkbox')).toHaveCount(5);
+    await browsers.getByRole('checkbox', { name: 'Chromium' }).click();
+    await page.keyboard.press('Escape');
+    await expect(browsers).toHaveCount(0);
+
+    await page.getByRole('button', { name: /^Tests/ }).click();
+    const menu = page.getByRole('dialog', { name: 'Pick tests' });
+    const all = menu.getByRole('checkbox', { name: /^All tests/ });
+    await all.click();
+    await all.click();
+    await menu.getByRole('checkbox', { name: /^api \(/ }).click();
+    await page.keyboard.press('Escape');
+
+    await page.getByRole('button', { name: /^Run \d+ tests$/ }).click();
+    await waitForEnd(page);
+    const table = page.getByRole('table', { name: 'Results by browser project' });
+    await expect(table.getByRole('rowheader')).toHaveText(['API']);
   });
 });

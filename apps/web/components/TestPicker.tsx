@@ -13,8 +13,8 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { countLabel, smokeTests } from '@/lib/test-runs/demo-run';
-import { projectLabel, type RunFile, type TestCase } from '@/lib/test-runs/model';
+import { countLabel, projectLabel, type TestCase } from '@/lib/test-runs/model';
+import { smokeTests } from '@/lib/test-runs/selection';
 import { cn } from '@/lib/utils';
 
 /** A labeled button that opens a menu and shows what is picked. */
@@ -148,10 +148,8 @@ function TreeBranch({
   );
 }
 
-/** What both menus take: the suite, what is picked, and what to do when that changes. */
+/** What both menus take: what is picked, and what to do when that changes. */
 export interface MenuProps {
-  /** The suite to pick from. */
-  file: RunFile;
   /** Picked test ids or project names. */
   picked: ReadonlySet<string>;
   /** Gets the new picks. */
@@ -164,15 +162,20 @@ export interface MenuProps {
  * A searchable tree of the suite: folders, their spec files, then tests. A checkbox picks one
  * test or everything in a file or folder. Searching opens the branches that match.
  */
-export function TestMenu({ file, picked, onChange, disabled }: MenuProps) {
+export function TestMenu({
+  tests: suite,
+  picked,
+  onChange,
+  disabled,
+}: MenuProps & { tests: readonly TestCase[] }) {
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState<ReadonlySet<string>>(
-    () => new Set(file.tests.map((test) => folderOf(test))),
+    () => new Set(suite.map((test) => folderOf(test))),
   );
-  const smoke = useMemo(() => smokeTests(file), [file]);
+  const smoke = useMemo(() => smokeTests(suite), [suite]);
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   const searching = words.length > 0;
-  const found = file.tests.filter((test) => {
+  const found = suite.filter((test) => {
     const text = `${test.file} ${test.describe} ${test.title}`.toLowerCase();
     return words.every((word) => text.includes(word));
   });
@@ -205,7 +208,7 @@ export function TestMenu({ file, picked, onChange, disabled }: MenuProps) {
   const onlySmoke = picked.size === smoke.length && checkedState(smoke, picked) === true;
   let value = countLabel(picked.size, 'test');
   if (onlySmoke) value = `Smoke tests (${picked.size})`;
-  if (picked.size === file.tests.length) value = `All ${picked.size} tests`;
+  if (picked.size === suite.length) value = `All ${picked.size} tests`;
 
   return (
     <Popover onOpenChange={() => setQuery('')}>
@@ -236,11 +239,8 @@ export function TestMenu({ file, picked, onChange, disabled }: MenuProps) {
         <div className="max-h-80 overflow-y-auto p-2">
           {searching ? null : (
             <div className="mb-2 flex flex-wrap border-b border-border pb-2">
-              <CheckRow
-                checked={checkedState(file.tests, picked)}
-                onToggle={() => toggle(file.tests)}
-              >
-                All tests ({file.tests.length})
+              <CheckRow checked={checkedState(suite, picked)} onToggle={() => toggle(suite)}>
+                All tests ({suite.length})
               </CheckRow>
               <CheckRow checked={checkedState(smoke, picked)} onToggle={() => toggle(smoke)}>
                 Smoke tests ({smoke.length})
@@ -275,11 +275,16 @@ export function TestMenu({ file, picked, onChange, disabled }: MenuProps) {
 }
 
 /** A menu of the browser projects, with a checkbox for each. */
-export function BrowserMenu({ file, picked, onChange, disabled }: MenuProps) {
+export function BrowserMenu({
+  projects,
+  picked,
+  onChange,
+  disabled,
+}: MenuProps & { projects: readonly string[] }) {
   const id = useId();
-  const names = file.projects.filter((project) => picked.has(project)).map(projectLabel);
+  const names = projects.filter((project) => picked.has(project)).map(projectLabel);
   let value = names.join(', ') || 'None';
-  if (names.length === file.projects.length) value = 'All browsers and the API';
+  if (names.length === projects.length) value = 'All browsers';
 
   const set = (project: string, on: boolean) => {
     const next = new Set(picked);
@@ -297,7 +302,7 @@ export function BrowserMenu({ file, picked, onChange, disabled }: MenuProps) {
         className="flex-1 basis-48 sm:max-w-xs"
       />
       <PopoverContent align="start" aria-label="Pick browsers" className="w-64 p-2">
-        {file.projects.map((project) => (
+        {projects.map((project) => (
           <label
             key={project}
             htmlFor={`${id}-${project}`}
@@ -309,7 +314,7 @@ export function BrowserMenu({ file, picked, onChange, disabled }: MenuProps) {
               className="border-muted-foreground"
               onCheckedChange={(checked) => set(project, checked === true)}
             />
-            {project === 'api' ? 'API (no browser)' : projectLabel(project)}
+            {projectLabel(project)}
           </label>
         ))}
       </PopoverContent>

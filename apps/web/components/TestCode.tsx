@@ -8,17 +8,18 @@
  */
 
 import { Highlight } from 'prism-react-renderer';
-import type { TestCase } from '@/lib/test-runs/model';
-import sources from '@/lib/test-runs/sample-sources.json';
-
-const blockOf: Record<string, number | undefined> = sources.tests;
+import { useRunProgress } from '@/lib/test-runs/client';
+import type { TestCase, TestRun } from '@/lib/test-runs/model';
 
 /** No colors of its own: globals.css colors the tokens, so they follow the site's theme. */
 const theme = { plain: {}, styles: [] };
 
-/** The test's code block from its spec file, doc comment included, with syntax colors. */
-export default function TestCode({ test }: { test: TestCase }) {
-  const code = sources.blocks[blockOf[test.id] ?? -1];
+/** The test's code at the commit the run tested, doc comment included, with syntax colors. */
+export default function TestCode({ test, run }: { test: TestCase; run: TestRun }) {
+  const { data, error } = useRunProgress(run.id);
+  const report = data?.run?.report;
+  const code = report?.blocks[report.codeOf[test.id] ?? -1];
+  if (!data && !error) return <p className="text-muted-foreground">Loading the code…</p>;
   if (!code) return <p>The code of this test is not available.</p>;
   return (
     <Highlight code={code} language="tsx" theme={theme}>

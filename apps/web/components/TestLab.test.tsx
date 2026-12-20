@@ -6,19 +6,33 @@
 
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
+import { SWRConfig } from 'swr';
 import {
-  demoCooldownMs,
-  demoSteps,
-  starterSelection,
-  stepEndTimes,
-} from '@/lib/test-runs/demo-run';
-import { sampleRuns } from '@/lib/test-runs/sample';
+  withoutCode,
+  type FullRun,
+  type RunnerMode,
+  type RunProgress,
+  type TestRun,
+} from '@/lib/test-runs/model';
+import { savedRuns } from '@/lib/test-runs/saved';
+import { planRun, starterSelection } from '@/lib/test-runs/selection';
+import { simulatedBackend, simulatedStepMs } from '@/lib/test-runs/simulated';
 import { TestLab } from './TestLab';
 
-const starters = starterSelection(sampleRuns);
-const count = starters.testIds.size;
-const steps = demoSteps(sampleRuns, starters);
-const runTime = stepEndTimes(steps).at(-1) ?? 0;
+const runs = savedRuns.runs.map(withoutCode);
+const starters = starterSelection(runs[0]!);
+const { count } = planRun(runs[0]!, starters);
+/** Long enough for a simulated run to end and the page to notice. */
+const runTime = simulatedStepMs * 4 + 1000;
+
+/** The page's parts with the saved runs, unless told otherwise, and an empty request cache. */
+function Lab({ shown = runs, mode = 'simulated' }: { shown?: TestRun[]; mode?: RunnerMode }) {
+  return (
+    <SWRConfig value={{ provider: () => new Map() }}>
+      <TestLab runs={shown} history={savedRuns.history} mode={mode} />
+    </SWRConfig>
+  );
+}
 
 // Radix measures its controls; jsdom has no layout to measure.
 class NoopResizeObserver {
@@ -28,9 +42,28 @@ class NoopResizeObserver {
 }
 
 describe('TestLab', () => {
+  let answers: ((path: string, init?: RequestInit) => Promise<Response> | undefined)[];
+
   beforeEach(() => {
     vi.stubGlobal('ResizeObserver', NoopResizeObserver);
     vi.useFakeTimers();
+    answers = [];
+    const backend = simulatedBackend();
+    vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
+      for (const answer of answers) {
+        const response = answer(path, init);
+        if (response) return response;
+      }
+      if (init?.method !== 'POST') {
+        return Response.json(await backend.progress(path.split('/').at(-1) ?? ''));
+      }
+      const { tests, projects } = JSON.parse(String(init.body)) as Record<string, string[]>;
+      const plan = planRun(runs[0]!, { testIds: new Set(tests), projects: new Set(projects) });
+      return Response.json(
+        { ...(await backend.start(plan)), waitSeconds: backend.waitSeconds },
+        { status: 202 },
+      );
+    });
   });
 
   afterEach(() => {
@@ -42,64 +75,148 @@ describe('TestLab', () => {
   const status = () =>
     within(screen.getByRole('region', { name: 'Run the tests' })).getByRole('status');
 
-  it('says it is a demo and starts with a few tests picked', () => {
-    render(<TestLab file={sampleRuns} />);
-    expect(screen.getByText('Demo')).toBeInTheDocument();
+  const runButton = () => screen.getByRole('button', { name: `Run ${count} tests` });
+
+  const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+  it('says a local server simulates, and starts with a few tests picked', () => {
+    render(<Lab />);
+    expect(screen.getByText('Simulated')).toBeInTheDocument();
     expect(status()).toHaveTextContent('Not started.');
     expect(screen.getByRole('button', { name: `Tests ${count} tests` })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Browsers Chromium' })).toBeEnabled();
   });
 
-  it('plays a run, then shows it as the picked run in the browser', () => {
-    render(<TestLab file={sampleRuns} />);
-    fireEvent.click(screen.getByRole('button', { name: `Run ${count} tests` }));
+  it('says a real server starts a real job, and one without a token starts nothing', () => {
+    const { unmount } = render(<Lab mode="github" />);
+    expect(screen.getByText(/starts a real GitHub Actions job/)).toBeInTheDocument();
+    expect(screen.queryByText('Simulated')).toBeNull();
+    expect(runButton()).toBeEnabled();
+    unmount();
+
+    render(<Lab mode="off" />);
+    expect(screen.getByText(/^Starting runs is switched off/)).toBeInTheDocument();
+    expect(runButton()).toBeDisabled();
+  });
+
+  it('follows a run, then shows it as the picked run in the browser', async () => {
+    render(<Lab />);
+    fireEvent.click(runButton());
     expect(screen.getByRole('button', { name: 'Running…' })).toBeDisabled();
     expect(screen.getByRole('button', { name: /^Tests/ })).toBeDisabled();
+
+    await wait(100);
+    expect(status()).toHaveTextContent('Install packages.');
+    await wait(simulatedStepMs + 500);
+    expect(status()).toHaveTextContent('Build the site.');
+    expect(screen.getByText('Progress: 1 of 4 steps')).toBeInTheDocument();
     expect(screen.queryByRole('radio', { name: /Your run 1/ })).toBeNull();
 
-    // The panel checks the clock every 250 ms, so allow one check past the last line.
-    act(() => vi.advanceTimersByTime(runTime + 250));
-    expect(status()).toHaveTextContent(`Done: ${count} of ${count} passed`);
+    await wait(runTime);
+    expect(status()).toHaveTextContent(`Done: ${count} passed, 0 failed, 0 skipped.`);
     expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '100');
     expect(screen.getAllByRole('radio', { name: /Your run 1/ })).toHaveLength(1);
     expect(screen.getByRole('radio', { name: /Your run 1/ })).toBeChecked();
     expect(screen.getByText(`${count} tests match.`)).toBeInTheDocument();
   });
 
-  it('waits before the next run, and keeps both runs', () => {
-    render(<TestLab file={sampleRuns} />);
-    const run = () => screen.getByRole('button', { name: `Run ${count} tests` });
-    fireEvent.click(run());
-    act(() => vi.advanceTimersByTime(runTime + 250));
-    expect(run()).toBeDisabled();
+  it('waits before the next run, and keeps both runs', async () => {
+    render(<Lab />);
+    fireEvent.click(runButton());
+    await wait(runTime);
+    expect(runButton()).toBeDisabled();
+    expect(screen.getByText(/^Next run in/)).toBeInTheDocument();
 
-    act(() => vi.advanceTimersByTime(demoCooldownMs));
-    expect(run()).toBeEnabled();
-    fireEvent.click(run());
-    act(() => vi.advanceTimersByTime(runTime + 250));
+    await wait(10_000);
+    expect(runButton()).toBeEnabled();
+    fireEvent.click(runButton());
+    await wait(runTime);
     expect(screen.getByRole('radio', { name: /Your run 2/ })).toBeChecked();
     expect(screen.getByRole('radio', { name: /Your run 1/ })).not.toBeChecked();
 
     // Three runs at most: the two new ones pushed out the oldest two.
-    const runs = within(screen.getByRole('radiogroup', { name: 'Run' })).getAllByRole('radio');
-    expect(runs).toHaveLength(3);
-    expect(screen.queryByRole('radio', { name: /Run 2476/ })).toBeNull();
+    const listed = within(screen.getByRole('radiogroup', { name: 'Run' })).getAllByRole('radio');
+    expect(listed).toHaveLength(3);
+    expect(screen.queryByRole('radio', { name: /Run 63/ })).toBeNull();
+  });
+
+  it.each([
+    ['busy', 409, /^Another visitor’s run is still going/],
+    ['daily-limit', 429, /^Visitors have used up today’s runs/],
+    ['wait', 429, /^You started a run a short while ago/],
+    ['error', 503, /^The run did not start/],
+  ])('explains a refusal: %s', async (reason, code, text) => {
+    answers.push((_path, init) =>
+      init?.method === 'POST'
+        ? Promise.resolve(Response.json({ status: reason }, { status: code }))
+        : undefined,
+    );
+    render(<Lab mode="github" />);
+    fireEvent.click(runButton());
+    await wait(100);
+    expect(status()).toHaveTextContent(text);
+    expect(runButton()).toBeEnabled();
+  });
+
+  it('links to the job on GitHub, also when it ends without results', async () => {
+    const url = 'https://github.com/ricalver/portfolio/actions/runs/900';
+    const progress: RunProgress = { status: 'failed', steps: [] };
+    answers.push((_path, init) =>
+      Promise.resolve(
+        init?.method === 'POST'
+          ? Response.json({ status: 'started', id: '900', url }, { status: 202 })
+          : Response.json(progress),
+      ),
+    );
+    render(<Lab mode="github" />);
+    fireEvent.click(runButton());
+    await wait(6000);
+    expect(status()).toHaveTextContent('The run ended without results.');
+    expect(screen.getByRole('link', { name: 'See it on GitHub' })).toHaveAttribute('href', url);
+    expect(runButton()).toBeEnabled();
   });
 
   it('shows the run history as a table', () => {
-    render(<TestLab file={sampleRuns} />);
+    render(<Lab />);
     fireEvent.click(screen.getByRole('button', { name: 'Show as a table' }));
     const table = screen.getByRole('table', { name: 'Run history' });
-    expect(within(table).getAllByRole('row')).toHaveLength(sampleRuns.history.length + 1);
-    expect(within(table).getByRole('row', { name: /2476.* 2 9 7 min 12 s$/ })).toBeInTheDocument();
+    expect(within(table).getAllByRole('row')).toHaveLength(savedRuns.history.length + 1);
+    expect(within(table).getByRole('row', { name: /Run 63 .* 600 0 8 7 min 7 s$/ })).toBeVisible();
+    expect(within(table).getByRole('link', { name: 'Run 63' })).toHaveAttribute(
+      'href',
+      'https://github.com/ricalver/portfolio/actions/runs/50167739323',
+    );
+  });
+
+  it('adds a finished run to the history', async () => {
+    render(<Lab />);
+    fireEvent.click(runButton());
+    await wait(runTime);
+    fireEvent.click(screen.getByRole('button', { name: 'Show as a table' }));
+    const table = screen.getByRole('table', { name: 'Run history' });
+    expect(within(table).getAllByRole('row')[1]).toHaveTextContent(
+      new RegExp(`^Your run 1.*UTC${count}00`),
+    );
+  });
+
+  it('lists a failed test first, open, with the reason', () => {
+    const [latest, ...older] = savedRuns.runs;
+    const broken = latest!.report.tests.at(-1)!;
+    const failing: FullRun = structuredClone(latest!);
+    failing.report.results[broken.id]![broken.projects[0]!] = ['failed', 5, 'Error: boom'];
+    render(<Lab shown={[failing, ...older].map(withoutCode)} />);
+    expect(screen.getByText('1 failed')).toBeInTheDocument();
+    const first = within(screen.getByRole('list', { name: 'Tests' })).getAllByRole('listitem')[0]!;
+    expect(first).toHaveTextContent(broken.title);
+    expect(within(first).getByText('Error: boom')).toBeInTheDocument();
   });
 
   it('picks tests from a tree of folders and files', () => {
-    render(<TestLab file={sampleRuns} />);
+    render(<Lab />);
     fireEvent.click(screen.getByRole('button', { name: /^Tests/ }));
     const menu = within(screen.getByRole('dialog', { name: 'Pick tests' }));
 
-    expect(menu.getByRole('checkbox', { name: /^hero\.spec\.ts/ })).toBeChecked();
+    expect(menu.getByRole('checkbox', { name: /^photo\.spec\.ts/ })).toBeChecked();
     expect(menu.getByRole('checkbox', { name: /^site/ })).toHaveAttribute('aria-checked', 'mixed');
     expect(menu.queryByRole('checkbox', { name: /favicon/ })).toBeNull();
 
@@ -108,9 +225,9 @@ describe('TestLab', () => {
     fireEvent.click(menu.getByRole('checkbox', { name: /^site/ }));
     expect(menu.getByRole('checkbox', { name: /^site/ })).not.toBeChecked();
 
-    fireEvent.click(menu.getByRole('button', { name: 'Contents of crawlers.spec.ts' }));
-    fireEvent.click(menu.getByRole('checkbox', { name: 'allows the pages and names the sitemap' }));
-    expect(menu.getByRole('checkbox', { name: /^crawlers\.spec\.ts/ })).toHaveAttribute(
+    fireEvent.click(menu.getByRole('button', { name: 'Contents of assets.spec.ts' }));
+    fireEvent.click(menu.getByRole('checkbox', { name: 'refuses local files' }));
+    expect(menu.getByRole('checkbox', { name: /^assets\.spec\.ts/ })).toHaveAttribute(
       'aria-checked',
       'mixed',
     );
@@ -118,11 +235,11 @@ describe('TestLab', () => {
 
   it('searches for words typed before the page was interactive', () => {
     const container = document.createElement('div');
-    container.innerHTML = renderToString(<TestLab file={sampleRuns} />);
+    container.innerHTML = renderToString(<Lab />);
     document.body.append(container);
     within(container).getByRole<HTMLInputElement>('searchbox').value = 'Copy link puts';
 
-    render(<TestLab file={sampleRuns} />, { container, hydrate: true });
+    render(<Lab />, { container, hydrate: true });
     expect(screen.getByRole('searchbox')).toHaveValue('Copy link puts');
     expect(screen.getByText('1 test matches.')).toBeInTheDocument();
   });
