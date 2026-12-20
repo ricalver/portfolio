@@ -35,7 +35,10 @@ interface FakeGitHub {
   down: boolean;
 }
 
-function setUp(changes: Partial<FakeGitHub> = {}, options: { workflowRef?: string } = {}) {
+function setUp(
+  changes: Partial<FakeGitHub> = {},
+  options: Pick<Parameters<typeof githubBackend>[0], 'workflowRef' | 'limits'> = {},
+) {
   const github: FakeGitHub = {
     today: [],
     ci: [],
@@ -275,6 +278,47 @@ describe('GitHub Actions backend', () => {
     });
     expect(await backend.progress('31')).toBeNull();
     expect(await backend.progress('34')).toBeNull();
+  });
+
+  it('reads each listed report from GitHub once, however often its page is opened', async () => {
+    const ids = Array.from({ length: 40 }, (_, index) => 101 + index);
+    const ci = ids.map((id) => ({
+      ...{ id, run_number: id, event: 'push', head_branch: 'develop' },
+    }));
+    const { backend, calls } = setUp({ ci, reports: ids });
+    await backend.list();
+    const asked = calls.length;
+    for (let round = 0; round < 3; round += 1) {
+      for (const id of ids) {
+        expect(await backend.progress(String(id))).toMatchObject({ status: 'done' });
+      }
+    }
+    expect(calls).toHaveLength(asked);
+  });
+
+  it("reads old reports from GitHub only so often an hour, but always a visitor's own", async () => {
+    const ids = [101, 102, 103];
+    const ci = ids.map((id) => ({
+      ...{ id, run_number: id, event: 'push', head_branch: 'develop' },
+    }));
+    const { backend, github } = setUp(
+      { ci, reports: [...ids, 900] },
+      { limits: { keptReports: 1, reportReadsPerHour: 3 } },
+    );
+    // Listing reads all three; only the last stays in memory, and looking for a newer
+    // release among the others finds the allowance used up.
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect((await backend.list()).history).toHaveLength(savedRuns.history.length + 3);
+    expect(logged).toHaveBeenCalled();
+    await expect(backend.progress('101')).rejects.toThrow(/allowance/);
+
+    await backend.start(plan);
+    github.status = 'completed';
+    vi.advanceTimersByTime(5000);
+    expect(await backend.progress('900')).toMatchObject({ status: 'done' });
+
+    vi.advanceTimersByTime(60 * 60_000);
+    expect(await backend.progress('101')).toMatchObject({ status: 'done' });
   });
 
   it('offers the tests of the newest full run that is on main', async () => {

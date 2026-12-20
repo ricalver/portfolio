@@ -2,6 +2,19 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.2.1] - 2026-12-20
+
+### Fixed
+
+- **Profile photo:** the image service accepts only the photo address the site uses, so made-up variants of it are no longer fetched and resized.
+- **Test runs:** the server keeps every listed run's results in memory and limits how often it reads old results from GitHub, so browsing past runs can't use up its GitHub allowance and stop visitor runs.
+- **Run addresses:** a run address with a broken escape, such as a lone `%`, gets a 400 instead of a server error.
+
+### Changed
+
+- **Setup docs:** the AWS guide covers contact email setup and troubleshooting, and `.env.example` matches the contact settings the server reads.
+- **Agent setup:** agents use the context-mode plugin to keep long tool output out of their context (ADR 0023).
+
 ## [1.2.0] - 2026-12-20
 
 ### Added
@@ -61,6 +74,7 @@ The first release: the portfolio site, its test suite and the AWS environment it
 - **AWS:** a CloudFormation stack for the environment, plus scripts that deploy the stack and store its secrets in Parameter Store. The site sits behind Cloudflare with an origin certificate.
 - **Agent setup:** a git-flow branching skill and repo rules for Claude Code.
 
+[1.2.1]: https://github.com/ricalver/portfolio/releases/tag/v1.2.1
 [1.2.0]: https://github.com/ricalver/portfolio/releases/tag/v1.2.0
 [1.1.0]: https://github.com/ricalver/portfolio/releases/tag/v1.1.0
 [1.0.0]: https://github.com/ricalver/portfolio/releases/tag/v1.0.0

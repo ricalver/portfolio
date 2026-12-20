@@ -56,6 +56,7 @@ cd portfolio
 4. **Update GitHub** with the deploy role ARN.
 
 5. **Check the host.** EC2 → `portfolio-dmz` → Connect → Session Manager, then `docker compose version`. First-boot output is in `/var/log/cloud-init-output.log`.
+6. **Check contact email** once the first deploy is live: follow [Contact email (SES)](#contact-email-ses) below, then send a message from the contact page.
 
 ## Adopting the first hand-built environment
 
@@ -85,6 +86,52 @@ The first environment (2026-12-16) was built by hand in the console. Nothing is 
 5. Delete the hand-built pieces: the instance `portfolio-dmz` (turn off termination protection first), the security group `web-dmz`, the prefix list `cloudflare-ipv4`, the VPC `portfolio-vpc` (created by the console wizard), and the roles `portfolio-ec2` and `github-deploy`. Check the stack's resources first so the right ones go: the stack's names all start with `portfolio-`, and its VPC carries the tag `aws:cloudformation:stack-name`.
 
 The Parameter Store values and the verified SES identities carry over unchanged, and the Cloudflare A record keeps working because the Elastic IP is the same.
+
+## Contact email (SES)
+
+The contact form and the 404 page's broken-link report send mail through SES with the instance role ([ADR 0018](adr/0018-send-contact-mail-through-ses.md)). The server reads `CONTACT_TO` and `CONTACT_FROM`, which `deploy.sh` copies from `/portfolio/contact-to` and `/portfolio/contact-from` on each deploy.
+
+1. **Values.** `contact-to` is the owner's private inbox, and `contact-from` is an address at the domain, such as `contact@rcalvert.dev`. Both are stored by `put-parameters.sh`; never leave a placeholder in either. Check them:
+
+   ```bash
+   aws ssm get-parameters --region us-east-2 --with-decryption \
+     --names /portfolio/contact-to /portfolio/contact-from \
+     --query 'Parameters[].[Name,Value]' --output text
+   ```
+
+2. **Identities.** The domain and, while SES is in the sandbox, the inbox must both show `SUCCESS`:
+
+   ```bash
+   aws sesv2 list-email-identities --region us-east-2 \
+     --query 'EmailIdentities[].[IdentityName,VerificationStatus]' --output text
+   ```
+
+3. **No default configuration set.** The SES console's "Get started" wizard creates `my-first-configuration-set` and makes it the default for the identities it touches. SES then also checks `ses:SendEmail` on that set, which the instance role does not grant, so every send fails with `AccessDeniedException`. Each identity should print `None`; detach a set with the second command:
+
+   ```bash
+   for I in rcalvert.dev you@example.com; do
+     echo "$I: $(aws sesv2 get-email-identity --region us-east-2 --email-identity "$I" --query ConfigurationSetName --output text)"
+   done
+   aws sesv2 put-email-identity-configuration-set-attributes --region us-east-2 --email-identity rcalvert.dev
+   ```
+
+4. **Redeploy** after changing a parameter (Actions → Deploy → Run workflow on `main`), because the values reach the site only through `.env`. Identity and configuration-set changes take effect without a redeploy.
+5. **Test** by sending a message from the contact page.
+
+If the form says "did not send", the server logs the error's name only, so no address or message text reaches the log. From CloudShell:
+
+```bash
+R=us-east-2
+ID=$(aws ec2 describe-instances --region $R --filters Name=tag:Name,Values=portfolio-dmz Name=instance-state-name,Values=running --query 'Reservations[0].Instances[0].InstanceId' --output text)
+C=$(aws ssm send-command --region $R --instance-ids "$ID" --document-name AWS-RunShellScript \
+  --parameters 'commands=["cd /opt/portfolio && docker compose logs web --since 1h 2>&1 | grep -i \"delivery failed\" | tail -3"]' \
+  --query Command.CommandId --output text)
+sleep 8; aws ssm get-command-invocation --region $R --command-id "$C" --instance-id "$ID" --query StandardOutputContent --output text
+```
+
+- `AccessDeniedException`: a missing permission or a default configuration set (step 3). To see the full message, run `aws sesv2 send-email` the same way on the host, as the instance role.
+- `MessageRejected`: an identity is not verified, or the inbox is not verified while in the sandbox.
+- `ContactNotConfiguredError`: `CONTACT_TO` or `CONTACT_FROM` is empty on the host; check the parameters and redeploy.
 
 ## Cloudflare
 

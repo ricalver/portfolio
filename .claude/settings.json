@@ -20,7 +20,12 @@
       "Bash(uv run *)",
       "Bash(git status*)",
       "Bash(git diff*)",
-      "Bash(git log*)"
+      "Bash(git log*)",
+      "mcp__plugin_context-mode_context-mode__ctx_search",
+      "mcp__plugin_context-mode_context-mode__ctx_index",
+      "mcp__plugin_context-mode_context-mode__ctx_resume",
+      "mcp__plugin_context-mode_context-mode__ctx_stats",
+      "mcp__plugin_context-mode_context-mode__ctx_doctor"
     ],
     "deny": [
       "Read(./.env)",
@@ -57,9 +62,16 @@
         "source": "github",
         "repo": "elementalsouls/Claude-BugHunter"
       }
+    },
+    "context-mode": {
+      "source": {
+        "source": "github",
+        "repo": "mksglu/context-mode"
+      }
     }
   },
   "enabledPlugins": {
-    "claude-bughunter@elementalsouls": true
+    "claude-bughunter@elementalsouls": true,
+    "context-mode@context-mode": true
   }
 }

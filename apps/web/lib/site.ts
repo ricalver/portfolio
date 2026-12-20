@@ -22,6 +22,7 @@ export const site = {
    * The GitHub profile photo, by account id so a username change cannot break it. GitHub
    * serves the current photo at this address, so changing it on GitHub updates the site.
    * LinkedIn photo URLs expire and LinkedIn's terms forbid fetching them automatically.
+   * The image optimizer allows exactly this address, query included (next.config.ts).
    */
   photoUrl: 'https://avatars.githubusercontent.com/u/26770808?s=480',
   /**
