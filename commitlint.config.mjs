@@ -6,7 +6,6 @@ export default {
       'always',
       [
         'web',
-        'web-phone',
         'sip-bridge',
         'voice',
         'deploy',
