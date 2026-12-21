@@ -9,7 +9,7 @@ FROM ubuntu:26.04
 # hadolint ignore=DL3008
 RUN apt-get update \
  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-      asterisk sox python3 \
+      asterisk iproute2 python3 sox \
  && rm -rf /var/lib/apt/lists/* \
  # Keep only asterisk.conf (its module path is per-architecture) and the tone tables; the IVR
  # brings every other config, so none of the package's samples can load.

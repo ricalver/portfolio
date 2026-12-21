@@ -1,9 +1,14 @@
-"""Drives the compose voice stack for the SIP tests: runs SIPp next to Asterisk on the private
-network and reads the IVR's "IVR ..." log notices.
+"""Drives the compose IVR stack for the SIP tests.
 
-Tests that use it are marked ``sip`` and need the stack running::
+It runs SIPp next to Asterisk on the private network and reads the IVR's "IVR ..." log notices.
+Tests that use it are marked ``sip`` and need the stack running (``pnpm ivr:up``).
 
-    docker compose -f compose.yaml -f compose.test.yaml up -d --build --wait asterisk
+``docker compose`` reads its files from ``COMPOSE_FILE``. When that is unset, the helpers use
+``compose.yaml`` with ``compose.test.yaml``, which holds the test passwords and the SIPp service.
+Set it to add another file, such as a local override; see ``tests/sip/README.md``.
+
+No address is fixed: SIPp reaches Asterisk by its compose service name, through Docker's DNS,
+and finds its own address on the private network.
 """
 
 from __future__ import annotations
@@ -18,11 +23,11 @@ from sip_helpers import SippRun
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCENARIOS = Path(__file__).parent / "scenarios"
-# Fixed addresses on the private network (compose.yaml, compose.test.yaml).
-ASTERISK = "172.31.250.10:5060"
-SIPP_IP = "172.31.250.20"
+ASTERISK = "asterisk:5060"
+"""Asterisk's SIP over UDP address: its compose service name and port."""
 TESTER_USER = "tester"
 TESTER_PASSWORD = os.environ.get("SIP_TESTER_PASSWORD", "tester-test-password")
+"""The SIPp test endpoint's password; ``compose.test.yaml`` sets the same default."""
 
 _NOTICE = re.compile(r"NOTICE\[[^\]]*\].*?: IVR (?P<fields>.+)$")
 
@@ -63,7 +68,6 @@ def sipp_run(scenario: str, test_id: str, port: int, password: str = TESTER_PASS
             "-ap", password,
             "-key", "test_id", test_id,
             "-cid_str", f"{test_id}-%u@%s",
-            "-i", SIPP_IP,
             "-p", str(port),
             "-timeout", "90s",
             "-timeout_error",

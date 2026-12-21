@@ -8,9 +8,17 @@ random_secret() {
   head -c 24 /dev/urandom | base64 | tr -d '/+='
 }
 
+# The networks this container is on, such as 192.0.2.0/24, comma separated. Asterisk sits on the
+# private network only, so by default only that network may send SIP.
+own_networks() {
+  ip -o -4 addr show scope global | awk '{print $4}' | python3 -c \
+    'import ipaddress, sys; print(",".join(str(ipaddress.ip_interface(a).network) for a in sys.stdin.read().split()))'
+}
+
 : "${SIP_BROWSER_PASSWORD:=$(random_secret)}"
 : "${SIP_TESTER_PASSWORD:=$(random_secret)}"
-: "${SIP_ALLOWED_NET:?set SIP_ALLOWED_NET to the private network, such as 172.31.250.0/24}"
+: "${SIP_ALLOWED_NET:=$(own_networks)}"
+[ -n "${SIP_ALLOWED_NET}" ] || { echo "no network found for the SIP ACL" >&2; exit 1; }
 
 sed -e "s|@SIP_BROWSER_PASSWORD@|${SIP_BROWSER_PASSWORD}|" \
     -e "s|@SIP_TESTER_PASSWORD@|${SIP_TESTER_PASSWORD}|" \

@@ -14,8 +14,7 @@ services:
     build: tests/sip/sipp
     profiles: [test]
     networks:
-      private:
-        ipv4_address: 172.31.250.20
+      - private
     volumes:
       - ./tests/sip/scenarios:/scenarios:ro
     security_opt:

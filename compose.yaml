@@ -36,14 +36,13 @@ services:
       additional_contexts:
         ivr-app: apps/ivr
     environment:
-      # Only this network may send SIP (pjsip.conf ACL). Unset passwords are random.
-      SIP_ALLOWED_NET: 172.31.250.0/24
+      # Only the private network may send SIP: the entry point reads it from the container's
+      # interface for the pjsip.conf ACL. Unset passwords are random.
       SIP_BROWSER_PASSWORD: ${SIP_BROWSER_PASSWORD:-}
       SIP_TESTER_PASSWORD: ${SIP_TESTER_PASSWORD:-}
       PIPER_URL: http://piper:5000
     networks:
-      private:
-        ipv4_address: 172.31.250.10
+      - private
     depends_on:
       piper:
         condition: service_healthy
@@ -66,6 +65,3 @@ networks:
   dmz:
   private:
     internal: true
-    ipam:
-      config:
-        - subnet: 172.31.250.0/24
