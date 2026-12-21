@@ -10,7 +10,7 @@ description: How to change the sample IVR dialplan and PJSIP config safely and v
 The IVR app is in `apps/ivr/`; the containers and service configs are in `deploy/ivr/`.
 
 - `apps/ivr/extensions.conf`: the IVR dialplan. Each step logs an `IVR call=... test=... event=...` notice that the tests read.
-- `deploy/ivr/asterisk/config/pjsip.conf.template`: the WebRTC endpoint (`browser`, WebSocket), the SIPp test endpoint (`tester`, UDP) and the private-network ACL. `docker-entrypoint.sh` fills in the passwords and sets the ACL to the container's own network, so no address is fixed.
+- `deploy/ivr/asterisk/config/pjsip.conf.template`: the WebRTC endpoint (`browser`, WebSocket, no password: it matches only the SIP bridge's address, ADR 0029), the SIPp test endpoint (`tester`, UDP) and the private-network ACL. `docker-entrypoint.sh` fills in the tester password and the bridge's host name and sets the ACL to the container's own network, so no address is fixed.
 - `apps/ivr/prompts.ini`: every prompt, as text. `apps/ivr/ivr_agi/tts.py` speaks it through Piper at call time and caches it. There are no recorded prompts; a new prompt is a new line here plus `Gosub(tts,s,1(<name>))` and `Playback(${TTS_FILE})` in the dialplan.
 - `deploy/ivr/asterisk/config/modules.conf`: `autoload = no`. A new dialplan application needs its module listed here.
 

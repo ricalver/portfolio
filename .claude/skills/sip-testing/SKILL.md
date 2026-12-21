@@ -10,7 +10,7 @@ description: How to write and run SIPp scenarios with their pytest wrappers agai
 - `tests/sip/scenarios/*.xml`: SIPp scenario files, one behavior each.
 - `tests/sip/tests/test_*.py`: pytest modules (a package, with `__init__.py`). Calls go through `sip_harness.ivr_stack`, which runs SIPp and reads the IVR's notice log (`IVR_NOTICE_LOG`, a volume shared with Asterisk).
 - `ivr-tests` in `compose.test.yaml`: the `test` stage of `deploy/ivr/asterisk/Dockerfile`, the deployed Asterisk image plus pytest, uv and SIPp, on the private network. Every test runs in it; Docker picks its address. Never install test tools in the `runtime` stage.
-- `tests/sip/sip_harness/`: the `sip_harness` package (`ivr_stack`, `sip_helpers`). Tests import it absolutely: `from sip_harness.ivr_stack import sipp_run`.
+- `tests/sip/sip_harness/`: the `sip_harness` package (`ivr_stack`, `sip_helpers`, and `bridge_client` for calls through the SIP bridge's WebSocket, which SIPp can't speak). Tests import it absolutely: `from sip_harness.ivr_stack import sipp_run`.
 - `tests/sip/pyproject.toml`: the `portfolio-sip-tests` package. pytest, Ruff and the dev tools are configured once in the root `pyproject.toml`, a uv workspace; `uv sync` installs every member, editable, into the root `.venv`. No `sys.path` or `pythonpath` tricks: if an import fails, run `uv sync`.
 
 ## Running
@@ -19,7 +19,7 @@ description: How to write and run SIPp scenarios with their pytest wrappers agai
 pnpm py:lint                  # Ruff lint, format and docstring check
 pnpm py:docs                  # pdoc API docs in docs/api-python
 pnpm ivr:test                 # unit tests in the Asterisk test image; `sip` tests are skipped by default
-pnpm ivr:up                   # start Asterisk and Piper with the test passwords
+pnpm ivr:up                   # start the bridge, Asterisk and Piper with the test settings
 pnpm ivr:test:sip             # only the calls, in the Asterisk test image
 ```
 
