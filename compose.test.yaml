@@ -6,8 +6,8 @@
 services:
   asterisk:
     environment:
-      SIP_BROWSER_PASSWORD: browser-test-password
-      SIP_TESTER_PASSWORD: tester-test-password
+      SIP_BROWSER_PASSWORD: ${SIP_BROWSER_PASSWORD:-browser-test-password}
+      SIP_TESTER_PASSWORD: ${SIP_TESTER_PASSWORD:-tester-test-password}
 
   # Runs one SIPp scenario and exits; tests/sip starts it with `docker compose run`.
   sipp:
