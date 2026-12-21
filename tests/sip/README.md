@@ -67,9 +67,8 @@ The helpers in `sip_harness` read these; `compose.test.yaml` sets them in `ivr-t
 | Variable               | Default                       | What it is                                               |
 | ---------------------- | ----------------------------- | -------------------------------------------------------- |
 | `SIP_TESTER_PASSWORD`  | `tester-test-password`        | The `tester` endpoint's password (see below)             |
-| `IVR_NOTICE_LOG`       | `/var/log/ivr/notices.log`    | The IVR's notices                                        |
-| `DTMF_ECHO_NOTICE_LOG` | `/var/log/ivr/dtmf-echo.log`  | The DTMF echo app's notices                              |
-| `IVR_CAPTURE`          | `/captures/dtmf.pcap`         | tcpdump's capture of telephone events (`ivr-capture`)    |
+| `IVR_NOTICE_LOG`       | `/var/log/ivr/notices.log`    | The IVR's notices, and the echo app's (`app=dtmf-echo`)  |
+| `IVR_CAPTURE`          | `/captures/dtmf.pcap`         | tcpdump's capture of SIP and telephone events            |
 | `IVR_RECORDINGS`       | unset (recordings off)        | Folder of call recordings                                |
 | `IVR_RECORDINGS_KEEP`  | `3`                           | Recordings kept per test, besides its reference          |
 
@@ -85,7 +84,7 @@ Point your editor at that interpreter (`.venv\Scripts\python.exe` on Windows, `.
 
 ## Call recordings
 
-Every test call is recorded, one file per call, in `tests/sip/recordings/` in your checkout. The folder is git-ignored, except each test's `--reference.wav` (see above). Each file is named after the test, such as `test_an_invalid_digit_returns_to_the_menu--1a2b3c4d.wav`, and after each call only the newest 3 recordings of that test are kept. To keep a different number:
+Every test call is recorded, one file per call, in `tests/sip/recordings/` in your checkout. The folder is git-ignored, except each test's `--reference.wav` (see above). Each call's test id is a UUID, which the IVR logs as `test=`. Asterisk names the file by it, and the harness then puts the test's name in front, such as `test_an_invalid_digit_returns_to_the_menu--<uuid>.wav`, and after each call only the newest 3 recordings of that test are kept. To keep a different number:
 
 ```sh
 IVR_RECORDINGS_KEEP=10 pnpm ivr:test:sip

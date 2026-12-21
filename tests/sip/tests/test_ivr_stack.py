@@ -40,6 +40,16 @@ def test_parse_ivr_events_keeps_only_notices_for_the_test() -> None:
     ]
 
 
+def test_parse_ivr_events_reads_an_apps_notices_apart_from_the_ivrs() -> None:
+    log = (
+        "[14:12:01] NOTICE[1][C-1]: Ext. ivr:1 @ ivr: IVR call=1.0 test=a event=answer\n"
+        "[14:12:02] NOTICE[2][C-2]: Ext. echo:1 @ dtmf-echo: IVR app=dtmf-echo call=2.0 test=a "
+        "event=answer"
+    )
+    assert [event["call"] for event in parse_ivr_events(log, "a")] == ["1.0"]
+    assert [event["call"] for event in parse_ivr_events(log, "a", "dtmf-echo")] == ["2.0"]
+
+
 def test_parse_ivr_events_ignores_other_tests() -> None:
     assert [event["call"] for event in parse_ivr_events(LOG, "b")] == ["2.0"]
     assert parse_ivr_events(LOG, "missing") == []

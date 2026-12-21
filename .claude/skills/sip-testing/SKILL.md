@@ -19,7 +19,7 @@ description: How to write and run SIPp scenarios with their pytest wrappers agai
 pnpm py:lint                  # Ruff lint, format and docstring check
 pnpm py:docs                  # pdoc API docs in docs/api-python
 pnpm ivr:test                 # unit tests in the Asterisk test image; `sip` tests are skipped by default
-pnpm ivr:up                   # start the bridge, Asterisk, the DTMF echo app, Piper and tcpdump
+pnpm ivr:up                   # start the bridge, Asterisk, Piper and tcpdump
 pnpm ivr:test:sip             # only the calls, in the Asterisk test image
 ```
 
@@ -30,7 +30,7 @@ pnpm ivr:test:sip             # only the calls, in the Asterisk test image
 3. Expect specific responses (`401` then `200`, `403` for bad auth) rather than "any final response".
 4. DTMF goes as SIP INFO (`application/dtmf-relay`), which the `tester` endpoint expects. Echo() sends DTMF back, so expect an INFO from Asterisk after # in the echo branch.
 5. Put `[test_id]` in the `X-Test-Id` header and in every Via branch (`branch=[branch]-[test_id]`). Without it, a late request from one call can match the next call's transactions and get lost.
-6. Assert on the IVR's log notices for the call's test id, not on timing.
+6. Assert on the IVR's log notices for the call's test id (a UUID from `new_test_id()`), not on timing.
 
 ## Writing the pytest wrapper
 

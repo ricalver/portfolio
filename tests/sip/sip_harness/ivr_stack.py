@@ -31,10 +31,8 @@ TESTER_PASSWORD = os.environ.get("SIP_TESTER_PASSWORD", "tester-test-password")
 """The test endpoint's password; ``compose.test.yaml`` passes the same value to Asterisk."""
 NOTICE_LOG = Path(os.environ.get("IVR_NOTICE_LOG", "/var/log/ivr/notices.log"))
 """Where Asterisk writes the IVR's notices; ``compose.test.yaml`` shares it with the tests."""
-DTMF_ECHO_NOTICE_LOG = Path(os.environ.get("DTMF_ECHO_NOTICE_LOG", "/var/log/ivr/dtmf-echo.log"))
-"""Where the DTMF echo app writes its notices, in the same shared volume."""
 CAPTURE = Path(os.environ.get("IVR_CAPTURE", "/captures/dtmf.pcap"))
-"""tcpdump's capture of the telephone events on Asterisk's interface (``ivr-capture``)."""
+"""tcpdump's capture of SIP and telephone events on Asterisk's interfaces (``ivr-capture``)."""
 
 RECORDINGS = Path(os.environ["IVR_RECORDINGS"]) if os.environ.get("IVR_RECORDINGS") else None
 """Where Asterisk records test calls (``compose.test.yaml``), or None when recording is off."""
@@ -203,9 +201,17 @@ def parse_notices(log: str) -> list[dict[str, str]]:
     return notices
 
 
-def parse_ivr_events(log: str, test_id: str) -> list[dict[str, str]]:
-    """Returns the IVR's notices for ``test_id`` from Asterisk's log, oldest first."""
-    return [fields for fields in parse_notices(log) if fields.get("test") == test_id]
+def parse_ivr_events(log: str, test_id: str, app: str | None = None) -> list[dict[str, str]]:
+    """Returns the notices for ``test_id`` from Asterisk's log, oldest first.
+
+    The IVR's own notices by default; with ``app``, such as ``dtmf-echo``, that app's, which
+    carry ``app=<name>`` and the same test id.
+    """
+    return [
+        fields
+        for fields in parse_notices(log)
+        if fields.get("test") == test_id and fields.get("app") == app
+    ]
 
 
 def calls_in_progress(log: str) -> set[str]:
@@ -221,15 +227,15 @@ def calls_in_progress(log: str) -> set[str]:
 
 
 def ivr_events(
-    test_id: str, until: str = "hangup", wait: float = 15, log: Path = NOTICE_LOG
+    test_id: str, until: str = "hangup", wait: float = 15, app: str | None = None
 ) -> list[dict[str, str]]:
     """Reads the notices for ``test_id``, waiting up to ``wait`` seconds for ``until``.
 
-    ``log`` is the IVR's notice log by default; pass `DTMF_ECHO_NOTICE_LOG` for the echo app's.
+    The IVR's own notices by default; pass ``app="dtmf-echo"`` for the echo app's.
     """
     deadline = time.monotonic() + wait
     while True:
-        events = parse_ivr_events(read_log(log), test_id)
+        events = parse_ivr_events(read_log(), test_id, app)
         if any(event.get("event") == until for event in events) or time.monotonic() > deadline:
             return events
         time.sleep(0.5)

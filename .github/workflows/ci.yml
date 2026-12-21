@@ -273,8 +273,8 @@ jobs:
       # Asterisk's uid inside the image isn't the runner's, so let it write the recordings.
       - name: Make the recordings folder writable
         run: chmod 0777 tests/sip/recordings
-      # Asterisk brings the SIP bridge, Piper and the DTMF echo app; ivr-capture is tcpdump for the DTMF counts.
-      - name: Start the SIP bridge, Asterisk, Piper, the DTMF echo app and tcpdump
+      # Asterisk brings the SIP bridge and Piper; ivr-capture is tcpdump for the DTMF counts.
+      - name: Start the SIP bridge, Asterisk, Piper and tcpdump
         run: docker compose up -d --build --wait --wait-timeout 300 asterisk ivr-capture
       - name: Build the Asterisk test stage
         run: docker compose build ivr-tests

@@ -3,8 +3,10 @@
 One call serves every test here. SIPp places it and the test sends the RFC 4733 events itself
 (see `sip_harness.rtp_events`): 4 at the menu, then 1 to 9, ``*``, ``#`` and A to D, each held
 down, and 0 last, which the IVR keeps to hang up the app's leg. The IVR stays in the call the
-whole time and records it. tcpdump on Asterisk's interface (``ivr-capture``) shows the event
-packets that went into the bridge, from the caller, and came out of it, to the echo app.
+whole time and records it. The echo app runs in the same Asterisk, which calls it over
+loopback. tcpdump on Asterisk's interfaces (``ivr-capture``) shows the event packets that went
+into the bridge, from the caller, and came out of it, to the echo app: the leg the capture's SIP
+names with From ivr-bridge, To echo and this call's test id.
 """
 
 from __future__ import annotations
@@ -23,7 +25,6 @@ from sip_harness.audio import longest_silence, read_samples
 from sip_harness.ivr_stack import (
     ASTERISK,
     CAPTURE,
-    DTMF_ECHO_NOTICE_LOG,
     RECORDINGS,
     file_recording,
     ivr_events,
@@ -36,10 +37,14 @@ from sip_harness.ivr_stack import (
 from sip_harness.rtp_events import (
     CLOCK_RATE,
     RtpCaller,
+    between,
     count_by_key,
+    echo_leg,
     packets_per_press,
+    ports,
     presses,
     read_events,
+    read_sip,
 )
 
 pytestmark = pytest.mark.sip
@@ -68,6 +73,8 @@ MIN_RELAY_RATIO = 0.05
 """Fewest packets out of the bridge per packet in, for each key. Asterisk sends each key as a
 new event of its own (5 packets for a 2 s press that came in as 43), so the counts can't be
 equal; this only checks they're of the same order."""
+APP = "dtmf-echo"
+"""The ``app=`` the echo app's notices carry, in the IVR's own log."""
 RECORDING_SLACK = 3.0
 """Seconds the recording's length may differ from how long the call was up."""
 
@@ -138,9 +145,7 @@ def echo_call(tmp_path_factory: pytest.TempPathFactory) -> EchoCall:
             with RtpCaller(rtp, ivr_media) as phone:
                 time.sleep(MENU_WAIT)
                 phone.press("4", 0.25, 0)
-                greeted = ivr_events(
-                    test_id, until="ready", wait=BRIDGE_WAIT, log=DTMF_ECHO_NOTICE_LOG
-                )
+                greeted = ivr_events(test_id, until="ready", wait=BRIDGE_WAIT, app=APP)
                 assert "ready" in [event["event"] for event in greeted], greeted
                 phone.press(keys, PRESS, GAP)
                 output, _ = sipp.communicate(timeout=HOLD_SECONDS + 30)
@@ -150,13 +155,15 @@ def echo_call(tmp_path_factory: pytest.TempPathFactory) -> EchoCall:
                 sipp.kill()
 
     ivr = ivr_events(test_id)
-    app = ivr_events(test_id, log=DTMF_ECHO_NOTICE_LOG)
+    app = ivr_events(test_id, app=APP)
     # tcpdump writes each packet as it sees it (-U), but give it a moment to land.
     time.sleep(1)
     events = list(read_events(CAPTURE, since=started))
+    leg = echo_leg(read_sip(CAPTURE, since=started), test_id)
+    assert leg is not None, "no INVITE from ivr-bridge to echo for this call in the capture"
     asterisk = socket.gethostbyname(ASTERISK.split(":")[0])
-    caller = own_address(asterisk)
-    echo_app = socket.gethostbyname("dtmf-echo")
+    into_bridge = between(own_address(asterisk), asterisk)
+    out_of_bridge = ports(leg.ivr_port, leg.app_port)
     call = EchoCall(
         test_id=test_id,
         seconds_up=seconds_up,
@@ -164,12 +171,12 @@ def echo_call(tmp_path_factory: pytest.TempPathFactory) -> EchoCall:
         sipp_output=output,
         ivr=ivr,
         app=app,
-        into_bridge=count_by_key(events, caller, asterisk),
-        out_of_bridge=count_by_key(events, asterisk, echo_app),
-        pressed=presses(events, caller, asterisk),
-        relayed=presses(events, asterisk, echo_app),
-        packets_in=packets_per_press(events, caller, asterisk),
-        packets_out=packets_per_press(events, asterisk, echo_app),
+        into_bridge=count_by_key(events, into_bridge),
+        out_of_bridge=count_by_key(events, out_of_bridge),
+        pressed=presses(events, into_bridge),
+        relayed=presses(events, out_of_bridge),
+        packets_in=packets_per_press(events, into_bridge),
+        packets_out=packets_per_press(events, out_of_bridge),
     )
     # Shown with -rP: how many packets each press took on the way in and on the way out.
     print(f"packets per press, in: {call.packets_in}\npackets per press, out: {call.packets_out}")
