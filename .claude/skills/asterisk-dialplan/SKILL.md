@@ -19,15 +19,15 @@ The IVR app is in `apps/ivr/`; the containers and service configs are in `deploy
 
 Tests depend on this exact behavior. Changing it means changing the SIP and Playwright tests in the same PR.
 
-| Input       | Result                                                                                             |
-| ----------- | -------------------------------------------------------------------------------------------------- |
-| 1           | Plays the sample prompt, returns to the menu (`from=sample`)                                       |
-| 2           | Reads back up to 8 digits ended by # (DTMF check), returns to the menu (`from=keypad`)             |
-| 3           | Echo test until #, returns to the menu (`from=echo`)                                               |
-| 4           | Joins the DTMF echo app, which says each key; back to the menu when it hangs up (`from=dtmf-echo`) |
-| other digit | "Not a valid option", returns to the menu (`from=invalid`)                                         |
-| no input    | After 8 seconds: "We did not hear a choice" and the menu again (`from=noinput`)                    |
-| 3rd silence | `MAX_NO_INPUT` silences in a row: says goodbye and hangs up                                        |
+| Input       | Result                                                                                                      |
+| ----------- | ----------------------------------------------------------------------------------------------------------- |
+| 1           | Plays the sample prompt, returns to the menu (`from=sample`)                                                |
+| 2           | Reads back up to 8 digits ended by # (DTMF check), returns to the menu (`from=keypad`)                      |
+| 3           | Echo test until #, returns to the menu (`from=echo`)                                                        |
+| 4           | Joins the DTMF echo app, which says each key; 0 hangs up the app and returns to the menu (`from=dtmf-echo`) |
+| other digit | "Not a valid option", returns to the menu (`from=invalid`)                                                  |
+| no input    | After 8 seconds: "We did not hear a choice" and the menu again (`from=noinput`)                             |
+| 3rd silence | `MAX_NO_INPUT` silences in a row: says goodbye and hangs up                                                 |
 
 Each time the menu plays it logs `event=menu from=<step>`: `start` on the first time, then the step that led back to it, so tests can check every return. A choice resets the silence count. Calls end after 3 minutes whatever happens (`TIMEOUT(absolute)`).
 
@@ -37,7 +37,7 @@ When `IVR_RECORDINGS` is set (`compose.test.yaml` only), calls with a valid `X-T
 
 1. LF line endings only (`.gitattributes` enforces it). CRLF silently breaks dialplan parsing.
 2. No PSTN trunk, no voicemail. The only `Dial()` is option 4, to `PJSIP/ivr-bridge` (the DTMF echo app on the private network). Callers' endpoints keep the IVR context only.
-3. Keep the option 4 bridge native: no Dial options that watch for keys, and no recording or other audiohook on the IVR leg once it dials (`StopMixMonitor` first). Otherwise Asterisk re-sends DTMF and the packet-count test fails (ADR 0030).
+3. Keep the IVR in the option 4 call: it records through the bridge and listens for 0 (`end-echo-leg` in `features.conf`). The DTMF tests depend on it (ADR 0030).
 4. Keep `allow_guest=no` and never add an endpoint that does not require auth.
 5. Only the DMZ host's addresses may reach the transport. Do not widen ACLs.
 

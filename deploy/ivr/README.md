@@ -31,7 +31,7 @@ The first `ivr:up` builds three images and downloads the Piper voice, which take
 | `SIP_ALLOWED_NET`      | asterisk, dtmf-echo | Networks allowed to send SIP; defaults to the container's own networks                              |
 | `PIPER_URL`            | asterisk, dtmf-echo | Piper's HTTP address, read by `tts.py`                                                              |
 | `IVR_NOTICE_LOG`       | asterisk, dtmf-echo | Extra log file for the notices the tests read (test stack only)                                     |
-| `IVR_RECORDINGS`       | asterisk, dtmf-echo | Folder for test call recordings (test stack only)                                                   |
+| `IVR_RECORDINGS`       | asterisk            | Folder for test call recordings (test stack only)                                                   |
 
 With plain `docker compose up`, set `SIP_BRIDGE_PASSWORD` to any value first, or option 4 says the app isn't available.
 

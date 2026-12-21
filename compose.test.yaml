@@ -23,11 +23,8 @@ services:
     environment:
       SIP_BRIDGE_PASSWORD: ${SIP_BRIDGE_PASSWORD:-bridge-test-password}
       IVR_NOTICE_LOG: /var/log/ivr/dtmf-echo.log
-      # It records its side of test calls, since the IVR stops recording at the bridge.
-      IVR_RECORDINGS: /recordings
     volumes:
       - ivr-log:/var/log/ivr
-      - ./tests/sip/recordings:/recordings
 
   # The deployed Asterisk image plus pytest, uv and SIPp (its `test` stage). Runs the tests and
   # exits; started with `docker compose run`.
