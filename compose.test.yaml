@@ -1,7 +1,7 @@
 # Test settings for the IVR stack: known SIP passwords, Asterisk's notices in a shared log file,
 # and the tests, run in the Asterisk image on the private network. Never used in production.
 #
-#   pnpm ivr:up          start Asterisk and Piper with these settings
+#   pnpm ivr:up          start Asterisk, the DTMF echo app and Piper with these settings
 #   pnpm ivr:test        unit tests in the Asterisk test image (no stack needed)
 #   pnpm ivr:test:sip    the SIPp calls from the Asterisk test image
 services:
@@ -9,9 +9,21 @@ services:
     environment:
       SIP_BROWSER_PASSWORD: ${SIP_BROWSER_PASSWORD:-browser-test-password}
       SIP_TESTER_PASSWORD: ${SIP_TESTER_PASSWORD:-tester-test-password}
+      SIP_BRIDGE_PASSWORD: ${SIP_BRIDGE_PASSWORD:-bridge-test-password}
       # The entry point adds this file to logger.conf, so the tests can read the IVR's notices.
       IVR_NOTICE_LOG: /var/log/ivr/notices.log
       # Test calls are recorded here, one file per call (MixMonitor in extensions.conf).
+      IVR_RECORDINGS: /recordings
+    volumes:
+      - ivr-log:/var/log/ivr
+      - ./tests/sip/recordings:/recordings
+
+  # The DTMF echo app writes its notices to a log of its own: its call ids can match the IVR's.
+  dtmf-echo:
+    environment:
+      SIP_BRIDGE_PASSWORD: ${SIP_BRIDGE_PASSWORD:-bridge-test-password}
+      IVR_NOTICE_LOG: /var/log/ivr/dtmf-echo.log
+      # It records its side of test calls, since the IVR stops recording at the bridge.
       IVR_RECORDINGS: /recordings
     volumes:
       - ivr-log:/var/log/ivr

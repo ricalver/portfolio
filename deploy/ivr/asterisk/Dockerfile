@@ -22,7 +22,7 @@ RUN apt-get update \
 COPY --chown=asterisk:asterisk config/ /etc/asterisk/
 # The IVR app: its dialplan, its prompts and the script that speaks them.
 # hadolint ignore=DL3022
-COPY --from=ivr-app --chown=asterisk:asterisk extensions.conf prompts.ini /etc/asterisk/
+COPY --from=ivr-app --chown=asterisk:asterisk extensions.conf dtmf-echo.conf prompts.ini /etc/asterisk/
 # hadolint ignore=DL3022
 COPY --from=ivr-app --chmod=755 ivr_agi/tts.py /usr/share/asterisk/agi-bin/tts.py
 COPY --chmod=755 docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh

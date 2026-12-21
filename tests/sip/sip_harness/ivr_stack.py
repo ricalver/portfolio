@@ -52,21 +52,24 @@ def new_test_id(test_name: str) -> str:
 def rotate_recordings(
     test_name: str, keep: int = RECORDINGS_KEEP, folder: Path | None = RECORDINGS
 ) -> list[Path]:
-    """Deletes all but the newest ``keep`` recordings of ``test_name``; returns what it deleted.
+    """Deletes all but the newest ``keep`` calls' recordings of ``test_name``; returns them.
 
-    Each call of a test makes one recording, named after its test id. Nothing happens when
+    Each call of a test is recorded under its test id: ``<id>.wav`` from the IVR, plus
+    ``<id>.dtmf-echo.wav`` when the call reached the DTMF echo app. Nothing happens when
     recording is off (``folder`` is None) or ``keep`` is below 1.
     """
     if folder is None or keep < 1:
         return []
-    recordings = sorted(
-        folder.glob(f"{recording_prefix(test_name)}--*.wav"),
-        key=lambda path: path.stat().st_mtime,
-        reverse=True,
+    calls: dict[str, list[Path]] = {}
+    for path in folder.glob(f"{recording_prefix(test_name)}--*.wav"):
+        calls.setdefault(path.name.split(".", 1)[0], []).append(path)
+    newest_first = sorted(
+        calls.values(), key=lambda paths: max(path.stat().st_mtime for path in paths), reverse=True
     )
-    for old in recordings[keep:]:
+    deleted = [path for paths in newest_first[keep:] for path in paths]
+    for old in deleted:
         old.unlink(missing_ok=True)
-    return recordings[keep:]
+    return deleted
 
 
 def sipp_run(scenario: str, test_id: str, port: int, password: str = TESTER_PASSWORD) -> SippRun:

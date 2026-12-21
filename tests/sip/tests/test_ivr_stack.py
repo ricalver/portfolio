@@ -90,6 +90,19 @@ def test_rotate_recordings_keeps_the_newest_per_test(tmp_path: Path) -> None:
     assert left == ["test_a--2.wav", "test_a--3.wav", "test_a--4.wav", "test_b--1.wav"]
 
 
+def test_rotate_recordings_counts_a_call_with_an_echo_app_recording_once(tmp_path: Path) -> None:
+    names = ["test_a--1.wav", "test_a--1.dtmf-echo.wav", "test_a--2.wav", "test_a--2.dtmf-echo.wav"]
+    for age, name in enumerate(names):
+        path = tmp_path / name
+        path.write_bytes(b"RIFF")
+        os.utime(path, (1000 + age, 1000 + age))
+
+    removed = rotate_recordings("test_a", keep=1, folder=tmp_path)
+
+    assert sorted(path.name for path in removed) == ["test_a--1.dtmf-echo.wav", "test_a--1.wav"]
+    assert sorted(path.name for path in tmp_path.iterdir()) == names[3:1:-1]
+
+
 def test_rotate_recordings_does_nothing_when_recording_is_off(tmp_path: Path) -> None:
     (tmp_path / "test_a--1.wav").write_bytes(b"RIFF")
     assert rotate_recordings("test_a", keep=3, folder=None) == []
