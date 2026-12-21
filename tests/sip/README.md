@@ -20,6 +20,17 @@ pnpm py:test:sip    # the SIPp calls (about a minute and a half)
 pnpm ivr:down
 ```
 
+## Test password (`SIP_TESTER_PASSWORD`)
+
+SIPp signs in as the `tester` endpoint. Asterisk reads that endpoint's password from `SIP_TESTER_PASSWORD` when it starts, and the helpers send the same variable, so one value covers both. It defaults to `tester-test-password` in `compose.test.yaml` and in the helpers, so local runs and CI never need to set it. To use another password, set it before starting the stack and keep it set for the tests:
+
+```sh
+export SIP_TESTER_PASSWORD=my-password
+pnpm ivr:up && pnpm py:test:sip
+```
+
+Outside `compose.test.yaml`, Asterisk gives `tester` a random password, so a production stack has no known SIP credentials.
+
 ## Compose files (`COMPOSE_FILE`)
 
 The calls run `docker compose`, which needs the test settings in `compose.test.yaml` (known SIP passwords and the SIPp service) on top of `compose.yaml`. The helpers read the list from the `COMPOSE_FILE` environment variable and default to `compose.yaml` plus `compose.test.yaml`, so you only set it to add a file, such as a local override:
