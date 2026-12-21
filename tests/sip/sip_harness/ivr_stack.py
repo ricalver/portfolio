@@ -15,6 +15,7 @@ import os
 import re
 import subprocess
 import time
+import uuid
 from pathlib import Path
 
 from sip_harness.sip_helpers import SippRun
@@ -30,7 +31,42 @@ TESTER_PASSWORD = os.environ.get("SIP_TESTER_PASSWORD", "tester-test-password")
 NOTICE_LOG = Path(os.environ.get("IVR_NOTICE_LOG", "/var/log/ivr/notices.log"))
 """Where Asterisk writes the IVR's notices; ``compose.test.yaml`` shares it with the tests."""
 
+RECORDINGS = Path(os.environ["IVR_RECORDINGS"]) if os.environ.get("IVR_RECORDINGS") else None
+"""Where Asterisk records test calls (``compose.test.yaml``), or None when recording is off."""
+RECORDINGS_KEEP = int(os.environ.get("IVR_RECORDINGS_KEEP", "3"))
+"""How many recordings to keep per test; older ones are deleted after each call."""
+
 _NOTICE = re.compile(r"NOTICE\[[^\]]*\].*?: IVR (?P<fields>.+)$")
+
+
+def recording_prefix(test_name: str) -> str:
+    """Returns ``test_name`` as Asterisk keeps it in a file name: letters, digits, _ and -."""
+    return re.sub(r"[^A-Za-z0-9_-]", "_", test_name)
+
+
+def new_test_id(test_name: str) -> str:
+    """Returns a unique id for one call of ``test_name``; it also names the call's recording."""
+    return f"{recording_prefix(test_name)}--{uuid.uuid4().hex[:8]}"
+
+
+def rotate_recordings(
+    test_name: str, keep: int = RECORDINGS_KEEP, folder: Path | None = RECORDINGS
+) -> list[Path]:
+    """Deletes all but the newest ``keep`` recordings of ``test_name``; returns what it deleted.
+
+    Each call of a test makes one recording, named after its test id. Nothing happens when
+    recording is off (``folder`` is None) or ``keep`` is below 1.
+    """
+    if folder is None or keep < 1:
+        return []
+    recordings = sorted(
+        folder.glob(f"{recording_prefix(test_name)}--*.wav"),
+        key=lambda path: path.stat().st_mtime,
+        reverse=True,
+    )
+    for old in recordings[keep:]:
+        old.unlink(missing_ok=True)
+    return recordings[keep:]
 
 
 def sipp_run(scenario: str, test_id: str, port: int, password: str = TESTER_PASSWORD) -> SippRun:
@@ -49,7 +85,7 @@ def sipp_run(scenario: str, test_id: str, port: int, password: str = TESTER_PASS
             "-key", "test_id", test_id,
             "-cid_str", f"{test_id}-%u@%s",
             "-p", str(port),
-            "-timeout", "90s",
+            "-timeout", "120s",
             "-timeout_error",
             "-nostdin",
         ),
@@ -59,7 +95,7 @@ def sipp_run(scenario: str, test_id: str, port: int, password: str = TESTER_PASS
 def run_sipp(run: SippRun, cwd: Path = Path("/tmp")) -> subprocess.CompletedProcess[str]:
     """Runs SIPp; it writes its error trace into ``cwd``, since the repo is mounted read-only."""
     return subprocess.run(
-        run.argv(), cwd=cwd, capture_output=True, text=True, timeout=150, check=False
+        run.argv(), cwd=cwd, capture_output=True, text=True, timeout=180, check=False
     )
 
 

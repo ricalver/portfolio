@@ -2,14 +2,18 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from sip_harness.ivr_stack import (
     ASTERISK,
     SCENARIOS,
     calls_in_progress,
+    new_test_id,
     parse_ivr_events,
     read_log,
+    recording_prefix,
+    rotate_recordings,
     sipp_run,
 )
 
@@ -64,3 +68,30 @@ def test_read_log_is_empty_before_asterisk_writes_it(tmp_path: Path) -> None:
     log = tmp_path / "notices.log"
     log.write_text("line\n")
     assert read_log(log) == "line\n"
+
+
+def test_new_test_id_starts_with_a_file_safe_test_name() -> None:
+    test_id = new_test_id("test_branch[2-keypad]")
+    assert test_id.startswith("test_branch_2-keypad_--")
+    assert recording_prefix("test_branch[2-keypad]") == "test_branch_2-keypad_"
+    assert new_test_id("t") != new_test_id("t")
+
+
+def test_rotate_recordings_keeps_the_newest_per_test(tmp_path: Path) -> None:
+    for age, name in enumerate(["test_a--1", "test_a--2", "test_a--3", "test_a--4", "test_b--1"]):
+        path = tmp_path / f"{name}.wav"
+        path.write_bytes(b"RIFF")
+        os.utime(path, (1000 + age, 1000 + age))
+
+    removed = rotate_recordings("test_a", keep=3, folder=tmp_path)
+
+    assert [path.name for path in removed] == ["test_a--1.wav"]
+    left = sorted(path.name for path in tmp_path.iterdir())
+    assert left == ["test_a--2.wav", "test_a--3.wav", "test_a--4.wav", "test_b--1.wav"]
+
+
+def test_rotate_recordings_does_nothing_when_recording_is_off(tmp_path: Path) -> None:
+    (tmp_path / "test_a--1.wav").write_bytes(b"RIFF")
+    assert rotate_recordings("test_a", keep=3, folder=None) == []
+    assert rotate_recordings("test_a", keep=0, folder=tmp_path) == []
+    assert (tmp_path / "test_a--1.wav").exists()

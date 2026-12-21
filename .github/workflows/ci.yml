@@ -269,6 +269,9 @@ jobs:
       COMPOSE_FILE: compose.yaml:compose.test.yaml
     steps:
       - uses: actions/checkout@v7
+      # Asterisk's uid inside the image isn't the runner's, so let it write the recordings.
+      - name: Make the recordings folder writable
+        run: chmod 0777 tests/sip/recordings
       - name: Start Asterisk and Piper
         run: docker compose up -d --build --wait --wait-timeout 300 asterisk
       - name: Build the Asterisk test stage
@@ -278,6 +281,14 @@ jobs:
         run: docker compose run --rm ivr-tests
       - name: SIP calls to every IVR branch
         run: docker compose run --rm ivr-tests uv run pytest -m sip
+      - name: Upload the call recordings
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ivr-call-recordings
+          path: tests/sip/recordings/*.wav
+          if-no-files-found: ignore
+          retention-days: 7
       - name: IVR logs (on failure only)
         if: failure()
         run: docker compose logs --no-color --tail 300 asterisk piper

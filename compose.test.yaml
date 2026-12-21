@@ -11,8 +11,11 @@ services:
       SIP_TESTER_PASSWORD: ${SIP_TESTER_PASSWORD:-tester-test-password}
       # The entry point adds this file to logger.conf, so the tests can read the IVR's notices.
       IVR_NOTICE_LOG: /var/log/ivr/notices.log
+      # Test calls are recorded here, one file per call (MixMonitor in extensions.conf).
+      IVR_RECORDINGS: /recordings
     volumes:
       - ivr-log:/var/log/ivr
+      - ./tests/sip/recordings:/recordings
 
   # The deployed Asterisk image plus pytest, uv and SIPp (its `test` stage). Runs the tests and
   # exits; started with `docker compose run`.
@@ -27,11 +30,15 @@ services:
     environment:
       SIP_TESTER_PASSWORD: ${SIP_TESTER_PASSWORD:-tester-test-password}
       IVR_NOTICE_LOG: /var/log/ivr/notices.log
+      IVR_RECORDINGS: /recordings
+      # Recordings kept per test; each call deletes that test's older ones.
+      IVR_RECORDINGS_KEEP: ${IVR_RECORDINGS_KEEP:-3}
     networks:
       - private
     volumes:
       - .:/repo:ro
       - ivr-log:/var/log/ivr:ro
+      - ./tests/sip/recordings:/recordings
     security_opt:
       - no-new-privileges:true
     cap_drop:
