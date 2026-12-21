@@ -1,13 +1,16 @@
-# Test settings for the IVR stack: known SIP passwords, Asterisk's notices in a shared log file,
+# Test settings for the IVR stack: known SIP and token secrets, Asterisk's notices in a shared log file,
 # and the tests, run in the Asterisk image on the private network. Never used in production.
 #
-#   pnpm ivr:up          start Asterisk and Piper with these settings
+#   pnpm ivr:up          start the SIP bridge, Asterisk and Piper with these settings
 #   pnpm ivr:test        unit tests in the Asterisk test image (no stack needed)
 #   pnpm ivr:test:sip    the SIPp calls from the Asterisk test image
 services:
+  sip-bridge:
+    environment:
+      VOICE_TOKEN_SECRET: ${VOICE_TOKEN_SECRET:-voice-token-secret-for-tests-only-0000}
+
   asterisk:
     environment:
-      SIP_BROWSER_PASSWORD: ${SIP_BROWSER_PASSWORD:-browser-test-password}
       SIP_TESTER_PASSWORD: ${SIP_TESTER_PASSWORD:-tester-test-password}
       # The entry point adds this file to logger.conf, so the tests can read the IVR's notices.
       IVR_NOTICE_LOG: /var/log/ivr/notices.log
@@ -29,6 +32,9 @@ services:
     profiles: [test]
     environment:
       SIP_TESTER_PASSWORD: ${SIP_TESTER_PASSWORD:-tester-test-password}
+      # The tests sign their own call tokens, as the site does, and call through the bridge.
+      VOICE_TOKEN_SECRET: ${VOICE_TOKEN_SECRET:-voice-token-secret-for-tests-only-0000}
+      BRIDGE_URL: ws://sip-bridge:8080/sip
       IVR_NOTICE_LOG: /var/log/ivr/notices.log
       IVR_RECORDINGS: /recordings
       # Recordings kept per test; each call deletes that test's older ones.

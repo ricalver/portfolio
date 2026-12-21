@@ -1,5 +1,5 @@
 ; PJSIP for the sample IVR. docker-entrypoint.sh fills the @...@ placeholders from the
-; environment when the container starts, so no password is ever committed.
+; environment when the container starts, so no password or address is ever committed.
 ;
 ; Two transports, both on the private network only (ADR 0004):
 ; - ws: SIP over WebSocket through Asterisk's HTTP server (http.conf). The SIP bridge in the
@@ -40,19 +40,24 @@ rtp_timeout = 30
 direct_media = no
 
 ; The browser phone, through the bridge. webrtc=yes turns on ICE, DTLS-SRTP, AVPF and RTCP mux.
+; There is no SIP password: the bridge checks each caller's call token (ADR 0029), and this
+; endpoint matches only requests from the bridge's own address, never a From user.
 [browser](ivr-caller)
 transport = transport-ws
 webrtc = yes
 disallow = all
 allow = opus,ulaw
 dtmf_mode = rfc4733
-auth = browser-auth
+identify_by = ip
+; Browsers have no address SIP can reach (their Contact is *.invalid), so requests inside the
+; call, such as Asterisk's BYE, go back over the bridge's WebSocket.
+rewrite_contact = yes
 
-[browser-auth]
-type = auth
-auth_type = digest
-username = browser
-password = @SIP_BROWSER_PASSWORD@
+; The bridge's compose service name, resolved when Asterisk loads this file.
+[browser-identify]
+type = identify
+endpoint = browser
+match = @SIP_BRIDGE_HOST@
 
 ; SIPp in the tests: plain RTP and G.711, DTMF as SIP INFO.
 [tester](ivr-caller)

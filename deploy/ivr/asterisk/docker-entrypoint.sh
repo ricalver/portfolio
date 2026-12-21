@@ -1,7 +1,7 @@
 #!/bin/sh
 # Fills pjsip.conf from the environment, speaks the prompts once in the background, then runs
-# Asterisk in the foreground. Unset passwords get a random value, so a stack started without
-# test settings still has no known credentials.
+# Asterisk in the foreground. An unset tester password gets a random value, so a stack started
+# without test settings still has no known credentials.
 set -eu
 
 random_secret() {
@@ -15,16 +15,17 @@ own_networks() {
     'import ipaddress, sys; print(",".join(str(ipaddress.ip_interface(a).network) for a in sys.stdin.read().split()))'
 }
 
-: "${SIP_BROWSER_PASSWORD:=$(random_secret)}"
 : "${SIP_TESTER_PASSWORD:=$(random_secret)}"
 : "${SIP_ALLOWED_NET:=$(own_networks)}"
+# Browser calls are taken only from the SIP bridge, found by its compose service name.
+: "${SIP_BRIDGE_HOST:=sip-bridge}"
 [ -n "${SIP_ALLOWED_NET}" ] || { echo "no network found for the SIP ACL" >&2; exit 1; }
 
-sed -e "s|@SIP_BROWSER_PASSWORD@|${SIP_BROWSER_PASSWORD}|" \
-    -e "s|@SIP_TESTER_PASSWORD@|${SIP_TESTER_PASSWORD}|" \
+sed -e "s|@SIP_TESTER_PASSWORD@|${SIP_TESTER_PASSWORD}|" \
+    -e "s|@SIP_BRIDGE_HOST@|${SIP_BRIDGE_HOST}|" \
     -e "s|@SIP_ALLOWED_NET@|${SIP_ALLOWED_NET}|" \
     /etc/asterisk/pjsip.conf.template > /etc/asterisk/pjsip.conf
-unset SIP_BROWSER_PASSWORD SIP_TESTER_PASSWORD
+unset SIP_TESTER_PASSWORD
 
 # Tests set IVR_NOTICE_LOG to read the IVR's notices from a shared volume (compose.test.yaml).
 if [ -n "${IVR_NOTICE_LOG:-}" ]; then
