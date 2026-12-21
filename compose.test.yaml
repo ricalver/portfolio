@@ -2,7 +2,7 @@
 # network. Never used in production.
 #
 #   docker compose -f compose.yaml -f compose.test.yaml up -d --build --wait asterisk
-#   pnpm py:test:sip
+#   pnpm ivr:test:sip
 services:
   asterisk:
     environment:
