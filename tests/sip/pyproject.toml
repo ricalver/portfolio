@@ -18,6 +18,8 @@ python-preference = "only-managed"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# Import the helpers beside this file and the IVR's AGI script as plain modules.
+pythonpath = [".", "../../apps/ivr/agi"]
 markers = [
     "sip: needs the compose voice stack running",
 ]

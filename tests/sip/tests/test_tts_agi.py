@@ -1,8 +1,11 @@
-"""Unit tests for apps/ivr/agi/tts.py, the IVR's text to speech step; no stack needed."""
+"""Unit tests for apps/ivr/agi/tts.py, the IVR's text to speech step; no stack needed.
+
+pytest puts apps/ivr/agi on the import path (``pythonpath`` in tests/sip/pyproject.toml), so
+the script imports as the ``tts`` module.
+"""
 
 from __future__ import annotations
 
-import importlib.util
 import io
 import re
 import shutil
@@ -10,14 +13,9 @@ import subprocess
 from pathlib import Path
 
 import pytest
+import tts
 
 IVR_APP = Path(__file__).resolve().parents[3] / "apps" / "ivr"
-_spec = importlib.util.spec_from_file_location("tts", IVR_APP / "agi" / "tts.py")
-assert _spec
-assert _spec.loader
-tts = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(tts)
-
 PROMPTS = IVR_APP / "prompts.ini"
 DIALPLAN = IVR_APP / "extensions.conf"
 
