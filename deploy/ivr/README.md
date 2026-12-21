@@ -11,7 +11,7 @@ The containers that run the sample IVR (M2). Both sit on the private Docker netw
 ```sh
 pnpm ivr:up         # Asterisk and Piper with the test passwords (compose.test.yaml)
 pnpm ivr:logs       # follow the IVR's log; each step writes an "IVR ..." line
-pnpm py:test:sip    # call every IVR branch with SIPp
+pnpm ivr:test:sip    # call every IVR branch with SIPp
 pnpm ivr:down
 ```
 

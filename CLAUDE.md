@@ -12,7 +12,7 @@ pnpm monorepo. The repo itself is the portfolio piece, so code, tests and histor
 - `apps/sip-bridge/`: WebRTC-to-SIP bridge (README so far). `apps/ivr/`: the sample IVR's dialplan, prompts and TTS script.
 - `deploy/ivr/`: the Asterisk and Piper containers that run the IVR (`pnpm ivr:up`).
 - `tests/e2e/`: Playwright `site/`, `contact/`, `a11y/`, `api/`, `visual/`, shared `fixtures/`.
-- `tests/security/`: Playwright security suite. `tests/sip/`: pytest + SIPp (uv).
+- `tests/security/`: Playwright security suite. `tests/sip/`: pytest + SIPp, with the `sip_harness` package.
 - `deploy/aws/`: CloudFormation and parameter scripts. `deploy/dmz/`: compose, Caddyfile, `deploy.sh`.
 - `.github/workflows/`: `ci.yml` (path-filtered, one required `CI passed` check), `deploy.yml` (on `main`, then `@smoke`).
 - `docs/adr/`: numbered decision records. `docs/local-testing.md`: every suite locally, API log settings.
@@ -29,8 +29,9 @@ pnpm check          # lint, typecheck, unit tests, build: run before saying a ch
 pnpm e2e            # Playwright against the production build (pnpm build first)
 pnpm e2e:docker     # Playwright in the CI Linux image; --update-snapshots refreshes visuals
 pnpm security       # security suite
-pnpm py:lint        # Ruff for tests/sip
-pnpm py:test        # pytest for tests/sip
+uv sync             # Python: one uv workspace (root pyproject.toml), one root .venv
+pnpm py:lint        # Ruff for all Python
+pnpm ivr:test       # pytest unit tests (apps/ivr, tests/sip); ivr:test:sip for the calls
 ```
 
 On the owner's laptop, run Playwright with few workers (`--workers=2`): a full parallel run has frozen it.
@@ -62,7 +63,7 @@ The `claude-bughunter` plugin (elementalsouls/Claude-BugHunter) is enabled for t
 
 The `context-mode` plugin (mksglu/context-mode) is enabled for this project. Its hooks already send big Reads, WebFetch and curl to its sandbox; follow the `ctx_*` call a hook names instead of retrying the original tool. Use it on purpose too:
 
-- Commands with long output (`pnpm check`, `pnpm e2e`, `pnpm security`, `pnpm py:test`, `git log`, `gh api` JSON, `docker compose logs`): run them with `ctx_execute` or `ctx_batch` and print or search only what the task needs.
+- Commands with long output (`pnpm check`, `pnpm e2e`, `pnpm security`, `pnpm ivr:test`, `git log`, `gh api` JSON, `docker compose logs`): run them with `ctx_execute` or `ctx_batch` and print or search only what the task needs.
 - Docs and web pages: `ctx_index` the page or file once, then `ctx_search` it. After a compaction, call `ctx_resume` before re-reading files.
 - Files you will edit still go through `Read` (with a line range when the file is big), because `Edit` needs it.
 - `ctx_execute` and `ctx_batch` run any code, so they still ask for permission, and the Bash deny rules in `.claude/settings.json` apply to them. Never use them to get around a rule in this file.
@@ -70,7 +71,7 @@ The `context-mode` plugin (mksglu/context-mode) is enabled for this project. Its
 
 ### Other rules
 
-- Don't read these unless the task needs them: `pnpm-lock.yaml`, `tests/sip/uv.lock`, `*.png` (including `tests/e2e/__screenshots__/`), `playwright-report/`, `test-results/`, `coverage/`, `logs/`, `.next/`, `docs/api/`.
+- Don't read these unless the task needs them: `pnpm-lock.yaml`, `uv.lock`, `*.png` (including `tests/e2e/__screenshots__/`), `playwright-report/`, `test-results/`, `coverage/`, `logs/`, `.next/`, `docs/api/`.
 - UI work: load the `ui-essentials` skill. The full guidelines (`docs/vendor/`, `web-design-guidelines` skill) are for `/design-review` only.
 - To look at a running page, load the `playwright-cli` skill instead of asking for screenshots.
 - When running tests or watching CI, report the result and failures, not the full log. Use `--reporter=line` or `dot` locally when only the outcome matters.

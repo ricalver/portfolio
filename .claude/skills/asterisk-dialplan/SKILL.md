@@ -11,7 +11,7 @@ The IVR app is in `apps/ivr/`; the containers and service configs are in `deploy
 
 - `apps/ivr/extensions.conf`: the IVR dialplan. Each step logs an `IVR call=... test=... event=...` notice that the tests read.
 - `deploy/ivr/asterisk/config/pjsip.conf.template`: the WebRTC endpoint (`browser`, WebSocket), the SIPp test endpoint (`tester`, UDP) and the private-network ACL. `docker-entrypoint.sh` fills in the passwords and sets the ACL to the container's own network, so no address is fixed.
-- `apps/ivr/prompts.ini`: every prompt, as text. `apps/ivr/agi/tts.py` speaks it through Piper at call time and caches it. There are no recorded prompts; a new prompt is a new line here plus `Gosub(tts,s,1(<name>))` and `Playback(${TTS_FILE})` in the dialplan.
+- `apps/ivr/prompts.ini`: every prompt, as text. `apps/ivr/ivr_agi/tts.py` speaks it through Piper at call time and caches it. There are no recorded prompts; a new prompt is a new line here plus `Gosub(tts,s,1(<name>))` and `Playback(${TTS_FILE})` in the dialplan.
 - `deploy/ivr/asterisk/config/modules.conf`: `autoload = no`. A new dialplan application needs its module listed here.
 
 ## The menu contract
@@ -44,4 +44,4 @@ docker compose exec asterisk asterisk -rx "pjsip show endpoints"
 docker compose logs asterisk | grep -iE "warning|error"
 ```
 
-Configs are baked into the image, so rebuild (`pnpm ivr:up` again) after a change rather than `dialplan reload`. Then run the SIP tests for every branch (`pnpm py:test:sip`) and, once it exists, the Playwright `@sip` call test. A config change is done only when all of them pass and the log shows no new warnings.
+Configs are baked into the image, so rebuild (`pnpm ivr:up` again) after a change rather than `dialplan reload`. Then run the SIP tests for every branch (`pnpm ivr:test:sip`) and, once it exists, the Playwright `@sip` call test. A config change is done only when all of them pass and the log shows no new warnings.
