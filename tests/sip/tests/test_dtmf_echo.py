@@ -25,6 +25,7 @@ from sip_harness.ivr_stack import (
     CAPTURE,
     DTMF_ECHO_NOTICE_LOG,
     RECORDINGS,
+    file_recording,
     ivr_events,
     new_test_id,
     rotate_recordings,
@@ -116,7 +117,7 @@ def echo_call(tmp_path_factory: pytest.TempPathFactory) -> EchoCall:
     """Places the call once for every test in this module."""
     wait_until_idle()
     folder = tmp_path_factory.mktemp("dtmf_echo")
-    test_id = new_test_id("test_dtmf_echo")
+    test_id = new_test_id()
     log = folder / "sipp.log"
     run = sipp_run(
         "ivr_dtmf_echo.xml",
@@ -223,10 +224,12 @@ def test_0_stays_in_the_ivr_and_never_reaches_the_app(echo_call: EchoCall) -> No
 
 def test_the_recording_runs_through_the_bridge_without_dead_air(echo_call: EchoCall) -> None:
     assert RECORDINGS is not None, "recording is off: set IVR_RECORDINGS (compose.test.yaml)"
-    recording = RECORDINGS / f"{echo_call.test_id}.wav"
+    recorded = RECORDINGS / f"{echo_call.test_id}.wav"
     deadline = time.monotonic() + 10
-    while not recording.exists() and time.monotonic() < deadline:
+    while not recorded.exists() and time.monotonic() < deadline:
         time.sleep(0.5)
+    recording = file_recording("test_dtmf_echo", echo_call.test_id)
+    assert recording is not None, f"no recording {recorded.name}"
     rate, samples = read_samples(recording)
     rotate_recordings("test_dtmf_echo")
     # Asterisk sends no audio while a key is down, so the recording lacks those seconds.

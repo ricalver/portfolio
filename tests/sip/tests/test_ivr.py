@@ -12,6 +12,7 @@ import pytest
 
 from sip_harness.ivr_stack import (
     TESTER_PASSWORD,
+    file_recording,
     ivr_events,
     new_test_id,
     rotate_recordings,
@@ -39,13 +40,14 @@ def call(request: pytest.FixtureRequest) -> Call:
         scenario: str, password: str | None = None, caller: str | None = None
     ) -> tuple[int, list[dict[str, str]], str]:
         wait_until_idle()
-        test_id = new_test_id(request.node.name)
+        test_id = new_test_id()
         extra = {"password": password} if password else {}
         if caller:
             extra["caller"] = caller
         result = run_sipp(sipp_run(scenario, test_id, next(_ports), **extra))
         until = "answer" if password or caller else "hangup"
         events = ivr_events(test_id, until=until)
+        file_recording(request.node.name, test_id)
         rotate_recordings(request.node.name)
         return result.returncode, events, result.stdout + result.stderr
 

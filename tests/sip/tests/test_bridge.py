@@ -27,7 +27,13 @@ from sip_harness.bridge_client import (
     request,
     sdp_answer,
 )
-from sip_harness.ivr_stack import ivr_events, new_test_id, rotate_recordings, wait_until_idle
+from sip_harness.ivr_stack import (
+    file_recording,
+    ivr_events,
+    new_test_id,
+    rotate_recordings,
+    wait_until_idle,
+)
 
 pytestmark = pytest.mark.sip
 
@@ -43,7 +49,9 @@ def test_id(request: pytest.FixtureRequest) -> Iterator[str]:
     test are deleted afterwards.
     """
     wait_until_idle()
-    yield new_test_id(request.node.name)
+    test_id = new_test_id()
+    yield test_id
+    file_recording(request.node.name, test_id)
     rotate_recordings(request.node.name)
 
 

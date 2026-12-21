@@ -11,7 +11,7 @@ When a SIP test fails, or passes in a way that looks wrong, the owner wants to h
 
 - The dialplan records a call with MixMonitor only when `IVR_RECORDINGS` names a folder and the call has a valid `X-Test-Id`. Only `compose.test.yaml` sets it, so production never records.
 - A test id may hold only letters, digits, `_` and `-` (checked with `REGEX` in the dialplan). Anything else drops the id, so a caller can't choose the file path.
-- Recordings land in `tests/sip/recordings/` in the checkout, git-ignored. Each is named after its test, and the harness keeps the newest `IVR_RECORDINGS_KEEP` (default 3) per test. CI uploads them as a 7-day artifact.
+- Recordings land in `tests/sip/recordings/` in the checkout, git-ignored. Asterisk names each by its test id, a UUID, and the harness then puts the test's name in front, and the harness keeps the newest `IVR_RECORDINGS_KEEP` (default 3) per test. CI uploads them as a 7-day artifact.
 - Recordings are for people. Agents never listen to or parse them (`CLAUDE.md`, and a deny rule in `.claude/settings.json`). They check calls through the IVR log.
 
 ## Consequences

@@ -52,9 +52,32 @@ def recording_prefix(test_name: str) -> str:
     return re.sub(r"[^A-Za-z0-9_-]", "_", test_name)
 
 
-def new_test_id(test_name: str) -> str:
-    """Returns a unique id for one call of ``test_name``; it also names the call's recording."""
-    return f"{recording_prefix(test_name)}--{uuid.uuid4().hex[:8]}"
+def new_test_id() -> str:
+    """Returns a unique id for one test call: a UUID, which the IVR logs as ``test=``.
+
+    Asterisk names the call's recording ``<test id>.wav``; `file_recording` then puts the
+    test's name in front, so the recordings of one test sort together.
+    """
+    return str(uuid.uuid4())
+
+
+def recording_path(test_name: str, test_id: str, folder: Path) -> Path:
+    """Returns where the recording of call ``test_id`` of ``test_name`` is kept in ``folder``."""
+    return folder / f"{recording_prefix(test_name)}--{test_id}.wav"
+
+
+def file_recording(test_name: str, test_id: str, folder: Path | None = RECORDINGS) -> Path | None:
+    """Renames call ``test_id``'s recording to `recording_path`; returns it, or None if none.
+
+    Asterisk names the file by the test id alone. Renaming it while Asterisk still has it open
+    is safe: it keeps writing to the same file.
+    """
+    if folder is None:
+        return None
+    recorded = folder / f"{test_id}.wav"
+    if not recorded.exists():
+        return None
+    return recorded.rename(recording_path(test_name, test_id, folder))
 
 
 def rotate_recordings(

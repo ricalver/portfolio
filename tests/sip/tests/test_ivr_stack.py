@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import os
+import uuid
 from pathlib import Path
 
 from sip_harness.ivr_stack import (
     ASTERISK,
     SCENARIOS,
     calls_in_progress,
+    file_recording,
     new_test_id,
     newest_recordings,
     parse_ivr_events,
@@ -73,11 +75,23 @@ def test_read_log_is_empty_before_asterisk_writes_it(tmp_path: Path) -> None:
     assert read_log(log) == "line\n"
 
 
-def test_new_test_id_starts_with_a_file_safe_test_name() -> None:
-    test_id = new_test_id("test_branch[2-keypad]")
-    assert test_id.startswith("test_branch_2-keypad_--")
+def test_new_test_id_is_a_uuid() -> None:
+    test_id = new_test_id()
+    assert str(uuid.UUID(test_id)) == test_id
+    assert new_test_id() != new_test_id()
+
+
+def test_file_recording_puts_the_file_safe_test_name_in_front(tmp_path: Path) -> None:
+    (tmp_path / "1234.wav").write_bytes(b"RIFF")
+    filed = file_recording("test_branch[2-keypad]", "1234", folder=tmp_path)
+    assert filed == tmp_path / "test_branch_2-keypad_--1234.wav"
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["test_branch_2-keypad_--1234.wav"]
     assert recording_prefix("test_branch[2-keypad]") == "test_branch_2-keypad_"
-    assert new_test_id("t") != new_test_id("t")
+
+
+def test_file_recording_does_nothing_without_a_recording(tmp_path: Path) -> None:
+    assert file_recording("test_a", "1234", folder=tmp_path) is None
+    assert file_recording("test_a", "1234", folder=None) is None
 
 
 def test_rotate_recordings_keeps_the_newest_per_test(tmp_path: Path) -> None:
