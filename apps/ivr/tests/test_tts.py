@@ -6,6 +6,7 @@ import io
 import re
 import shutil
 import subprocess
+import urllib.error
 from pathlib import Path, PurePosixPath
 
 import pytest
@@ -82,10 +83,123 @@ def test_run_agi_sets_tts_file(monkeypatch: pytest.MonkeyPatch) -> None:
     assert out == f'SET VARIABLE TTS_FILE "/cache/{tts.cache_key("Press 1")}"\n'
 
 
-def test_run_agi_falls_back_to_a_beep_when_piper_is_down(monkeypatch: pytest.MonkeyPatch) -> None:
-    def down(_: str) -> Path:
-        raise OSError("connection refused")
+@pytest.mark.parametrize(
+    "error",
+    [
+        tts.PiperError("Piper at http://piper:5000 unreachable: refused"),
+        tts.ConversionError("sox exited with 2: bad header"),
+        tts.CacheError("can't write the prompt cache /cache: disk full"),
+    ],
+    ids=["piper", "sox", "cache"],
+)
+def test_run_agi_logs_why_and_falls_back_to_a_beep(
+    monkeypatch: pytest.MonkeyPatch, error: tts.TtsError
+) -> None:
+    def fail(_: str) -> Path:
+        raise error
 
-    out = run_agi(monkeypatch, down).splitlines()
-    assert out[0].startswith('VERBOSE "tts: menu: connection refused"')
+    out = run_agi(monkeypatch, fail).splitlines()
+    assert out[0] == f'VERBOSE "tts: menu: {error}" 1'
     assert out[1] == 'SET VARIABLE TTS_FILE "beep"'
+
+
+def test_run_agi_names_an_unknown_prompt(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(tts, "load_prompts", lambda: {"other": "Hi"})
+    inp = io.StringIO("agi_arg_1: menu\n\n" + "200 result=1\n" * 2)
+    out = io.StringIO()
+    tts.run_agi(inp, out)
+    lines = out.getvalue().splitlines()
+    assert lines[0].startswith("VERBOSE \"tts: menu: no prompt named 'menu'")
+    assert lines[1] == 'SET VARIABLE TTS_FILE "beep"'
+
+
+def test_run_agi_lets_a_bug_raise(monkeypatch: pytest.MonkeyPatch) -> None:
+    def bug(_: str) -> Path:
+        raise ZeroDivisionError
+
+    with pytest.raises(ZeroDivisionError):
+        run_agi(monkeypatch, bug)
+
+
+def test_synthesize_reports_piper_http_errors(monkeypatch: pytest.MonkeyPatch) -> None:
+    def refuse(*_: object, **__: object) -> None:
+        raise urllib.error.HTTPError(
+            "http://piper/synthesize", 500, "Server Error", {}, io.BytesIO(b"no voice")
+        )
+
+    monkeypatch.setattr(tts.urllib.request, "urlopen", refuse)
+    with pytest.raises(tts.PiperError, match="Piper answered 500 Server Error: no voice"):
+        tts.synthesize("Hi", url="http://piper")
+
+
+@pytest.mark.parametrize(
+    "error",
+    [urllib.error.URLError("Name or service not known"), TimeoutError("timed out")],
+    ids=["unreachable", "timeout"],
+)
+def test_synthesize_reports_an_unreachable_piper(
+    monkeypatch: pytest.MonkeyPatch, error: Exception
+) -> None:
+    def fail(*_: object, **__: object) -> None:
+        raise error
+
+    monkeypatch.setattr(tts.urllib.request, "urlopen", fail)
+    with pytest.raises(tts.PiperError, match="Piper at http://piper unreachable"):
+        tts.synthesize("Hi", url="http://piper")
+
+
+def test_convert_includes_sox_output_in_the_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    def sox_fails(argv: list[str], **_: object) -> None:
+        raise subprocess.CalledProcessError(2, argv, stderr="sox FAIL formats: bad header")
+
+    monkeypatch.setattr(tts.subprocess, "run", sox_fails)
+    with pytest.raises(tts.ConversionError, match="sox exited with 2: sox FAIL formats"):
+        tts.convert(Path("raw.wav"), Path("out.wav"))
+
+
+def test_convert_reports_a_missing_sox(monkeypatch: pytest.MonkeyPatch) -> None:
+    def missing(*_: object, **__: object) -> None:
+        raise FileNotFoundError("sox")
+
+    monkeypatch.setattr(tts.subprocess, "run", missing)
+    with pytest.raises(tts.ConversionError, match="sox is not installed"):
+        tts.convert(Path("raw.wav"), Path("out.wav"))
+
+
+def test_speak_reports_an_unwritable_cache(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(tts, "synthesize", lambda _: b"RIFF")
+    blocker = tmp_path / "not-a-dir"
+    blocker.write_text("")
+    with pytest.raises(tts.CacheError, match="can't write the prompt cache"):
+        tts.speak("Hi", cache_dir=blocker / "cache")
+
+
+def test_warm_retries_while_piper_starts(monkeypatch: pytest.MonkeyPatch) -> None:
+    attempts: list[int] = []
+
+    def speak(_: str) -> Path:
+        attempts.append(1)
+        if len(attempts) < 3:
+            raise tts.PiperError("starting")
+        return Path("x")
+
+    monkeypatch.setattr(tts, "load_prompts", lambda: {"menu": "Hi"})
+    monkeypatch.setattr(tts, "speak", speak)
+    assert tts.warm(attempts=5, delay=0) == 0
+    assert len(attempts) == 3
+
+
+def test_warm_stops_at_once_on_a_conversion_error(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    attempts: list[int] = []
+
+    def speak(_: str) -> Path:
+        attempts.append(1)
+        raise tts.ConversionError("sox exited with 2: bad header")
+
+    monkeypatch.setattr(tts, "load_prompts", lambda: {"menu": "Hi"})
+    monkeypatch.setattr(tts, "speak", speak)
+    assert tts.warm(attempts=5, delay=0) == 1
+    assert len(attempts) == 1
+    assert "bad header" in capsys.readouterr().err
