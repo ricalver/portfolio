@@ -17,7 +17,12 @@ function post(headers: Record<string, string> = {}) {
   return POST(
     new Request(`${site}/api/voice/token`, {
       method: 'POST',
-      headers: { host: 'localhost:3000', origin: site, 'cf-connecting-ip': newVisitor(), ...headers },
+      headers: {
+        host: 'localhost:3000',
+        origin: site,
+        'cf-connecting-ip': newVisitor(),
+        ...headers,
+      },
     }),
   );
 }
@@ -38,7 +43,10 @@ describe('POST /api/voice/token', () => {
       expect(response.headers.get('cache-control')).toBe('no-store');
       const body = await response.json();
       expect(body).toMatchObject({ status: 'ok', bridgeUrl: 'ws://localhost:8081/sip' });
-      expect(decodeJwt(body.token).aud).toBe('sip-bridge');
+      const claims = decodeJwt(body.token);
+      expect(claims.aud).toBe('sip-bridge');
+      // The visitor is named by a hash, never by their address.
+      expect(claims.sub).toMatch(/^[0-9a-f]{32}$/);
     });
 
     it('refuses a request from another site', async () => {

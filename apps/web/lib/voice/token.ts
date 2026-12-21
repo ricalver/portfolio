@@ -4,12 +4,14 @@
  * opens the call's WebSocket, and the bridge admits each token once.
  *
  * The claims must match `apps/sip-bridge/src/token.ts`: `iss` {@link tokenIssuer}, `aud`
- * {@link tokenAudience}, `iat`, `exp` and a unique `jti`.
+ * {@link tokenAudience}, `iat`, `exp`, a unique `jti`, and `sub`, which names the visitor
+ * without their IP address (see {@link visitorSubject}) so the bridge can hold each visitor to
+ * one call at a time.
  *
  * @packageDocumentation
  */
 
-import { randomUUID } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 import { SignJWT } from 'jose';
 
 /** Who signs call tokens: this site. */
@@ -51,13 +53,27 @@ export interface CallToken {
 }
 
 /**
+ * Names a visitor for the token's `sub` without putting their IP address in it: an HMAC of the
+ * address with the token secret, so a token in a log can't be traced back to an address.
+ *
+ * @param secret - The secret shared with the bridge.
+ * @param visitor - The visitor's IP address, or `unknown`.
+ * @returns 32 hex characters.
+ */
+export function visitorSubject(secret: Uint8Array, visitor: string): string {
+  return createHmac('sha256', secret).update(`visitor:${visitor}`).digest('hex').slice(0, 32);
+}
+
+/**
  * Signs a call token for one call.
  *
  * @param secret - The secret shared with the bridge.
+ * @param visitor - Who the call is for: their IP address, or `unknown`.
  * @param now - The current time, for tests.
  */
 export async function signCallToken(
   secret: Uint8Array,
+  visitor: string,
   now: Date = new Date(),
 ): Promise<CallToken> {
   const issuedAt = Math.floor(now.getTime() / 1000);
@@ -69,6 +85,7 @@ export async function signCallToken(
     .setIssuedAt(issuedAt)
     .setExpirationTime(expires)
     .setJti(randomUUID())
+    .setSubject(visitorSubject(secret, visitor))
     .sign(secret);
   return { token, expiresAt: new Date(expires * 1000).toISOString() };
 }

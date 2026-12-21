@@ -28,8 +28,9 @@ export async function POST(request: Request): Promise<Response> {
   if (!settings.enabled) return reply(404, { status: 'not-found' });
   if (!sameSite(request)) return reply(403, { status: 'forbidden' });
 
+  const visitor = visitorOf(request);
   try {
-    await limiter.consume(visitorOf(request));
+    await limiter.consume(visitor);
   } catch (refusal) {
     if (!(refusal instanceof RateLimiterRes)) throw refusal;
     const waitSeconds = Math.max(1, Math.ceil(refusal.msBeforeNext / 1000));
@@ -38,6 +39,6 @@ export async function POST(request: Request): Promise<Response> {
     return response;
   }
 
-  const token = await signCallToken(settings.secret);
+  const token = await signCallToken(settings.secret, visitor);
   return reply(200, { status: 'ok', ...token, bridgeUrl: settings.bridgeUrl });
 }

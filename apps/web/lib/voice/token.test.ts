@@ -6,6 +6,7 @@ import {
   tokenAudience,
   tokenIssuer,
   tokenLifetimeSeconds,
+  visitorSubject,
   voiceSettings,
 } from './token';
 
@@ -41,10 +42,15 @@ describe('signCallToken', () => {
 
   it('signs the claims the bridge checks', async () => {
     const now = new Date('2026-12-21T12:00:00Z');
-    const { token, expiresAt } = await signCallToken(key, now);
+    const { token, expiresAt } = await signCallToken(key, '203.0.113.7', now);
     expect(decodeProtectedHeader(token)).toEqual({ alg: 'HS256', typ: 'JWT' });
     const claims = decodeJwt(token);
-    expect(claims).toMatchObject({ iss: tokenIssuer, aud: tokenAudience });
+    expect(claims).toMatchObject({
+      iss: tokenIssuer,
+      aud: tokenAudience,
+      sub: visitorSubject(key, '203.0.113.7'),
+    });
+    expect(JSON.stringify(claims)).not.toContain('203.0.113.7');
     expect((claims.exp ?? 0) - (claims.iat ?? 0)).toBe(tokenLifetimeSeconds);
     expect(expiresAt).toBe('2026-12-21T12:01:00.000Z');
     await expect(
@@ -53,9 +59,24 @@ describe('signCallToken', () => {
   });
 
   it('gives every token its own id', async () => {
-    const ids = await Promise.all([signCallToken(key), signCallToken(key)]);
+    const ids = await Promise.all([signCallToken(key, 'a'), signCallToken(key, 'a')]);
     const [one, two] = ids.map(({ token }) => decodeJwt(token).jti);
     expect(one).toBeTruthy();
     expect(one).not.toBe(two);
+  });
+});
+
+describe('visitorSubject', () => {
+  const key = new TextEncoder().encode(secret);
+
+  it('names the same visitor the same way, and different visitors differently', () => {
+    expect(visitorSubject(key, '203.0.113.7')).toBe(visitorSubject(key, '203.0.113.7'));
+    expect(visitorSubject(key, '203.0.113.7')).not.toBe(visitorSubject(key, '203.0.113.8'));
+    expect(visitorSubject(key, '203.0.113.7')).toMatch(/^[0-9a-f]{32}$/);
+  });
+
+  it('depends on the secret, so an address cannot be looked up from it', () => {
+    const other = new TextEncoder().encode('y'.repeat(minSecretBytes));
+    expect(visitorSubject(key, '203.0.113.7')).not.toBe(visitorSubject(other, '203.0.113.7'));
   });
 });
