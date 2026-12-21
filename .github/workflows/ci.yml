@@ -98,6 +98,7 @@ jobs:
               - 'pyproject.toml'
               - 'uv.lock'
               - 'apps/ivr/**'
+              - 'apps/sip-bridge/**'
               - 'deploy/ivr/**'
               - 'tests/sip/**'
               - 'compose.yaml'
@@ -272,14 +273,14 @@ jobs:
       # Asterisk's uid inside the image isn't the runner's, so let it write the recordings.
       - name: Make the recordings folder writable
         run: chmod 0777 tests/sip/recordings
-      - name: Start Asterisk and Piper
+      - name: Start the SIP bridge, Asterisk and Piper
         run: docker compose up -d --build --wait --wait-timeout 300 asterisk
       - name: Build the Asterisk test stage
         run: docker compose build ivr-tests
       # The same container and commands as `pnpm ivr:test` and `pnpm ivr:test:sip` locally.
       - name: Unit tests in the Asterisk test image
         run: docker compose run --rm ivr-tests
-      - name: SIP calls to every IVR branch
+      - name: SIP calls to every IVR branch, and through the bridge
         run: docker compose run --rm ivr-tests uv run pytest -m sip
       - name: Upload the call recordings
         if: always()
@@ -291,7 +292,7 @@ jobs:
           retention-days: 7
       - name: IVR logs (on failure only)
         if: failure()
-        run: docker compose logs --no-color --tail 300 asterisk piper
+        run: docker compose logs --no-color --tail 300 sip-bridge asterisk piper
       - name: Stop the stack
         if: always()
         run: docker compose down

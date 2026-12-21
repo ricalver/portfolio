@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE scenario SYSTEM "sipp.dtd">
-<!-- Calls with a wrong password; Asterisk must refuse the second INVITE too.
+<!-- Calls as [caller] with a password that won't do; Asterisk must refuse the second INVITE
+     too.
      Run through tests/sip/sip_harness/ivr_stack.py. The test_id key tags the call (X-Test-Id
      header) and keeps its Via branches unique, so a late request can't match another call. -->
 <scenario name="bad_auth">
@@ -8,11 +9,11 @@
     <![CDATA[
       INVITE sip:[service]@[remote_ip]:[remote_port] SIP/2.0
       Via: SIP/2.0/[transport] [local_ip]:[local_port];branch=[branch]-[test_id]
-      From: <sip:tester@[local_ip]>;tag=[pid]SIPpTag00[call_number]
+      From: <sip:[caller]@[local_ip]>;tag=[pid]SIPpTag00[call_number]
       To: <sip:[service]@[remote_ip]:[remote_port]>
       Call-ID: [call_id]
       CSeq: 1 INVITE
-      Contact: <sip:tester@[local_ip]:[local_port]>
+      Contact: <sip:[caller]@[local_ip]:[local_port]>
       Max-Forwards: 70
       X-Test-Id: [test_id]
       Content-Type: application/sdp
@@ -33,11 +34,11 @@
     <![CDATA[
       ACK sip:[service]@[remote_ip]:[remote_port] SIP/2.0
       Via: SIP/2.0/[transport] [local_ip]:[local_port];branch=[branch]-[test_id]
-      From: <sip:tester@[local_ip]>;tag=[pid]SIPpTag00[call_number]
+      From: <sip:[caller]@[local_ip]>;tag=[pid]SIPpTag00[call_number]
       To: <sip:[service]@[remote_ip]:[remote_port]>[peer_tag_param]
       Call-ID: [call_id]
       CSeq: 1 ACK
-      Contact: <sip:tester@[local_ip]:[local_port]>
+      Contact: <sip:[caller]@[local_ip]:[local_port]>
       Max-Forwards: 70
       Content-Length: 0
     ]]>
@@ -46,11 +47,11 @@
     <![CDATA[
       INVITE sip:[service]@[remote_ip]:[remote_port] SIP/2.0
       Via: SIP/2.0/[transport] [local_ip]:[local_port];branch=[branch]-[test_id]
-      From: <sip:tester@[local_ip]>;tag=[pid]SIPpTag00[call_number]
+      From: <sip:[caller]@[local_ip]>;tag=[pid]SIPpTag00[call_number]
       To: <sip:[service]@[remote_ip]:[remote_port]>
       Call-ID: [call_id]
       CSeq: 2 INVITE
-      Contact: <sip:tester@[local_ip]:[local_port]>
+      Contact: <sip:[caller]@[local_ip]:[local_port]>
       Max-Forwards: 70
       X-Test-Id: [test_id]
       [authentication]
@@ -72,11 +73,11 @@
     <![CDATA[
       ACK sip:[service]@[remote_ip]:[remote_port] SIP/2.0
       Via: SIP/2.0/[transport] [local_ip]:[local_port];branch=[branch]-[test_id]
-      From: <sip:tester@[local_ip]>;tag=[pid]SIPpTag00[call_number]
+      From: <sip:[caller]@[local_ip]>;tag=[pid]SIPpTag00[call_number]
       To: <sip:[service]@[remote_ip]:[remote_port]>[peer_tag_param]
       Call-ID: [call_id]
       CSeq: 2 ACK
-      Contact: <sip:tester@[local_ip]:[local_port]>
+      Contact: <sip:[caller]@[local_ip]:[local_port]>
       Max-Forwards: 70
       Content-Length: 0
     ]]>

@@ -69,11 +69,18 @@ def rotate_recordings(
     return recordings[keep:]
 
 
-def sipp_run(scenario: str, test_id: str, port: int, password: str = TESTER_PASSWORD) -> SippRun:
+def sipp_run(
+    scenario: str,
+    test_id: str,
+    port: int,
+    password: str = TESTER_PASSWORD,
+    caller: str = TESTER_USER,
+) -> SippRun:
     """Builds the SIPp call for ``scenario``, tagged with ``test_id`` in an X-Test-Id header.
 
     Each run uses its own local ``port`` and a Call-ID with ``test_id`` in it, so a late
-    request from one call can never be matched to the next call's dialog.
+    request from one call can never be matched to the next call's dialog. Scenarios that take
+    a ``caller`` key put it in the From header.
     """
     return SippRun(
         scenario=SCENARIOS / scenario,
@@ -83,6 +90,7 @@ def sipp_run(scenario: str, test_id: str, port: int, password: str = TESTER_PASS
             "-au", TESTER_USER,
             "-ap", password,
             "-key", "test_id", test_id,
+            "-key", "caller", caller,
             "-cid_str", f"{test_id}-%u@%s",
             "-p", str(port),
             "-timeout", "120s",

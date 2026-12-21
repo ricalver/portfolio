@@ -1,14 +1,16 @@
 # SIP tests
 
-SIPp scenarios driven by pytest (see [ADR 0005](../../docs/adr/0005-python-and-pytest-for-sip-tests.md)). Each scenario calls the sample IVR ([apps/ivr](../../apps/ivr/)) on the compose stack, and the test reads Asterisk's log to see which branch ran.
+SIPp scenarios driven by pytest (see [ADR 0005](../../docs/adr/0005-python-and-pytest-for-sip-tests.md)). Each scenario calls the sample IVR ([apps/ivr](../../apps/ivr/)) on the compose stack, and the test reads Asterisk's log to see which branch ran. SIPp speaks no WebSocket, so the calls through the SIP bridge ([apps/sip-bridge](../../apps/sip-bridge/)) send their SIP with the `websockets` library instead.
 
-| File                         | Holds                                                               |
-| ---------------------------- | ------------------------------------------------------------------- |
-| `scenarios/*.xml`            | One SIPp call each: every IVR branch, no input, and a bad password  |
-| `sip_harness/ivr_stack.py`   | Runs SIPp and reads the IVR's notice log                            |
-| `sip_harness/sip_helpers.py` | Builds a SIPp command line                                          |
-| `tests/test_ivr.py`          | The calls, marked `sip`; they need the IVR stack                    |
-| `tests/test_*.py`            | Unit tests for the harness                                          |
+| File                           | Holds                                                              |
+| ------------------------------ | ------------------------------------------------------------------ |
+| `scenarios/*.xml`              | One SIPp call each: every IVR branch, no input, and a bad password |
+| `sip_harness/ivr_stack.py`     | Runs SIPp and reads the IVR's notice log                           |
+| `sip_harness/sip_helpers.py`   | Builds a SIPp command line                                         |
+| `sip_harness/bridge_client.py` | Signs call tokens and sends SIP through the bridge's WebSocket     |
+| `tests/test_ivr.py`            | The calls, marked `sip`; they need the IVR stack                   |
+| `tests/test_bridge.py`         | Calls through the bridge, and what it refuses, marked `sip`        |
+| `tests/test_*.py`              | Unit tests for the harness                                         |
 
 ## Running the tests
 
@@ -16,8 +18,8 @@ Every test runs in the deployed Asterisk image itself: `ivr-tests` in `compose.t
 
 ```sh
 pnpm ivr:test       # unit tests (apps/ivr and tests/sip), no stack needed
-pnpm ivr:up         # start Asterisk and Piper with the test settings
-pnpm ivr:test:sip   # the SIPp calls, about a minute and a half
+pnpm ivr:up         # start the bridge, Asterisk and Piper with the test settings
+pnpm ivr:test:sip   # the SIP calls, about two and a half minutes
 pnpm ivr:down
 ```
 

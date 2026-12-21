@@ -1,0 +1,101 @@
+"""Calls the IVR through the SIP bridge over WebSocket, the way the browser phone will.
+
+SIPp speaks no WebSocket, so these tests use the ``websockets`` library and send the SIP
+themselves. They sign call tokens with PyJWT and the same secret and claims as the site's
+``POST /api/voice/token`` (``apps/web/lib/voice/token.ts``). They need no media: the calls
+check what the bridge lets through, not the audio, which the browser tests cover (M2e).
+"""
+
+from __future__ import annotations
+
+import os
+import time
+import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
+
+import jwt
+from websockets.sync.client import ClientConnection, connect
+
+BRIDGE_URL = os.environ.get("BRIDGE_URL", "ws://sip-bridge:8080/sip")
+"""The bridge's WebSocket for browsers; ``compose.test.yaml`` sets it."""
+TOKEN_SECRET = os.environ.get("VOICE_TOKEN_SECRET", "voice-token-secret-for-tests-only-0000")
+"""The secret shared by the site and the bridge; ``compose.test.yaml`` passes the same value."""
+TOKEN_ISSUER = "portfolio-web"
+"""The ``iss`` the bridge expects: the site."""
+TOKEN_AUDIENCE = "sip-bridge"
+"""The ``aud`` the bridge expects: itself."""
+
+
+def call_token(
+    secret: str = TOKEN_SECRET, issued: float | None = None, lifetime: int = 60, **claims: str
+) -> str:
+    """Signs a call token as the site does; ``claims`` override the standard ones."""
+    now = int(time.time() if issued is None else issued)
+    payload: dict[str, str | int] = {
+        "iss": TOKEN_ISSUER,
+        "aud": TOKEN_AUDIENCE,
+        "iat": now,
+        "exp": now + lifetime,
+        "jti": uuid.uuid4().hex,
+        **claims,
+    }
+    return jwt.encode(payload, secret, algorithm="HS256")
+
+
+@contextmanager
+def bridge(token: str | None) -> Iterator[ClientConnection]:
+    """Opens the bridge's WebSocket with ``token``, as JsSIP does, with the ``sip`` subprotocol.
+
+    Raises ``websockets.exceptions.InvalidStatus`` when the bridge refuses the connection.
+    """
+    url = BRIDGE_URL if token is None else f"{BRIDGE_URL}?token={token}"
+    # The bridge is on the compose network, so never go through a proxy from the environment.
+    with connect(url, subprotocols=["sip"], open_timeout=10, proxy=None) as socket:  # type: ignore[list-item]
+        yield socket
+
+
+def invite(test_id: str, extension: str = "ivr", call_id: str | None = None) -> str:
+    """Builds an INVITE with no SDP, so Asterisk makes the offer in its 200 OK."""
+    return request("INVITE", test_id, extension, call_id or f"{test_id}@bridge-test")
+
+
+def request(
+    method: str, test_id: str, extension: str, call_id: str, cseq: int = 1, to_tag: str = ""
+) -> str:
+    """Builds one SIP request the way JsSIP sends them over WebSocket (RFC 7118)."""
+    to = f"<sip:{extension}@ivr.invalid>" + (f";tag={to_tag}" if to_tag else "")
+    lines = [
+        f"{method} sip:{extension}@ivr.invalid SIP/2.0",
+        f"Via: SIP/2.0/WS {test_id}.invalid;branch=z9hG4bK{uuid.uuid4().hex}",
+        "Max-Forwards: 70",
+        f"To: {to}",
+        f"From: <sip:browser@ivr.invalid>;tag={test_id}",
+        f"Call-ID: {call_id}",
+        f"CSeq: {cseq} {method}",
+        f"Contact: <sip:browser@{test_id}.invalid;transport=ws>",
+        f"X-Test-Id: {test_id}",
+        "Content-Length: 0",
+    ]
+    return "\r\n".join(lines) + "\r\n\r\n"
+
+
+def final_response(socket: ClientConnection, wait: float = 15) -> str:
+    """Reads SIP from ``socket`` until a final (non-1xx) response and returns it."""
+    deadline = time.monotonic() + wait
+    while True:
+        message = socket.recv(timeout=max(0.1, deadline - time.monotonic()))
+        text = message if isinstance(message, str) else message.decode()
+        if text.startswith("SIP/2.0 ") and not text.startswith("SIP/2.0 1"):
+            return text
+
+
+def header(message: str, name: str) -> str | None:
+    """Returns the first value of header ``name`` in ``message``, or None."""
+    for line in message.split("\r\n")[1:]:
+        if not line:
+            break
+        key, _, value = line.partition(":")
+        if key.strip().lower() == name.lower():
+            return value.strip()
+    return None
