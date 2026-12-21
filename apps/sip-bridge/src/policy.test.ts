@@ -3,44 +3,51 @@ import { CallPolicy } from './policy.ts';
 import type { Verdict } from './policy.ts';
 import { sipRequest, sipResponse } from './test-messages.ts';
 
-function status(verdict: Verdict): string | null {
-  return verdict.forward ? null : (verdict.reply?.split('\r\n')[0] ?? null);
+/** The status line of the bridge's answer, `forward`, or `silent` when it drops the frame. */
+function status(verdict: Verdict): string {
+  if (verdict.forward) return 'forward';
+  return verdict.reply?.split('\r\n')[0] ?? 'silent';
 }
+
+const forwarded = (text: string): Verdict => ({ forward: true, text });
 
 describe('CallPolicy', () => {
   it('forwards a call to the IVR and the requests that belong to it', () => {
     const policy = new CallPolicy('ivr');
-    expect(policy.check(sipRequest('INVITE'))).toEqual({ forward: true });
-    expect(policy.check(sipRequest('ACK', { toTag: 'a' }))).toEqual({ forward: true });
-    expect(policy.check(sipRequest('INVITE', { toTag: 'a' }))).toEqual({ forward: true });
-    expect(policy.check(sipRequest('BYE', { toTag: 'a' }))).toEqual({ forward: true });
+    for (const text of [
+      sipRequest('INVITE'),
+      sipRequest('ACK', { toTag: 'a' }),
+      sipRequest('INVITE', { toTag: 'a' }),
+      sipRequest('BYE', { toTag: 'a' }),
+    ]) {
+      expect(policy.check(text)).toEqual(forwarded(text));
+    }
   });
 
   it('forwards a retransmitted INVITE and a CANCEL of the call', () => {
     const policy = new CallPolicy('ivr');
     policy.check(sipRequest('INVITE'));
-    expect(policy.check(sipRequest('INVITE'))).toEqual({ forward: true });
-    expect(policy.check(sipRequest('CANCEL'))).toEqual({ forward: true });
+    expect(status(policy.check(sipRequest('INVITE')))).toBe('forward');
+    expect(status(policy.check(sipRequest('CANCEL')))).toBe('forward');
   });
 
   it('forwards responses in the call, such as a 200 to a BYE from Asterisk', () => {
     const policy = new CallPolicy('ivr');
     policy.check(sipRequest('INVITE'));
-    expect(policy.check(sipResponse('200 OK'))).toEqual({ forward: true });
+    expect(policy.check(sipResponse('200 OK'))).toEqual(forwarded(sipResponse('200 OK')));
   });
 
   it('drops a response outside the call', () => {
     const policy = new CallPolicy('ivr');
     expect(policy.check(sipResponse('200 OK'))).toEqual({
       forward: false,
-      reply: null,
       reason: 'response outside the call',
     });
   });
 
   it('answers a malformed request with 400 and never throws', () => {
     const policy = new CallPolicy('ivr');
-    let verdict: Verdict = { forward: true };
+    let verdict: Verdict = forwarded('');
     expect(() => {
       verdict = policy.check(sipRequest('INVITE', { user: '%E0%A4%A' }));
     }).not.toThrow();
@@ -88,7 +95,6 @@ describe('CallPolicy', () => {
   it('drops a stray ACK without answering it', () => {
     expect(new CallPolicy('ivr').check(sipRequest('ACK', { toTag: 'a' }))).toEqual({
       forward: false,
-      reply: null,
       reason: 'not this call',
     });
   });
@@ -96,8 +102,72 @@ describe('CallPolicy', () => {
   it('drops anything that is not SIP, with nothing to answer', () => {
     expect(new CallPolicy('ivr').check('{"hello":1}')).toEqual({
       forward: false,
-      reply: null,
       reason: 'no end of headers',
+    });
+  });
+
+  it('forwards the frame as it checked it, with the standard header names', () => {
+    const compact = sipRequest('INVITE').replace('Call-ID:', 'i:');
+    expect(new CallPolicy('ivr').check(compact)).toEqual(forwarded(sipRequest('INVITE')));
+  });
+
+  it('refuses an INVITE without a To tag that is not a retransmission of the first', () => {
+    const policy = new CallPolicy('ivr');
+    policy.check(sipRequest('INVITE'));
+    const again = sipRequest('INVITE').replace('CSeq: 1 INVITE', 'CSeq: 2 INVITE');
+    expect(status(policy.check(again))).toBe('SIP/2.0 400 Bad Request');
+  });
+
+  describe('once the call ends', () => {
+    const afterBye = (): CallPolicy => {
+      const policy = new CallPolicy('ivr');
+      policy.check(sipRequest('INVITE'));
+      policy.check(sipRequest('BYE', { toTag: 'a' }));
+      return policy;
+    };
+
+    it('refuses a new INVITE with the same Call-ID after the browser hangs up', () => {
+      const policy = afterBye();
+      expect(policy.state).toBe('ended');
+      expect(status(policy.check(sipRequest('INVITE')))).toBe('SIP/2.0 403 Forbidden');
+      expect(status(policy.check(sipRequest('INVITE', { toTag: 'a' })))).toBe(
+        'SIP/2.0 403 Forbidden',
+      );
+    });
+
+    it('refuses a new INVITE after Asterisk hangs up', () => {
+      const policy = new CallPolicy('ivr');
+      policy.check(sipRequest('INVITE'));
+      policy.observe(sipRequest('BYE', { toTag: 'a' }));
+      expect(policy.state).toBe('ended');
+      expect(status(policy.check(sipRequest('INVITE')))).toBe('SIP/2.0 403 Forbidden');
+      // The browser still answers Asterisk's BYE.
+      expect(status(policy.check(sipResponse('200 OK')))).toBe('forward');
+    });
+
+    it('ends when Asterisk turns the INVITE down, but still lets the browser ACK', () => {
+      const policy = new CallPolicy('ivr');
+      policy.check(sipRequest('INVITE'));
+      policy.observe(sipResponse('486 Busy Here').replace('CSeq: 2 BYE', 'CSeq: 1 INVITE'));
+      expect(policy.state).toBe('ended');
+      expect(status(policy.check(sipRequest('ACK', { toTag: 'a' })))).toBe('forward');
+      expect(status(policy.check(sipRequest('INVITE')))).toBe('SIP/2.0 403 Forbidden');
+    });
+
+    it.each([
+      ['a provisional answer', '180 Ringing', 'CSeq: 1 INVITE'],
+      ['a 200 to the INVITE', '200 OK', 'CSeq: 1 INVITE'],
+      ['a failure answer to a re-INVITE', '488 Not Acceptable Here', 'CSeq: 5 INVITE'],
+      ['another call', '486 Busy Here', 'CSeq: 1 INVITE', 'other'],
+    ])('keeps going after %s', (_name, line, cseq, callId = 'call-1') => {
+      const policy = new CallPolicy('ivr');
+      policy.check(sipRequest('INVITE'));
+      policy.observe(sipResponse(line, callId).replace('CSeq: 2 BYE', cseq));
+      expect(policy.state).toBe('calling');
+    });
+
+    it('still forwards a retransmitted BYE', () => {
+      expect(status(afterBye().check(sipRequest('BYE', { toTag: 'a' })))).toBe('forward');
     });
   });
 

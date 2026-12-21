@@ -23,6 +23,8 @@ export interface BridgeConfig {
   readonly maxCallSeconds: number;
   /** How long a new connection may wait before its INVITE, in seconds. */
   readonly inviteWaitSeconds: number;
+  /** How long a connection stays open after its call ends, for the last ACK or 200, in seconds. */
+  readonly callEndGraceSeconds: number;
 }
 
 /** The shortest token secret accepted, in bytes: HS256 wants at least 256 bits. */
@@ -50,6 +52,7 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): BridgeConfig {
     maxCalls: positiveInt(env, 'BRIDGE_MAX_CALLS', 3),
     maxCallSeconds: positiveInt(env, 'BRIDGE_MAX_CALL_SECONDS', 190),
     inviteWaitSeconds: positiveInt(env, 'BRIDGE_INVITE_WAIT_SECONDS', 10),
+    callEndGraceSeconds: positiveInt(env, 'BRIDGE_CALL_END_GRACE_SECONDS', 5),
   };
 }
 
