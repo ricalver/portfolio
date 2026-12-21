@@ -1,6 +1,6 @@
 # Threat model
 
-Status: placeholder for M0. The full model is written in M3 and M4; the `security-reviewer` agent checks changes against it.
+Status: covers the live site. The SIP, TURN and call rows are planned controls until M2 and M3, and CodeQL, Trivy, gitleaks and dependency review are not in CI yet (Dependabot is). The full model is written in M3 and M4; the `security-reviewer` agent checks changes against it.
 
 ## Assets
 
@@ -8,7 +8,7 @@ Status: placeholder for M0. The full model is written in M3 and M4; the `securit
 - The Asterisk host and the AWS account bill.
 - The repo's supply chain and deploy role.
 
-## Main threats and planned controls
+## Main threats and controls
 
 | Threat                      | Control                                                                               |
 | --------------------------- | ------------------------------------------------------------------------------------- |
@@ -24,7 +24,7 @@ Status: placeholder for M0. The full model is written in M3 and M4; the `securit
 | Visitor test runs abused    | Known test ids only; one at a time, 20 a day; token limited to Actions on this repo   |
 | Personal data in logs       | Delivery errors logged by name only; no message, address or link in logs              |
 
-## Before the contact form sends real email
+## Contact form: done and still open
 
 SES sending is on (ADR 0018). Done from the list below: fixed recipient and From, Reply-To only for the visitor, an encoded Subject, a CR/LF check in the adapter, text/plain, and a global daily send cap. Still to do: the honeypot, time-to-submit and per-IP rate limit, and the submission log decision. A review on 2026-12-16 listed:
 
