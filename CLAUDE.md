@@ -6,14 +6,14 @@ Map and rules for agents working in this repo. Read this first; it should save e
 
 pnpm monorepo. The repo itself is the portfolio piece, so code, tests and history quality matter.
 
-- `apps/web/app/`: Next.js routes (home `page.tsx`, `contact/`, `privacy/`, `terms/`, `badges/`, `api/contact/`).
+- `apps/web/app/`: Next.js routes (home `page.tsx`, `contact/`, `tests/`, `privacy/`, `terms/`, `badges/`, `api/contact/`, `api/broken-link/`, `api/test-runs/`).
 - `apps/web/components/`: UI components; Vitest `*.test.tsx` files sit beside them.
-- `apps/web/lib/`: site data (`site.ts`, `resume.ts`, `legal.ts`), contact validator, color helpers.
+- `apps/web/lib/`: site data (`site.ts`, `resume.ts`, `legal.ts`), `contact/`, `broken-link/`, `test-runs/` (GitHub Actions client), color helpers.
 - `apps/sip-bridge/`, `voice/`: WebRTC-to-SIP bridge and sample Asterisk IVR (READMEs so far).
 - `tests/e2e/`: Playwright `site/`, `contact/`, `a11y/`, `api/`, `visual/`, shared `fixtures/`.
 - `tests/security/`: Playwright security suite. `tests/sip/`: pytest + SIPp (uv).
 - `deploy/aws/`: CloudFormation and parameter scripts. `deploy/dmz/`: compose, Caddyfile, `deploy.sh`.
-- `.github/workflows/`: `ci.yml` (path-filtered, one required `CI passed` check), `deploy.yml` (on `main`, then `@smoke`).
+- `.github/workflows/`: `ci.yml` (path-filtered, one required `CI passed` check), `deploy.yml` (on `main`, then `@smoke`), `visitor-tests.yml` (runs started from `/tests`).
 - `docs/adr/`: numbered decision records. `docs/local-testing.md`: every suite locally, API log settings.
 
 ## Commands
