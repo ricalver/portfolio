@@ -1,18 +1,18 @@
 # Architecture
 
-Status: skeleton for M0. Each section fills in as its milestone lands.
+Status: the web app and deploy are live (v1.2.1). The voice sections describe the M2 and M3 plan.
 
 ## Zones
 
 - **Internet:** visitors' browsers.
-- **DMZ host (public subnet):** Caddy, Next.js web, SIP bridge, coturn. One Elastic IP.
-- **Private host (private subnet, no public IP):** Asterisk only.
+- **DMZ host (public subnet):** Caddy, Next.js web, SIP bridge, coturn. One Elastic IP. Today it runs Caddy and the web app only.
+- **Private host (private subnet, no public IP):** Asterisk only (M3).
 
 See the diagram in the [README](../README.md#architecture) and the decisions in [ADR 0002](adr/0002-host-on-two-ec2-instances-with-compose.md) and [ADR 0004](adr/0004-dmz-sip-bridge-and-coturn-locked-to-asterisk.md).
 
 ## Web app (M1)
 
-Next.js App Router, TypeScript strict, built as a standalone container image.
+Next.js App Router, TypeScript strict, built as a standalone container image. The contact form and the 404 page's broken-link report send mail through SES ([ADR 0018](adr/0018-send-contact-mail-through-ses.md)). The `/tests` page starts visitor test runs on GitHub Actions ([ADR 0022](adr/0022-let-visitors-start-test-runs-on-github-actions.md)).
 
 ## Browser SIP client (M2)
 

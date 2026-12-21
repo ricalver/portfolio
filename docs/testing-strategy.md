@@ -1,6 +1,6 @@
 # Testing strategy
 
-Status: M1a. The frontend unit, UI end-to-end, accessibility and visual layers are built; the rest fill in as their milestones land.
+Status: v1.2.1. The unit, API, UI end-to-end, accessibility, visual and web security layers are built; the voice, scanner, supply chain and performance layers fill in as their milestones land.
 
 The test suite is the centerpiece of this repo. Each layer exists to catch a class of bug the layers below it cannot.
 
@@ -20,12 +20,13 @@ The test suite is the centerpiece of this repo. Each layer exists to catch a cla
 | Supply chain    | CodeQL, Trivy, gitleaks, dep review    | Known CVEs, leaked secrets, risky dependencies             | M3        |
 | Performance     | Lighthouse CI, k6, SIPp load           | Page budgets, concurrent call capacity                     | M4        |
 
-## What M1a covers
+## What runs today
 
 | Layer         | Where                                 | What it checks                                                                                                                                     |
 | ------------- | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Unit          | `apps/web/**/*.test.ts(x)`            | Contact schema limits and trimming, server action paths, form focus and errors, resume data                                                        |
-| UI end to end | `tests/e2e/site`, `tests/e2e/contact` | Titles, one h1, repo links in header and footer, navigation, 404, skip link, form with and without JavaScript                                      |
+| Unit          | `apps/web/**/*.test.ts(x)`            | Contact schema limits and trimming, server action paths, form focus and errors, resume data and PDF, test-run browsing                             |
+| API           | `tests/e2e/api`                       | Contact, broken-link and test-run endpoints, crawler files, static assets                                                                          |
+| UI end to end | `tests/e2e/site`, `tests/e2e/contact` | Titles, one h1, the repo link in the footer, navigation, 404, skip link, form with and without JavaScript                                          |
 | Security      | `tests/security`                      | Contact endpoint fed the naughty strings list; scanner probes for `.env`, git and credential files, server actions, `/_next/image` and source maps |
 | Privacy       | `tests/e2e/site/privacy.spec.ts`      | No email address, phone number, `mailto:` or `tel:` link on any page                                                                               |
 | Accessibility | `tests/e2e/a11y`                      | axe, WCAG 2.2 AA tags, zero serious or critical violations, light and dark, form error state                                                       |
