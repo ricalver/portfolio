@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
 import subprocess
 import time
 import uuid
@@ -30,11 +31,18 @@ TESTER_PASSWORD = os.environ.get("SIP_TESTER_PASSWORD", "tester-test-password")
 """The test endpoint's password; ``compose.test.yaml`` passes the same value to Asterisk."""
 NOTICE_LOG = Path(os.environ.get("IVR_NOTICE_LOG", "/var/log/ivr/notices.log"))
 """Where Asterisk writes the IVR's notices; ``compose.test.yaml`` shares it with the tests."""
+DTMF_ECHO_NOTICE_LOG = Path(os.environ.get("DTMF_ECHO_NOTICE_LOG", "/var/log/ivr/dtmf-echo.log"))
+"""Where the DTMF echo app writes its notices, in the same shared volume."""
+CAPTURE = Path(os.environ.get("IVR_CAPTURE", "/captures/dtmf.pcap"))
+"""tcpdump's capture of the telephone events on Asterisk's interface (``ivr-capture``)."""
 
 RECORDINGS = Path(os.environ["IVR_RECORDINGS"]) if os.environ.get("IVR_RECORDINGS") else None
 """Where Asterisk records test calls (``compose.test.yaml``), or None when recording is off."""
 RECORDINGS_KEEP = int(os.environ.get("IVR_RECORDINGS_KEEP", "3"))
 """How many recordings to keep per test; older ones are deleted after each call."""
+
+REFERENCE = "reference"
+"""The name that marks a test's verified reference recording: ``<test>--reference.wav``."""
 
 _NOTICE = re.compile(r"NOTICE\[[^\]]*\].*?: IVR (?P<fields>.+)$")
 
@@ -54,26 +62,68 @@ def rotate_recordings(
 ) -> list[Path]:
     """Deletes all but the newest ``keep`` recordings of ``test_name``; returns what it deleted.
 
-    Each call of a test makes one recording, named after its test id. Nothing happens when
-    recording is off (``folder`` is None) or ``keep`` is below 1.
+    Each call of a test makes one recording, named after its test id. The test's reference
+    recording is never deleted. Nothing happens when recording is off (``folder`` is None) or
+    ``keep`` is below 1.
     """
     if folder is None or keep < 1:
         return []
-    recordings = sorted(
-        folder.glob(f"{recording_prefix(test_name)}--*.wav"),
-        key=lambda path: path.stat().st_mtime,
-        reverse=True,
-    )
+    recordings = newest_recordings(test_name, folder)
     for old in recordings[keep:]:
         old.unlink(missing_ok=True)
     return recordings[keep:]
 
 
-def sipp_run(scenario: str, test_id: str, port: int, password: str = TESTER_PASSWORD) -> SippRun:
+def reference_path(test_name: str, folder: Path) -> Path:
+    """Returns where the verified reference recording of ``test_name`` lives in ``folder``."""
+    return folder / f"{recording_prefix(test_name)}--{REFERENCE}.wav"
+
+
+def newest_recordings(test_name: str, folder: Path) -> list[Path]:
+    """Returns the recordings of ``test_name`` in ``folder``, newest first, minus the reference."""
+    reference = reference_path(test_name, folder)
+    return sorted(
+        (
+            path
+            for path in folder.glob(f"{recording_prefix(test_name)}--*.wav")
+            if path != reference
+        ),
+        key=lambda path: path.stat().st_mtime,
+        reverse=True,
+    )
+
+
+def recorded_tests(folder: Path) -> list[str]:
+    """Returns the names of the tests that have recordings or a reference in ``folder``."""
+    return sorted({path.name.split("--", 1)[0] for path in folder.glob("*--*.wav")})
+
+
+def promote_references(folder: Path) -> list[Path]:
+    """Makes each test's newest recording in ``folder`` its reference; returns the references.
+
+    Run it (``pnpm ivr:references``) only after listening to the newest recordings: a
+    reference is what every later recording of that test is compared with.
+    """
+    made = []
+    for test_name in recorded_tests(folder):
+        recordings = newest_recordings(test_name, folder)
+        if recordings:
+            made.append(Path(shutil.copy2(recordings[0], reference_path(test_name, folder))))
+    return made
+
+
+def sipp_run(
+    scenario: str,
+    test_id: str,
+    port: int,
+    password: str = TESTER_PASSWORD,
+    extra: tuple[str, ...] = (),
+) -> SippRun:
     """Builds the SIPp call for ``scenario``, tagged with ``test_id`` in an X-Test-Id header.
 
     Each run uses its own local ``port`` and a Call-ID with ``test_id`` in it, so a late
-    request from one call can never be matched to the next call's dialog.
+    request from one call can never be matched to the next call's dialog. ``extra`` adds
+    SIPp options, such as more ``-key`` values for the scenario.
     """
     return SippRun(
         scenario=SCENARIOS / scenario,
@@ -88,6 +138,7 @@ def sipp_run(scenario: str, test_id: str, port: int, password: str = TESTER_PASS
             "-timeout", "120s",
             "-timeout_error",
             "-nostdin",
+            *extra,
         ),
     )  # fmt: skip
 
@@ -96,6 +147,13 @@ def run_sipp(run: SippRun, cwd: Path = Path("/tmp")) -> subprocess.CompletedProc
     """Runs SIPp; it writes its error trace into ``cwd``, since the repo is mounted read-only."""
     return subprocess.run(
         run.argv(), cwd=cwd, capture_output=True, text=True, timeout=180, check=False
+    )
+
+
+def start_sipp(run: SippRun, cwd: Path = Path("/tmp")) -> subprocess.Popen[str]:
+    """Starts SIPp without waiting for it, for tests that act while the call is up."""
+    return subprocess.Popen(
+        run.argv(), cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True
     )
 
 
@@ -136,11 +194,16 @@ def calls_in_progress(log: str) -> set[str]:
     return answered
 
 
-def ivr_events(test_id: str, until: str = "hangup", wait: float = 15) -> list[dict[str, str]]:
-    """Reads the IVR's notices for ``test_id``, waiting up to ``wait`` seconds for ``until``."""
+def ivr_events(
+    test_id: str, until: str = "hangup", wait: float = 15, log: Path = NOTICE_LOG
+) -> list[dict[str, str]]:
+    """Reads the notices for ``test_id``, waiting up to ``wait`` seconds for ``until``.
+
+    ``log`` is the IVR's notice log by default; pass `DTMF_ECHO_NOTICE_LOG` for the echo app's.
+    """
     deadline = time.monotonic() + wait
     while True:
-        events = parse_ivr_events(read_log(), test_id)
+        events = parse_ivr_events(read_log(log), test_id)
         if any(event.get("event") == until for event in events) or time.monotonic() > deadline:
             return events
         time.sleep(0.5)

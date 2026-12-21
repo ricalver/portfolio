@@ -19,7 +19,7 @@ description: How to write and run SIPp scenarios with their pytest wrappers agai
 pnpm py:lint                  # Ruff lint, format and docstring check
 pnpm py:docs                  # pdoc API docs in docs/api-python
 pnpm ivr:test                 # unit tests in the Asterisk test image; `sip` tests are skipped by default
-pnpm ivr:up                   # start Asterisk and Piper with the test passwords
+pnpm ivr:up                   # start Asterisk, the DTMF echo app, Piper and tcpdump with test settings
 pnpm ivr:test:sip             # only the calls, in the Asterisk test image
 ```
 
@@ -37,7 +37,8 @@ pnpm ivr:test:sip             # only the calls, in the Asterisk test image
 - Build the command with `sip_harness.ivr_stack.sipp_run(...)`, which gives each run its own port and Call-ID; assert on SIPp's exit code (0 means all calls succeeded) and on `ivr_events(test_id)`.
 - Parametrize over IVR branches rather than copying tests.
 - Mark anything that needs the running stack with `@pytest.mark.sip`, and place calls through the `call` fixture in `test_ivr.py`: it names the call, and so its recording, after the test, and rotates that test's recordings.
-- Never listen to, read or parse `tests/sip/recordings/`. Check a call through `ivr_events(test_id)`.
+- Never listen to, read or parse `tests/sip/recordings/` yourself. Check a call through `ivr_events(test_id)`; `test_recordings.py` compares the recordings and reports only pass or fail.
+- Keys SIPp can't send (A to D, long presses) go as RFC 4733 events from the test itself: see `sip_harness.rtp_events` and `test_dtmf_echo.py`.
 - To check a return to the menu, assert on `menus(events)`: the `from=` of each menu notice, in order.
 - Give every module and helper a Google-style docstring (Ruff `D` rules); pdoc builds the docs from them. Test functions are exempt, since the name says what they check.
 - Never hard-code an IP. Reach Asterisk by its compose service name (`sip_harness.ivr_stack.ASTERISK`) and let SIPp find its own address.

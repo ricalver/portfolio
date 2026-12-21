@@ -4,7 +4,8 @@
 ; Two transports, both on the private network only (ADR 0004):
 ; - ws: SIP over WebSocket through Asterisk's HTTP server (http.conf). The SIP bridge in the
 ;   DMZ forwards browser calls here.
-; - udp: for the SIPp tests (tests/sip), which can't speak WebSocket.
+; - udp: for the SIPp tests (tests/sip), which can't speak WebSocket, and for the leg from the
+;   IVR's option 4 to the DTMF echo app (another container from this image).
 
 [global]
 type = global
@@ -54,12 +55,13 @@ auth_type = digest
 username = browser
 password = @SIP_BROWSER_PASSWORD@
 
-; SIPp in the tests: plain RTP and G.711, DTMF as SIP INFO.
+; SIPp in the tests: plain RTP and G.711. DTMF as RFC 4733 events when SIPp's offer has
+; telephone-event (the DTMF echo test), otherwise as SIP INFO.
 [tester](ivr-caller)
 transport = transport-udp
 disallow = all
 allow = ulaw
-dtmf_mode = info
+dtmf_mode = auto_info
 auth = tester-auth
 ; SIPp sends no audio, and the no-input test sits silent through three menus.
 rtp_timeout = 120
@@ -69,3 +71,29 @@ type = auth
 auth_type = digest
 username = tester
 password = @SIP_TESTER_PASSWORD@
+
+; The leg between the IVR and the DTMF echo app (apps/ivr/dtmf-echo.conf). Both containers load
+; this same file. The IVR dials it (option 4) and signs in with ivr-bridge-auth; the app finds
+; it by the From user, asks for the same password, and sends the call to its own context.
+[ivr-bridge](ivr-caller)
+context = dtmf-echo
+transport = transport-udp
+aors = ivr-bridge
+auth = ivr-bridge-auth
+outbound_auth = ivr-bridge-auth
+from_user = ivr-bridge
+disallow = all
+allow = ulaw
+dtmf_mode = rfc4733
+; The caller may send no audio for a while, as SIPp does.
+rtp_timeout = 120
+
+[ivr-bridge]
+type = aor
+contact = sip:echo@@DTMF_ECHO_HOST@:5060
+
+[ivr-bridge-auth]
+type = auth
+auth_type = digest
+username = ivr-bridge
+password = @SIP_BRIDGE_PASSWORD@

@@ -22,7 +22,7 @@ RUN apt-get update \
 COPY --chown=asterisk:asterisk config/ /etc/asterisk/
 # The IVR app: its dialplan, its prompts and the script that speaks them.
 # hadolint ignore=DL3022
-COPY --from=ivr-app --chown=asterisk:asterisk extensions.conf prompts.ini /etc/asterisk/
+COPY --from=ivr-app --chown=asterisk:asterisk extensions.conf dtmf-echo.conf prompts.ini /etc/asterisk/
 # hadolint ignore=DL3022
 COPY --from=ivr-app --chmod=755 ivr_agi/tts.py /usr/share/asterisk/agi-bin/tts.py
 COPY --chmod=755 docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
@@ -40,14 +40,15 @@ HEALTHCHECK --interval=10s --timeout=5s --start-period=20s \
   CMD ["asterisk", "-rx", "core show version"]
 ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
 
-# The deployed image plus the test tools. Needs the repo as the named context `repo`.
+# The deployed image plus the test tools: pytest, uv, SIPp, and tcpdump for the DTMF counts
+# (ivr-capture in compose.test.yaml). Needs the repo as the named context `repo`.
 FROM runtime AS test
 # Back to root to install the test tools; the last USER below drops it again.
 USER 0
 # hadolint ignore=DL3008
 RUN apt-get update \
  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-      python3-pip sip-tester \
+      python3-pip sip-tester tcpdump \
  && rm -rf /var/lib/apt/lists/*
 ARG UV_VERSION=0.14.0
 RUN pip install --no-cache-dir --break-system-packages "uv==${UV_VERSION}"
