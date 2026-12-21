@@ -6,6 +6,8 @@ requires-python = ">=3.12"
 dependencies = [
     # Writes the RFC 4733 events SIPp plays and reads tcpdump's captures.
     "scapy>=2.6",
+    # FFT and spectra for comparing call recordings.
+    "scipy>=1.16",
 ]
 
 [build-system]
