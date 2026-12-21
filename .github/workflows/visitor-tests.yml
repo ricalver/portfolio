@@ -33,7 +33,7 @@ env:
 
 jobs:
   tests:
-    name: Run the picked tests
+    name: Run the chosen tests
     runs-on: ubuntu-latest
     timeout-minutes: 15
     container:
