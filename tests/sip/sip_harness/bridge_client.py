@@ -9,6 +9,7 @@ check what the bridge lets through, not the audio, which the browser tests cover
 from __future__ import annotations
 
 import os
+import re
 import socket
 import time
 import uuid
@@ -84,9 +85,18 @@ def invite(test_id: str, extension: str = "ivr", call_id: str | None = None) -> 
 
 
 def request(
-    method: str, test_id: str, extension: str, call_id: str, cseq: int = 1, to_tag: str = ""
+    method: str,
+    test_id: str,
+    extension: str,
+    call_id: str,
+    cseq: int = 1,
+    to_tag: str = "",
+    sdp: str = "",
 ) -> str:
-    """Builds one SIP request the way JsSIP sends them over WebSocket (RFC 7118)."""
+    """Builds one SIP request the way JsSIP sends them over WebSocket (RFC 7118).
+
+    ``sdp`` is an optional body, such as the answer an ACK carries (`sdp_answer`).
+    """
     to = f"<sip:{extension}@ivr.invalid>" + (f";tag={to_tag}" if to_tag else "")
     lines = [
         f"{method} sip:{extension}@ivr.invalid SIP/2.0",
@@ -98,9 +108,44 @@ def request(
         f"CSeq: {cseq} {method}",
         f"Contact: <sip:browser@{test_id}.invalid;transport=ws>",
         f"X-Test-Id: {test_id}",
-        "Content-Length: 0",
+        *(["Content-Type: application/sdp"] if sdp else []),
+        f"Content-Length: {len(sdp.encode())}",
     ]
-    return "\r\n".join(lines) + "\r\n\r\n"
+    return "\r\n".join(lines) + "\r\n\r\n" + sdp
+
+
+def sdp_answer(offer: str) -> str:
+    """Builds a WebRTC SDP answer to Asterisk's ``offer``, for the ACK, as a browser sends one.
+
+    The tests place calls with no SDP in the INVITE, so Asterisk makes the offer in its 200 OK
+    and, as RFC 3261 says, hangs up at once if the ACK carries no answer. This answer takes
+    G.711 with made-up ICE and DTLS values and a TEST-NET-1 address (RFC 5737), so no media
+    flows: the calls only check SIP, and the IVR keeps the call up until its RTP timeout.
+    """
+    mid = re.search(r"^a=mid:(\S+)", offer, re.MULTILINE)
+    lines = [
+        "v=0",
+        "o=- 1 1 IN IP4 192.0.2.1",
+        "s=-",
+        "c=IN IP4 192.0.2.1",
+        "t=0 0",
+        *([f"a=group:BUNDLE {mid[1]}"] if mid else []),
+        "m=audio 9 UDP/TLS/RTP/SAVPF 0",
+        *([f"a=mid:{mid[1]}"] if mid else []),
+        "a=rtpmap:0 PCMU/8000",
+        "a=setup:active",
+        "a=fingerprint:sha-256 " + ":".join(f"{byte:02X}" for byte in uuid.uuid4().bytes * 2),
+        f"a=ice-ufrag:{uuid.uuid4().hex[:8]}",
+        f"a=ice-pwd:{uuid.uuid4().hex}",
+        "a=rtcp-mux",
+        "a=sendrecv",
+    ]
+    return "\r\n".join(lines) + "\r\n"
+
+
+def body(message: str) -> str:
+    """Returns the body of SIP ``message``: what follows the blank line after the headers."""
+    return message.split("\r\n\r\n", 1)[1] if "\r\n\r\n" in message else ""
 
 
 def next_sip(socket: ClientConnection, wait: float) -> str | None:

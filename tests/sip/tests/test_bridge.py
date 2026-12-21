@@ -16,6 +16,7 @@ from websockets.exceptions import ConnectionClosed, InvalidStatus
 from websockets.sync.client import ClientConnection
 
 from sip_harness.bridge_client import (
+    body,
     bridge,
     call_token,
     final_response,
@@ -24,6 +25,7 @@ from sip_harness.bridge_client import (
     next_sip,
     raw_handshake,
     request,
+    sdp_answer,
 )
 from sip_harness.ivr_stack import ivr_events, new_test_id, rotate_recordings, wait_until_idle
 
@@ -68,7 +70,9 @@ def test_a_call_through_the_bridge_reaches_the_ivr(test_id: str) -> None:
         to_tag = re.search(r";tag=([^;>\s]+)", header(answer, "To") or "")
         assert to_tag, answer
         tag = to_tag[1]
-        socket.send(request("ACK", test_id, "ivr", call_id, to_tag=tag))
+        socket.send(
+            request("ACK", test_id, "ivr", call_id, to_tag=tag, sdp=sdp_answer(body(answer)))
+        )
         assert ivr_events(test_id, until="answer")[0]["event"] == "answer"
         socket.send(request("BYE", test_id, "ivr", call_id, cseq=2, to_tag=tag))
         assert final_response(socket).startswith("SIP/2.0 200 ")
@@ -158,7 +162,9 @@ def test_the_bridge_refuses_a_new_call_after_bye(test_id: str) -> None:
         to_tag = re.search(r";tag=([^;>\s]+)", header(answer, "To") or "")
         assert answer.startswith("SIP/2.0 200 "), answer
         assert to_tag, answer
-        socket.send(request("ACK", test_id, "ivr", call_id, to_tag=to_tag[1]))
+        socket.send(
+            request("ACK", test_id, "ivr", call_id, to_tag=to_tag[1], sdp=sdp_answer(body(answer)))
+        )
         ivr_events(test_id, until="answer")
         socket.send(request("BYE", test_id, "ivr", call_id, cseq=2, to_tag=to_tag[1]))
         assert final_response(socket).startswith("SIP/2.0 200 ")
