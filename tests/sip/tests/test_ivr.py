@@ -47,43 +47,61 @@ def call(request: pytest.FixtureRequest) -> Call:
     return place
 
 
+def menus(events: list[dict[str, str]]) -> list[str]:
+    """Returns, for each time the menu played, the step that led back to it."""
+    return [event["from"] for event in events if event["event"] == "menu"]
+
+
 def names(events: list[dict[str, str]]) -> list[str]:
     """Returns the events' names, in order."""
     return [event["event"] for event in events]
 
 
-def test_pressing_1_plays_the_sample_prompt(call: Call) -> None:
+def test_pressing_1_plays_the_sample_prompt_and_returns_to_the_menu(call: Call) -> None:
     code, events, output = call("ivr_sample.xml")
     assert code == 0, output
-    assert {"event": "branch", "name": "sample"}.items() <= events[2].items()
-    assert names(events) == ["answer", "choice", "branch", "hangup"]
+    assert names(events) == ["answer", "menu", "choice", "branch", "menu", "hangup"]
+    assert events[3]["name"] == "sample"
+    assert menus(events) == ["start", "sample"]
 
 
-def test_pressing_2_reads_back_the_digits(call: Call) -> None:
+def test_pressing_2_reads_back_the_digits_and_returns_to_the_menu(call: Call) -> None:
     code, events, output = call("ivr_keypad.xml")
     assert code == 0, output
-    digits = [event for event in events if event["event"] == "digits"]
-    assert [event["digits"] for event in digits] == ["42"]
-    assert "keypad" in [event.get("name") for event in events]
+    assert names(events) == ["answer", "menu", "choice", "branch", "digits", "menu", "hangup"]
+    assert events[3]["name"] == "keypad"
+    assert events[4]["digits"] == "42"
+    assert menus(events) == ["start", "keypad"]
 
 
-def test_pressing_3_runs_the_echo_test_until_pound(call: Call) -> None:
+def test_pressing_3_runs_the_echo_test_until_pound_then_the_menu(call: Call) -> None:
     code, events, output = call("ivr_echo.xml")
     assert code == 0, output
-    assert "echo" in [event.get("name") for event in events]
-    assert names(events)[-1] == "hangup"
+    assert names(events) == ["answer", "menu", "choice", "branch", "menu", "hangup"]
+    assert events[3]["name"] == "echo"
+    assert menus(events) == ["start", "echo"]
 
 
-def test_an_invalid_digit_re_prompts(call: Call) -> None:
+def test_an_invalid_digit_returns_to_the_menu(call: Call) -> None:
     code, events, output = call("ivr_invalid.xml")
     assert code == 0, output
-    assert names(events) == ["answer", "choice", "invalid", "hangup"]
+    assert names(events) == ["answer", "menu", "choice", "invalid", "menu", "hangup"]
+    assert events[2]["digit"] == "9"
+    assert menus(events) == ["start", "invalid"]
 
 
-def test_no_input_hangs_up(call: Call) -> None:
+def test_no_input_re_prompts_then_says_goodbye(call: Call) -> None:
     code, events, output = call("ivr_no_input.xml")
     assert code == 0, output
-    assert names(events) == ["answer", "noinput", "hangup"]
+    # MAX_NO_INPUT in extensions.conf: three silences in a row, re-prompting after the first two.
+    assert names(events) == [
+        "answer",
+        *["menu", "noinput"] * 3,
+        "goodbye",
+        "hangup",
+    ]
+    assert [event["count"] for event in events if event["event"] == "noinput"] == ["1", "2", "3"]
+    assert menus(events) == ["start", "noinput", "noinput"]
     # 16 is a normal clearing: the IVR hung up on purpose.
     assert events[-1]["cause"] == "16"
 

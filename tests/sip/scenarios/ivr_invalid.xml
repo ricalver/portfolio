@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE scenario SYSTEM "sipp.dtd">
-<!-- Calls the IVR, presses 9, which is not an option, then hangs up.
-     Run through tests/sip/ivr_stack.py. The test_id key tags the call (X-Test-Id header) and
-     keeps its Via branches unique, since SIPp in a container always has pid 1. -->
+<!-- Calls the IVR, presses 9, which is not an option, waits for the menu again, then hangs up.
+     Run through tests/sip/sip_harness/ivr_stack.py. The test_id key tags the call (X-Test-Id
+     header) and keeps its Via branches unique, so a late request can't match another call. -->
 <scenario name="ivr_invalid">
   <send retrans="500">
     <![CDATA[
@@ -103,7 +103,7 @@
   </send>
   <recv response="200"/>
   <pause milliseconds="400"/>
-  <pause milliseconds="4000"/>
+  <pause milliseconds="5000"/>
   <send retrans="500">
     <![CDATA[
       BYE [next_url] SIP/2.0

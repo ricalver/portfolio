@@ -61,6 +61,8 @@ disallow = all
 allow = ulaw
 dtmf_mode = info
 auth = tester-auth
+; SIPp sends no audio, and the no-input test sits silent through three menus.
+rtp_timeout = 120
 
 [tester-auth]
 type = auth

@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE scenario SYSTEM "sipp.dtd">
 <!-- Calls with a wrong password; Asterisk must refuse the second INVITE too.
-     Run through tests/sip/ivr_stack.py. The test_id key tags the call (X-Test-Id header) and
-     keeps its Via branches unique, since SIPp in a container always has pid 1. -->
+     Run through tests/sip/sip_harness/ivr_stack.py. The test_id key tags the call (X-Test-Id
+     header) and keeps its Via branches unique, so a late request can't match another call. -->
 <scenario name="bad_auth">
   <send retrans="500">
     <![CDATA[
