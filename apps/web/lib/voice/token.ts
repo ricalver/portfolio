@@ -1,0 +1,74 @@
+/**
+ * Call tokens for the browser phone. The site signs a short-lived JWT (HS256) with the secret it
+ * shares with the SIP bridge (`apps/sip-bridge`); the browser hands it to the bridge when it
+ * opens the call's WebSocket, and the bridge admits each token once.
+ *
+ * The claims must match `apps/sip-bridge/src/token.ts`: `iss` {@link tokenIssuer}, `aud`
+ * {@link tokenAudience}, `iat`, `exp` and a unique `jti`.
+ *
+ * @packageDocumentation
+ */
+
+import { randomUUID } from 'node:crypto';
+import { SignJWT } from 'jose';
+
+/** Who signs call tokens: this site. */
+export const tokenIssuer = 'portfolio-web';
+/** Who call tokens are for: the SIP bridge. */
+export const tokenAudience = 'sip-bridge';
+/** How long a token may wait before the browser uses it, in seconds. */
+export const tokenLifetimeSeconds = 60;
+/** The shortest secret accepted, in bytes: HS256 wants at least 256 bits. */
+export const minSecretBytes = 32;
+
+/** The voice settings, from the server's environment. */
+export type VoiceSettings =
+  | { readonly enabled: false }
+  | { readonly enabled: true; readonly secret: Uint8Array; readonly bridgeUrl: string };
+
+/**
+ * Reads the voice settings. The phone is on only when `VOICE_ENABLED` is `true` and the secret
+ * is long enough, so production stays off until the voice stack is deployed (M3).
+ *
+ * @param env - The environment, `process.env` by default.
+ */
+export function voiceSettings(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): VoiceSettings {
+  const secret = new TextEncoder().encode(env.VOICE_TOKEN_SECRET ?? '');
+  if (env.VOICE_ENABLED !== 'true' || secret.byteLength < minSecretBytes) {
+    return { enabled: false };
+  }
+  return { enabled: true, secret, bridgeUrl: env.VOICE_BRIDGE_URL || 'ws://localhost:8081/sip' };
+}
+
+/** A signed call token and when it expires. */
+export interface CallToken {
+  /** The JWT. */
+  readonly token: string;
+  /** When it stops being accepted, as an ISO 8601 time. */
+  readonly expiresAt: string;
+}
+
+/**
+ * Signs a call token for one call.
+ *
+ * @param secret - The secret shared with the bridge.
+ * @param now - The current time, for tests.
+ */
+export async function signCallToken(
+  secret: Uint8Array,
+  now: Date = new Date(),
+): Promise<CallToken> {
+  const issuedAt = Math.floor(now.getTime() / 1000);
+  const expires = issuedAt + tokenLifetimeSeconds;
+  const token = await new SignJWT({})
+    .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
+    .setIssuer(tokenIssuer)
+    .setAudience(tokenAudience)
+    .setIssuedAt(issuedAt)
+    .setExpirationTime(expires)
+    .setJti(randomUUID())
+    .sign(secret);
+  return { token, expiresAt: new Date(expires * 1000).toISOString() };
+}
