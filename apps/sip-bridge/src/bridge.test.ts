@@ -7,7 +7,7 @@ import { maxFramesPerWindow, maxRefusedFrames, startBridge } from './bridge.ts';
 import { parseFrame } from './sip.ts';
 import type { Bridge, BridgeEvent } from './bridge.ts';
 import { tokenAudience, tokenIssuer } from './token.ts';
-import { sipRequest } from './test-messages.ts';
+import { sipRequest, sipResponse } from './test-messages.ts';
 
 const secret = new TextEncoder().encode('a-test-secret-that-is-long-enough-1234');
 let ids = 0;
@@ -58,7 +58,12 @@ afterEach(async () => {
 });
 
 async function setUp(
-  limits: { maxCalls?: number; maxCallSeconds?: number; inviteWaitSeconds?: number } = {},
+  limits: {
+    maxCalls?: number;
+    maxCallSeconds?: number;
+    inviteWaitSeconds?: number;
+    callEndGraceSeconds?: number;
+  } = {},
 ) {
   const asterisk = await fakeAsterisk();
   running.push(asterisk);
@@ -72,6 +77,7 @@ async function setUp(
       maxCalls: limits.maxCalls ?? 3,
       maxCallSeconds: limits.maxCallSeconds ?? 60,
       inviteWaitSeconds: limits.inviteWaitSeconds ?? 30,
+      callEndGraceSeconds: limits.callEndGraceSeconds ?? 30,
     },
     (entry) => events.push(entry),
   );
@@ -95,6 +101,40 @@ function nextMessage(socket: WebSocket): Promise<string> {
   return new Promise((resolve) => socket.once('message', (data) => resolve(data.toString())));
 }
 
+/**
+ * Sends a raw WebSocket handshake for `/sip` and resolves with the HTTP status line the bridge
+ * answers with, once it closes the socket. `headers` replaces the standard ones by name.
+ */
+async function rawHandshake(
+  port: number,
+  query: string,
+  headers: Record<string, string | undefined> = {},
+  method = 'GET',
+): Promise<string> {
+  const lines = {
+    Host: 'x',
+    Upgrade: 'websocket',
+    Connection: 'Upgrade',
+    'Sec-WebSocket-Key': 'dGhlIHNhbXBsZSBub25jZQ==',
+    'Sec-WebSocket-Version': '13',
+    'Sec-WebSocket-Protocol': 'sip',
+    ...headers,
+  };
+  const raw = tcpConnect(port, '127.0.0.1');
+  raw.on('error', () => {});
+  await new Promise<void>((resolve) => raw.once('connect', resolve));
+  let answer = '';
+  raw.on('data', (data) => (answer += data.toString()));
+  const closed = new Promise<void>((resolve) => raw.once('close', () => resolve()));
+  const head = Object.entries(lines)
+    .filter((entry): entry is [string, string] => entry[1] !== undefined)
+    .map(([name, value]) => `${name}: ${value}\r\n`)
+    .join('');
+  raw.write(`${method} /sip${query} HTTP/1.1\r\n${head}\r\n`);
+  await closed;
+  return answer.split('\r\n')[0] ?? '';
+}
+
 async function until(check: () => boolean): Promise<void> {
   for (let tries = 0; tries < 200 && !check(); tries += 1) {
     await new Promise((resolve) => setTimeout(resolve, 10));
@@ -110,7 +150,7 @@ describe('the bridge', () => {
     expect(await opened(browser)).toBe('open');
     browser.send(sipRequest('INVITE'));
     await until(() => asterisk.received.length === 1);
-    // Asterisk gets exactly the message the bridge checked, byte for byte.
+    // Asterisk gets the frame the bridge rebuilt from what it checked: here, the same text.
     expect(asterisk.received[0]).toBe(sipRequest('INVITE'));
     expect(parseFrame(asterisk.received[0] ?? '')).toEqual(parseFrame(sipRequest('INVITE')));
 
@@ -327,6 +367,133 @@ describe('the bridge', () => {
     expect(answer.startsWith('HTTP/1.1 408 ')).toBe(true);
     expect(Date.now() - started).toBeLessThan(8_000);
   }, 10_000);
+
+  describe('never lets a failed handshake keep a call slot', () => {
+    const broken: Array<[string, Record<string, string | undefined>, string?]> = [
+      ['a bad key', { 'Sec-WebSocket-Key': 'bad' }],
+      ['a key that is not 16 bytes', { 'Sec-WebSocket-Key': 'dGhlIHNhbXBsZQ==' }],
+      ['no key', { 'Sec-WebSocket-Key': undefined }],
+      ['an old version', { 'Sec-WebSocket-Version': '8' }],
+      ['an upgrade to another protocol', { Upgrade: 'h2c' }],
+      ['a POST', {}, 'POST'],
+    ];
+
+    it.each(broken)('refuses %s before its token is used', async (_name, headers, method) => {
+      const { port, open } = await setUp();
+      const once = await token();
+      expect(await rawHandshake(port, `?token=${once}`, headers, method)).toBe(
+        'HTTP/1.1 400 Bad Request',
+      );
+      // The same token still opens a call, so the broken handshake didn't spend it.
+      const browser = open(`?token=${once}`);
+      running.push({ close: async () => browser.terminate() });
+      expect(await opened(browser)).toBe('open');
+    });
+
+    it('still admits a call after more bad handshakes than it has slots', async () => {
+      const { port, open } = await setUp({ maxCalls: 2 });
+      for (const [, headers, method] of [...broken, ...broken]) {
+        await rawHandshake(port, `?token=${await token('same-visitor')}`, headers, method);
+      }
+      // Bad tokens don't hold slots either.
+      for (let count = 0; count < 3; count += 1) {
+        expect(await rawHandshake(port, '?token=bad')).toBe('HTTP/1.1 401 Unauthorized');
+      }
+      const browsers = [
+        open(`?token=${await token('same-visitor')}`),
+        open(`?token=${await token()}`),
+      ];
+      for (const browser of browsers) running.push({ close: async () => browser.terminate() });
+      expect(await Promise.all(browsers.map(opened))).toEqual(['open', 'open']);
+    });
+
+    it('frees the slot of every connection closed for bad frames', async () => {
+      const { open } = await setUp({ maxCalls: 1 });
+      for (let round = 0; round < 3; round += 1) {
+        const browser = open(`?token=${await token()}`);
+        expect(await opened(browser)).toBe('open');
+        const closed = new Promise<void>((resolve) => browser.once('close', () => resolve()));
+        for (let count = 0; count < maxRefusedFrames; count += 1) browser.send('garbage');
+        await closed;
+      }
+      const last = open(`?token=${await token()}`);
+      running.push({ close: async () => last.terminate() });
+      expect(await opened(last)).toBe('open');
+    });
+  });
+
+  describe('carries one call per connection', () => {
+    it('refuses a new INVITE with the same Call-ID after BYE, and Asterisk never sees it', async () => {
+      const { asterisk, open } = await setUp();
+      const browser = open(`?token=${await token()}`);
+      running.push({ close: async () => browser.terminate() });
+      await opened(browser);
+      browser.send(sipRequest('INVITE'));
+      browser.send(sipRequest('BYE', { toTag: 'ast' }));
+      await until(() => asterisk.received.length === 2);
+      const reply = nextMessage(browser);
+      browser.send(sipRequest('INVITE'));
+      expect((await reply).split('\r\n')[0]).toBe('SIP/2.0 403 Forbidden');
+      expect(asterisk.received.map((text) => text.split(' ')[0])).toEqual(['INVITE', 'BYE']);
+    });
+
+    it('refuses a new INVITE after Asterisk hangs up', async () => {
+      const { asterisk, open } = await setUp();
+      const browser = open(`?token=${await token()}`);
+      running.push({ close: async () => browser.terminate() });
+      await opened(browser);
+      browser.send(sipRequest('INVITE'));
+      await until(() => asterisk.received.length === 1);
+      const bye = nextMessage(browser);
+      asterisk.sockets[0]?.send(sipRequest('BYE', { toTag: 'ast' }));
+      await bye;
+      browser.send(sipResponse('200 OK'));
+      await until(() => asterisk.received.length === 2);
+      const reply = nextMessage(browser);
+      browser.send(sipRequest('INVITE'));
+      expect((await reply).split('\r\n')[0]).toBe('SIP/2.0 403 Forbidden');
+      expect(asterisk.received).toHaveLength(2);
+    });
+
+    it('closes the connection a little after its call ends', async () => {
+      const { asterisk, open, bridge } = await setUp({ callEndGraceSeconds: 1 });
+      const browser = open(`?token=${await token()}`);
+      await opened(browser);
+      const closed = new Promise<[number, string]>((resolve) =>
+        browser.once('close', (code, reason) => resolve([code, reason.toString()])),
+      );
+      browser.send(sipRequest('INVITE'));
+      browser.send(sipRequest('BYE', { toTag: 'ast' }));
+      expect(await closed).toEqual([1000, 'call ended']);
+      await until(() => asterisk.sockets[0]?.readyState === WebSocket.CLOSED);
+      await until(() => bridge.openCalls() === 0);
+    });
+  });
+
+  it('forwards the frame it checked, with the standard header names', async () => {
+    const { asterisk, open } = await setUp();
+    const browser = open(`?token=${await token()}`);
+    running.push({ close: async () => browser.terminate() });
+    await opened(browser);
+    browser.send(
+      sipRequest('INVITE').replace('Call-ID:', 'i:').replace('Max-Forwards: ', 'max-forwards:'),
+    );
+    await until(() => asterisk.received.length === 1);
+    expect(asterisk.received).toEqual([sipRequest('INVITE')]);
+  });
+
+  it('refuses a frame with a header it does not know, and Asterisk never sees it', async () => {
+    const { asterisk, open } = await setUp();
+    const browser = open(`?token=${await token()}`);
+    running.push({ close: async () => browser.terminate() });
+    await opened(browser);
+    const reply = nextMessage(browser);
+    browser.send(
+      sipRequest('INVITE').replace('Max-Forwards: 69', 'Max-Forwards: 69\r\nRoute: <sip:x>'),
+    );
+    expect((await reply).split('\r\n')[0]).toBe('SIP/2.0 400 Bad Request');
+    expect(asterisk.received).toEqual([]);
+  });
 
   it('drops keep-alives without forwarding or counting them as refused', async () => {
     const { open, asterisk } = await setUp();

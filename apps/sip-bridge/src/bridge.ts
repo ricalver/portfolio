@@ -3,15 +3,19 @@
  * token, opens one WebSocket to Asterisk and passes SIP between them under {@link CallPolicy}.
  *
  * A handshake is refused, before any SIP is read and before Asterisk hears of it, for a wrong
- * path, a missing `sip` subprotocol, a full bridge, or a token that is missing, bad, expired,
- * used, from before a restart, or from a visitor who already has a call up. Refusals write a
- * short HTTP status and destroy the socket at once. Slow or oversized handshakes hit Node's
- * header limits ({@link handshakeLimits}).
+ * path, a request that isn't a valid WebSocket upgrade (checked before the token, so a broken
+ * handshake never uses one up), a missing `sip` subprotocol, a full bridge, or a token that is
+ * missing, bad, expired, used, from before a restart, or from a visitor who already has a call
+ * up. Refusals write a short HTTP status and destroy the socket at once. Slow or oversized
+ * handshakes hit Node's header limits ({@link handshakeLimits}). A connection holds its call
+ * slot from the moment its token check starts until its socket closes, however it closes, so
+ * no failed handshake can leave a slot taken.
  *
  * An open connection is closed when it sends no INVITE within `inviteWaitSeconds`, sends
  * more than {@link maxFramesPerWindow} frames in {@link frameWindowSeconds}, has
  * {@link maxRefusedFrames} frames refused, sends a binary or oversized frame, or reaches
- * `maxCallSeconds`. Audio does not pass here; it goes through the TURN relay (M2c).
+ * `maxCallSeconds`. It is also closed `callEndGraceSeconds` after its call ends, since a
+ * connection carries one call only. Audio does not pass here; it goes through the TURN relay (M2c).
  *
  * Volumetric floods are Cloudflare's to absorb in front of the site (ADR 0014); these limits
  * keep one client from tying up the bridge or Asterisk.
@@ -127,6 +131,7 @@ export async function startBridge(
   server.on('upgrade', (request: IncomingMessage, socket: Duplex, head: Buffer) => {
     // A client that resets the connection mid-handshake must not crash the bridge.
     socket.on('error', () => socket.destroy());
+    if (socket.destroyed) return;
     const refuse = (status: number, detail: string): void => {
       log({ event: 'refused', detail });
       if (socket.writable) {
@@ -138,36 +143,35 @@ export async function startBridge(
     };
     const url = new URL(request.url ?? '/', 'http://bridge');
     if (url.pathname !== bridgePath) return refuse(404, 'path');
+    if (!isWebSocketUpgrade(request)) return refuse(400, 'handshake');
     const protocols = (request.headers['sec-websocket-protocol'] ?? '').split(',');
     if (!protocols.map((name) => name.trim()).includes(sipProtocol)) {
       return refuse(400, 'protocol');
     }
     if (reserved >= config.maxCalls) return refuse(503, 'full');
+    // The one place a slot and a visitor are let go: when the socket closes, whether it was
+    // refused, dropped by the client, aborted by ws, or closed after a call.
     reserved += 1;
-    const release = (): void => {
+    let visitor: string | undefined;
+    socket.once('close', () => {
       reserved -= 1;
-    };
+      if (visitor !== undefined) visitors.delete(visitor);
+    });
 
-    void gate.admit(url.searchParams.get('token')).then((check) => {
+    void gate.admit(url.searchParams.get('token') ?? undefined).then((check) => {
       if (!check.ok) {
-        release();
         return refuse(check.problem === 'busy' ? 503 : 401, `token ${check.problem}`);
       }
-      if (check.visitor !== null && visitors.has(check.visitor)) {
-        release();
+      if (check.visitor !== undefined && visitors.has(check.visitor)) {
         return refuse(429, 'visitor has a call');
       }
       // The browser may have given up while the token was checked.
-      if (socket.destroyed) return release();
-      const visitor = check.visitor;
-      if (visitor !== null) visitors.add(visitor);
+      if (socket.destroyed) return;
+      visitor = check.visitor;
+      if (visitor !== undefined) visitors.add(visitor);
       wss.handleUpgrade(request, socket, head, (browser) => {
         sockets.add(browser);
-        browser.once('close', () => {
-          sockets.delete(browser);
-          if (visitor !== null) visitors.delete(visitor);
-          release();
-        });
+        browser.once('close', () => sockets.delete(browser));
         connect(browser, config, log);
       });
     });
@@ -183,6 +187,21 @@ export async function startBridge(
       await new Promise<void>((resolve) => server.close(() => resolve()));
     },
   };
+}
+
+/**
+ * True when a request is a WebSocket upgrade ws will accept (RFC 6455 section 4.2.1): a GET
+ * with `Upgrade: websocket`, version 13, and a key that is 16 bytes in base64.
+ */
+function isWebSocketUpgrade(request: IncomingMessage): boolean {
+  const key = request.headers['sec-websocket-key'] ?? '';
+  return (
+    request.method === 'GET' &&
+    (request.headers.upgrade ?? '').toLowerCase() === 'websocket' &&
+    request.headers['sec-websocket-version'] === '13' &&
+    /^[A-Za-z0-9+/]{22}==$/.test(key) &&
+    Buffer.from(key, 'base64').length === 16
+  );
 }
 
 /** Joins one browser to its own Asterisk connection until either side closes. */
@@ -201,6 +220,13 @@ function connect(browser: WebSocket, config: BridgeConfig, log: BridgeLog): void
   log({ event: 'open' });
 
   const timers: NodeJS.Timeout[] = [];
+  let ending = false;
+  /** Closes the connection a little after its call ends; it carries no second call. */
+  const afterCall = (): void => {
+    if (ending || policy.state !== 'ended') return;
+    ending = true;
+    timers.push(setTimeout(() => end(1000, 'call ended'), config.callEndGraceSeconds * 1000));
+  };
   const end = (code: number, detail: string): void => {
     for (const timer of timers) clearTimeout(timer);
     if (browser.readyState === WebSocket.OPEN) browser.close(code, detail);
@@ -236,19 +262,24 @@ function connect(browser: WebSocket, config: BridgeConfig, log: BridgeLog): void
     const verdict = policy.check(text);
     if (!verdict.forward) {
       log({ event: 'blocked', detail: verdict.reason });
-      if (verdict.reply) browser.send(verdict.reply);
+      if (verdict.reply !== undefined) browser.send(verdict.reply);
       refused += 1;
       if (refused >= maxRefusedFrames) end(1008, 'too many refused frames');
       return;
     }
-    if (asterisk.readyState === WebSocket.OPEN) asterisk.send(text);
-    else waiting.push(text);
+    if (asterisk.readyState === WebSocket.OPEN) asterisk.send(verdict.text);
+    else waiting.push(verdict.text);
+    afterCall();
   });
   asterisk.on('open', () => {
     for (const text of waiting.splice(0)) asterisk.send(text);
   });
   asterisk.on('message', (data: RawData, isBinary: boolean) => {
-    if (!isBinary && browser.readyState === WebSocket.OPEN) browser.send(data.toString());
+    if (isBinary) return;
+    const text = data.toString();
+    policy.observe(text);
+    if (browser.readyState === WebSocket.OPEN) browser.send(text);
+    afterCall();
   });
   asterisk.on('error', () => end(1011, 'asterisk unreachable'));
   asterisk.on('close', () => end(1000, 'asterisk closed'));
