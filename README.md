@@ -75,7 +75,7 @@ The full local stack runs with `docker compose up -d --build` on <http://localho
 | `pnpm e2e`        | Playwright against the production build (build first)   |
 | `pnpm e2e:docker` | Playwright in the CI Linux image, with visual tests     |
 | `pnpm py:lint`    | Ruff lint, format and docstring check for all Python    |
-| `pnpm ivr:test`   | pytest unit tests for the IVR app and the SIP harness   |
+| `pnpm ivr:test`   | pytest unit tests in the Asterisk image (Docker)        |
 
 On macOS and Linux the `Makefile` wraps the same commands (`make check`). For a walkthrough of each test layer and the Playwright debugging tools, see [docs/local-testing.md](docs/local-testing.md).
 

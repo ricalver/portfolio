@@ -31,7 +31,7 @@ pnpm e2e:docker     # Playwright in the CI Linux image; --update-snapshots refre
 pnpm security       # security suite
 uv sync             # Python: one uv workspace (root pyproject.toml), one root .venv
 pnpm py:lint        # Ruff for all Python
-pnpm ivr:test       # pytest unit tests (apps/ivr, tests/sip); ivr:test:sip for the calls
+pnpm ivr:test       # pytest in the Asterisk image's test stage; ivr:test:sip for the calls
 ```
 
 On the owner's laptop, run Playwright with few workers (`--workers=2`): a full parallel run has frozen it.

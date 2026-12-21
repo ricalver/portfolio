@@ -17,6 +17,7 @@ The repo has Python in two places: the SIP test harness in `tests/sip` and the I
 ## Consequences
 
 - One interpreter for the editor: `.venv` at the repo root.
-- `pnpm py:lint`, `pnpm ivr:test` and CI run plain `uv run` commands from the root.
+- Tests run in the deployed Asterisk image: `ivr-tests` builds the `test` stage of `deploy/ivr/asterisk/Dockerfile`, which adds pytest, uv and SIPp to the `runtime` stage, on a laptop and in CI alike. It installs the workspace from `uv.lock` with the image's own Python, and the repo is mounted read-only when it runs. The default build target stays `runtime`, with no test tools. It sits on the private network, runs SIPp directly and reads the IVR's notices from a log file Asterisk writes to a shared volume.
+- `pnpm py:lint` and `pnpm py:docs` run plain `uv run` commands from the root, and the editor uses the root `.venv`.
 - A new Python app joins by adding its folder to `members`.
 - Release version bumps cover both members' `pyproject.toml` and their entries in `uv.lock`.

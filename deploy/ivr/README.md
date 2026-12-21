@@ -2,7 +2,7 @@
 
 The containers that run the sample IVR (M2). Both sit on the private Docker network only, so nothing outside the stack can reach Asterisk ([ADR 0004](../../docs/adr/0004-dmz-sip-bridge-and-coturn-locked-to-asterisk.md), [ADR 0026](../../docs/adr/0026-run-asterisk-from-ubuntu-and-speak-prompts-with-piper.md)). The IVR app they run, its dialplan and prompts, is in [apps/ivr](../../apps/ivr/).
 
-- `asterisk/`: Asterisk 22 LTS on Ubuntu 26.04. `config/` holds the service configs (modules, PJSIP, RTP, logging), and `docker-entrypoint.sh` fills in the SIP passwords and limits SIP to the container's own network. The image also copies in `apps/ivr` (compose names it the `ivr-app` build context).
+- `asterisk/`: Asterisk 22 LTS on Ubuntu 26.04. `config/` holds the service configs (modules, PJSIP, RTP, logging), and `docker-entrypoint.sh` fills in the SIP passwords and limits SIP to the container's own network. The image also copies in `apps/ivr` (compose names it the `ivr-app` build context). Its `test` stage adds pytest, uv and SIPp to the deployed image, and every IVR test runs there (`pnpm ivr:test`); a plain build stops at `runtime`.
 - `piper/`: Piper text to speech, with its voice built into the image.
 - `coturn/`: the TURN relay locked to Asterisk (coming in M2c).
 

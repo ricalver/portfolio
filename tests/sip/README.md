@@ -2,37 +2,40 @@
 
 SIPp scenarios driven by pytest (see [ADR 0005](../../docs/adr/0005-python-and-pytest-for-sip-tests.md)). Each scenario calls the sample IVR ([apps/ivr](../../apps/ivr/)) on the compose stack, and the test reads Asterisk's log to see which branch ran.
 
-| File                         | Holds                                                              |
-| ---------------------------- | ------------------------------------------------------------------ |
-| `scenarios/*.xml`            | One SIPp call each: every IVR branch, no input, and a bad password |
-| `sip_harness/ivr_stack.py`   | Runs SIPp in its container and reads the IVR's log                 |
-| `sip_harness/sip_helpers.py` | Builds a SIPp command line                                         |
-| `tests/test_ivr.py`          | The calls, marked `sip`; they need the IVR stack                   |
-| `tests/test_*.py`            | Unit tests for the harness                                         |
-| `sipp/Dockerfile`            | The SIPp image; compose.test.yaml puts it on the private network   |
+| File                         | Holds                                                               |
+| ---------------------------- | ------------------------------------------------------------------- |
+| `scenarios/*.xml`            | One SIPp call each: every IVR branch, no input, and a bad password  |
+| `sip_harness/ivr_stack.py`   | Runs SIPp and reads the IVR's notice log                            |
+| `sip_harness/sip_helpers.py` | Builds a SIPp command line                                          |
+| `tests/test_ivr.py`          | The calls, marked `sip`; they need the IVR stack                    |
+| `tests/test_*.py`            | Unit tests for the harness                                          |
 
-## Python setup
+## Running the tests
 
-The repo's Python is one uv workspace: the root `pyproject.toml` lists `tests/sip` and `apps/ivr` as members and holds the pytest and Ruff settings ([ADR 0027](../../docs/adr/0027-manage-the-repos-python-as-one-uv-workspace.md)). From the repo root:
+Every test runs in the deployed Asterisk image itself: `ivr-tests` in `compose.test.yaml` builds the `test` stage of `deploy/ivr/asterisk/Dockerfile`, which is the `runtime` image plus pytest, uv and SIPp. So the tests use the same OS, Python and files as production, on a laptop and in CI alike, and the host needs only Docker and pnpm. The production build still ends at `runtime`, without any test tools. When the tests run, the repo is mounted read-only at `/repo`, so they always see your current code. `--build` rebuilds the image only when its inputs change.
+
+```sh
+pnpm ivr:test       # unit tests (apps/ivr and tests/sip), no stack needed
+pnpm ivr:up         # start Asterisk and Piper with the test settings
+pnpm ivr:test:sip   # the SIPp calls, about a minute and a half
+pnpm ivr:down
+```
+
+The test container sits on the private network next to the running Asterisk. It runs SIPp directly and reads the IVR's notices from a log file Asterisk writes to a shared volume (`IVR_NOTICE_LOG`). To run anything else in it, such as one test, use `docker compose -f compose.yaml -f compose.test.yaml run --rm ivr-tests uv run pytest -k keypad -m sip`.
+
+## Editor setup
+
+For your editor, and for `pnpm py:lint` and `pnpm py:docs`, the repo's Python is one uv workspace. The root `pyproject.toml` lists `tests/sip` and `apps/ivr` as members and holds the pytest and Ruff settings ([ADR 0027](../../docs/adr/0027-manage-the-repos-python-as-one-uv-workspace.md)). From the repo root:
 
 ```sh
 uv sync             # creates .venv at the repo root and installs both packages, editable
 ```
 
-Point your editor at that interpreter (`.venv\Scripts\python.exe` on Windows, `.venv/bin/python` elsewhere). Imports are absolute and need nothing else: `from sip_harness.ivr_stack import sipp_run`, `from ivr_agi import tts`. If one fails, run `uv sync` again.
-
-```sh
-pnpm py:lint        # Ruff: lint, format and docstrings
-pnpm py:docs        # pdoc API docs for the Python code, in docs/api-python
-pnpm ivr:test       # unit tests only, no stack needed
-pnpm ivr:up         # start Asterisk and Piper
-pnpm ivr:test:sip   # the SIPp calls (about a minute and a half)
-pnpm ivr:down
-```
+Point your editor at that interpreter (`.venv\Scripts\python.exe` on Windows, `.venv/bin/python` elsewhere). Imports are absolute: `from sip_harness.ivr_stack import sipp_run`, `from ivr_agi import tts`. The unit tests also run there with `uv run pytest`. The calls need the test container, since only it can reach Asterisk.
 
 ## Test password (`SIP_TESTER_PASSWORD`)
 
-SIPp signs in as the `tester` endpoint. Asterisk reads that endpoint's password from `SIP_TESTER_PASSWORD` when it starts, and the helpers send the same variable, so one value covers both. It defaults to `tester-test-password` in `compose.test.yaml` and in the helpers, so local runs and CI never need to set it. To use another password, set it before starting the stack and keep it set for the tests:
+SIPp signs in as the `tester` endpoint. Asterisk reads that endpoint's password from `SIP_TESTER_PASSWORD` when it starts, and the test container passes the same variable to the helpers, so one value covers both. It defaults to `tester-test-password` in `compose.test.yaml` and in the helpers, so local runs and CI never need to set it. To use another password, set it before starting the stack and keep it set for the tests:
 
 ```sh
 export SIP_TESTER_PASSWORD=my-password
@@ -41,18 +44,12 @@ pnpm ivr:up && pnpm ivr:test:sip
 
 Outside `compose.test.yaml`, Asterisk gives `tester` a random password, so a production stack has no known SIP credentials.
 
-## Compose files (`COMPOSE_FILE`)
+## Adding a compose file
 
-The calls run `docker compose`, which needs the test settings in `compose.test.yaml` (known SIP passwords and the SIPp service) on top of `compose.yaml`. The helpers read the list from the `COMPOSE_FILE` environment variable and default to `compose.yaml` plus `compose.test.yaml`, so you only set it to add a file, such as a local override:
+The pnpm scripts pass `-f compose.yaml -f compose.test.yaml`. To add a local override, run the same command with another `-f`, and start the stack with the same files:
 
 ```sh
-# macOS or Linux (files are separated by ":")
-COMPOSE_FILE=compose.yaml:compose.test.yaml:compose.override.yaml pnpm ivr:test:sip
+docker compose -f compose.yaml -f compose.test.yaml -f compose.override.yaml run --rm --build ivr-tests uv run pytest -m sip
 ```
 
-```powershell
-# Windows PowerShell (files are separated by ";")
-$env:COMPOSE_FILE = "compose.yaml;compose.test.yaml;compose.override.yaml"; pnpm ivr:test:sip
-```
-
-Start the stack with the same files you test with, or the calls reach a stack without the test passwords. No test depends on a fixed IP: SIPp reaches Asterisk by its service name.
+No test depends on a fixed IP: SIPp reaches Asterisk by its service name.
