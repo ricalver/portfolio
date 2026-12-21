@@ -12,7 +12,7 @@ export interface RequestOptions {
   readonly callId?: string;
   /** A To tag, for a request inside a dialog. */
   readonly toTag?: string;
-  /** A body, such as SDP; Content-Length is set to its size. */
+  /** An SDP body; Content-Type and Content-Length are set for it. */
   readonly body?: string;
 }
 
@@ -54,6 +54,7 @@ export function sipRequest(method: string, options: RequestOptions = {}): string
     'From: <sip:browser@bridge.invalid>;tag=caller',
     `Call-ID: ${callId}`,
     `CSeq: 1 ${method}`,
+    ...(body ? ['Content-Type: application/sdp'] : []),
     `Content-Length: ${Buffer.byteLength(body, 'utf8')}`,
     '',
     body,

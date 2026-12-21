@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { isKeepalive, maxHeaders, parseFrame, replyTo, uriUser } from './sip.ts';
+import {
+  headerTag,
+  isKeepalive,
+  maxHeaders,
+  parseFrame,
+  readAsterisk,
+  replyTo,
+  serializeFrame,
+  uriUser,
+} from './sip.ts';
 import type { Parsed, Transaction } from './sip.ts';
 import { sipRequest, sipResponse } from './test-messages.ts';
 
@@ -26,10 +35,14 @@ describe('parseFrame', () => {
         method: 'INVITE',
         user: 'ivr',
         callId: 'abc@host',
-        toTag: null,
         cseq: { seq: 1, method: 'INVITE' },
       },
     });
+  });
+
+  it('leaves out the To tag of a request that starts a call', () => {
+    const parsed = parseFrame(sipRequest('INVITE'));
+    expect(parsed.ok && 'toTag' in parsed.frame).toBe(false);
   });
 
   it('reads the To tag of a request inside the call', () => {
@@ -155,8 +168,10 @@ describe('parseFrame', () => {
       ['a CSeq for another method', 'CSeq: 1 BYE', '400 cseq method'],
       ['a Max-Forwards over 255', 'Max-Forwards: 999', '400 max-forwards'],
       ['a Max-Forwards that is not a number', 'Max-Forwards: many', '400 max-forwards'],
-      ['a To tag with a quote', 'To: <sip:ivr@bridge.invalid>;tag=a"b', '400 to tag'],
-      ['an empty To tag', 'To: <sip:ivr@bridge.invalid>;tag=', '400 to tag'],
+      ['a To tag with a quote', 'To: <sip:ivr@bridge.invalid>;tag=a"b', '400 to'],
+      ['an empty To tag', 'To: <sip:ivr@bridge.invalid>;tag=', '400 to'],
+      ['a quoted To tag', 'To: <sip:ivr@bridge.invalid>;tag="a"', '400 to tag'],
+      ['two To tags', 'To: <sip:ivr@bridge.invalid>;tag=a;tag=b', '400 to tag'],
     ])('refuses %s', (_name, line, reason) => {
       const name = line.slice(0, line.indexOf(':'));
       expect(verdict(parseFrame(withHeader(sipRequest('INVITE'), name, line)))).toBe(reason);
@@ -185,12 +200,109 @@ describe('parseFrame', () => {
     });
   });
 
+  describe('allows only the headers it knows, each to its own schema', () => {
+    it.each([
+      'Subject: hi',
+      'Route: <sip:elsewhere.invalid;lr>',
+      'X-Other: 1',
+      'P-Asserted-Identity: <sip:a@b>',
+    ])('refuses the unknown header %j, and can still answer', (line) => {
+      const message = sipRequest('INVITE').replace(
+        'Max-Forwards: 69',
+        `Max-Forwards: 69\r\n${line}`,
+      );
+      const parsed = parseFrame(message);
+      expect(verdict(parsed)).toBe(`400 header ${line.slice(0, line.indexOf(':')).toLowerCase()}`);
+      expect(parsed.ok ? undefined : parsed.transaction?.callId).toBe('call-1');
+    });
+
+    it.each([
+      ['a Via with a bad transport', 'Via: SIP/2.0/XYZ abc.invalid;branch=z9hG4bK1', '400 via'],
+      ['a Via with a space in the host', 'Via: SIP/2.0/WSS a b;branch=z9hG4bK1', '400 via'],
+      ['a From with no angle brackets', 'From: sip:browser@bridge.invalid;tag=caller', '400 from'],
+      ['a From with two URIs', 'From: <sip:a@x><sip:b@y>;tag=caller', '400 from'],
+      ['a To that is not SIP', 'To: <tel:+15555550100>', '400 to'],
+      ['a Contact with a quote in the URI', 'Contact: <sip:a"@x>', '400 contact'],
+      ['a Content-Type of HTML', 'Content-Type: text/html', '400 content-type'],
+      ['a lowercase Allow', 'Allow: invite, ack', '400 allow'],
+      ['a Supported with a space in a tag', 'Supported: ice, re places', '400 supported'],
+      [
+        'a Session-Expires with a bad refresher',
+        'Session-Expires: 90;refresher=me',
+        '400 session-expires',
+      ],
+      ['a User-Agent with non-ASCII text', 'User-Agent: café', '400 user-agent'],
+      ['an empty User-Agent', 'User-Agent:', '400 user-agent'],
+      ['an X-Test-Id with a slash', 'X-Test-Id: a/b', '400 x-test-id'],
+    ])('refuses %s', (_name, line, reason) => {
+      const message = sipRequest('INVITE');
+      const name = line.slice(0, line.indexOf(':'));
+      const text = message.includes(`\r\n${name}:`)
+        ? withHeader(message, name, line)
+        : message.replace('Max-Forwards: 69', `Max-Forwards: 69\r\n${line}`);
+      expect(verdict(parseFrame(text))).toBe(reason);
+    });
+
+    it.each([
+      ['two Contacts', 'Contact: <sip:a@x>\r\nContact: <sip:b@x>', '400 contact count'],
+      [
+        'six Vias',
+        Array.from({ length: 6 }, (_, n) => `Via: SIP/2.0/WSS h${n}.invalid`).join('\r\n'),
+        '400 via count',
+      ],
+    ])('refuses %s', (_name, lines, reason) => {
+      const message = sipRequest('INVITE').replace(
+        'Max-Forwards: 69',
+        `Max-Forwards: 69\r\n${lines}`,
+      );
+      expect(verdict(parseFrame(message))).toBe(reason);
+    });
+
+    it('refuses a response with a Max-Forwards, which only requests carry', () => {
+      const response = sipResponse('200 OK').replace('CSeq:', 'Max-Forwards: 70\r\nCSeq:');
+      expect(verdict(parseFrame(response))).toBe('400 max-forwards count');
+    });
+
+    it('accepts every header JsSIP sends with an INVITE', () => {
+      const lines = [
+        'Contact: <sip:k3j2@abc.invalid;transport=ws;ob>;+sip.ice;+sip.instance="<urn:uuid:1-2>"',
+        'Allow: INVITE,ACK,CANCEL,BYE,UPDATE,MESSAGE,OPTIONS,REFER,INFO,NOTIFY',
+        'Supported: ice,replaces,outbound,timer',
+        'Session-Expires: 90',
+        'User-Agent: JsSIP 3.15.0',
+        'Accept: application/sdp, application/dtmf-relay',
+      ];
+      const message = sipRequest('INVITE', { body: 'v=0\r\n' }).replace(
+        'From: <sip:browser@bridge.invalid>;tag=caller',
+        `From: "Visitor" <sip:browser@bridge.invalid>;tag=caller\r\n${lines.join('\r\n')}`,
+      );
+      expect(verdict(parseFrame(message))).toBe('ok');
+    });
+  });
+
+  describe('checks the body', () => {
+    it('refuses a body with no Content-Type', () => {
+      const text = withHeader(sipRequest('INVITE', { body: 'v=0\r\n' }), 'Content-Type', null);
+      expect(verdict(parseFrame(text))).toBe('400 body without content-type');
+    });
+
+    it.each([
+      ['plain text', 'hello\r\n'],
+      ['an SDP line with no type', '=0\r\n'],
+      ['an uppercase type', 'V=0\r\n'],
+      ['a missing final CRLF', 'v=0'],
+      ['a blank line', 'v=0\r\n\r\n'],
+    ])('refuses a body of %s', (_name, body) => {
+      expect(verdict(parseFrame(sipRequest('INVITE', { body })))).toBe('400 body is not SDP');
+    });
+  });
+
   it.each(['REGISTER', 'MESSAGE', 'SUBSCRIBE', 'OPTIONS', 'INFO', 'REFER', 'PUBLISH', 'UPDATE'])(
     'refuses %s with 405, after the headers check out',
     (method) => {
       const parsed = parseFrame(sipRequest(method));
       expect(verdict(parsed)).toBe(`405 method ${method}`);
-      expect(parsed.ok ? null : parsed.transaction?.callId).toBe('call-1');
+      expect(parsed.ok ? undefined : parsed.transaction?.callId).toBe('call-1');
     },
   );
 
@@ -205,16 +317,80 @@ describe('parseFrame', () => {
   });
 });
 
+describe('serializeFrame', () => {
+  it('writes a checked frame back out exactly when it was sent the standard way', () => {
+    const message = sipRequest('INVITE', { body: 'v=0\r\ns=-\r\n' });
+    const parsed = parseFrame(message);
+    expect(parsed.ok && serializeFrame(parsed.frame)).toBe(message);
+    const response = sipResponse('200 OK');
+    const read = parseFrame(response);
+    expect(read.ok && serializeFrame(read.frame)).toBe(response);
+  });
+
+  it('spells every header name the standard way', () => {
+    const odd = sipRequest('INVITE')
+      .replace('Call-ID:', 'i:')
+      .replace('Max-Forwards: 69', 'MAX-FORWARDS:69');
+    const parsed = parseFrame(odd);
+    expect(parsed.ok && serializeFrame(parsed.frame)).toBe(sipRequest('INVITE'));
+  });
+});
+
 describe('uriUser', () => {
   it.each([
-    ['sip:ivr@bridge.invalid', 'ivr'],
-    ['sips:ivr@bridge.invalid;transport=ws', 'ivr'],
-    ['sip:%69vr@x', 'ivr'],
-    ['sip:bridge.invalid', null],
-    ['sip:%E0%A4%A@x', undefined],
-    ['tel:+15555550100', undefined],
-  ])('reads %s as %s', (uri, user) => {
-    expect(uriUser(uri)).toBe(user);
+    ['sip:ivr@bridge.invalid', { kind: 'user', user: 'ivr' }],
+    ['sips:ivr@bridge.invalid;transport=ws', { kind: 'user', user: 'ivr' }],
+    ['sip:%69vr@x', { kind: 'user', user: 'ivr' }],
+    ['sip:bridge.invalid', { kind: 'none' }],
+    ['sip:%E0%A4%A@x', { kind: 'malformed' }],
+    ['tel:+15555550100', { kind: 'malformed' }],
+  ])('reads %s', (uri, user) => {
+    expect(uriUser(uri)).toEqual(user);
+  });
+});
+
+describe('headerTag', () => {
+  it.each([
+    ['<sip:ivr@x>;tag=a1', { kind: 'tag', tag: 'a1' }],
+    ['"IVR" <sip:ivr@x> ; TAG=a1', { kind: 'tag', tag: 'a1' }],
+    ['<sip:ivr@x>', { kind: 'none' }],
+    ['<sip:ivr@x;tag=evil>', { kind: 'none' }],
+    ['<sip:ivr@x;tag=evil>;tag=real', { kind: 'tag', tag: 'real' }],
+    ['<sip:ivr@x>;x="a;tag=evil"', { kind: 'none' }],
+    ['<sip:ivr@x>;tag=a;tag=b', { kind: 'malformed' }],
+    ['<sip:ivr@x>;tag="a"', { kind: 'malformed' }],
+    ['sip:ivr@x;tag=a', { kind: 'malformed' }],
+  ])('reads %s', (value, tag) => {
+    expect(headerTag(value)).toEqual(tag);
+  });
+
+  it('keeps a tag inside the URI out of the parsed frame', () => {
+    const text = withHeader(sipRequest('BYE'), 'To', 'To: <sip:ivr@bridge.invalid;tag=evil>');
+    const parsed = parseFrame(text);
+    expect(parsed.ok && 'toTag' in parsed.frame).toBe(false);
+  });
+});
+
+describe('readAsterisk', () => {
+  it('reads a BYE from Asterisk', () => {
+    expect(readAsterisk(sipRequest('BYE', { callId: 'c1', toTag: 'a' }))).toEqual({
+      kind: 'request',
+      method: 'BYE',
+      callId: 'c1',
+    });
+  });
+
+  it('reads a response, with compact names', () => {
+    expect(readAsterisk(sipResponse('486 Busy Here', 'c2').replace('Call-ID:', 'i:'))).toEqual({
+      kind: 'response',
+      status: 486,
+      callId: 'c2',
+      cseq: { seq: 2, method: 'BYE' },
+    });
+  });
+
+  it.each(['\r\n\r\n', '', 'nonsense'])('reads %j as other', (text) => {
+    expect(readAsterisk(text)).toEqual({ kind: 'other' });
   });
 });
 
@@ -251,8 +427,9 @@ describe('replyTo', () => {
     expect(reply).toContain('To: <sip:ivr@x>;tag=ast\r\n');
   });
 
-  it('never answers an ACK', () => {
-    expect(replyTo({ ...transaction, method: 'ACK' }, 400, 'Bad Request')).toBeNull();
+  it('adds a tag when the only tag is inside the To URI', () => {
+    const reply = replyTo({ ...transaction, to: '<sip:ivr@x;tag=evil>' }, 400, 'Bad Request');
+    expect(reply).toContain('To: <sip:ivr@x;tag=evil>;tag=bridge\r\n');
   });
 });
 
