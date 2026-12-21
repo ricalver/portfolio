@@ -74,7 +74,7 @@ describe('TokenGate', () => {
   });
 
   it('refuses a missing token', async () => {
-    expect(await gate().admit(null, now)).toEqual({
+    expect(await gate().admit(undefined, now)).toEqual({
       ok: false,
       problem: 'missing',
     });

@@ -30,7 +30,14 @@ export type TokenProblem = 'missing' | 'expired' | 'invalid' | 'used' | 'stale' 
 
 /** The result of checking a token. */
 export type TokenCheck =
-  { ok: true; id: string; visitor: string | null } | { ok: false; problem: TokenProblem };
+  | {
+      readonly ok: true;
+      /** The token's `jti`. */
+      readonly id: string;
+      /** The token's `sub`, the visitor it was issued to; left out when it has none. */
+      readonly visitor?: string;
+    }
+  | { readonly ok: false; readonly problem: TokenProblem };
 
 /**
  * Checks call tokens and makes each one single-use. It remembers every token id it admits
@@ -63,15 +70,15 @@ export class TokenGate {
   /**
    * Checks `token` and, when it is good, marks it used.
    *
-   * @param token - The token from the WebSocket URL, or null when there was none.
+   * @param token - The token from the WebSocket URL, or undefined when there was none.
    * @param now - The current time, for tests.
    * @returns The token's id, or why it was refused.
    */
-  async admit(token: string | null, now: Date = new Date()): Promise<TokenCheck> {
+  async admit(token: string | undefined, now: Date = new Date()): Promise<TokenCheck> {
     if (!token) return { ok: false, problem: 'missing' };
     let id: string | undefined;
     let issuedAt = 0;
-    let visitor: string | null = null;
+    let visitor: string | undefined;
     try {
       const { payload } = await jwtVerify(token, this.#secret, {
         algorithms: ['HS256'],
@@ -83,7 +90,7 @@ export class TokenGate {
       });
       id = payload.jti;
       issuedAt = payload.iat ?? 0;
-      visitor = typeof payload.sub === 'string' ? payload.sub : null;
+      visitor = typeof payload.sub === 'string' ? payload.sub : undefined;
     } catch (error) {
       return { ok: false, problem: error instanceof errors.JWTExpired ? 'expired' : 'invalid' };
     }
@@ -93,7 +100,7 @@ export class TokenGate {
     if (this.#used.has(id)) return { ok: false, problem: 'used' };
     if (this.#used.size >= this.#capacity) return { ok: false, problem: 'busy' };
     this.#used.set(id, (issuedAt + maxTokenAgeSeconds) * 1000);
-    return { ok: true, id, visitor };
+    return { ok: true, id, ...(visitor === undefined ? {} : { visitor }) };
   }
 
   /** How many token ids are remembered now. */
