@@ -85,6 +85,20 @@ The full local stack (`docker compose up`) arrives with M2.
 
 On macOS and Linux the `Makefile` wraps the same commands (`make check`). For a walkthrough of each test layer and the Playwright debugging tools, see [docs/local-testing.md](docs/local-testing.md).
 
+## Running the IVR
+
+The sample Asterisk IVR and its tests run in Docker, in the same image that gets deployed. These commands arrive with the M2 branch.
+
+| Command             | Runs                                                       |
+| ------------------- | ---------------------------------------------------------- |
+| `pnpm ivr:up`       | Starts Asterisk and the Piper voice with the test settings |
+| `pnpm ivr:logs`     | Follows the Asterisk log                                   |
+| `pnpm ivr:test`     | pytest unit tests for the IVR and SIP harness; no stack    |
+| `pnpm ivr:test:sip` | The SIPp test calls (needs `pnpm ivr:up` first)            |
+| `pnpm ivr:down`     | Stops the IVR stack                                        |
+
+More in [tests/sip/README.md](tests/sip/README.md).
+
 ## For reviewers
 
 Five files worth reading first:
