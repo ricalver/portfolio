@@ -1,8 +1,8 @@
-"""Unit tests for the voice stack helpers; no stack needed."""
+"""Unit tests for the IVR stack helpers in `ivr_stack`; no stack needed."""
 
 from __future__ import annotations
 
-from voice_stack import ASTERISK, parse_ivr_events, sipp_run
+from ivr_stack import ASTERISK, parse_ivr_events, sipp_run
 
 # Lines as Asterisk logs them: the "Executing" echo of Log() must not count twice.
 LOG = "\n".join(
