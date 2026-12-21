@@ -80,6 +80,23 @@ def request(
     return "\r\n".join(lines) + "\r\n\r\n"
 
 
+def next_sip(socket: ClientConnection, wait: float) -> str | None:
+    """Returns the next SIP message within ``wait`` seconds, or None.
+
+    Keep-alives (bare CRLFs, RFC 5626), which Asterisk sends on a timer, are skipped.
+    """
+    deadline = time.monotonic() + wait
+    while (left := deadline - time.monotonic()) > 0:
+        try:
+            message = socket.recv(timeout=left)
+        except TimeoutError:
+            return None
+        text = message if isinstance(message, str) else message.decode()
+        if text.strip("\r\n"):
+            return text
+    return None
+
+
 def final_response(socket: ClientConnection, wait: float = 15) -> str:
     """Reads SIP from ``socket`` until a final (non-1xx) response and returns it."""
     deadline = time.monotonic() + wait

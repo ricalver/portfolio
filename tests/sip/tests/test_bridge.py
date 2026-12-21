@@ -20,6 +20,7 @@ from sip_harness.bridge_client import (
     final_response,
     header,
     invite,
+    next_sip,
     request,
 )
 from sip_harness.ivr_stack import ivr_events, new_test_id, rotate_recordings, wait_until_idle
@@ -110,3 +111,32 @@ def test_the_bridge_turns_away_calls_past_its_limit() -> None:
         for _ in range(MAX_CALLS):
             calls.enter_context(bridge(call_token()))
         assert refusal(call_token()) == 503
+
+
+def test_the_bridge_refuses_a_frame_that_hides_a_second_message(test_id: str) -> None:
+    call_id = f"{test_id}@bridge-test"
+    smuggled = request("OPTIONS", test_id, "ivr", f"{test_id}-smuggled@bridge-test")
+    with bridge(call_token()) as socket:
+        socket.send(invite(test_id, call_id=call_id) + smuggled)
+        refused = final_response(socket)
+        assert refused.startswith("SIP/2.0 400 "), refused
+        assert header(refused, "Server") == "portfolio-sip-bridge"
+        # Asterisk never answers either message: no SIP comes back.
+        late = next_sip(socket, wait=2)
+        assert late is None, late
+    assert ivr_events(test_id, until="answer", wait=2) == []
+
+
+def test_the_bridge_answers_a_bad_escape_and_keeps_running(test_id: str) -> None:
+    with bridge(call_token()) as socket:
+        socket.send(invite(test_id, extension="%E0%A4%A"))
+        assert final_response(socket).startswith("SIP/2.0 400 ")
+    with bridge(call_token()):
+        pass
+
+
+def test_the_bridge_holds_each_visitor_to_one_call() -> None:
+    with bridge(call_token(sub="visitor-a")):
+        assert refusal(call_token(sub="visitor-a")) == 429
+        with bridge(call_token(sub="visitor-b")):
+            pass
