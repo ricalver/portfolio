@@ -12,9 +12,10 @@ from __future__ import annotations
 
 import socket
 import struct
+import threading
 import time
 from collections import Counter
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -48,14 +49,14 @@ class EventPacket:
     dst: str
     """The receiver's IPv4 address."""
     key: str
-    """The key it carries, one of `KEYS`."""
+    """The key it carries, one of `KEYS`, or ``event-<code>`` for any other event code
+    (such as 16, flash), so a stray event shows up in the counts too."""
     end: bool
     """Whether the end bit is set: the key was let go."""
-
-
-def packets_per_press(duration: float, interval: float = INTERVAL) -> int:
-    """Returns how many packets a key press of ``duration`` seconds takes, end packets included."""
-    return max(1, round(duration / interval)) + END_PACKETS
+    duration: int
+    """How long the key has been down so far, in RTP clock ticks (8000 a second)."""
+    timestamp: int
+    """The RTP timestamp: the same in every packet of one press."""
 
 
 def event_payload(key: str, duration: int, end: bool, volume: int = 10) -> bytes:
@@ -67,72 +68,108 @@ def event_payload(key: str, duration: int, end: bool, volume: int = 10) -> bytes
     return _EVENT.pack(KEYS.index(key), (0x80 if end else 0) | (volume & 0x3F), duration)
 
 
-@dataclass(frozen=True)
-class TimedPacket:
-    """One RTP packet to send, and when."""
+class RtpCaller:
+    """Sends RTP as a phone does: G.711 audio every 20 ms, and key presses as RFC 4733 events.
 
-    offset: float
-    """Seconds after the first packet that this one goes out."""
-    key: str
-    """The key it carries."""
-    data: bytes
-    """The whole RTP packet: header and event payload."""
-
-
-def key_presses(
-    keys: Iterable[str],
-    duration: float,
-    gap: float,
-    *,
-    ssrc: int = 0x5150_4D46,
-    first_sequence: int = 0,
-    first_timestamp: int = 0,
-    interval: float = INTERVAL,
-) -> list[TimedPacket]:
-    """Returns the RTP packets that press each of ``keys`` for ``duration`` seconds.
-
-    Presses are ``gap`` seconds apart. Each one is a packet every ``interval`` seconds, all
-    with the press's start timestamp and a growing duration, then `END_PACKETS` end packets.
-    A later batch on the same stream must go on from the earlier one's sequence numbers and
-    timestamps (``first_sequence``, ``first_timestamp``): a receiver takes a press with an
-    old timestamp for a repeat of the earlier press and drops it.
+    Use it as a context manager: the audio, digital silence, runs in a thread from the start
+    until the end of the ``with`` block, and `press` sends events on the same stream (one
+    SSRC, one run of sequence numbers, one clock). While a key is down the audio pauses, as
+    phones do, unless ``audio_during_presses`` is set.
     """
-    packets: list[TimedPacket] = []
-    sequence = first_sequence
-    start = 0.0
-    for key in keys:
-        steps = packets_per_press(duration, interval) - END_PACKETS
-        ticks = [round((step + 1) * interval * CLOCK_RATE) for step in range(steps)]
-        frames = [(tick, False, step * interval) for step, tick in enumerate(ticks)]
-        frames += [(ticks[-1], True, steps * interval)] * END_PACKETS
-        for index, (tick, end, offset) in enumerate(frames):
+
+    FRAME = 0.02
+    """Seconds of audio per packet."""
+    SILENCE = b"\xff" * 160
+    """20 ms of G.711 mu-law silence."""
+
+    def __init__(
+        self,
+        sock: socket.socket,
+        destination: tuple[str, int],
+        *,
+        ssrc: int = 0x5150_4D46,
+        audio_during_presses: bool = False,
+    ) -> None:
+        """Sends from ``sock`` to ``destination``, the far end's RTP address."""
+        self._sock = sock
+        self._destination = destination
+        self._ssrc = ssrc
+        self._audio_during_presses = audio_during_presses
+        self._lock = threading.Lock()
+        self._sequence = 0
+        self._pressing = threading.Event()
+        self._stop = threading.Event()
+        self._started = time.monotonic()
+        self._thread = threading.Thread(target=self._audio, daemon=True)
+
+    def __enter__(self) -> RtpCaller:
+        """Starts the audio."""
+        self._started = time.monotonic()
+        self._thread.start()
+        return self
+
+    def __exit__(self, *_exc: object) -> None:
+        """Stops the audio."""
+        self._stop.set()
+        self._thread.join()
+
+    def _clock(self) -> int:
+        """Returns the RTP clock now: 8 kHz ticks since the audio started."""
+        return round((time.monotonic() - self._started) * CLOCK_RATE)
+
+    def _send(self, payload_type: int, marker: bool, timestamp: int, payload: bytes) -> None:
+        with self._lock:
             rtp = RTP(
-                payload_type=PAYLOAD_TYPE,
-                marker=1 if index == 0 else 0,
-                sequence=sequence & 0xFFFF,
-                timestamp=(first_timestamp + round(start * CLOCK_RATE)) & 0xFFFF_FFFF,
-                sourcesync=ssrc,
-            ) / Raw(event_payload(key, tick, end))
-            packets.append(TimedPacket(start + offset, key, bytes(rtp)))
-            sequence += 1
-        start += duration + gap
-    return packets
+                payload_type=payload_type,
+                marker=int(marker),
+                sequence=self._sequence & 0xFFFF,
+                timestamp=timestamp & 0xFFFF_FFFF,
+                sourcesync=self._ssrc,
+            ) / Raw(payload)
+            self._sequence += 1
+            self._sock.sendto(bytes(rtp), self._destination)
+
+    def _audio(self) -> None:
+        frame = 0
+        while not self._stop.is_set():
+            due = self._started + frame * self.FRAME
+            delay = due - time.monotonic()
+            if delay > 0:
+                time.sleep(delay)
+            if self._audio_during_presses or not self._pressing.is_set():
+                self._send(0, frame == 0, frame * 160, self.SILENCE)
+            frame += 1
+
+    def press(
+        self, keys: Iterable[str], duration: float, gap: float, interval: float = INTERVAL
+    ) -> None:
+        """Holds each of ``keys`` down for ``duration`` seconds, ``gap`` seconds apart.
+
+        Each press is an event packet every ``interval`` seconds, all with the press's start
+        timestamp and a growing duration, then `END_PACKETS` end packets.
+        """
+        for key in keys:
+            self._pressing.set()
+            began = time.monotonic()
+            timestamp = self._clock()
+            steps = max(1, round(duration / interval))
+            for step in range(steps):
+                delay = began + step * interval - time.monotonic()
+                if delay > 0:
+                    time.sleep(delay)
+                ticks = round((step + 1) * interval * CLOCK_RATE)
+                self._send(PAYLOAD_TYPE, step == 0, timestamp, event_payload(key, ticks, False))
+            delay = began + steps * interval - time.monotonic()
+            if delay > 0:
+                time.sleep(delay)
+            for _ in range(END_PACKETS):
+                self._send(PAYLOAD_TYPE, False, timestamp, event_payload(key, ticks, True))
+            self._pressing.clear()
+            time.sleep(gap)
 
 
-def send_paced(
-    sock: socket.socket, destination: tuple[str, int], packets: Sequence[TimedPacket]
-) -> None:
-    """Sends ``packets`` to ``destination``, each at its offset from now."""
-    began = time.monotonic()
-    for packet in packets:
-        delay = began + packet.offset - time.monotonic()
-        if delay > 0:
-            time.sleep(delay)
-        sock.sendto(packet.data, destination)
-
-
-def parse_event(payload: bytes) -> tuple[str, bool] | None:
-    """Returns the key and end bit of an RTP packet, or None if it isn't a telephone event."""
+def parse_event(payload: bytes) -> tuple[str, bool, int, int] | None:
+    """Returns an RTP packet's key, end bit, duration and timestamp, or None if not an event."""
     if len(payload) < 12 or payload[0] >> 6 != 2 or payload[1] & 0x7F != PAYLOAD_TYPE:
         return None
     header = 12 + 4 * (payload[0] & 0x0F)
@@ -142,10 +179,13 @@ def parse_event(payload: bytes) -> tuple[str, bool] | None:
         header += 4 + 4 * struct.unpack_from("!H", payload, header + 2)[0]
     if len(payload) < header + _EVENT.size:
         return None
-    code, flags, _duration = _EVENT.unpack_from(payload, header)
-    if code >= len(KEYS):
-        return None
-    return KEYS[code], bool(flags & 0x80)
+    code, flags, duration = _EVENT.unpack_from(payload, header)
+    return (
+        (KEYS[code] if code < len(KEYS) else f"event-{code}"),
+        bool(flags & 0x80),
+        duration,
+        struct.unpack_from("!I", payload, 4)[0],
+    )
 
 
 def read_events(capture: Path, since: float = 0.0) -> Iterator[EventPacket]:
@@ -165,9 +205,30 @@ def read_events(capture: Path, since: float = 0.0) -> Iterator[EventPacket]:
                 continue
             event = parse_event(bytes(packet[UDP].payload))
             if event is not None:
-                yield EventPacket(
-                    float(packet.time), packet[IP].src, packet[IP].dst, event[0], event[1]
-                )
+                yield EventPacket(float(packet.time), packet[IP].src, packet[IP].dst, *event)
+
+
+def presses(events: Iterable[EventPacket], src: str, dst: str) -> list[tuple[str, int]]:
+    """Returns each key press from ``src`` to ``dst``, in order, with how long it was held.
+
+    A press is the packets with one RTP timestamp; its length is the duration in its first
+    end packet, in RTP clock ticks.
+    """
+    held: dict[int, tuple[str, int]] = {}
+    for event in events:
+        if event.src == src and event.dst == dst and event.end:
+            held.setdefault(event.timestamp, (event.key, event.duration))
+    return list(held.values())
+
+
+def packets_per_press(events: Iterable[EventPacket], src: str, dst: str) -> list[tuple[str, int]]:
+    """Returns each key press from ``src`` to ``dst``, in order, with how many packets it took."""
+    counts: dict[int, tuple[str, int]] = {}
+    for event in events:
+        if event.src == src and event.dst == dst:
+            key, count = counts.get(event.timestamp, (event.key, 0))
+            counts[event.timestamp] = (key, count + 1)
+    return list(counts.values())
 
 
 def count_by_key(events: Iterable[EventPacket], src: str, dst: str) -> Counter[str]:
