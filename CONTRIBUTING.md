@@ -10,10 +10,12 @@ This is a personal portfolio, but it is run like a team repo so the process is v
 
 ## Workflow
 
-1. Branch from `main`: `feat/<topic>`, `fix/<topic>`, `docs/<topic>`.
-2. Commit with [Conventional Commits](https://www.conventionalcommits.org/), for example `feat(web): add contact form`. The `commit-msg` hook checks this.
-3. Open a pull request using the template. The `CI passed` check must be green and CODEOWNERS must approve. PRs that change only docs or agent config skip the heavy CI jobs; see [ADR 0016](docs/adr/0016-skip-unaffected-ci-jobs-and-require-one-check.md).
-4. Squash-merge. Release notes are generated from PR titles.
+The repo uses git-flow. The branch types and rules are in [the git-branching skill](.claude/skills/git-branching/SKILL.md).
+
+1. Branch from `develop`: `feature/<topic>`, `bugfix/<topic>`, `update/<topic>`, `test/<topic>` or `doc/<topic>`.
+2. Keep one topic per commit, in [Conventional Commits](https://www.conventionalcommits.org/) form, for example `feat(web): add contact form`. The `commit-msg` hook checks this.
+3. Open a pull request into `develop` using the template. The `CI passed` check must be green and CODEOWNERS must approve. PRs that change only docs or agent config skip the heavy CI jobs; see [ADR 0016](docs/adr/0016-skip-unaffected-ci-jobs-and-require-one-check.md).
+4. Releases go from `develop` to `main` through a `release/*` branch, after the full suite passes ([ADR 0017](docs/adr/0017-run-the-full-suite-once-per-release.md)). Each merge into `main` deploys.
 
 ## Tests
 
