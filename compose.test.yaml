@@ -1,21 +1,41 @@
-# Test settings for the voice stack: known SIP passwords and a SIPp container on the private
-# network. Never used in production.
+# Test settings for the IVR stack: known SIP passwords, Asterisk's notices in a shared log file,
+# and the tests, run in the Asterisk image on the private network. Never used in production.
 #
-#   docker compose -f compose.yaml -f compose.test.yaml up -d --build --wait asterisk
-#   pnpm ivr:test:sip
+#   pnpm ivr:up          start Asterisk and Piper with these settings
+#   pnpm ivr:test        unit tests in the Asterisk test image (no stack needed)
+#   pnpm ivr:test:sip    the SIPp calls from the Asterisk test image
 services:
   asterisk:
     environment:
       SIP_BROWSER_PASSWORD: ${SIP_BROWSER_PASSWORD:-browser-test-password}
       SIP_TESTER_PASSWORD: ${SIP_TESTER_PASSWORD:-tester-test-password}
+      # The entry point adds this file to logger.conf, so the tests can read the IVR's notices.
+      IVR_NOTICE_LOG: /var/log/ivr/notices.log
+    volumes:
+      - ivr-log:/var/log/ivr
 
-  # Runs one SIPp scenario and exits; tests/sip starts it with `docker compose run`.
-  sipp:
-    build: tests/sip/sipp
+  # The deployed Asterisk image plus pytest, uv and SIPp (its `test` stage). Runs the tests and
+  # exits; started with `docker compose run`.
+  ivr-tests:
+    build:
+      context: deploy/ivr/asterisk
+      target: test
+      additional_contexts:
+        ivr-app: apps/ivr
+        repo: .
     profiles: [test]
+    environment:
+      SIP_TESTER_PASSWORD: ${SIP_TESTER_PASSWORD:-tester-test-password}
+      IVR_NOTICE_LOG: /var/log/ivr/notices.log
     networks:
       - private
     volumes:
-      - ./tests/sip/scenarios:/scenarios:ro
+      - .:/repo:ro
+      - ivr-log:/var/log/ivr:ro
     security_opt:
       - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+volumes:
+  ivr-log:
