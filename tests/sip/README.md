@@ -10,7 +10,8 @@ SIPp scenarios driven by pytest (see [ADR 0005](../../docs/adr/0005-python-and-p
 | `sip_harness/rtp_events.py`  | Builds RFC 4733 key presses (Scapy) and counts them in captures     |
 | `sip_harness/audio.py`       | Fingerprints recordings with SciPy's FFT tools and compares them    |
 | `tests/test_dtmf_echo.py`    | Every key, held down, through the bridge to the DTMF echo app       |
-| `tests/test_recordings.py`   | Each test's newest recording against its reference recording       |
+| `sip_harness/references.py`  | `pnpm ivr:references`: makes the newest recordings the references   |
+| `tests/test_recordings.py`   | Each test's newest recording against its reference recording        |
 | `tests/test_ivr.py`          | The calls, marked `sip`; they need the IVR stack                    |
 | `tests/test_*.py`            | Unit tests for the harness                                          |
 
