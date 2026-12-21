@@ -13,7 +13,8 @@ A browser connects to `/sip?token=<call token>` with the `sip` subprotocol (RFC 
 | A well-formed message, one per frame                | SIP 400                                                    |
 | A known header, with a valid value                  | SIP 400                                                    |
 | One call, to the IVR only                           | SIP 403 (other extension), 486 (second call)               |
-| No new INVITE once the call has ended               | SIP 403                                                    |
+| No new request once the call has ended, but its ACK | SIP 403                                                    |
+| Each request once: a WebSocket never retransmits    | SIP 400                                                    |
 | INVITE, ACK, CANCEL, BYE                            | SIP 405 (other methods), 481 (outside the call)            |
 | An INVITE within `BRIDGE_INVITE_WAIT_SECONDS`       | The WebSocket closes                                       |
 | At most 50 frames in 10 s, 5 refused, no binary     | The WebSocket closes                                       |

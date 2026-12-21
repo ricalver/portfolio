@@ -12,6 +12,8 @@ export interface RequestOptions {
   readonly callId?: string;
   /** A To tag, for a request inside a dialog. */
   readonly toTag?: string;
+  /** The CSeq number; 1 by default. */
+  readonly cseq?: number;
   /** An SDP body; Content-Type and Content-Length are set for it. */
   readonly body?: string;
 }
@@ -45,7 +47,7 @@ export function sipResponse(status: string, callId = 'call-1'): string {
  * @returns The message text.
  */
 export function sipRequest(method: string, options: RequestOptions = {}): string {
-  const { user = 'ivr', callId = 'call-1', toTag, body = '' } = options;
+  const { user = 'ivr', callId = 'call-1', toTag, cseq = 1, body = '' } = options;
   return [
     `${method} sip:${user}@bridge.invalid SIP/2.0`,
     'Via: SIP/2.0/WSS abc.invalid;branch=z9hG4bK1',
@@ -53,7 +55,7 @@ export function sipRequest(method: string, options: RequestOptions = {}): string
     `To: <sip:${user}@bridge.invalid>${toTag ? `;tag=${toTag}` : ''}`,
     'From: <sip:browser@bridge.invalid>;tag=caller',
     `Call-ID: ${callId}`,
-    `CSeq: 1 ${method}`,
+    `CSeq: ${cseq} ${method}`,
     ...(body ? ['Content-Type: application/sdp'] : []),
     `Content-Length: ${Buffer.byteLength(body, 'utf8')}`,
     '',

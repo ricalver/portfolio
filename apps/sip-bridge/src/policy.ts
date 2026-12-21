@@ -5,8 +5,12 @@
  * Asterisk sends back passes on unchanged, but the policy watches it to see the call end.
  *
  * A connection goes `idle` → `calling` → `ended`. Once its call ends (a BYE from either side,
- * or a failure answer to the INVITE), it may only finish that call: ACK, BYE, CANCEL and
- * answers to Asterisk. A new INVITE is refused, even with the same Call-ID.
+ * or a failure answer to the INVITE), it may only finish that call: the ACK of a failure
+ * answer, and its answers to Asterisk. Any other request is refused, even with the same Call-ID.
+ *
+ * Nothing is forwarded twice. A WebSocket is a reliable transport, so a browser never
+ * retransmits a request (RFC 3261 sections 17.1.1.2 and 17.1.2.2); a repeated INVITE or BYE
+ * is refused rather than passed on.
  *
  * @packageDocumentation
  */
@@ -46,6 +50,8 @@ export class CallPolicy {
   #state: CallState = 'idle';
   /** The call's Call-ID and its first INVITE's CSeq number, once it starts. */
   #call?: { readonly callId: string; readonly inviteSeq: number };
+  /** The requests already forwarded, by method and CSeq number. */
+  readonly #sent = new Set<string>();
 
   /**
    * @param extension - The only extension the browser may call.
@@ -87,25 +93,30 @@ export class CallPolicy {
     const answer = (status: number, reason: string): Verdict =>
       refuse(parsed.transaction, status, reason);
 
-    if (frame.method === 'INVITE') {
-      if (this.#state === 'ended') return answer(403, 'call ended');
-      if (frame.toTag === undefined) {
-        if (call) {
-          if (frame.callId !== call.callId) return answer(486, 'second call');
-          // A retransmission repeats the first CSeq; anything else is a new call in disguise.
-          if (frame.cseq.seq !== call.inviteSeq) return answer(400, 'new INVITE in the call');
-          return forward;
-        }
-        if (frame.user !== this.#extension) {
-          return answer(403, `extension ${frame.user ?? 'none'}`);
-        }
-        this.#call = { callId: frame.callId, inviteSeq: frame.cseq.seq };
-        this.#state = 'calling';
-        return forward;
+    if (this.#state === 'ended' && frame.method !== 'ACK') return answer(403, 'call ended');
+    if (frame.method === 'INVITE' && frame.toTag === undefined) {
+      if (call) {
+        // No retransmissions over a WebSocket: any INVITE outside the dialog is a new call.
+        return frame.callId === call.callId
+          ? answer(400, 'repeated INVITE')
+          : answer(486, 'second call');
       }
+      if (frame.user !== this.#extension) {
+        return answer(403, `extension ${frame.user ?? 'none'}`);
+      }
+      this.#call = { callId: frame.callId, inviteSeq: frame.cseq.seq };
+      this.#state = 'calling';
+      this.#sent.add(`INVITE ${frame.cseq.seq}`);
+      return forward;
     }
     // ACK, CANCEL, BYE and re-INVITEs must belong to the call this connection started.
     if (!call || frame.callId !== call.callId) return answer(481, 'not this call');
+    // Each request goes once; an ACK shares its INVITE's CSeq, so it isn't counted.
+    const request = `${frame.method} ${frame.cseq.seq}`;
+    if (frame.method !== 'ACK') {
+      if (this.#sent.has(request)) return answer(400, 'repeated request');
+      this.#sent.add(request);
+    }
     if (frame.method === 'BYE') this.#state = 'ended';
     return forward;
   }

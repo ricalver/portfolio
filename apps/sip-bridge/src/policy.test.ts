@@ -17,18 +17,42 @@ describe('CallPolicy', () => {
     for (const text of [
       sipRequest('INVITE'),
       sipRequest('ACK', { toTag: 'a' }),
-      sipRequest('INVITE', { toTag: 'a' }),
-      sipRequest('BYE', { toTag: 'a' }),
+      sipRequest('INVITE', { toTag: 'a', cseq: 2 }),
+      sipRequest('ACK', { toTag: 'a', cseq: 2 }),
+      sipRequest('BYE', { toTag: 'a', cseq: 3 }),
     ]) {
       expect(policy.check(text)).toEqual(forwarded(text));
     }
   });
 
-  it('forwards a retransmitted INVITE and a CANCEL of the call', () => {
+  it('forwards a CANCEL of the call', () => {
     const policy = new CallPolicy('ivr');
     policy.check(sipRequest('INVITE'));
-    expect(status(policy.check(sipRequest('INVITE')))).toBe('forward');
     expect(status(policy.check(sipRequest('CANCEL')))).toBe('forward');
+  });
+
+  describe('forwards nothing twice, since a WebSocket never retransmits (RFC 3261 17.1.1.2)', () => {
+    it('refuses a repeated INVITE', () => {
+      const policy = new CallPolicy('ivr');
+      policy.check(sipRequest('INVITE'));
+      expect(status(policy.check(sipRequest('INVITE')))).toBe('SIP/2.0 400 Bad Request');
+    });
+
+    it.each([
+      ['a re-INVITE', sipRequest('INVITE', { toTag: 'a', cseq: 2 })],
+      ['a CANCEL', sipRequest('CANCEL')],
+    ])('refuses %s sent twice', (_name, text) => {
+      const policy = new CallPolicy('ivr');
+      policy.check(sipRequest('INVITE'));
+      expect(status(policy.check(text))).toBe('forward');
+      expect(status(policy.check(text))).toBe('SIP/2.0 400 Bad Request');
+    });
+
+    it("still forwards the ACK, which shares its INVITE's CSeq", () => {
+      const policy = new CallPolicy('ivr');
+      policy.check(sipRequest('INVITE'));
+      expect(status(policy.check(sipRequest('ACK', { toTag: 'a' })))).toBe('forward');
+    });
   });
 
   it('forwards responses in the call, such as a 200 to a BYE from Asterisk', () => {
@@ -166,8 +190,11 @@ describe('CallPolicy', () => {
       expect(policy.state).toBe('calling');
     });
 
-    it('still forwards a retransmitted BYE', () => {
-      expect(status(afterBye().check(sipRequest('BYE', { toTag: 'a' })))).toBe('forward');
+    it.each([
+      ['a repeated BYE', sipRequest('BYE', { toTag: 'a' })],
+      ['a CANCEL', sipRequest('CANCEL')],
+    ])('refuses %s', (_name, text) => {
+      expect(status(afterBye().check(text))).toBe('SIP/2.0 403 Forbidden');
     });
   });
 

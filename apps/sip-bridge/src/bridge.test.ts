@@ -310,12 +310,13 @@ describe('the bridge', () => {
     const closed = new Promise<string>((resolve) =>
       browser.once('close', (_code, reason) => resolve(reason.toString())),
     );
+    // Keep-alives are neither forwarded nor refused, but they count toward the limit.
     browser.send(sipRequest('INVITE'));
-    for (let count = 0; count < maxFramesPerWindow; count += 1) {
-      browser.send(sipRequest('INVITE'));
-    }
+    for (let count = 0; count < maxFramesPerWindow; count += 1) browser.send('\r\n\r\n');
     expect(await closed).toBe('too many frames');
-    expect(asterisk.received.length).toBeLessThanOrEqual(maxFramesPerWindow);
+    // The INVITE may still have been waiting for Asterisk's socket; nothing else gets there.
+    expect(asterisk.received.every((text) => text === sipRequest('INVITE'))).toBe(true);
+    expect(asterisk.received.length).toBeLessThanOrEqual(1);
   });
 
   it('closes a connection after too many refused frames', async () => {
