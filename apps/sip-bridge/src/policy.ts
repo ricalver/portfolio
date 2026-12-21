@@ -1,23 +1,32 @@
 /**
  * What a browser may send through the bridge: one call to the IVR, and the requests that go
- * with it. Everything Asterisk sends back is passed on unchanged.
+ * with it. Every frame is first read and checked by {@link parseFrame}; the policy only ever
+ * sees a checked `SipFrame`. Everything Asterisk sends back is passed on unchanged.
  *
  * @packageDocumentation
  */
 
-import { inDialog, parseSip, replyTo, header, uriUser } from './sip.ts';
+import { parseFrame, replyTo } from './sip.ts';
+import type { Transaction } from './sip.ts';
 
-/** What to do with one message from the browser. */
+/** What to do with one frame from the browser. */
 export type Verdict =
   | { readonly forward: true }
-  | { readonly forward: false; readonly reply: string | null; readonly reason: string };
+  | {
+      readonly forward: false;
+      /** The bridge's own SIP answer, or null when there is none to send. */
+      readonly reply: string | null;
+      /** Why, for the log. */
+      readonly reason: string;
+    };
 
-/**
- * Requests a browser may send. INVITE starts the call (or renews its media inside it), ACK,
- * CANCEL and BYE belong to it. No REGISTER: the phone only calls out. No INFO: DTMF travels in
- * the audio (RFC 4733).
- */
-export const allowedMethods: ReadonlySet<string> = new Set(['INVITE', 'ACK', 'CANCEL', 'BYE']);
+const phrases: Readonly<Record<number, string>> = {
+  400: 'Bad Request',
+  403: 'Forbidden',
+  405: 'Method Not Allowed',
+  481: 'Call/Transaction Does Not Exist',
+  486: 'Busy Here',
+};
 
 /** One browser connection's policy. It allows a single call, to the IVR extension only. */
 export class CallPolicy {
@@ -31,41 +40,51 @@ export class CallPolicy {
     this.#extension = extension;
   }
 
+  /** Whether this connection has started its call. */
+  get calling(): boolean {
+    return this.#callId !== null;
+  }
+
   /**
-   * Decides whether to forward a message the browser sent.
+   * Decides whether to forward a frame the browser sent.
    *
-   * @param text - The message.
-   * @returns Forward it, or drop it, with the bridge's own SIP answer when it was a request
-   * that expects one (an ACK never does).
+   * @param text - The frame.
+   * @returns Forward it unchanged, or drop it, with the bridge's own SIP answer when the
+   * request can be answered.
    */
   check(text: string): Verdict {
-    const message = parseSip(text);
-    if (!message) return { forward: false, reply: null, reason: 'not SIP' };
-    if (message.kind === 'response') return { forward: true };
-
-    const refuse = (status: number, phrase: string, reason: string): Verdict => ({
-      forward: false,
-      reply: message.method === 'ACK' ? null : replyTo(message, status, phrase),
-      reason,
-    });
-    if (!allowedMethods.has(message.method)) {
-      return refuse(405, 'Method Not Allowed', `method ${message.method}`);
+    const parsed = parseFrame(text);
+    if (!parsed.ok) return refuse(parsed.transaction, parsed.status, parsed.reason);
+    const { frame } = parsed;
+    if (frame.kind === 'response') {
+      // Only answers to Asterisk's requests in this call, such as a 200 to its BYE.
+      return frame.callId === this.#callId
+        ? { forward: true }
+        : refuse(null, 481, 'response outside the call');
     }
-    const callId = header(message, 'call-id') ?? '';
-    if (message.method === 'INVITE' && !inDialog(message)) {
-      if (this.#callId !== null && callId !== this.#callId) {
-        return refuse(486, 'Busy Here', 'second call');
+
+    const answer = (status: number, reason: string): Verdict =>
+      refuse(parsed.transaction, status, reason);
+
+    if (frame.method === 'INVITE' && frame.toTag === null) {
+      if (this.#callId !== null && frame.callId !== this.#callId) {
+        return answer(486, 'second call');
       }
-      if (uriUser(message.uri) !== this.#extension) {
-        return refuse(403, 'Forbidden', `extension ${uriUser(message.uri) ?? 'none'}`);
+      if (frame.user !== this.#extension) {
+        return answer(403, `extension ${frame.user ?? 'none'}`);
       }
-      this.#callId = callId;
+      this.#callId = frame.callId;
       return { forward: true };
     }
     // ACK, CANCEL, BYE and re-INVITEs must belong to the call this connection started.
-    if (this.#callId === null || callId !== this.#callId) {
-      return refuse(481, 'Call/Transaction Does Not Exist', 'not this call');
+    if (this.#callId === null || frame.callId !== this.#callId) {
+      return answer(481, 'not this call');
     }
     return { forward: true };
   }
+}
+
+function refuse(transaction: Transaction | null, status: number, reason: string): Verdict {
+  const reply = transaction ? replyTo(transaction, status, phrases[status] ?? 'Error') : null;
+  return { forward: false, reply, reason };
 }

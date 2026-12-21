@@ -12,6 +12,29 @@ export interface RequestOptions {
   readonly callId?: string;
   /** A To tag, for a request inside a dialog. */
   readonly toTag?: string;
+  /** A body, such as SDP; Content-Length is set to its size. */
+  readonly body?: string;
+}
+
+/**
+ * Builds a SIP response from the browser, such as its 200 to Asterisk's BYE.
+ *
+ * @param status - The status line after `SIP/2.0`, such as `200 OK`.
+ * @param callId - The Call-ID.
+ * @returns The message text.
+ */
+export function sipResponse(status: string, callId = 'call-1'): string {
+  return [
+    `SIP/2.0 ${status}`,
+    'Via: SIP/2.0/WS asterisk.invalid;branch=z9hG4bK2',
+    'To: <sip:browser@bridge.invalid>;tag=caller',
+    'From: <sip:ivr@bridge.invalid>;tag=ast',
+    `Call-ID: ${callId}`,
+    'CSeq: 2 BYE',
+    'Content-Length: 0',
+    '',
+    '',
+  ].join('\r\n');
 }
 
 /**
@@ -22,7 +45,7 @@ export interface RequestOptions {
  * @returns The message text.
  */
 export function sipRequest(method: string, options: RequestOptions = {}): string {
-  const { user = 'ivr', callId = 'call-1', toTag } = options;
+  const { user = 'ivr', callId = 'call-1', toTag, body = '' } = options;
   return [
     `${method} sip:${user}@bridge.invalid SIP/2.0`,
     'Via: SIP/2.0/WSS abc.invalid;branch=z9hG4bK1',
@@ -31,8 +54,8 @@ export function sipRequest(method: string, options: RequestOptions = {}): string
     'From: <sip:browser@bridge.invalid>;tag=caller',
     `Call-ID: ${callId}`,
     `CSeq: 1 ${method}`,
-    'Content-Length: 0',
+    `Content-Length: ${Buffer.byteLength(body, 'utf8')}`,
     '',
-    '',
+    body,
   ].join('\r\n');
 }

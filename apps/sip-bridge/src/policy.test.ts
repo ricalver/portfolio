@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CallPolicy } from './policy.ts';
 import type { Verdict } from './policy.ts';
-import { sipRequest } from './test-messages.ts';
+import { sipRequest, sipResponse } from './test-messages.ts';
 
 function status(verdict: Verdict): string | null {
   return verdict.forward ? null : (verdict.reply?.split('\r\n')[0] ?? null);
@@ -23,8 +23,34 @@ describe('CallPolicy', () => {
     expect(policy.check(sipRequest('CANCEL'))).toEqual({ forward: true });
   });
 
-  it('forwards responses, such as a 200 to a BYE from Asterisk', () => {
-    expect(new CallPolicy('ivr').check('SIP/2.0 200 OK\r\n\r\n')).toEqual({ forward: true });
+  it('forwards responses in the call, such as a 200 to a BYE from Asterisk', () => {
+    const policy = new CallPolicy('ivr');
+    policy.check(sipRequest('INVITE'));
+    expect(policy.check(sipResponse('200 OK'))).toEqual({ forward: true });
+  });
+
+  it('drops a response outside the call', () => {
+    const policy = new CallPolicy('ivr');
+    expect(policy.check(sipResponse('200 OK'))).toEqual({
+      forward: false,
+      reply: null,
+      reason: 'response outside the call',
+    });
+  });
+
+  it('answers a malformed request with 400 and never throws', () => {
+    const policy = new CallPolicy('ivr');
+    let verdict: Verdict = { forward: true };
+    expect(() => {
+      verdict = policy.check(sipRequest('INVITE', { user: '%E0%A4%A' }));
+    }).not.toThrow();
+    expect(status(verdict)).toBe('SIP/2.0 400 Bad Request');
+    expect(policy.calling).toBe(false);
+  });
+
+  it('refuses a frame that hides a second message, without forwarding either', () => {
+    const two = sipRequest('INVITE') + sipRequest('OPTIONS', { callId: 'smuggled' });
+    expect(status(new CallPolicy('ivr').check(two))).toBe('SIP/2.0 400 Bad Request');
   });
 
   it('refuses a call to any other extension with 403', () => {
@@ -67,11 +93,19 @@ describe('CallPolicy', () => {
     });
   });
 
-  it('drops anything that is not SIP', () => {
+  it('drops anything that is not SIP, with nothing to answer', () => {
     expect(new CallPolicy('ivr').check('{"hello":1}')).toEqual({
       forward: false,
       reply: null,
-      reason: 'not SIP',
+      reason: 'no end of headers',
     });
+  });
+
+  it('starts the call only once an INVITE to the IVR is forwarded', () => {
+    const policy = new CallPolicy('ivr');
+    policy.check(sipRequest('INVITE', { user: '911' }));
+    expect(policy.calling).toBe(false);
+    policy.check(sipRequest('INVITE'));
+    expect(policy.calling).toBe(true);
   });
 });
