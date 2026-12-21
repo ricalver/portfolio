@@ -26,6 +26,11 @@ sed -e "s|@SIP_BROWSER_PASSWORD@|${SIP_BROWSER_PASSWORD}|" \
     /etc/asterisk/pjsip.conf.template > /etc/asterisk/pjsip.conf
 unset SIP_BROWSER_PASSWORD SIP_TESTER_PASSWORD
 
+# Tests set IVR_NOTICE_LOG to read the IVR's notices from a shared volume (compose.test.yaml).
+if [ -n "${IVR_NOTICE_LOG:-}" ]; then
+  printf '%s => notice\n' "${IVR_NOTICE_LOG}" >> /etc/asterisk/logger.conf
+fi
+
 /usr/share/asterisk/agi-bin/tts.py --warm &
 
 exec asterisk -f -n -vvv
