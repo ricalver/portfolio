@@ -42,7 +42,8 @@ ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
 
 # The deployed image plus the test tools. Needs the repo as the named context `repo`.
 FROM runtime AS test
-USER root
+# Back to root to install the test tools; the last USER below drops it again.
+USER 0
 # hadolint ignore=DL3008
 RUN apt-get update \
  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
