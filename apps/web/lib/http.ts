@@ -1,8 +1,11 @@
 /**
- * Request checks shared by the site's JSON endpoints (`/api/contact`, `/api/broken-link`).
+ * Request checks shared by the site's JSON endpoints (`/api/contact`, `/api/broken-link`,
+ * `/api/test-runs`, `/api/voice/token`).
  *
  * @packageDocumentation
  */
+
+import { isIP } from 'node:net';
 
 /** Every endpoint answer is about one request and must never be cached. */
 const noStore = { 'Cache-Control': 'no-store' };
@@ -113,4 +116,17 @@ export function parseJsonObject(
  */
 export function reply(status: number, body: unknown): Response {
   return Response.json(body, { status, headers: noStore });
+}
+
+/**
+ * Who is asking, for per-visitor limits. Cloudflare sets `CF-Connecting-IP` on every request it
+ * passes on, replacing whatever the visitor sent, and the origin only admits Cloudflare. Without
+ * it, as on a local server, everyone counts as one visitor.
+ *
+ * @param request - The incoming request.
+ * @returns The visitor's IP address, or `unknown`.
+ */
+export function visitorOf(request: Request): string {
+  const address = request.headers.get('cf-connecting-ip') ?? '';
+  return isIP(address) ? address : 'unknown';
 }
