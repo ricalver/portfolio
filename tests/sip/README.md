@@ -2,15 +2,20 @@
 
 SIPp scenarios driven by pytest (see [ADR 0005](../../docs/adr/0005-python-and-pytest-for-sip-tests.md)). Each scenario calls the sample IVR ([apps/ivr](../../apps/ivr/)) on the compose stack, and the test reads Asterisk's log to see which branch ran. SIPp speaks no WebSocket, so the calls through the SIP bridge ([apps/sip-bridge](../../apps/sip-bridge/)) send their SIP with the `websockets` library instead.
 
-| File                           | Holds                                                              |
-| ------------------------------ | ------------------------------------------------------------------ |
-| `scenarios/*.xml`              | One SIPp call each: every IVR branch, no input, and a bad password |
-| `sip_harness/ivr_stack.py`     | Runs SIPp and reads the IVR's notice log                           |
-| `sip_harness/sip_helpers.py`   | Builds a SIPp command line                                         |
-| `sip_harness/bridge_client.py` | Signs call tokens and sends SIP through the bridge's WebSocket     |
-| `tests/test_ivr.py`            | The calls, marked `sip`; they need the IVR stack                   |
-| `tests/test_bridge.py`         | Calls through the bridge, and what it refuses, marked `sip`        |
-| `tests/test_*.py`              | Unit tests for the harness                                         |
+| File                           | Holds                                                               |
+| ------------------------------ | ------------------------------------------------------------------- |
+| `scenarios/*.xml`              | One SIPp call each: every IVR branch, no input, and a bad password  |
+| `sip_harness/ivr_stack.py`     | Runs SIPp and reads the IVR's notice log                            |
+| `sip_harness/sip_helpers.py`   | Builds a SIPp command line                                          |
+| `sip_harness/bridge_client.py` | Signs call tokens and sends SIP through the bridge's WebSocket      |
+| `sip_harness/rtp_events.py`    | Builds RFC 4733 key presses (Scapy) and counts them in captures     |
+| `sip_harness/audio.py`         | Fingerprints recordings with SciPy's FFT tools and compares them    |
+| `sip_harness/references.py`    | `pnpm ivr:references`: makes the newest recordings the references   |
+| `tests/test_ivr.py`            | The calls, marked `sip`; they need the IVR stack                    |
+| `tests/test_bridge.py`         | Calls through the SIP bridge, and what it refuses, marked `sip`     |
+| `tests/test_dtmf_echo.py`      | Every key, held down, through the bridge to the DTMF echo app       |
+| `tests/test_recordings.py`     | Each test's newest recording against its reference recording        |
+| `tests/test_*.py`              | Unit tests for the harness                                          |
 
 ## Running the tests
 
@@ -18,12 +23,55 @@ Every test runs in the deployed Asterisk image itself: `ivr-tests` in `compose.t
 
 ```sh
 pnpm ivr:test       # unit tests (apps/ivr and tests/sip), no stack needed
-pnpm ivr:up         # start the bridge, Asterisk and Piper with the test settings
-pnpm ivr:test:sip   # the SIP calls, about two and a half minutes
+pnpm ivr:up         # start the SIP bridge, Asterisk, the DTMF echo app, Piper and tcpdump
+pnpm ivr:test:sip   # the SIP calls and the recording checks, about four minutes
 pnpm ivr:down
 ```
 
 The test container sits on the private network next to the running Asterisk. It runs SIPp directly and reads the IVR's notices from a log file Asterisk writes to a shared volume (`IVR_NOTICE_LOG`). To run anything else in it, such as one test, use `docker compose -f compose.yaml -f compose.test.yaml run --rm ivr-tests uv run pytest -k keypad -m sip`.
+
+## DTMF through the bridge
+
+`test_dtmf_echo.py` places one call, and its tests check what it left behind. The test presses 4, which joins the call to the DTMF echo app, then holds down 1 to 9, `*`, `#` and `A` to `D` for 2 seconds each, and 0 last. The IVR stays in the call the whole time: it records it, and it keeps the 0 to hang up the app's leg and go back to the menu. SIPp places the call, and the test sends G.711 audio and the RFC 4733 events from its own UDP socket, as a phone would, because SIPp can't send A to D or a long press, and its capture playback needs root. The `ivr-capture` service runs tcpdump inside the Asterisk container's network, keeping only telephone-event packets (payload type 101), so it sees both sides of the bridge.
+
+The tests check, from the capture alone:
+
+- every key but 0 leaves the bridge once, in order, held as long as it came in;
+- each press goes out in between 5% and 100% as many packets as came in. Asterisk relays each key as a new event, so a press that came in as 43 packets goes out as 5. `-rP` prints the counts;
+- no other event code crosses the bridge, and 0 never reaches the app;
+- the app says every key, and the caller is back at the menu after 0;
+- the recording runs through the bridge: as long as the call, minus the time keys were held (Asterisk sends no audio then), with no silence over 6 seconds.
+
+```sh
+docker compose -f compose.yaml -f compose.test.yaml run --rm ivr-tests uv run pytest -m sip tests/sip/tests/test_dtmf_echo.py -rP
+docker compose -f compose.yaml -f compose.test.yaml cp ivr-capture:/captures/dtmf.pcap .
+```
+
+Open `dtmf.pcap` in Wireshark (Telephony, RTP, RTP Streams) to see the packets yourself.
+
+## Reference recordings (FFT)
+
+Each test has a verified reference recording, `<test>--reference.wav`, committed in `tests/sip/recordings/`. Rotation never deletes it. `test_recordings.py` runs after the calls and compares each test's newest recording with its reference: length within 3 seconds, loudness within 6 dB, and the spectrum, an average of FFTs from SciPy (`scipy.signal.welch`) over 300 to 3400 Hz, with a correlation between 0.7 and 1.0. A recording with no audio fails. A missing prompt, the beep that plays when Piper fails, or silence fails it, while Piper's small changes between calls don't.
+
+To make new references after a deliberate change, run the calls, listen to the newest recordings, then promote them:
+
+```sh
+pnpm ivr:test:sip
+pnpm ivr:references   # copies each test's newest recording to <test>--reference.wav
+```
+
+## Environment variables
+
+The helpers in `sip_harness` read these; `compose.test.yaml` sets them in `ivr-tests`.
+
+| Variable               | Default                       | What it is                                               |
+| ---------------------- | ----------------------------- | -------------------------------------------------------- |
+| `SIP_TESTER_PASSWORD`  | `tester-test-password`        | The `tester` endpoint's password (see below)             |
+| `IVR_NOTICE_LOG`       | `/var/log/ivr/notices.log`    | The IVR's notices                                        |
+| `DTMF_ECHO_NOTICE_LOG` | `/var/log/ivr/dtmf-echo.log`  | The DTMF echo app's notices                              |
+| `IVR_CAPTURE`          | `/captures/dtmf.pcap`         | tcpdump's capture of telephone events (`ivr-capture`)    |
+| `IVR_RECORDINGS`       | unset (recordings off)        | Folder of call recordings                                |
+| `IVR_RECORDINGS_KEEP`  | `3`                           | Recordings kept per test, besides its reference          |
 
 ## Editor setup
 
@@ -37,7 +85,7 @@ Point your editor at that interpreter (`.venv\Scripts\python.exe` on Windows, `.
 
 ## Call recordings
 
-Every test call is recorded, one file per call, in `tests/sip/recordings/` in your checkout. The folder is git-ignored. Each file is named after the test, such as `test_an_invalid_digit_returns_to_the_menu--1a2b3c4d.wav`, and after each call only the newest 3 recordings of that test are kept. To keep a different number:
+Every test call is recorded, one file per call, in `tests/sip/recordings/` in your checkout. The folder is git-ignored, except each test's `--reference.wav` (see above). Each file is named after the test, such as `test_an_invalid_digit_returns_to_the_menu--1a2b3c4d.wav`, and after each call only the newest 3 recordings of that test are kept. To keep a different number:
 
 ```sh
 IVR_RECORDINGS_KEEP=10 pnpm ivr:test:sip
@@ -47,7 +95,7 @@ IVR_RECORDINGS_KEEP=10 pnpm ivr:test:sip
 $env:IVR_RECORDINGS_KEEP = "10"; pnpm ivr:test:sip
 ```
 
-A call that is refused before it's answered, such as the bad password test, has no recording. CI uploads the run's recordings as the `ivr-call-recordings` artifact for 7 days. On Linux, Asterisk's user in the container can't write to a folder you own, so run `chmod 0777 tests/sip/recordings` once (Docker Desktop on Windows and macOS doesn't need it). The recordings are for people only: agents never listen to or parse them, and check calls through the IVR log instead.
+A call that is refused before it's answered, such as the bad password test, has no recording. CI uploads the run's recordings as the `ivr-call-recordings` artifact for 7 days. On Linux, Asterisk's user in the container can't write to a folder you own, so run `chmod 0777 tests/sip/recordings` once (Docker Desktop on Windows and macOS doesn't need it). The recordings are for people: agents never listen to or parse them themselves, and check calls through the IVR log and the tests, including the FFT comparison below, which reports only pass or fail and the numbers.
 
 ## Test password (`SIP_TESTER_PASSWORD`)
 

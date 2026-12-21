@@ -61,7 +61,7 @@ The `context-mode` plugin is enabled (ADR 0023). When a hook names a `ctx_*` cal
 
 ### Other rules
 
-- Never listen to, read or parse the test-call recordings in `tests/sip/recordings/`, even if asked to check a call: they are for the owner. Check calls through the IVR log and the tests.
+- Never listen to, read or parse the test-call recordings in `tests/sip/recordings/`, even if asked to check a call: they are for the owner. Check calls through the IVR log and the tests (the FFT comparison in `test_recordings.py` may read them, and reports only pass or fail).
 - Don't read these unless the task needs them: `pnpm-lock.yaml`, `uv.lock`, `*.png` (including `tests/e2e/__screenshots__/`), `playwright-report/`, `test-results/`, `coverage/`, `logs/`, `.next/`, `docs/api/`.
 - UI work: load the `ui-essentials` skill. The full guidelines (`docs/vendor/`, `web-design-guidelines` skill) are for `/design-review` only.
 - To look at a running page, load the `playwright-cli` skill instead of asking for screenshots.

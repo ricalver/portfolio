@@ -52,7 +52,7 @@ services:
 
   # The sample IVR (ADR 0026). Private network only: no ports on the host.
   asterisk:
-    build:
+    build: &asterisk-build
       context: deploy/ivr/asterisk
       additional_contexts:
         ivr-app: apps/ivr
@@ -60,6 +60,28 @@ services:
       # Only the private network may send SIP: the entry point reads it from the container's
       # interface for the pjsip.conf ACL. An unset tester password is random.
       SIP_TESTER_PASSWORD: ${SIP_TESTER_PASSWORD:-}
+      # Shared with dtmf-echo below; unset, option 4 can't connect and says so.
+      SIP_BRIDGE_PASSWORD: ${SIP_BRIDGE_PASSWORD:-}
+      DTMF_ECHO_HOST: dtmf-echo
+      PIPER_URL: http://piper:5000
+    networks:
+      - private
+    depends_on:
+      piper:
+        condition: service_healthy
+      dtmf-echo:
+        condition: service_healthy
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+  # The DTMF echo app that the IVR's option 4 joins callers to (apps/ivr/dtmf-echo.conf). The
+  # same image as asterisk; only the IVR, with the bridge password, can call it.
+  dtmf-echo:
+    build: *asterisk-build
+    environment:
+      SIP_BRIDGE_PASSWORD: ${SIP_BRIDGE_PASSWORD:-}
       PIPER_URL: http://piper:5000
     networks:
       - private
