@@ -18,15 +18,18 @@ The IVR app is in `apps/ivr/`; the containers and service configs are in `deploy
 
 Tests depend on this exact behavior. Changing it means changing the SIP and Playwright tests in the same PR.
 
-| Input       | Result                                            |
-| ----------- | ------------------------------------------------- |
-| 1           | Plays the sample prompt, returns to menu          |
-| 2           | Reads back up to 8 digits ended by # (DTMF check) |
-| 3           | Echo test until #, then the menu                  |
-| other digit | "Not a valid option", re-prompts                  |
-| no input    | Says goodbye and hangs up after 8 seconds         |
+| Input       | Result                                                                                 |
+| ----------- | -------------------------------------------------------------------------------------- |
+| 1           | Plays the sample prompt, returns to the menu (`from=sample`)                           |
+| 2           | Reads back up to 8 digits ended by # (DTMF check), returns to the menu (`from=keypad`) |
+| 3           | Echo test until #, returns to the menu (`from=echo`)                                   |
+| other digit | "Not a valid option", returns to the menu (`from=invalid`)                             |
+| no input    | After 8 seconds: "We did not hear a choice" and the menu again (`from=noinput`)        |
+| 3rd silence | `MAX_NO_INPUT` silences in a row: says goodbye and hangs up                            |
 
-Calls end after 3 minutes whatever happens (`TIMEOUT(absolute)`).
+Each time the menu plays it logs `event=menu from=<step>`: `start` on the first time, then the step that led back to it, so tests can check every return. A choice resets the silence count. Calls end after 3 minutes whatever happens (`TIMEOUT(absolute)`).
+
+When `IVR_RECORDINGS` is set (`compose.test.yaml` only), calls with a valid `X-Test-Id` are recorded there with MixMonitor, named after the id. An id with anything but letters, digits, `_` and `-` is dropped, so it can't pick the file path. Production never sets it.
 
 ## Rules
 

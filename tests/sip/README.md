@@ -33,6 +33,20 @@ uv sync             # creates .venv at the repo root and installs both packages,
 
 Point your editor at that interpreter (`.venv\Scripts\python.exe` on Windows, `.venv/bin/python` elsewhere). Imports are absolute: `from sip_harness.ivr_stack import sipp_run`, `from ivr_agi import tts`. The unit tests also run there with `uv run pytest`. The calls need the test container, since only it can reach Asterisk.
 
+## Call recordings
+
+Every test call is recorded, one file per call, in `tests/sip/recordings/` in your checkout. The folder is git-ignored. Each file is named after the test, such as `test_an_invalid_digit_returns_to_the_menu--1a2b3c4d.wav`, and after each call only the newest 3 recordings of that test are kept. To keep a different number:
+
+```sh
+IVR_RECORDINGS_KEEP=10 pnpm ivr:test:sip
+```
+
+```powershell
+$env:IVR_RECORDINGS_KEEP = "10"; pnpm ivr:test:sip
+```
+
+A call that is refused before it's answered, such as the bad password test, has no recording. CI uploads the run's recordings as the `ivr-call-recordings` artifact for 7 days. On Linux, Asterisk's user in the container can't write to a folder you own, so run `chmod 0777 tests/sip/recordings` once (Docker Desktop on Windows and macOS doesn't need it). The recordings are for people only: agents never listen to or parse them, and check calls through the IVR log instead.
+
 ## Test password (`SIP_TESTER_PASSWORD`)
 
 SIPp signs in as the `tester` endpoint. Asterisk reads that endpoint's password from `SIP_TESTER_PASSWORD` when it starts, and the test container passes the same variable to the helpers, so one value covers both. It defaults to `tester-test-password` in `compose.test.yaml` and in the helpers, so local runs and CI never need to set it. To use another password, set it before starting the stack and keep it set for the tests:

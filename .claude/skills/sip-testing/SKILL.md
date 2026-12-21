@@ -36,7 +36,9 @@ pnpm ivr:test:sip             # only the calls, in the Asterisk test image
 
 - Build the command with `sip_harness.ivr_stack.sipp_run(...)`, which gives each run its own port and Call-ID; assert on SIPp's exit code (0 means all calls succeeded) and on `ivr_events(test_id)`.
 - Parametrize over IVR branches rather than copying tests.
-- Mark anything that needs the running stack with `@pytest.mark.sip`.
+- Mark anything that needs the running stack with `@pytest.mark.sip`, and place calls through the `call` fixture in `test_ivr.py`: it names the call, and so its recording, after the test, and rotates that test's recordings.
+- Never listen to, read or parse `tests/sip/recordings/`. Check a call through `ivr_events(test_id)`.
+- To check a return to the menu, assert on `menus(events)`: the `from=` of each menu notice, in order.
 - Give every module and helper a Google-style docstring (Ruff `D` rules); pdoc builds the docs from them. Test functions are exempt, since the name says what they check.
 - Never hard-code an IP. Reach Asterisk by its compose service name (`sip_harness.ivr_stack.ASTERISK`) and let SIPp find its own address.
 - The repo is mounted read-only in the test container. Write scratch files to `/tmp` or pytest's `tmp_path`, and call `wait_until_idle()` before each call so calls never overlap.
