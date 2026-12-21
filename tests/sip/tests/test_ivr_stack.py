@@ -10,9 +10,12 @@ from sip_harness.ivr_stack import (
     SCENARIOS,
     calls_in_progress,
     new_test_id,
+    newest_recordings,
     parse_ivr_events,
+    promote_references,
     read_log,
     recording_prefix,
+    reference_path,
     rotate_recordings,
     sipp_run,
 )
@@ -90,17 +93,34 @@ def test_rotate_recordings_keeps_the_newest_per_test(tmp_path: Path) -> None:
     assert left == ["test_a--2.wav", "test_a--3.wav", "test_a--4.wav", "test_b--1.wav"]
 
 
-def test_rotate_recordings_counts_a_call_with_an_echo_app_recording_once(tmp_path: Path) -> None:
-    names = ["test_a--1.wav", "test_a--1.dtmf-echo.wav", "test_a--2.wav", "test_a--2.dtmf-echo.wav"]
-    for age, name in enumerate(names):
-        path = tmp_path / name
+def test_rotate_recordings_never_deletes_the_reference(tmp_path: Path) -> None:
+    for age, name in enumerate(["test_a--reference", "test_a--1", "test_a--2"]):
+        path = tmp_path / f"{name}.wav"
         path.write_bytes(b"RIFF")
         os.utime(path, (1000 + age, 1000 + age))
 
     removed = rotate_recordings("test_a", keep=1, folder=tmp_path)
 
-    assert sorted(path.name for path in removed) == ["test_a--1.dtmf-echo.wav", "test_a--1.wav"]
-    assert sorted(path.name for path in tmp_path.iterdir()) == names[3:1:-1]
+    assert [path.name for path in removed] == ["test_a--1.wav"]
+    assert sorted(path.name for path in tmp_path.iterdir()) == [
+        "test_a--2.wav",
+        "test_a--reference.wav",
+    ]
+    assert newest_recordings("test_a", tmp_path) == [tmp_path / "test_a--2.wav"]
+    assert reference_path("test_a", tmp_path) == tmp_path / "test_a--reference.wav"
+
+
+def test_promote_references_copies_each_tests_newest_recording(tmp_path: Path) -> None:
+    for age, name in enumerate(["test_a--1", "test_a--2", "test_b--1", "test_b--reference"]):
+        path = tmp_path / f"{name}.wav"
+        path.write_bytes(name.encode())
+        os.utime(path, (1000 + age, 1000 + age))
+
+    made = promote_references(tmp_path)
+
+    assert sorted(path.name for path in made) == ["test_a--reference.wav", "test_b--reference.wav"]
+    assert (tmp_path / "test_a--reference.wav").read_bytes() == b"test_a--2"
+    assert (tmp_path / "test_b--reference.wav").read_bytes() == b"test_b--1"
 
 
 def test_rotate_recordings_does_nothing_when_recording_is_off(tmp_path: Path) -> None:

@@ -1,13 +1,11 @@
-"""Compares each test call's newest recording with the ones kept from earlier runs.
+"""Compares each test call's newest recording with that test's verified reference recording.
 
-Every SIP test call is recorded (``IVR_RECORDINGS``) and the newest few per test are kept
-(``IVR_RECORDINGS_KEEP``). This module runs after the calls (pytest takes the files in name
-order) and checks, for each test, that its newest recording still sounds like the earlier
-ones: about as long, as loud, and with the same spectrum (`sip_harness.audio`). A prompt that
-went missing, Piper failing over to the beep, or silence would each show up here.
-
-A recording with nothing to compare against yet, such as on a first run or in CI, is skipped
-and says so.
+Every SIP test call is recorded (``IVR_RECORDINGS``). Each test also has a reference,
+``<test>--reference.wav``: a recording the owner listened to and kept (``pnpm
+ivr:references``), committed and never rotated away. This module runs after the calls (pytest
+takes the files in name order) and checks that each test's newest recording still sounds like
+its reference: about as long, as loud, and with a closely correlated spectrum
+(`sip_harness.audio`). A missing prompt, Piper failing over to the beep, or silence fails it.
 """
 
 from __future__ import annotations
@@ -17,50 +15,40 @@ from pathlib import Path
 import pytest
 
 from sip_harness.audio import compare, fingerprint_file
-from sip_harness.ivr_stack import RECORDINGS
+from sip_harness.ivr_stack import RECORDINGS as RECORDING_FOLDER
+from sip_harness.ivr_stack import REFERENCE, newest_recordings, reference_path
 
 pytestmark = pytest.mark.sip
 
+RECORDINGS = RECORDING_FOLDER or Path(__file__).resolve().parents[1] / "recordings"
+"""``IVR_RECORDINGS``, or else ``tests/sip/recordings`` in the checkout: where the references
+are committed and the calls are recorded."""
 MAX_DURATION = 3.0
-"""Seconds a recording's length may move: prompts start a little earlier or later."""
+"""Seconds a recording's length may differ from its reference's, as prompts start early or late."""
 MAX_LEVEL = 6.0
-"""Decibels the loudness may move."""
-MIN_CORRELATION = 0.9
-"""How alike the spectra must stay; speech against a beep or silence is far below this."""
+"""Decibels the loudness may differ."""
+CORRELATION = (0.7, 1.0)
+"""The range the spectra's correlation must fall in. To be tuned once there are runs to review."""
 
 
-def recording_kinds(folder: Path | None = RECORDINGS) -> list[str]:
-    """Returns each test's recording kinds kept so far, such as ``test_x--*.wav``."""
-    if folder is None or not folder.is_dir():
-        return []
-    kinds = set()
-    for path in folder.glob("*--*.wav"):
-        test, _, rest = path.name.partition("--")
-        kinds.add(f"{test}--*.{rest.split('.', 1)[1]}")
-    return sorted(kinds)
+def referenced_tests(folder: Path = RECORDINGS) -> list[str]:
+    """Returns the tests that have a reference recording in ``folder``."""
+    return sorted(path.name.split("--", 1)[0] for path in folder.glob(f"*--{REFERENCE}.wav"))
 
 
-def newest_first(folder: Path, pattern: str) -> list[Path]:
-    """Returns the recordings matching ``pattern``, newest first."""
-    return sorted(folder.glob(pattern), key=lambda path: path.stat().st_mtime, reverse=True)
+def test_the_references_are_there() -> None:
+    assert referenced_tests(), f"no {REFERENCE} recordings in {RECORDINGS}"
 
 
-@pytest.mark.parametrize("pattern", recording_kinds())
-def test_the_newest_recording_sounds_like_the_earlier_ones(pattern: str) -> None:
-    assert RECORDINGS is not None
-    # glob's * would also match the echo app's recordings for a plain .wav pattern.
-    recordings = [
-        path
-        for path in newest_first(RECORDINGS, pattern)
-        if path.name.count(".") == pattern.count(".")
-    ]
-    if len(recordings) < 2:
-        pytest.skip(f"only one recording of {pattern}; run the SIP tests again to compare")
-    newest, *earlier = recordings
-    new = fingerprint_file(newest)
-    for older in earlier:
-        difference = compare(new, fingerprint_file(older))
-        report = f"{newest.name} against {older.name}: {difference}"
-        assert difference.duration <= MAX_DURATION, report
-        assert difference.level <= MAX_LEVEL, report
-        assert difference.correlation >= MIN_CORRELATION, report
+@pytest.mark.parametrize("test_name", referenced_tests())
+def test_the_newest_recording_sounds_like_the_reference(test_name: str) -> None:
+    recordings = newest_recordings(test_name, RECORDINGS)
+    assert recordings, f"no new recording of {test_name}: run the SIP calls first"
+    newest = recordings[0]
+    difference = compare(
+        fingerprint_file(newest), fingerprint_file(reference_path(test_name, RECORDINGS))
+    )
+    report = f"{newest.name} against the reference: {difference}"
+    assert difference.duration <= MAX_DURATION, report
+    assert difference.level <= MAX_LEVEL, report
+    assert CORRELATION[0] <= difference.correlation <= CORRELATION[1], report

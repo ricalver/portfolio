@@ -27,6 +27,8 @@ SEGMENT = 512
 """Samples per FFT in Welch's average: 64 ms at 8 kHz, about 16 Hz per bin."""
 FLOOR = 1e-12
 """Added before taking logs, so silence gives a very low level rather than minus infinity."""
+MIN_LEVEL = -60.0
+"""Quieter than this, in dBFS, a recording has no audio to compare."""
 
 
 @dataclass(frozen=True)
@@ -39,6 +41,10 @@ class Fingerprint:
     """Loudness: RMS in decibels relative to full scale."""
     spectrum: NDArray[np.float64]
     """Power at each frequency of `BAND`, in decibels."""
+
+
+class NoAudioError(ValueError):
+    """A recording has no audio to compare: silence, or one flat tone across the band."""
 
 
 @dataclass(frozen=True)
@@ -83,12 +89,39 @@ def fingerprint_file(path: Path) -> Fingerprint:
     return fingerprint(*read_samples(path))
 
 
+def longest_silence(
+    rate: int, samples: NDArray[np.float64], frame: float = 0.02, threshold: float = -50.0
+) -> float:
+    """Returns the longest run of dead air in ``samples``, in seconds.
+
+    The audio is cut into ``frame``-second frames, and a frame quieter than ``threshold``
+    dBFS (RMS) counts as silent.
+    """
+    size = max(1, round(frame * rate))
+    count = samples.size // size
+    if count == 0:
+        return samples.size / rate
+    frames = samples[: count * size].reshape(count, size)
+    levels = 20 * np.log10(np.sqrt(np.mean(frames**2, axis=1)) + FLOOR)
+    longest = run = 0
+    for silent in levels < threshold:
+        run = run + 1 if silent else 0
+        longest = max(longest, run)
+    return longest * size / rate
+
+
 def compare(a: Fingerprint, b: Fingerprint) -> Difference:
-    """Returns how far ``a`` and ``b`` are apart; both must come from the same sample rate."""
+    """Returns how far ``a`` and ``b`` are apart; both must come from the same sample rate.
+
+    Raises `NoAudioError` if either has no audio: then there's nothing to compare, and a test
+    built on it is broken rather than passing.
+    """
     if a.spectrum.shape != b.spectrum.shape:
         raise ValueError("the recordings have different sample rates")
-    flat = np.std(a.spectrum) == 0 or np.std(b.spectrum) == 0
-    correlation = 0.0 if flat else float(np.corrcoef(a.spectrum, b.spectrum)[0, 1])
+    for name, side in (("first", a), ("second", b)):
+        if side.level < MIN_LEVEL or np.std(side.spectrum) == 0:
+            raise NoAudioError(f"the {name} recording has no audio (level {side.level:.1f} dBFS)")
+    correlation = float(np.corrcoef(a.spectrum, b.spectrum)[0, 1])
     return Difference(
         duration=abs(a.duration - b.duration),
         level=abs(a.level - b.level),

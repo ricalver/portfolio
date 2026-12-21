@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
 import subprocess
 import time
 import uuid
@@ -40,6 +41,9 @@ RECORDINGS = Path(os.environ["IVR_RECORDINGS"]) if os.environ.get("IVR_RECORDING
 RECORDINGS_KEEP = int(os.environ.get("IVR_RECORDINGS_KEEP", "3"))
 """How many recordings to keep per test; older ones are deleted after each call."""
 
+REFERENCE = "reference"
+"""The name that marks a test's verified reference recording: ``<test>--reference.wav``."""
+
 _NOTICE = re.compile(r"NOTICE\[[^\]]*\].*?: IVR (?P<fields>.+)$")
 
 
@@ -56,24 +60,56 @@ def new_test_id(test_name: str) -> str:
 def rotate_recordings(
     test_name: str, keep: int = RECORDINGS_KEEP, folder: Path | None = RECORDINGS
 ) -> list[Path]:
-    """Deletes all but the newest ``keep`` calls' recordings of ``test_name``; returns them.
+    """Deletes all but the newest ``keep`` recordings of ``test_name``; returns what it deleted.
 
-    Each call of a test is recorded under its test id: ``<id>.wav`` from the IVR, plus
-    ``<id>.dtmf-echo.wav`` when the call reached the DTMF echo app. Nothing happens when
-    recording is off (``folder`` is None) or ``keep`` is below 1.
+    Each call of a test makes one recording, named after its test id. The test's reference
+    recording is never deleted. Nothing happens when recording is off (``folder`` is None) or
+    ``keep`` is below 1.
     """
     if folder is None or keep < 1:
         return []
-    calls: dict[str, list[Path]] = {}
-    for path in folder.glob(f"{recording_prefix(test_name)}--*.wav"):
-        calls.setdefault(path.name.split(".", 1)[0], []).append(path)
-    newest_first = sorted(
-        calls.values(), key=lambda paths: max(path.stat().st_mtime for path in paths), reverse=True
-    )
-    deleted = [path for paths in newest_first[keep:] for path in paths]
-    for old in deleted:
+    recordings = newest_recordings(test_name, folder)
+    for old in recordings[keep:]:
         old.unlink(missing_ok=True)
-    return deleted
+    return recordings[keep:]
+
+
+def reference_path(test_name: str, folder: Path) -> Path:
+    """Returns where the verified reference recording of ``test_name`` lives in ``folder``."""
+    return folder / f"{recording_prefix(test_name)}--{REFERENCE}.wav"
+
+
+def newest_recordings(test_name: str, folder: Path) -> list[Path]:
+    """Returns the recordings of ``test_name`` in ``folder``, newest first, minus the reference."""
+    reference = reference_path(test_name, folder)
+    return sorted(
+        (
+            path
+            for path in folder.glob(f"{recording_prefix(test_name)}--*.wav")
+            if path != reference
+        ),
+        key=lambda path: path.stat().st_mtime,
+        reverse=True,
+    )
+
+
+def recorded_tests(folder: Path) -> list[str]:
+    """Returns the names of the tests that have recordings or a reference in ``folder``."""
+    return sorted({path.name.split("--", 1)[0] for path in folder.glob("*--*.wav")})
+
+
+def promote_references(folder: Path) -> list[Path]:
+    """Makes each test's newest recording in ``folder`` its reference; returns the references.
+
+    Run it (``pnpm ivr:references``) only after listening to the newest recordings: a
+    reference is what every later recording of that test is compared with.
+    """
+    made = []
+    for test_name in recorded_tests(folder):
+        recordings = newest_recordings(test_name, folder)
+        if recordings:
+            made.append(Path(shutil.copy2(recordings[0], reference_path(test_name, folder))))
+    return made
 
 
 def sipp_run(

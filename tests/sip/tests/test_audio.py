@@ -8,7 +8,14 @@ import numpy as np
 import pytest
 from scipy.io import wavfile
 
-from sip_harness.audio import compare, fingerprint, fingerprint_file, read_samples
+from sip_harness.audio import (
+    NoAudioError,
+    compare,
+    fingerprint,
+    fingerprint_file,
+    longest_silence,
+    read_samples,
+)
 
 RATE = 8000
 
@@ -37,11 +44,20 @@ def test_different_tones_do_not_match() -> None:
     assert compare(a, b).correlation < 0.5
 
 
-def test_silence_is_far_quieter_than_sound() -> None:
+def test_a_silent_recording_cannot_be_compared() -> None:
     sound = fingerprint(RATE, tones(440) + noise())
     silence = fingerprint(RATE, np.zeros(2 * RATE))
-    assert compare(sound, silence).level > 60
-    assert compare(sound, silence).correlation == 0
+    with pytest.raises(NoAudioError, match="second recording has no audio"):
+        compare(sound, silence)
+    with pytest.raises(NoAudioError, match="first recording has no audio"):
+        compare(silence, sound)
+
+
+def test_longest_silence_finds_the_longest_gap() -> None:
+    gap = np.zeros(int(1.5 * RATE))
+    samples = np.concatenate([tones(440, seconds=1), gap, tones(440, seconds=1), gap[:RATE]])
+    assert longest_silence(RATE, samples) == pytest.approx(1.5, abs=0.02)
+    assert longest_silence(RATE, tones(440)) == 0
 
 
 def test_lengths_are_compared_in_seconds() -> None:
