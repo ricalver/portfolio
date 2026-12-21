@@ -6,15 +6,15 @@ Map and rules for agents working in this repo. Read this first; it should save e
 
 pnpm monorepo. The repo itself is the portfolio piece, so code, tests and history quality matter.
 
-- `apps/web/app/`: Next.js routes (home `page.tsx`, `contact/`, `privacy/`, `terms/`, `badges/`, `api/contact/`).
+- `apps/web/app/`: Next.js routes (home `page.tsx`, `contact/`, `tests/`, `privacy/`, `terms/`, `badges/`, `api/contact/`, `api/broken-link/`, `api/test-runs/`).
 - `apps/web/components/`: UI components; Vitest `*.test.tsx` files sit beside them.
-- `apps/web/lib/`: site data (`site.ts`, `resume.ts`, `legal.ts`), contact validator, color helpers.
+- `apps/web/lib/`: site data (`site.ts`, `resume.ts`, `legal.ts`), `contact/`, `broken-link/`, `test-runs/` (GitHub Actions client), color helpers.
 - `apps/sip-bridge/`: WebRTC-to-SIP bridge (README so far). `apps/ivr/`: the sample IVR's dialplan, prompts and TTS script.
 - `deploy/ivr/`: the Asterisk and Piper containers that run the IVR (`pnpm ivr:up`).
 - `tests/e2e/`: Playwright `site/`, `contact/`, `a11y/`, `api/`, `visual/`, shared `fixtures/`.
 - `tests/security/`: Playwright security suite. `tests/sip/`: pytest + SIPp, with the `sip_harness` package.
 - `deploy/aws/`: CloudFormation and parameter scripts. `deploy/dmz/`: compose, Caddyfile, `deploy.sh`.
-- `.github/workflows/`: `ci.yml` (path-filtered, one required `CI passed` check), `deploy.yml` (on `main`, then `@smoke`).
+- `.github/workflows/`: `ci.yml` (path-filtered, one required `CI passed` check), `deploy.yml` (on `main`, then `@smoke`), `visitor-tests.yml` (runs started from `/tests`).
 - `docs/adr/`: numbered decision records. `docs/local-testing.md`: every suite locally, API log settings.
 
 ## Commands
@@ -51,23 +51,13 @@ On the owner's laptop, run Playwright with few workers (`--workers=2`): a full p
 
 ## BugHunter
 
-The `claude-bughunter` plugin (elementalsouls/Claude-BugHunter) is enabled for this project, and its skills load by topic. Keep it switched off in practice:
-
-- Don't run its commands or follow its `hunt-*`, recon or red-team skills unless the owner asks for a bug hunt in their own words, or `/release` reaches its BugHunter step. Everyday security work (the `tests/security/` suite, `security-reviewer`) doesn't use it.
-- Start it only through `/bug-hunt`, which sets the scope (`.claude/bughunter/scope.md`: the local production build only), the report format and the fix rules.
-- Findings go to the owner privately (git-ignored `findings/`), never into commits, PRs, issues or comments: the repo is public. The owner picks which to fix; each picked fix gets a `bugfix/*` PR with a regression test that fails first.
+The `claude-bughunter` plugin is enabled, and its skills load by topic. Don't run its commands or follow its `hunt-*`, recon or red-team skills unless the owner asks for a bug hunt in their own words, or `/release` reaches its BugHunter step. Then start it only through `/bug-hunt`, which sets the scope, report and fix rules (ADR 0020). Findings stay private in the git-ignored `findings/`, never in commits, PRs, issues or comments: the repo is public.
 
 ## Save tokens
 
 ### context-mode
 
-The `context-mode` plugin (mksglu/context-mode) is enabled for this project. Its hooks already send big Reads, WebFetch and curl to its sandbox; follow the `ctx_*` call a hook names instead of retrying the original tool. Use it on purpose too:
-
-- Commands with long output (`pnpm check`, `pnpm e2e`, `pnpm security`, `pnpm ivr:test`, `git log`, `gh api` JSON, `docker compose logs`): run them with `ctx_execute` or `ctx_batch` and print or search only what the task needs.
-- Docs and web pages: `ctx_index` the page or file once, then `ctx_search` it. After a compaction, call `ctx_resume` before re-reading files.
-- Files you will edit still go through `Read` (with a line range when the file is big), because `Edit` needs it.
-- `ctx_execute` and `ctx_batch` run any code, so they still ask for permission, and the Bash deny rules in `.claude/settings.json` apply to them. Never use them to get around a rule in this file.
-- If the `ctx_*` tools aren't loaded (for example, a cloud session without the plugin), carry on with the rules below; don't try to install it.
+The `context-mode` plugin is enabled (ADR 0023). When a hook names a `ctx_*` call, make that call instead of retrying the tool. Run commands with long output (`pnpm check`, `pnpm e2e`, `pnpm security`, `pnpm ivr:test`, `git log`, `gh api` JSON, `docker compose logs`) with `ctx_execute` and print only what the task needs. Files you will edit still go through `Read`, with a line range when big. The Bash deny rules apply to `ctx_*` too; never use them to get around a rule here. If the tools aren't loaded, carry on without them.
 
 ### Other rules
 
@@ -79,9 +69,4 @@ The `context-mode` plugin (mksglu/context-mode) is enabled for this project. Its
 
 ## Claude commands
 
-- `/review-ui`: changed UI files against `ui-essentials` and AGENTS.md.
-- `/design-review`: occasional full review against the complete guidelines.
-- `/bug-hunt`: BugHunter pass on the local build, only on the owner's request or from `/release`.
-- `/release`: full suite on `develop`, BugHunter pass, then the release branch and PR.
-- `/new-e2e-test`, `/new-sip-scenario`: scaffold tests in the house style. `/release-notes`: notes from merged PRs.
-- Agents: `qa-reviewer` (missing tests, flaky patterns), `security-reviewer` (threat model).
+`/review-ui` (everyday) and `/design-review` (occasional, full guidelines) for UI. `/release` runs the full suite and a BugHunter pass, then cuts the release branch. `/new-e2e-test`, `/new-sip-scenario` and `/release-notes` scaffold tests and notes. Agents: `qa-reviewer` and `security-reviewer`.
