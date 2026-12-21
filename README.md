@@ -94,8 +94,9 @@ Five files worth reading first:
 ```text
 apps/web/          Next.js site, API routes, SIP client UI
 apps/sip-bridge/   WebSocket bridge to Asterisk (M2)
-voice/             Asterisk and coturn configs (M2)
+apps/ivr/          Sample IVR: dialplan, prompts, text to speech script (M2)
 deploy/            CloudFormation stack, per-host compose files, Caddyfile
+deploy/ivr/        Asterisk, Piper and coturn containers (M2)
 tests/             e2e (Playwright), sip (SIPp + pytest), security, load
 docs/              Architecture, AWS setup, testing strategy, ADRs
 .claude/           Commands, skills, agents and settings for Claude Code

@@ -9,7 +9,8 @@ pnpm monorepo. The repo itself is the portfolio piece, so code, tests and histor
 - `apps/web/app/`: Next.js routes (home `page.tsx`, `contact/`, `privacy/`, `terms/`, `badges/`, `api/contact/`).
 - `apps/web/components/`: UI components; Vitest `*.test.tsx` files sit beside them.
 - `apps/web/lib/`: site data (`site.ts`, `resume.ts`, `legal.ts`), contact validator, color helpers.
-- `apps/sip-bridge/`, `voice/`: WebRTC-to-SIP bridge and sample Asterisk IVR (READMEs so far).
+- `apps/sip-bridge/`: WebRTC-to-SIP bridge (README so far). `apps/ivr/`: the sample IVR's dialplan, prompts and TTS script.
+- `deploy/ivr/`: the Asterisk and Piper containers that run the IVR (`pnpm ivr:up`).
 - `tests/e2e/`: Playwright `site/`, `contact/`, `a11y/`, `api/`, `visual/`, shared `fixtures/`.
 - `tests/security/`: Playwright security suite. `tests/sip/`: pytest + SIPp (uv).
 - `deploy/aws/`: CloudFormation and parameter scripts. `deploy/dmz/`: compose, Caddyfile, `deploy.sh`.

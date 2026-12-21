@@ -9,10 +9,10 @@ The sample IVR (M2) needs an Asterisk image for arm64 (the AWS hosts) and amd64 
 
 ## Decision
 
-- **Asterisk 22 LTS from Ubuntu 26.04 LTS packages** (`voice/asterisk/Dockerfile`). Asterisk 22 gets security fixes until October 2028, and Ubuntu publishes them as package updates for both architectures. Package versions aren't pinned, so a rebuild picks up fixes.
-- The image keeps only the package's `asterisk.conf` and `indications.conf`. Every other config comes from `voice/asterisk/config/`, and `modules.conf` loads only the modules the IVR needs (no AMI, ARI, IAX2 or sample dialplans).
-- Asterisk runs as the unprivileged `asterisk` user with every Linux capability dropped. Passwords come from the environment when the container starts and are never committed.
-- **Prompts are text** in `voice/asterisk/config/prompts.ini`, spoken at call time by **Piper** (`piper-tts`, its HTTP server) in its own container on the private network. The dialplan calls `agi/tts.py`, which sends the text to Piper, converts the audio for Asterisk with sox and caches it under a hash of the voice and text. An edited prompt is spoken fresh on the next call. When Piper is down, the IVR plays a beep instead of dropping the call.
+- **Asterisk 22 LTS from Ubuntu 26.04 LTS packages** (`deploy/ivr/asterisk/Dockerfile`). Asterisk 22 gets security fixes until October 2028, and Ubuntu publishes them as package updates for both architectures. Package versions aren't pinned, so a rebuild picks up fixes.
+- The image keeps only the package's `asterisk.conf` and `indications.conf`. Every other config comes from the repo: service configs from `deploy/ivr/asterisk/config/`, and the IVR app (dialplan, prompts, TTS script) from `apps/ivr/`. `modules.conf` loads only the modules the IVR needs (no AMI, ARI, IAX2 or sample dialplans).
+- Asterisk runs as the unprivileged `asterisk` user with every Linux capability dropped. Passwords come from the environment when the container starts and are never committed. SIP is allowed only from the container's own network, which the entry point reads from its interface, so no address is fixed.
+- **Prompts are text** in `apps/ivr/prompts.ini`, spoken at call time by **Piper** (`piper-tts`, its HTTP server) in its own container on the private network. The dialplan calls `apps/ivr/agi/tts.py`, which sends the text to Piper, converts the audio for Asterisk with sox and caches it under a hash of the voice and text. An edited prompt is spoken fresh on the next call. When Piper is down, the IVR plays a beep instead of dropping the call.
 - The Piper voice is downloaded when its image is built, so neither container needs the internet at run time.
 
 ## Consequences
