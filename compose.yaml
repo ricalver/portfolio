@@ -66,9 +66,11 @@ services:
     depends_on:
       piper:
         condition: service_healthy
-      # Asterisk looks up the bridge's address when it loads pjsip.conf, so the bridge starts first.
+      # Asterisk looks up the bridge's address when it loads pjsip.conf, so the bridge starts
+      # first, and Asterisk restarts with it in case a new bridge container has a new address.
       sip-bridge:
         condition: service_healthy
+        restart: true
     security_opt:
       - no-new-privileges:true
     cap_drop:

@@ -280,6 +280,9 @@ jobs:
       # The same container and commands as `pnpm ivr:test` and `pnpm ivr:test:sip` locally.
       - name: Unit tests in the Asterisk test image
         run: docker compose run --rm ivr-tests
+      # A restarted Asterisk must behave like a fresh one (it restarts with the bridge).
+      - name: Restart Asterisk once
+        run: docker compose restart asterisk && docker compose up -d --wait asterisk
       - name: SIP calls to every IVR branch, and through the bridge
         run: docker compose run --rm ivr-tests uv run pytest -m sip
       - name: Upload the call recordings

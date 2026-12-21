@@ -28,8 +28,11 @@ sed -e "s|@SIP_TESTER_PASSWORD@|${SIP_TESTER_PASSWORD}|" \
 unset SIP_TESTER_PASSWORD
 
 # Tests set IVR_NOTICE_LOG to read the IVR's notices from a shared volume (compose.test.yaml).
+# A restarted container keeps its logger.conf, so the line is added only once; twice would log
+# every notice twice.
 if [ -n "${IVR_NOTICE_LOG:-}" ]; then
-  printf '%s => notice\n' "${IVR_NOTICE_LOG}" >> /etc/asterisk/logger.conf
+  line="${IVR_NOTICE_LOG} => notice"
+  grep -qxF "${line}" /etc/asterisk/logger.conf || printf '%s\n' "${line}" >> /etc/asterisk/logger.conf
 fi
 
 /usr/share/asterisk/agi-bin/tts.py --warm &
