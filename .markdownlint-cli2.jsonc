@@ -19,6 +19,8 @@
     "**/test-results/**",
     "docs/vendor/**",
     "docs/api/**",
+    "docs/api-python/**",
+    "**/.venv/**",
     ".claude/skills/web-design-guidelines/**",
   ],
 }

@@ -1,8 +1,4 @@
-"""Helpers shared by the SIPp scenario tests.
-
-M0 ships only the scaffold. Real scenarios (REGISTER, OPTIONS, INVITE per IVR branch,
-bad auth, CANCEL, BYE) arrive in milestone M2.
-"""
+"""Helpers shared by the SIPp scenario tests: builds a SIPp command line."""
 
 from __future__ import annotations
 
@@ -21,6 +17,7 @@ class SippRun:
     extra: tuple[str, ...] = field(default_factory=tuple)
 
     def argv(self) -> list[str]:
+        """Returns the SIPp command line as a list, starting with ``sipp``."""
         if self.calls < 1:
             raise ValueError("calls must be at least 1")
         return [
@@ -35,4 +32,5 @@ class SippRun:
         ]
 
     def command(self) -> str:
+        """Returns the SIPp command line as one shell-quoted string, for logs."""
         return shlex.join(self.argv())

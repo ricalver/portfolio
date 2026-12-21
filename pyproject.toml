@@ -1,0 +1,49 @@
+# One uv workspace for the repo's Python (ADR 0027). `uv sync` at the root installs every
+# member, editable, into the root .venv, so imports resolve the same way in tests, CI and the
+# editor. The JavaScript side is the pnpm workspace in pnpm-workspace.yaml.
+[tool.uv.workspace]
+members = ["apps/ivr", "tests/sip"]
+
+[tool.uv]
+# The Microsoft Store Python cannot seed venvs on some drives; use uv-managed CPython.
+python-preference = "only-managed"
+
+[tool.uv.sources]
+portfolio-ivr = { workspace = true }
+portfolio-sip-tests = { workspace = true }
+
+[dependency-groups]
+dev = [
+    "pdoc>=16",
+    "portfolio-ivr",
+    "portfolio-sip-tests",
+    "pytest>=9",
+    "ruff>=0.14",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["apps/ivr/tests", "tests/sip/tests"]
+# importlib mode is pytest's recommendation for new projects: test packages may share names.
+addopts = "-ra --strict-markers --import-mode=importlib -m 'not sip'"
+markers = [
+    "sip: needs the compose IVR stack running; `pytest -m sip` runs only these",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+include = ["apps/ivr/**/*.py", "tests/sip/**/*.py"]
+
+[tool.ruff.lint]
+# D: every module, class and function has a docstring, which pdoc turns into the API docs.
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "PT", "RUF", "D"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.isort]
+known-first-party = ["ivr_agi", "sip_harness"]
+
+[tool.ruff.lint.per-file-ignores]
+# A test's name says what it checks.
+"**/tests/test_*.py" = ["D103"]

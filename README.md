@@ -74,8 +74,8 @@ The full local stack runs with `docker compose up -d --build` on <http://localho
 | `pnpm build`      | Production Next.js build                                |
 | `pnpm e2e`        | Playwright against the production build (build first)   |
 | `pnpm e2e:docker` | Playwright in the CI Linux image, with visual tests     |
-| `pnpm py:lint`    | Ruff lint and format check for the SIP test code        |
-| `pnpm py:test`    | pytest for the SIP test helpers                         |
+| `pnpm py:lint`    | Ruff lint, format and docstring check for all Python    |
+| `pnpm ivr:test`   | pytest unit tests in the Asterisk image (Docker)        |
 
 On macOS and Linux the `Makefile` wraps the same commands (`make check`). For a walkthrough of each test layer and the Playwright debugging tools, see [docs/local-testing.md](docs/local-testing.md).
 
@@ -94,8 +94,9 @@ Five files worth reading first:
 ```text
 apps/web/          Next.js site, API routes, SIP client UI
 apps/sip-bridge/   WebSocket bridge to Asterisk (M2)
-voice/             Asterisk and coturn configs (M2)
+apps/ivr/          Sample IVR: dialplan, prompts, text to speech script (M2)
 deploy/            CloudFormation stack, per-host compose files, Caddyfile
+deploy/ivr/        Asterisk, Piper and coturn containers (M2)
 tests/             e2e (Playwright), sip (SIPp + pytest), security, load
 docs/              Architecture, AWS setup, testing strategy, ADRs
 .claude/           Commands, skills, agents and settings for Claude Code

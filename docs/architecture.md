@@ -24,7 +24,7 @@ Token-checked WebSocket bridge to Asterisk; coturn with `allowed-peer-ip` locked
 
 ## Asterisk sample IVR (M2)
 
-PJSIP WebRTC endpoint. Menu: 1 plays a prompt, 2 reads back DTMF digits, 3 is an echo test, invalid input re-prompts, silence hangs up.
+Asterisk 22 LTS with a PJSIP WebRTC endpoint ([ADR 0026](adr/0026-run-asterisk-from-ubuntu-and-speak-prompts-with-piper.md)). Menu: 1 plays a prompt, 2 reads back DTMF digits, 3 is an echo test, invalid input re-prompts, silence hangs up. Prompts are text, spoken at call time by a Piper container beside Asterisk on the private network. The IVR app (dialplan, prompts, TTS script) is in `apps/ivr/`; the containers that run it are in `deploy/ivr/`.
 
 ## Deploy (M1)
 

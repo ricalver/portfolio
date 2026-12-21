@@ -33,7 +33,7 @@ This works from a laptop and from a Claude Code cloud session: both start and wa
 
 1. `git switch -c release/<version> <headSha>`.
 2. If `origin/main` isn't an ancestor of it (`git merge-base --is-ancestor origin/main HEAD` fails), the last release wasn't merged back into `develop`. Run `git merge --no-ff origin/main`. If that brings in anything beyond version numbers and `CHANGELOG.md` (check with `git diff <headSha> HEAD --stat`), stop and ask: that code didn't run in the full suite.
-3. Bump the version everywhere the previous one appears: `package.json`, `apps/web/package.json`, `tests/e2e/package.json`, `tests/security/package.json`, `tests/sip/pyproject.toml` and the project's own entry in `tests/sip/uv.lock`. Grep for the old version to find any new spots; don't touch dependency versions.
+3. Bump the version everywhere the previous one appears: `package.json`, `apps/web/package.json`, `tests/e2e/package.json`, `tests/security/package.json`, `tests/sip/pyproject.toml`, `apps/ivr/pyproject.toml` and those two projects' own entries in the root `uv.lock`. Grep for the old version to find any new spots; don't touch dependency versions.
 4. Add a `## [<version>] - <today>` section at the top of `CHANGELOG.md` in the Keep a Changelog style the file already uses: Added, Changed and Fixed, one bold lead-in and one plain sentence per item, written for someone visiting the site or reading the repo. Build it from the merged PRs since the last tag, like `/release-notes` does.
 5. Check what the release PR's CI will check: `pnpm lint:format` and `pnpm lint:md`.
 6. One commit, `chore(repo): release <version>`, then `git push -u origin release/<version>`.
