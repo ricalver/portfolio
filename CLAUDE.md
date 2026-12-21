@@ -71,6 +71,7 @@ The `context-mode` plugin (mksglu/context-mode) is enabled for this project. Its
 
 ### Other rules
 
+- Never listen to, read or parse the test-call recordings in `tests/sip/recordings/`, even if asked to check a call: they are for the owner. Check calls through the IVR log and the tests.
 - Don't read these unless the task needs them: `pnpm-lock.yaml`, `uv.lock`, `*.png` (including `tests/e2e/__screenshots__/`), `playwright-report/`, `test-results/`, `coverage/`, `logs/`, `.next/`, `docs/api/`.
 - UI work: load the `ui-essentials` skill. The full guidelines (`docs/vendor/`, `web-design-guidelines` skill) are for `/design-review` only.
 - To look at a running page, load the `playwright-cli` skill instead of asking for screenshots.
