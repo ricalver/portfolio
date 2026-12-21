@@ -254,6 +254,10 @@ jobs:
           uv run --project tests/sip ruff format --check --config tests/sip/pyproject.toml apps/ivr/agi
       - name: pytest
         run: uv run --project tests/sip pytest tests/sip
+      - name: API docs (pdoc)
+        run: >-
+          uv run --project tests/sip pdoc -o docs/api-python tests/sip/ivr_stack.py
+          tests/sip/sip_helpers.py tests/sip/tests/test_ivr.py apps/ivr/agi/tts.py
 
   ivr:
     name: IVR (Asterisk, Piper, SIPp calls)

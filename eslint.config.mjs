@@ -14,6 +14,8 @@ export default defineConfig([
     '**/playwright-report/**',
     '**/test-results/**',
     'docs/api/**',
+    'docs/api-python/**',
+    '**/.venv/**',
   ]),
   ...nextVitals,
   ...nextTs,

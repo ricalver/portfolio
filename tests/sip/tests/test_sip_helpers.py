@@ -1,3 +1,5 @@
+"""Unit tests for `sip_helpers.SippRun`, the SIPp command line builder."""
+
 from pathlib import Path
 
 import pytest

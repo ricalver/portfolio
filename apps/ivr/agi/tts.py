@@ -104,6 +104,10 @@ def agi_quote(value: str) -> str:
 
 
 def run_agi(inp: TextIO = sys.stdin, out: TextIO = sys.stdout) -> int:
+    """Speaks the prompt named in the AGI request and sets ``TTS_FILE`` to the file to play.
+
+    If the prompt can't be spoken, it logs why and plays a beep instead, so the call goes on.
+    """
     env = read_agi_env(inp)
     name = env.get("agi_arg_1", "")
     try:

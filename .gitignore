@@ -10,8 +10,9 @@ build/
 *.tsbuildinfo
 next-env.d.ts
 
-# Generated API docs (pnpm docs:api)
+# Generated API docs (pnpm docs:api, pnpm py:docs)
 docs/api/
+docs/api-python/
 
 # Tests and reports
 coverage/
