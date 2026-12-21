@@ -21,4 +21,4 @@ These add to the upstream guidelines and win where the two differ.
 - **Accessibility gate:** every page must pass `@axe-core/playwright` with zero serious or critical violations.
 - **Motion:** respect `prefers-reduced-motion`.
 - **Color:** support light and dark via `color-scheme`; never rely on color alone to show state.
-- **Links:** the repo link appears in the header and footer of every page.
+- **Links:** the repo link appears in the footer of every page, and not in the header.
