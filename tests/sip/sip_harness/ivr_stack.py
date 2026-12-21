@@ -1,11 +1,9 @@
-"""Drives the compose IVR stack for the SIP tests.
+"""Drives the IVR stack for the SIP tests, from inside the Asterisk image's test stage.
 
-It runs SIPp next to Asterisk on the private network and reads the IVR's "IVR ..." log notices.
-Tests that use it are marked ``sip`` and need the stack running (``pnpm ivr:up``).
-
-``docker compose`` reads its files from ``COMPOSE_FILE``. When that is unset, the helpers use
-``compose.yaml`` with ``compose.test.yaml``, which holds the test passwords and the SIPp service.
-Set it to add another file, such as a local override; see ``tests/sip/README.md``.
+The test container (``ivr-tests`` in ``compose.test.yaml``) sits on the private network next
+to the running Asterisk. It runs SIPp directly and reads the IVR's "IVR ..." notices from the
+log file that Asterisk writes to a shared volume (``IVR_NOTICE_LOG``). Tests that use it are
+marked ``sip`` and need the stack running (``pnpm ivr:up``, then ``pnpm ivr:test:sip``).
 
 No address is fixed: SIPp reaches Asterisk by its compose service name, through Docker's DNS,
 and finds its own address on the private network.
@@ -21,46 +19,28 @@ from pathlib import Path
 
 from sip_harness.sip_helpers import SippRun
 
-REPO_ROOT = Path(__file__).resolve().parents[3]
-"""The repo root, where ``docker compose`` runs."""
+SCENARIOS = Path(__file__).resolve().parents[1] / "scenarios"
+"""The SIPp scenario files, ``tests/sip/scenarios``."""
 ASTERISK = "asterisk:5060"
 """Asterisk's SIP over UDP address: its compose service name and port."""
 TESTER_USER = "tester"
+"""The SIPp test endpoint in ``pjsip.conf``."""
 TESTER_PASSWORD = os.environ.get("SIP_TESTER_PASSWORD", "tester-test-password")
-"""The SIPp test endpoint's password; ``compose.test.yaml`` sets the same default."""
+"""The test endpoint's password; ``compose.test.yaml`` passes the same value to Asterisk."""
+NOTICE_LOG = Path(os.environ.get("IVR_NOTICE_LOG", "/var/log/ivr/notices.log"))
+"""Where Asterisk writes the IVR's notices; ``compose.test.yaml`` shares it with the tests."""
 
 _NOTICE = re.compile(r"NOTICE\[[^\]]*\].*?: IVR (?P<fields>.+)$")
-
-
-def compose_env() -> dict[str, str]:
-    """Uses the test compose files unless COMPOSE_FILE already names others."""
-    env = dict(os.environ)
-    env.setdefault("COMPOSE_FILE", os.pathsep.join(["compose.yaml", "compose.test.yaml"]))
-    return env
-
-
-def compose(*args: str, timeout: float = 120) -> subprocess.CompletedProcess[str]:
-    """Runs ``docker compose`` from the repo root with the test files."""
-    return subprocess.run(
-        ["docker", "compose", *args],
-        cwd=REPO_ROOT,
-        env=compose_env(),
-        capture_output=True,
-        text=True,
-        timeout=timeout,
-        check=False,
-    )
 
 
 def sipp_run(scenario: str, test_id: str, port: int, password: str = TESTER_PASSWORD) -> SippRun:
     """Builds the SIPp call for ``scenario``, tagged with ``test_id`` in an X-Test-Id header.
 
-    Each run uses its own local ``port`` and a Call-ID with ``test_id`` in it. SIPp in a
-    container always has pid 1, so its default Call-ID would repeat across runs and Asterisk
-    would match a new call's requests to an old dialog.
+    Each run uses its own local ``port`` and a Call-ID with ``test_id`` in it, so a late
+    request from one call can never be matched to the next call's dialog.
     """
     return SippRun(
-        scenario=Path("/scenarios") / scenario,
+        scenario=SCENARIOS / scenario,
         target=ASTERISK,
         extra=(
             "-s", "ivr",
@@ -76,41 +56,64 @@ def sipp_run(scenario: str, test_id: str, port: int, password: str = TESTER_PASS
     )  # fmt: skip
 
 
-def run_sipp(run: SippRun) -> subprocess.CompletedProcess[str]:
-    """Runs SIPp in its container. ``argv()[0]`` is ``sipp``, the container's entry point."""
-    return compose("run", "--rm", "sipp", *run.argv()[1:], timeout=150)
+def run_sipp(run: SippRun, cwd: Path = Path("/tmp")) -> subprocess.CompletedProcess[str]:
+    """Runs SIPp; it writes its error trace into ``cwd``, since the repo is mounted read-only."""
+    return subprocess.run(
+        run.argv(), cwd=cwd, capture_output=True, text=True, timeout=150, check=False
+    )
+
+
+def read_log(path: Path = NOTICE_LOG) -> str:
+    """Returns the IVR's notice log, or an empty string before Asterisk has written it."""
+    try:
+        return path.read_text(errors="replace")
+    except FileNotFoundError:
+        return ""
+
+
+def parse_notices(log: str) -> list[dict[str, str]]:
+    """Returns every IVR notice in ``log`` as its ``key=value`` fields, oldest first."""
+    notices = []
+    for line in log.splitlines():
+        match = _NOTICE.search(line)
+        if match:
+            notices.append(
+                dict(part.split("=", 1) for part in match["fields"].split() if "=" in part)
+            )
+    return notices
 
 
 def parse_ivr_events(log: str, test_id: str) -> list[dict[str, str]]:
     """Returns the IVR's notices for ``test_id`` from Asterisk's log, oldest first."""
-    events = []
-    for line in log.splitlines():
-        match = _NOTICE.search(line)
-        if not match:
-            continue
-        fields = dict(part.split("=", 1) for part in match["fields"].split() if "=" in part)
-        if fields.get("test") == test_id:
-            events.append(fields)
-    return events
+    return [fields for fields in parse_notices(log) if fields.get("test") == test_id]
+
+
+def calls_in_progress(log: str) -> set[str]:
+    """Returns the calls in ``log`` that the IVR answered but hasn't logged a hangup for."""
+    answered: set[str] = set()
+    for fields in parse_notices(log):
+        call = fields.get("call", "")
+        if fields.get("event") == "answer":
+            answered.add(call)
+        elif fields.get("event") == "hangup":
+            answered.discard(call)
+    return answered
 
 
 def ivr_events(test_id: str, until: str = "hangup", wait: float = 15) -> list[dict[str, str]]:
     """Reads the IVR's notices for ``test_id``, waiting up to ``wait`` seconds for ``until``."""
     deadline = time.monotonic() + wait
     while True:
-        log = compose("logs", "--no-log-prefix", "asterisk").stdout
-        events = parse_ivr_events(log, test_id)
+        events = parse_ivr_events(read_log(), test_id)
         if any(event.get("event") == until for event in events) or time.monotonic() > deadline:
             return events
         time.sleep(0.5)
 
 
 def wait_until_idle(wait: float = 30) -> None:
-    """Waits for Asterisk to have no calls, so one test's call can't overlap the next."""
+    """Waits until every call the IVR answered has hung up, so tests' calls can't overlap."""
     deadline = time.monotonic() + wait
-    while time.monotonic() < deadline:
-        out = compose("exec", "-T", "asterisk", "asterisk", "-rx", "core show channels count")
-        if re.search(r"^0 active calls", out.stdout, re.MULTILINE):
-            return
+    while calls_in_progress(read_log()):
+        if time.monotonic() > deadline:
+            raise TimeoutError("the IVR still has calls up")
         time.sleep(0.5)
-    raise TimeoutError("Asterisk still has calls up")
