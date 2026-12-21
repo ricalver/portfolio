@@ -1,4 +1,4 @@
-"""Unit tests for voice/asterisk/agi/tts.py, the IVR's text to speech step; no stack needed."""
+"""Unit tests for apps/ivr/agi/tts.py, the IVR's text to speech step; no stack needed."""
 
 from __future__ import annotations
 
@@ -11,15 +11,15 @@ from pathlib import Path
 
 import pytest
 
-ASTERISK = Path(__file__).resolve().parents[3] / "voice" / "asterisk"
-_spec = importlib.util.spec_from_file_location("tts", ASTERISK / "agi" / "tts.py")
+IVR_APP = Path(__file__).resolve().parents[3] / "apps" / "ivr"
+_spec = importlib.util.spec_from_file_location("tts", IVR_APP / "agi" / "tts.py")
 assert _spec
 assert _spec.loader
 tts = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(tts)
 
-PROMPTS = ASTERISK / "config" / "prompts.ini"
-DIALPLAN = ASTERISK / "config" / "extensions.conf"
+PROMPTS = IVR_APP / "prompts.ini"
+DIALPLAN = IVR_APP / "extensions.conf"
 
 
 def test_every_prompt_the_dialplan_uses_has_text() -> None:

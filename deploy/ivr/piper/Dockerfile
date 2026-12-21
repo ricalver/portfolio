@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# Piper text to speech for the IVR's prompts (ADR 0026). Build context: voice/piper.
+# Piper text to speech for the IVR's prompts (ADR 0026). Build context: deploy/ivr/piper.
 # Listens on 5000 on the private network only; Asterisk's tts.py posts prompt text to it.
 FROM python:3.13-slim
 

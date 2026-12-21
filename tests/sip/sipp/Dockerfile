@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # SIPp for the IVR tests. Build context: tests/sip/sipp.
 FROM ubuntu:26.04
-# Unpinned for the same reason as voice/asterisk/Dockerfile.
+# Unpinned for the same reason as deploy/ivr/asterisk/Dockerfile.
 # hadolint ignore=DL3008
 RUN apt-get update \
  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends sip-tester \

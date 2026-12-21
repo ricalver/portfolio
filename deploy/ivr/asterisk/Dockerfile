@@ -1,5 +1,6 @@
 # syntax=docker/dockerfile:1
-# Sample IVR. Build context: voice/asterisk.
+# Asterisk for the sample IVR. Build context: deploy/ivr/asterisk, plus the IVR app (apps/ivr)
+# as the named context `ivr-app` (compose.yaml).
 # Asterisk 22 LTS from Ubuntu 26.04 LTS: security fixes until 2028, arm64 and amd64 (ADR 0026).
 FROM ubuntu:26.04
 
@@ -15,7 +16,11 @@ RUN apt-get update \
  && find /etc/asterisk -mindepth 1 ! -name asterisk.conf ! -name indications.conf -delete
 
 COPY --chown=asterisk:asterisk config/ /etc/asterisk/
-COPY --chmod=755 agi/tts.py /usr/share/asterisk/agi-bin/tts.py
+# The IVR app: its dialplan, its prompts and the script that speaks them.
+# hadolint ignore=DL3022
+COPY --from=ivr-app --chown=asterisk:asterisk extensions.conf prompts.ini /etc/asterisk/
+# hadolint ignore=DL3022
+COPY --from=ivr-app --chmod=755 agi/tts.py /usr/share/asterisk/agi-bin/tts.py
 COPY --chmod=755 docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 
 RUN mkdir -p /var/cache/asterisk/tts /var/run/asterisk \

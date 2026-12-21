@@ -31,7 +31,10 @@ services:
 
   # The sample IVR (ADR 0026). Private network only: no ports on the host.
   asterisk:
-    build: voice/asterisk
+    build:
+      context: deploy/ivr/asterisk
+      additional_contexts:
+        ivr-app: apps/ivr
     environment:
       # Only this network may send SIP (pjsip.conf ACL). Unset passwords are random.
       SIP_ALLOWED_NET: 172.31.250.0/24
@@ -51,7 +54,7 @@ services:
 
   # Text to speech for the IVR's prompts, spoken at call time.
   piper:
-    build: voice/piper
+    build: deploy/ivr/piper
     networks:
       - private
     security_opt:
