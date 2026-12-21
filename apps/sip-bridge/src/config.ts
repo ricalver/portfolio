@@ -21,6 +21,8 @@ export interface BridgeConfig {
   readonly maxCalls: number;
   /** How long a call may last, in seconds, before the bridge closes it. */
   readonly maxCallSeconds: number;
+  /** How long a new connection may wait before its INVITE, in seconds. */
+  readonly inviteWaitSeconds: number;
 }
 
 /** The shortest token secret accepted, in bytes: HS256 wants at least 256 bits. */
@@ -47,6 +49,7 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): BridgeConfig {
     extension: env.IVR_EXTENSION || 'ivr',
     maxCalls: positiveInt(env, 'BRIDGE_MAX_CALLS', 3),
     maxCallSeconds: positiveInt(env, 'BRIDGE_MAX_CALL_SECONDS', 190),
+    inviteWaitSeconds: positiveInt(env, 'BRIDGE_INVITE_WAIT_SECONDS', 10),
   };
 }
 

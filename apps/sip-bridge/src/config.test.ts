@@ -12,6 +12,7 @@ describe('readConfig', () => {
       extension: 'ivr',
       maxCalls: 3,
       maxCallSeconds: 190,
+      inviteWaitSeconds: 10,
     });
     expect(new TextDecoder().decode(config.tokenSecret)).toBe(secret);
   });
@@ -24,6 +25,7 @@ describe('readConfig', () => {
       IVR_EXTENSION: 'demo',
       BRIDGE_MAX_CALLS: '1',
       BRIDGE_MAX_CALL_SECONDS: '30',
+      BRIDGE_INVITE_WAIT_SECONDS: '5',
     });
     expect(config).toMatchObject({
       port: 9000,
@@ -31,6 +33,7 @@ describe('readConfig', () => {
       extension: 'demo',
       maxCalls: 1,
       maxCallSeconds: 30,
+      inviteWaitSeconds: 5,
     });
   });
 
