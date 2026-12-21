@@ -40,14 +40,15 @@ HEALTHCHECK --interval=10s --timeout=5s --start-period=20s \
   CMD ["asterisk", "-rx", "core show version"]
 ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
 
-# The deployed image plus the test tools. Needs the repo as the named context `repo`.
+# The deployed image plus the test tools: pytest, uv, SIPp, and tcpdump for the DTMF counts
+# (ivr-capture in compose.test.yaml). Needs the repo as the named context `repo`.
 FROM runtime AS test
 # Back to root to install the test tools; the last USER below drops it again.
 USER 0
 # hadolint ignore=DL3008
 RUN apt-get update \
  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-      python3-pip sip-tester \
+      python3-pip sip-tester tcpdump \
  && rm -rf /var/lib/apt/lists/*
 ARG UV_VERSION=0.14.0
 RUN pip install --no-cache-dir --break-system-packages "uv==${UV_VERSION}"

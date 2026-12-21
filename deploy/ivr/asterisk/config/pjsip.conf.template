@@ -55,12 +55,13 @@ auth_type = digest
 username = browser
 password = @SIP_BROWSER_PASSWORD@
 
-; SIPp in the tests: plain RTP and G.711, DTMF as SIP INFO.
+; SIPp in the tests: plain RTP and G.711. DTMF as RFC 4733 events when SIPp's offer has
+; telephone-event (the DTMF echo test), otherwise as SIP INFO.
 [tester](ivr-caller)
 transport = transport-udp
 disallow = all
 allow = ulaw
-dtmf_mode = info
+dtmf_mode = auto_info
 auth = tester-auth
 ; SIPp sends no audio, and the no-input test sits silent through three menus.
 rtp_timeout = 120

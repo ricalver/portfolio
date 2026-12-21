@@ -10,7 +10,7 @@ The containers that run the sample IVR (M2). They all sit on the private Docker 
 ## Run it
 
 ```sh
-pnpm ivr:up         # Asterisk, the DTMF echo app and Piper, with test settings (compose.test.yaml)
+pnpm ivr:up         # Asterisk, the DTMF echo app, Piper and tcpdump, with test settings (compose.test.yaml)
 pnpm ivr:logs       # follow the IVR's log; each step writes an "IVR ..." line
 pnpm ivr:test:sip    # call every IVR branch with SIPp
 pnpm ivr:down

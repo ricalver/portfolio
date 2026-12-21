@@ -30,6 +30,10 @@ TESTER_PASSWORD = os.environ.get("SIP_TESTER_PASSWORD", "tester-test-password")
 """The test endpoint's password; ``compose.test.yaml`` passes the same value to Asterisk."""
 NOTICE_LOG = Path(os.environ.get("IVR_NOTICE_LOG", "/var/log/ivr/notices.log"))
 """Where Asterisk writes the IVR's notices; ``compose.test.yaml`` shares it with the tests."""
+DTMF_ECHO_NOTICE_LOG = Path(os.environ.get("DTMF_ECHO_NOTICE_LOG", "/var/log/ivr/dtmf-echo.log"))
+"""Where the DTMF echo app writes its notices, in the same shared volume."""
+CAPTURE = Path(os.environ.get("IVR_CAPTURE", "/captures/dtmf.pcap"))
+"""tcpdump's capture of the telephone events on Asterisk's interface (``ivr-capture``)."""
 
 RECORDINGS = Path(os.environ["IVR_RECORDINGS"]) if os.environ.get("IVR_RECORDINGS") else None
 """Where Asterisk records test calls (``compose.test.yaml``), or None when recording is off."""
@@ -72,11 +76,18 @@ def rotate_recordings(
     return deleted
 
 
-def sipp_run(scenario: str, test_id: str, port: int, password: str = TESTER_PASSWORD) -> SippRun:
+def sipp_run(
+    scenario: str,
+    test_id: str,
+    port: int,
+    password: str = TESTER_PASSWORD,
+    extra: tuple[str, ...] = (),
+) -> SippRun:
     """Builds the SIPp call for ``scenario``, tagged with ``test_id`` in an X-Test-Id header.
 
     Each run uses its own local ``port`` and a Call-ID with ``test_id`` in it, so a late
-    request from one call can never be matched to the next call's dialog.
+    request from one call can never be matched to the next call's dialog. ``extra`` adds
+    SIPp options, such as more ``-key`` values for the scenario.
     """
     return SippRun(
         scenario=SCENARIOS / scenario,
@@ -91,6 +102,7 @@ def sipp_run(scenario: str, test_id: str, port: int, password: str = TESTER_PASS
             "-timeout", "120s",
             "-timeout_error",
             "-nostdin",
+            *extra,
         ),
     )  # fmt: skip
 
@@ -99,6 +111,13 @@ def run_sipp(run: SippRun, cwd: Path = Path("/tmp")) -> subprocess.CompletedProc
     """Runs SIPp; it writes its error trace into ``cwd``, since the repo is mounted read-only."""
     return subprocess.run(
         run.argv(), cwd=cwd, capture_output=True, text=True, timeout=180, check=False
+    )
+
+
+def start_sipp(run: SippRun, cwd: Path = Path("/tmp")) -> subprocess.Popen[str]:
+    """Starts SIPp without waiting for it, for tests that act while the call is up."""
+    return subprocess.Popen(
+        run.argv(), cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True
     )
 
 
@@ -139,11 +158,16 @@ def calls_in_progress(log: str) -> set[str]:
     return answered
 
 
-def ivr_events(test_id: str, until: str = "hangup", wait: float = 15) -> list[dict[str, str]]:
-    """Reads the IVR's notices for ``test_id``, waiting up to ``wait`` seconds for ``until``."""
+def ivr_events(
+    test_id: str, until: str = "hangup", wait: float = 15, log: Path = NOTICE_LOG
+) -> list[dict[str, str]]:
+    """Reads the notices for ``test_id``, waiting up to ``wait`` seconds for ``until``.
+
+    ``log`` is the IVR's notice log by default; pass `DTMF_ECHO_NOTICE_LOG` for the echo app's.
+    """
     deadline = time.monotonic() + wait
     while True:
-        events = parse_ivr_events(read_log(), test_id)
+        events = parse_ivr_events(read_log(log), test_id)
         if any(event.get("event") == until for event in events) or time.monotonic() > deadline:
             return events
         time.sleep(0.5)

@@ -3,7 +3,10 @@ name = "portfolio-sip-tests"
 version = "1.2.1"
 description = "SIPp scenarios driven by pytest against the Asterisk sample IVR (milestone M2)."
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    # Writes the RFC 4733 events SIPp plays and reads tcpdump's captures.
+    "scapy>=2.6",
+]
 
 [build-system]
 requires = ["hatchling>=1.27"]
