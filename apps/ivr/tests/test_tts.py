@@ -6,7 +6,7 @@ import io
 import re
 import shutil
 import subprocess
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 import pytest
 
@@ -77,7 +77,8 @@ def run_agi(monkeypatch: pytest.MonkeyPatch, speak: object) -> str:
 
 
 def test_run_agi_sets_tts_file(monkeypatch: pytest.MonkeyPatch) -> None:
-    out = run_agi(monkeypatch, lambda text: Path("/cache") / tts.cache_key(text))
+    # Asterisk always runs on Linux, so the stub returns a POSIX path on every test platform.
+    out = run_agi(monkeypatch, lambda text: PurePosixPath("/cache") / tts.cache_key(text))
     assert out == f'SET VARIABLE TTS_FILE "/cache/{tts.cache_key("Press 1")}"\n'
 
 
