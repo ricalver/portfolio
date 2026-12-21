@@ -80,8 +80,7 @@ The full local stack (`docker compose up`) arrives with M2.
 | `pnpm security`   | Security suite against the production build              |
 | `pnpm docs:api`   | TypeDoc API docs; fails on an undocumented export        |
 | `pnpm ci:full`    | Full CI suite on GitHub (`develop`, or `--ref <branch>`) |
-| `pnpm py:lint`    | Ruff lint and format check for the SIP test code         |
-| `pnpm py:test`    | pytest for the SIP test helpers                          |
+| `pnpm py:lint`    | Ruff lint, format and docstring check for all Python     |
 
 On macOS and Linux the `Makefile` wraps the same commands (`make check`). For a walkthrough of each test layer and the Playwright debugging tools, see [docs/local-testing.md](docs/local-testing.md).
 
