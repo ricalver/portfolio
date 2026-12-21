@@ -9,10 +9,12 @@ check what the bridge lets through, not the audio, which the browser tests cover
 from __future__ import annotations
 
 import os
+import socket
 import time
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
+from urllib.parse import urlsplit
 
 import jwt
 from websockets.sync.client import ClientConnection, connect
@@ -55,6 +57,27 @@ def bridge(token: str | None) -> Iterator[ClientConnection]:
         yield socket
 
 
+def raw_handshake(token: str, key: str = "dGhlIHNhbXBsZSBub25jZQ==") -> str:
+    """Sends a WebSocket handshake by hand, with ``key`` as its ``Sec-WebSocket-Key``.
+
+    Returns the status line the bridge answers with, such as ``HTTP/1.1 400 Bad Request``,
+    once it closes the connection. Lets a test send a handshake no client library would.
+    """
+    url = urlsplit(BRIDGE_URL)
+    head = (
+        f"GET {url.path}?token={token} HTTP/1.1\r\nHost: {url.hostname}\r\n"
+        "Upgrade: websocket\r\nConnection: Upgrade\r\n"
+        f"Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n"
+        "Sec-WebSocket-Protocol: sip\r\n\r\n"
+    )
+    with socket.create_connection((url.hostname or "", url.port or 80), timeout=10) as raw:
+        raw.sendall(head.encode())
+        answer = b""
+        while chunk := raw.recv(4096):
+            answer += chunk
+    return answer.decode(errors="replace").split("\r\n", 1)[0]
+
+
 def invite(test_id: str, extension: str = "ivr", call_id: str | None = None) -> str:
     """Builds an INVITE with no SDP, so Asterisk makes the offer in its 200 OK."""
     return request("INVITE", test_id, extension, call_id or f"{test_id}@bridge-test")
@@ -67,7 +90,7 @@ def request(
     to = f"<sip:{extension}@ivr.invalid>" + (f";tag={to_tag}" if to_tag else "")
     lines = [
         f"{method} sip:{extension}@ivr.invalid SIP/2.0",
-        f"Via: SIP/2.0/WS {test_id}.invalid;branch=z9hG4bK{uuid.uuid4().hex}",
+        f"Via: SIP/2.0/WS browser.invalid;branch=z9hG4bK{uuid.uuid4().hex}",
         "Max-Forwards: 70",
         f"To: {to}",
         f"From: <sip:browser@ivr.invalid>;tag={test_id}",

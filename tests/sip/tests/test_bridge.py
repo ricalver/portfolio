@@ -12,7 +12,8 @@ from collections.abc import Iterator
 from contextlib import ExitStack
 
 import pytest
-from websockets.exceptions import InvalidStatus
+from websockets.exceptions import ConnectionClosed, InvalidStatus
+from websockets.sync.client import ClientConnection
 
 from sip_harness.bridge_client import (
     bridge,
@@ -21,6 +22,7 @@ from sip_harness.bridge_client import (
     header,
     invite,
     next_sip,
+    raw_handshake,
     request,
 )
 from sip_harness.ivr_stack import ivr_events, new_test_id, rotate_recordings, wait_until_idle
@@ -48,6 +50,12 @@ def refusal(token: str | None) -> int:
     with pytest.raises(InvalidStatus) as refused, bridge(token):
         pass
     return refused.value.response.status_code
+
+
+def read_until_closed(socket: ClientConnection) -> None:
+    """Reads and drops messages until the bridge closes ``socket``, which raises."""
+    while True:
+        socket.recv(timeout=15)
 
 
 def test_a_call_through_the_bridge_reaches_the_ivr(test_id: str) -> None:
@@ -140,3 +148,50 @@ def test_the_bridge_holds_each_visitor_to_one_call() -> None:
         assert refusal(call_token(sub="visitor-a")) == 429
         with bridge(call_token(sub="visitor-b")):
             pass
+
+
+def test_the_bridge_refuses_a_new_call_after_bye(test_id: str) -> None:
+    call_id = f"{test_id}@bridge-test"
+    with bridge(call_token()) as socket:
+        socket.send(invite(test_id, call_id=call_id))
+        answer = final_response(socket)
+        to_tag = re.search(r";tag=([^;>\s]+)", header(answer, "To") or "")
+        assert answer.startswith("SIP/2.0 200 "), answer
+        assert to_tag, answer
+        socket.send(request("ACK", test_id, "ivr", call_id, to_tag=to_tag[1]))
+        ivr_events(test_id, until="answer")
+        socket.send(request("BYE", test_id, "ivr", call_id, cseq=2, to_tag=to_tag[1]))
+        assert final_response(socket).startswith("SIP/2.0 200 ")
+
+        # The same Call-ID again: the bridge answers itself, and Asterisk never sees it.
+        socket.send(invite(test_id, call_id=call_id))
+        refused = final_response(socket)
+        assert refused.startswith("SIP/2.0 403 "), refused
+        assert header(refused, "Server") == "portfolio-sip-bridge"
+        # A connection carries one call, so the bridge closes it soon after.
+        with pytest.raises(ConnectionClosed) as closed:
+            read_until_closed(socket)
+        assert closed.value.rcvd is not None
+        assert closed.value.rcvd.reason == "call ended"
+    events = [event["event"] for event in ivr_events(test_id)]
+    assert events.count("answer") == 1, events
+
+
+def test_the_bridge_keeps_its_call_slots_after_bad_handshakes() -> None:
+    for _ in range(MAX_CALLS + 2):
+        assert raw_handshake(call_token(), key="bad") == "HTTP/1.1 400 Bad Request"
+    with ExitStack() as calls:
+        for _ in range(MAX_CALLS):
+            calls.enter_context(bridge(call_token()))
+
+
+def test_the_bridge_refuses_a_header_it_does_not_know(test_id: str) -> None:
+    routed = invite(test_id).replace(
+        "Max-Forwards: 70", "Max-Forwards: 70\r\nRoute: <sip:elsewhere.invalid;lr>"
+    )
+    with bridge(call_token()) as socket:
+        socket.send(routed)
+        refused = final_response(socket)
+    assert refused.startswith("SIP/2.0 400 "), refused
+    assert header(refused, "Server") == "portfolio-sip-bridge"
+    assert ivr_events(test_id, until="answer", wait=2) == []
