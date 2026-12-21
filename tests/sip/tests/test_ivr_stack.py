@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ivr_stack import ASTERISK, parse_ivr_events, sipp_run
+from sip_harness.ivr_stack import ASTERISK, parse_ivr_events, sipp_run
 
 # Lines as Asterisk logs them: the "Executing" echo of Log() must not count twice.
 LOG = "\n".join(

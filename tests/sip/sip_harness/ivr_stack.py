@@ -19,10 +19,10 @@ import subprocess
 import time
 from pathlib import Path
 
-from sip_helpers import SippRun
+from sip_harness.sip_helpers import SippRun
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
-SCENARIOS = Path(__file__).parent / "scenarios"
+REPO_ROOT = Path(__file__).resolve().parents[3]
+"""The repo root, where ``docker compose`` runs."""
 ASTERISK = "asterisk:5060"
 """Asterisk's SIP over UDP address: its compose service name and port."""
 TESTER_USER = "tester"

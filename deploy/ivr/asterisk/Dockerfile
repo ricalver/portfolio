@@ -20,7 +20,7 @@ COPY --chown=asterisk:asterisk config/ /etc/asterisk/
 # hadolint ignore=DL3022
 COPY --from=ivr-app --chown=asterisk:asterisk extensions.conf prompts.ini /etc/asterisk/
 # hadolint ignore=DL3022
-COPY --from=ivr-app --chmod=755 agi/tts.py /usr/share/asterisk/agi-bin/tts.py
+COPY --from=ivr-app --chmod=755 ivr_agi/tts.py /usr/share/asterisk/agi-bin/tts.py
 COPY --chmod=755 docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 
 RUN mkdir -p /var/cache/asterisk/tts /var/run/asterisk \

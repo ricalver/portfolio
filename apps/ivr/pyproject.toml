@@ -1,0 +1,14 @@
+[project]
+name = "portfolio-ivr"
+version = "1.2.1"
+description = "The sample IVR's AGI steps, such as speaking prompts through Piper (milestone M2)."
+requires-python = ">=3.12"
+# Standard library only: Asterisk runs ivr_agi/tts.py as a standalone script.
+dependencies = []
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["ivr_agi"]

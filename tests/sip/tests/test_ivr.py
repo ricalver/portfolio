@@ -10,7 +10,7 @@ import uuid
 
 import pytest
 
-from ivr_stack import ivr_events, run_sipp, sipp_run, wait_until_idle
+from sip_harness.ivr_stack import ivr_events, run_sipp, sipp_run, wait_until_idle
 
 pytestmark = pytest.mark.sip
 

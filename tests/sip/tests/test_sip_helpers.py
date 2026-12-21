@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from sip_helpers import SippRun
+from sip_harness.sip_helpers import SippRun
 
 
 def test_argv_puts_target_last() -> None:

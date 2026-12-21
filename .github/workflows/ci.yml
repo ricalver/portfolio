@@ -88,11 +88,15 @@ jobs:
               - '.dockerignore'
               - '.github/workflows/ci.yml'
             python:
+              - 'pyproject.toml'
+              - 'uv.lock'
               - 'tests/sip/**'
               - 'apps/sip-bridge/**'
               - 'apps/ivr/**'
               - '.github/workflows/ci.yml'
             ivr:
+              - 'pyproject.toml'
+              - 'uv.lock'
               - 'apps/ivr/**'
               - 'deploy/ivr/**'
               - 'tests/sip/**'
@@ -248,16 +252,12 @@ jobs:
           enable-cache: true
       - name: Ruff
         run: |
-          uv run --project tests/sip ruff check tests/sip
-          uv run --project tests/sip ruff format --check tests/sip
-          uv run --project tests/sip ruff check --config tests/sip/pyproject.toml apps/ivr/agi
-          uv run --project tests/sip ruff format --check --config tests/sip/pyproject.toml apps/ivr/agi
+          uv run --locked ruff check
+          uv run --locked ruff format --check
       - name: pytest
-        run: uv run --project tests/sip pytest tests/sip
+        run: uv run --locked pytest
       - name: API docs (pdoc)
-        run: >-
-          uv run --project tests/sip pdoc -o docs/api-python tests/sip/ivr_stack.py
-          tests/sip/sip_helpers.py tests/sip/tests/test_ivr.py apps/ivr/agi/tts.py
+        run: uv run --locked pdoc -o docs/api-python sip_harness ivr_agi tests/sip/tests/test_ivr.py
 
   ivr:
     name: IVR (Asterisk, Piper, SIPp calls)
@@ -277,7 +277,7 @@ jobs:
       - name: Build SIPp
         run: docker compose build sipp
       - name: SIP calls to every IVR branch
-        run: uv run --project tests/sip pytest tests/sip -m sip
+        run: uv run --locked pytest -m sip
       - name: IVR logs (on failure only)
         if: failure()
         run: docker compose logs --no-color --tail 300 asterisk piper
