@@ -32,7 +32,8 @@ test.describe('security headers', () => {
       expect.soft(headers['x-frame-options']).toBe('DENY');
       expect.soft(headers['cross-origin-opener-policy']).toBe('same-origin');
       expect.soft(headers['referrer-policy']).toBe('strict-origin-when-cross-origin');
-      expect.soft(headers['permissions-policy']).toContain('microphone=()');
+      expect.soft(headers['permissions-policy']).toContain('microphone=(self)');
+      expect.soft(headers['permissions-policy']).toContain('camera=()');
 
       const policy = headers['content-security-policy-report-only'];
       expect.soft(policy).toContain("default-src 'self'");

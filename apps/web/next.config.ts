@@ -39,7 +39,12 @@ const nextConfig: NextConfig = {
   },
   // Fixed headers, set here rather than in proxy.ts, so the pages stay static and cached.
   async headers() {
-    return [{ source: '/:path*', headers: securityHeaders(process.env.NODE_ENV) }];
+    return [
+      {
+        source: '/:path*',
+        headers: securityHeaders(process.env.NODE_ENV, process.env.VOICE_BRIDGE_URL),
+      },
+    ];
   },
   // Experience and Projects moved onto the home page; keep old links working.
   async redirects() {

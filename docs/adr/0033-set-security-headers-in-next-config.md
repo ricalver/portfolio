@@ -21,10 +21,7 @@ No page sent a Content-Security-Policy (CSP), framing protection, `X-Content-Typ
 - There is no report endpoint, so visitors' violations are not collected. Instead, every Playwright browser test fails on a violation. Until the policy is enforced, Safari logs a console error on every page saying that the policy has no report address; it is harmless, and the tests ignore it.
 - Responses that never reach Next.js, such as errors from Caddy or Cloudflare, do not carry the headers.
 - **To enforce the policy:** rename the header to `Content-Security-Policy` after a release has run live with no violations in the browser console.
-- **The browser phone (M2) will need:**
-  - `microphone=(self)` in `Permissions-Policy`. This one is enforced already, so calls fail without it.
-  - The SIP bridge in `connect-src`. `wss://rcalvert.dev/sip` is covered by `'self'`; the local `ws://localhost:8081` is another origin and must be listed.
-  - `media-src` with `blob:` only if the phone plays audio from a blob address. A live call stream set through `srcObject` needs nothing, and CSP does not cover TURN.
+- **The browser phone (M2d):** `Permissions-Policy` allows `microphone=(self)`, so only this site's own pages can ask for it. `connect-src` lists `'self'` and the SIP bridge's origin, read from `VOICE_BRIDGE_URL` when the site is built (`ws://localhost:8081` when unset). On the live site the bridge is on the site's own origin, which `'self'` covers. The call's audio plays through `srcObject`, which needs no `media-src`, and CSP does not cover TURN.
 
 ## Alternatives considered
 

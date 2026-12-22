@@ -14,6 +14,7 @@
 import { createHmac, randomUUID } from 'node:crypto';
 import { SignJWT } from 'jose';
 import { turnUrls } from './turn';
+import { bridgeUrl } from './bridge';
 
 /** Who signs call tokens: this site. */
 export const tokenIssuer = 'portfolio-web';
@@ -66,7 +67,7 @@ export function voiceSettings(
   return {
     enabled: true,
     secret,
-    bridgeUrl: env.VOICE_BRIDGE_URL || 'ws://localhost:8081/sip',
+    bridgeUrl: bridgeUrl(env.VOICE_BRIDGE_URL),
     turn: { secret: turnSecret, urls: turnUrls(env.VOICE_TURN_URLS) },
   };
 }

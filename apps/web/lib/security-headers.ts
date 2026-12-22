@@ -5,6 +5,8 @@
  * @packageDocumentation
  */
 
+import { bridgeUrl } from './voice/bridge';
+
 /** One response header, in the shape `headers()` in `next.config.ts` expects. */
 export interface ResponseHeader {
   /** Header name. */
@@ -27,13 +29,23 @@ const cloudflareAnalytics = 'https://static.cloudflareinsights.com';
  * them, so `script-src` allows inline scripts. Inline styles cover React `style` attributes,
  * the chart colors and the no-JavaScript styles in the root layout.
  *
+ * The browser phone's WebSocket to the SIP bridge is in `connect-src`. On the live site the
+ * bridge is on this site's own origin, which `'self'` covers; on the local stack it is
+ * `ws://localhost:8081`, another origin, so the bridge's origin is listed as well.
+ *
  * @param nodeEnv - `NODE_ENV`; `development` also allows the `eval` that React's dev tools use.
+ * @param voiceBridgeUrl - `VOICE_BRIDGE_URL`, the bridge's address; unset means the local stack.
  * @returns The policy as one header value.
  */
-export function contentSecurityPolicy(nodeEnv: string | undefined): string {
+export function contentSecurityPolicy(
+  nodeEnv: string | undefined,
+  voiceBridgeUrl?: string,
+): string {
   const evalInDev = nodeEnv === 'development' ? " 'unsafe-eval'" : '';
+  const bridge = new URL(bridgeUrl(voiceBridgeUrl)).origin;
   return [
     "default-src 'self'",
+    `connect-src 'self' ${bridge}`,
     `script-src 'self' 'unsafe-inline' ${cloudflareAnalytics}${evalInDev}`,
     "style-src 'self' 'unsafe-inline'",
     "object-src 'none'",
@@ -48,21 +60,28 @@ export function contentSecurityPolicy(nodeEnv: string | undefined): string {
  * would block and block nothing. The others are enforced.
  *
  * @param nodeEnv - `NODE_ENV`, passed on to {@link contentSecurityPolicy}.
+ * @param voiceBridgeUrl - `VOICE_BRIDGE_URL`, passed on to {@link contentSecurityPolicy}.
  * @returns The headers for every response.
  */
-export function securityHeaders(nodeEnv: string | undefined): ResponseHeader[] {
+export function securityHeaders(
+  nodeEnv: string | undefined,
+  voiceBridgeUrl?: string,
+): ResponseHeader[] {
   return [
-    { key: 'Content-Security-Policy-Report-Only', value: contentSecurityPolicy(nodeEnv) },
+    {
+      key: 'Content-Security-Policy-Report-Only',
+      value: contentSecurityPolicy(nodeEnv, voiceBridgeUrl),
+    },
     { key: 'X-Content-Type-Options', value: 'nosniff' },
     { key: 'X-Frame-Options', value: 'DENY' },
     // Other sites' windows that open this site, or that it opens, get no handle on its window.
     { key: 'Cross-Origin-Opener-Policy', value: 'same-origin' },
     { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
-    // Browser features the site does not use. The browser phone (M2) will need the microphone:
-    // change it to `microphone=(self)` with that work.
+    // Browser features the site does not use, and the microphone for this site's own pages
+    // only, for the browser phone.
     {
       key: 'Permissions-Policy',
-      value: 'camera=(), display-capture=(), geolocation=(), microphone=(), payment=(), usb=()',
+      value: 'camera=(), display-capture=(), geolocation=(), microphone=(self), payment=(), usb=()',
     },
   ];
 }
