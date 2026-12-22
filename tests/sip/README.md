@@ -94,7 +94,7 @@ IVR_RECORDINGS_KEEP=10 pnpm ivr:test:sip
 $env:IVR_RECORDINGS_KEEP = "10"; pnpm ivr:test:sip
 ```
 
-A call that is refused before it's answered, such as the bad password test, has no recording. CI uploads the run's recordings as the `ivr-call-recordings` artifact for 7 days. On Linux, Asterisk's user in the container can't write to a folder you own, so run `chmod 0777 tests/sip/recordings` once (Docker Desktop on Windows and macOS doesn't need it). The recordings are for people: agents never listen to or parse them themselves, and check calls through the IVR log and the tests, including the FFT comparison below, which reports only pass or fail and the numbers.
+A call that is refused before it's answered, such as the bad password test, has no recording. CI doesn't keep its recordings: to hear a call, run the tests locally. On Linux, Asterisk's user in the container can't write to a folder you own, so run `chmod 0777 tests/sip/recordings` once (Docker Desktop on Windows and macOS doesn't need it). The recordings are for people: agents never listen to or parse them themselves, and check calls through the IVR log and the tests, including the FFT comparison below, which reports only pass or fail and the numbers.
 
 ## Test password (`SIP_TESTER_PASSWORD`)
 
