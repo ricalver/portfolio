@@ -15,6 +15,12 @@ services:
       - '127.0.0.1:3000:3000'
     environment:
       NEXT_TELEMETRY_DISABLED: '1'
+      # The browser phone on /call, against the IVR stack from `pnpm ivr:up`. The secrets are the
+      # test stack's own (compose.test.yaml), so tokens from this server work with its bridge and
+      # relay. The browser reaches both on localhost (8081 and 3478).
+      VOICE_ENABLED: ${VOICE_ENABLED:-true}
+      VOICE_TOKEN_SECRET: ${VOICE_TOKEN_SECRET:-voice-token-secret-for-tests-only-0000}
+      VOICE_TURN_SECRET: ${VOICE_TURN_SECRET:-voice-turn-secret-for-tests-only-&|-0000}
       # File events from a Windows folder do not reach the container, so poll for changes.
       # Turbopack cannot poll, which is why the command above runs the dev server with --webpack.
       WATCHPACK_POLLING: 'true'
