@@ -162,6 +162,46 @@ def test_the_bridge_holds_each_visitor_to_one_call() -> None:
             pass
 
 
+def test_the_bridge_refuses_a_second_call_disguised_as_the_first(test_id: str) -> None:
+    call_id = f"{test_id}@bridge-test"
+    second_id = new_test_id()
+    # The first call's Call-ID and CSeq number, but its own test id, and so its own From tag.
+    to_ivr = invite(second_id, call_id=call_id)
+    to_other = invite(second_id, extension="100", call_id=call_id)
+    # Numbered like a re-INVITE, with a tag inside the To header's URI, where it is no To tag.
+    to_header = "To: <sip:100@ivr.invalid"
+    tag_in_uri = request("INVITE", second_id, "100", call_id, cseq=2).replace(
+        to_header, f"{to_header};tag=made-up"
+    )
+    assert f"{to_header};tag=made-up>" in tag_in_uri
+    with bridge(call_token()) as socket:
+        socket.send(invite(test_id, call_id=call_id))
+        answer = final_response(socket)
+        to_tag = re.search(r";tag=([^;>\s]+)", header(answer, "To") or "")
+        assert answer.startswith("SIP/2.0 200 "), answer
+        assert to_tag, answer
+        ack = request(
+            "ACK", test_id, "ivr", call_id, to_tag=to_tag[1], sdp=sdp_answer(body(answer))
+        )
+        # An ACK is never answered, so the bridge drops this one silently.
+        socket.send(ack + to_other)
+        socket.send(ack)
+        ivr_events(test_id, until="answer")
+
+        for disguised in (to_ivr, to_other, tag_in_uri):
+            socket.send(disguised)
+            refused = final_response(socket)
+            assert refused.startswith("SIP/2.0 400 "), refused
+            assert header(refused, "Server") == "portfolio-sip-bridge"
+
+        # The first call is still up, and ends as usual.
+        socket.send(request("BYE", test_id, "ivr", call_id, cseq=3, to_tag=to_tag[1]))
+        assert final_response(socket).startswith("SIP/2.0 200 ")
+    events = [event["event"] for event in ivr_events(test_id)]
+    assert events.count("answer") == 1, events
+    assert ivr_events(second_id, until="answer", wait=2) == []
+
+
 def test_the_bridge_refuses_a_new_call_after_bye(test_id: str) -> None:
     call_id = f"{test_id}@bridge-test"
     with bridge(call_token()) as socket:

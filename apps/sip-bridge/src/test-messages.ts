@@ -62,3 +62,24 @@ export function sipRequest(method: string, options: RequestOptions = {}): string
     body,
   ].join('\r\n');
 }
+
+/**
+ * INVITEs that try to pass for part of `call-1`, the call {@link sipRequest} starts, so that one
+ * call token would place a second call. All have its Call-ID. The first two repeat its CSeq
+ * number, like a retransmission; the last has the next one, like a re-INVITE.
+ */
+export const disguisedInvites: ReadonlyArray<readonly [name: string, text: string]> = [
+  ['the same callee with a new From tag', withNewFromTag(sipRequest('INVITE'))],
+  ['another extension with a new From tag', withNewFromTag(sipRequest('INVITE', { user: '911' }))],
+  [
+    "another extension with a tag in the To header's URI",
+    sipRequest('INVITE', { user: '911', cseq: 2 }).replace(
+      'To: <sip:911@bridge.invalid>',
+      'To: <sip:911@bridge.invalid;tag=ast>',
+    ),
+  ],
+];
+
+function withNewFromTag(invite: string): string {
+  return invite.replace(';tag=caller', ';tag=second');
+}
