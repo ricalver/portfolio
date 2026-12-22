@@ -10,7 +10,7 @@
   "type": "module",
   "scripts": {
     "dev": "pnpm --filter @portfolio/web dev",
-    "dev:docker": "docker compose -f compose.dev.yaml up -d",
+    "dev:docker": "docker compose -f compose.dev.yaml up -d --force-recreate",
     "dev:docker:logs": "docker compose -f compose.dev.yaml logs -f web",
     "dev:docker:down": "docker compose -f compose.dev.yaml down",
     "build": "pnpm -r build",
