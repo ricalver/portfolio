@@ -113,11 +113,27 @@ async def test_an_allocation_relays_from_the_private_network() -> None:
 
 
 async def test_the_relay_listens_on_the_dmz_side_only() -> None:
-    """``listening-ip``: nothing on the private network can reach the relay's own port."""
+    """``listening-ip``: nothing on the private network can reach the relay's TCP port."""
     async with turn_client(turn_credentials()) as client:
         relay_ip, _ = await client.connect()
     with pytest.raises(ConnectionRefusedError):
         await asyncio.open_connection(relay_ip, TURN_PORT)
+
+
+async def test_the_relay_takes_no_udp_on_the_private_side() -> None:
+    """``listening-ip`` over UDP, which browsers use: the port is closed on the private side.
+
+    A connected UDP socket learns of the ICMP port-unreachable reply as ConnectionRefusedError.
+    """
+    async with turn_client(turn_credentials()) as client:
+        relay_ip, _ = await client.connect()
+    loop = asyncio.get_running_loop()
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp:
+        udp.setblocking(False)
+        udp.connect((relay_ip, TURN_PORT))
+        udp.send(bytes(stun_request(stun.Method.BINDING)))
+        with pytest.raises(ConnectionRefusedError):
+            await asyncio.wait_for(loop.sock_recv(udp, 2048), QUIET_SECONDS)
 
 
 async def test_an_allocation_over_tcp_works() -> None:
@@ -192,12 +208,8 @@ async def test_one_visitor_gets_at_most_two_allocations() -> None:
         assert await refused_with(third.connect()) == 486
 
 
-async def test_unauthorized_replies_are_rate_limited() -> None:
-    """``unauthorized-ratelimit``: a burst without credentials gets about 10 challenges a second.
-
-    So the relay can't be used to bounce 401s at a spoofed address.
-    """
-    burst = 40
+async def unauthorized_replies(burst: int) -> int:
+    """Sends ``burst`` Allocates without credentials at once; returns how many 401s came back."""
     loop = asyncio.get_running_loop()
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp:
         udp.setblocking(False)
@@ -209,6 +221,19 @@ async def test_unauthorized_replies_are_rate_limited() -> None:
             try:
                 await asyncio.wait_for(loop.sock_recv(udp, 2048), 1.0)
             except TimeoutError:
-                break
+                return replies
             replies += 1
-    assert 0 < replies < burst / 2
+
+
+async def test_unauthorized_replies_are_rate_limited() -> None:
+    """``unauthorized-ratelimit``: a burst without credentials gets about 10 challenges a second.
+
+    So the relay can't be used to bounce 401s at a spoofed address. Every test's first request
+    also gets a 401 from this same address, so the burst may find part of this second's budget
+    spent. The test doesn't count on any: it checks the cap, then that challenges come back
+    once the second has passed, which shows a rate and not a block. Test order doesn't matter.
+    """
+    burst = 40
+    assert await unauthorized_replies(burst) < burst / 2
+    # unauthorized_replies waits a quiet second after the last reply, so the budget is new.
+    assert await unauthorized_replies(1) == 1

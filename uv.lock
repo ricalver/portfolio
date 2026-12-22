@@ -326,7 +326,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "aioice", specifier = ">=0.15.1" },
+    { name = "aioice", specifier = "~=0.15.1" },
     { name = "pyjwt", specifier = ">=2.15.1" },
     { name = "scapy", specifier = ">=2.6" },
     { name = "scipy", specifier = ">=1.16" },
