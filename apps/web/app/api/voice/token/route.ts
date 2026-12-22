@@ -1,13 +1,15 @@
 /**
- * `POST /api/voice/token`: a call token for the browser phone, which the SIP bridge admits once.
- * Off (404) unless the voice stack is configured, and limited per visitor.
+ * `POST /api/voice/token`: a call token for the browser phone, which the SIP bridge admits once,
+ * and credentials for the TURN relay its audio goes through. Off (404) unless the voice stack is
+ * configured, and limited per visitor.
  *
  * @packageDocumentation
  */
 
 import { RateLimiterMemory, RateLimiterRes } from 'rate-limiter-flexible';
 import { reply, sameSite, visitorOf } from '@/lib/http';
-import { signCallToken, voiceSettings } from '@/lib/voice/token';
+import { signCallToken, visitorSubject, voiceSettings } from '@/lib/voice/token';
+import { turnIceServer } from '@/lib/voice/turn';
 
 /** Tokens one visitor may get per {@link tokenWindowSeconds}. */
 export const tokensPerWindow = 5;
@@ -20,8 +22,9 @@ const limiter = new RateLimiterMemory({ points: tokensPerWindow, duration: token
  * Issues one call token.
  *
  * @param request - The incoming request. It has no body.
- * @returns 200 with `token`, `expiresAt` and `bridgeUrl`; 404 when voice is off; 403 from
- * another site; 429 with `Retry-After` past the visitor's limit.
+ * @returns 200 with `token`, `expiresAt`, `bridgeUrl` and `iceServers` (the relay, for
+ * relay-only ICE); 404 when voice is off; 403 from another site; 429 with `Retry-After` past the
+ * visitor's limit.
  */
 export async function POST(request: Request): Promise<Response> {
   const settings = voiceSettings();
@@ -40,5 +43,7 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   const token = await signCallToken(settings.secret, visitor);
-  return reply(200, { status: 'ok', ...token, bridgeUrl: settings.bridgeUrl });
+  const subject = visitorSubject(settings.secret, visitor);
+  const iceServers = [turnIceServer(settings.turn.secret, settings.turn.urls, subject)];
+  return reply(200, { status: 'ok', ...token, bridgeUrl: settings.bridgeUrl, iceServers });
 }

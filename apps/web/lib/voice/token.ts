@@ -13,6 +13,7 @@
 
 import { createHmac, randomUUID } from 'node:crypto';
 import { SignJWT } from 'jose';
+import { turnUrls } from './turn';
 
 /** Who signs call tokens: this site. */
 export const tokenIssuer = 'portfolio-web';
@@ -23,25 +24,51 @@ export const tokenLifetimeSeconds = 60;
 /** The shortest secret accepted, in bytes: HS256 wants at least 256 bits. */
 export const minSecretBytes = 32;
 
+/** Where the browser phone's audio is relayed, and the secret its credentials are signed with. */
+export interface TurnSettings {
+  /** The secret shared with coturn. */
+  readonly secret: Uint8Array;
+  /** The relay's `turn:` addresses. */
+  readonly urls: readonly string[];
+}
+
 /** The voice settings, from the server's environment. */
 export type VoiceSettings =
   | { readonly enabled: false }
-  | { readonly enabled: true; readonly secret: Uint8Array; readonly bridgeUrl: string };
+  | {
+      readonly enabled: true;
+      readonly secret: Uint8Array;
+      readonly bridgeUrl: string;
+      readonly turn: TurnSettings;
+    };
 
 /**
- * Reads the voice settings. The phone is on only when `VOICE_ENABLED` is `true` and the secret
- * is long enough, so production stays off until the voice stack is deployed (M3).
+ * Reads the voice settings. The phone is on only when `VOICE_ENABLED` is `true` and both
+ * secrets, the bridge's and the relay's, are long enough, so production stays off until the
+ * voice stack is deployed (M3). The phone sends audio only through the relay, so without it
+ * there is no call.
  *
  * @param env - The environment, `process.env` by default.
  */
 export function voiceSettings(
   env: Readonly<Record<string, string | undefined>> = process.env,
 ): VoiceSettings {
-  const secret = new TextEncoder().encode(env.VOICE_TOKEN_SECRET ?? '');
-  if (env.VOICE_ENABLED !== 'true' || secret.byteLength < minSecretBytes) {
+  const encoder = new TextEncoder();
+  const secret = encoder.encode(env.VOICE_TOKEN_SECRET ?? '');
+  const turnSecret = encoder.encode(env.VOICE_TURN_SECRET ?? '');
+  if (
+    env.VOICE_ENABLED !== 'true' ||
+    secret.byteLength < minSecretBytes ||
+    turnSecret.byteLength < minSecretBytes
+  ) {
     return { enabled: false };
   }
-  return { enabled: true, secret, bridgeUrl: env.VOICE_BRIDGE_URL || 'ws://localhost:8081/sip' };
+  return {
+    enabled: true,
+    secret,
+    bridgeUrl: env.VOICE_BRIDGE_URL || 'ws://localhost:8081/sip',
+    turn: { secret: turnSecret, urls: turnUrls(env.VOICE_TURN_URLS) },
+  };
 }
 
 /** A signed call token and when it expires. */

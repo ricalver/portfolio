@@ -1,6 +1,6 @@
 # SIP bridge
 
-WebSocket bridge from the browser phone to Asterisk ([ADR 0004](../../docs/adr/0004-dmz-sip-bridge-and-coturn-locked-to-asterisk.md), [ADR 0029](../../docs/adr/0029-admit-browser-calls-with-a-one-time-token-at-the-bridge.md)). It sits in the DMZ, the only service on both the `dmz` and `private` networks besides coturn (M2c).
+WebSocket bridge from the browser phone to Asterisk ([ADR 0004](../../docs/adr/0004-dmz-sip-bridge-and-coturn-locked-to-asterisk.md), [ADR 0029](../../docs/adr/0029-admit-browser-calls-with-a-one-time-token-at-the-bridge.md)). It sits in the DMZ, the only service on both the `dmz` and `private` networks besides coturn ([ADR 0031](../../docs/adr/0031-relay-browser-audio-through-coturn-locked-to-asterisk.md)).
 
 A browser connects to `/sip?token=<call token>` with the `sip` subprotocol (RFC 7118). The token comes from the site's `POST /api/voice/token`. With a good token the bridge opens its own WebSocket to Asterisk and passes SIP both ways. Every frame from the browser is sanitized, must hold exactly one message (its `Content-Length` matches the body), and may carry only the headers in the allowlist below, each as often as it says and each value checked against its own schema (`headerSchemas` in `src/sip.ts`). A body must be SDP. Asterisk gets each passing frame rebuilt from what was checked, with standard header names, never the browser's own text.
 
@@ -43,7 +43,7 @@ A handshake that is refused gets its HTTP status and the socket is closed at onc
 
 Any other header gets SIP 400. A new header JsSIP needs is added here and in `headerSchemas`, with a test.
 
-Audio doesn't pass through the bridge. It goes through the TURN relay (M2c).
+Audio doesn't pass through the bridge. It goes through the TURN relay (`deploy/ivr/coturn`).
 
 ## Settings
 
@@ -58,7 +58,7 @@ Audio doesn't pass through the bridge. It goes through the TURN relay (M2c).
 | `BRIDGE_INVITE_WAIT_SECONDS`    | `10`                    | How long a new connection may go without an INVITE.                                        |
 | `BRIDGE_CALL_END_GRACE_SECONDS` | `5`                     | How long a connection stays open after its call ends, for the last ACK or 200.             |
 
-The site reads `VOICE_ENABLED` (`true` turns the token endpoint on), `VOICE_TOKEN_SECRET` (the same value) and `VOICE_BRIDGE_URL` (the address it gives the browser, `ws://localhost:8081/sip` by default).
+The site reads `VOICE_ENABLED` (`true` turns the token endpoint on), `VOICE_TOKEN_SECRET` (the same value), `VOICE_BRIDGE_URL` (the address it gives the browser, `ws://localhost:8081/sip` by default), `VOICE_TURN_SECRET` (shared with coturn, at least 32 bytes; without it the endpoint stays off) and `VOICE_TURN_URLS` (the relay's comma-separated `turn:` addresses, `turn:localhost:3478` over UDP and TCP by default).
 
 ## Run and test
 

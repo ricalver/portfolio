@@ -34,7 +34,9 @@ describe('POST /api/voice/token', () => {
     beforeEach(() => {
       vi.stubEnv('VOICE_ENABLED', 'true');
       vi.stubEnv('VOICE_TOKEN_SECRET', 'a-test-secret-that-is-long-enough-1234');
+      vi.stubEnv('VOICE_TURN_SECRET', 'a-turn-secret-that-is-long-enough-12345');
       vi.stubEnv('VOICE_BRIDGE_URL', 'ws://localhost:8081/sip');
+      vi.stubEnv('VOICE_TURN_URLS', 'turn:localhost:3478?transport=udp');
     });
 
     it('issues a token for the bridge', async () => {
@@ -47,6 +49,21 @@ describe('POST /api/voice/token', () => {
       expect(claims.aud).toBe('sip-bridge');
       // The visitor is named by a hash, never by their address.
       expect(claims.sub).toMatch(/^[0-9a-f]{32}$/);
+    });
+
+    it('gives TURN credentials for the same visitor, good for one call', async () => {
+      const body = await (await post()).json();
+      const claims = decodeJwt(body.token);
+      expect(body.iceServers).toEqual([
+        {
+          urls: ['turn:localhost:3478?transport=udp'],
+          username: expect.stringMatching(new RegExp(`^\\d+:${claims.sub}$`)),
+          credential: expect.stringMatching(/^[A-Za-z0-9+/]{27}=$/),
+        },
+      ]);
+      const expiry = Number(body.iceServers[0].username.split(':')[0]);
+      expect(expiry).toBeGreaterThan(Number(claims.exp));
+      expect(JSON.stringify(body)).not.toContain('198.51.100.');
     });
 
     it('refuses a request from another site', async () => {

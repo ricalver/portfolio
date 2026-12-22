@@ -20,20 +20,31 @@ describe('voiceSettings', () => {
     });
   });
 
-  it('is off without a long enough secret', () => {
-    expect(voiceSettings({ VOICE_ENABLED: 'true' })).toEqual({ enabled: false });
-    expect(voiceSettings({ VOICE_ENABLED: 'true', VOICE_TOKEN_SECRET: 'short' })).toEqual({
-      enabled: false,
-    });
+  it('is off without long enough secrets for the bridge and the relay', () => {
+    const on = { VOICE_ENABLED: 'true' };
+    expect(voiceSettings(on)).toEqual({ enabled: false });
+    expect(voiceSettings({ ...on, VOICE_TOKEN_SECRET: 'short', VOICE_TURN_SECRET: secret })).toEqual(
+      { enabled: false },
+    );
+    expect(voiceSettings({ ...on, VOICE_TOKEN_SECRET: secret })).toEqual({ enabled: false });
+    expect(voiceSettings({ ...on, VOICE_TOKEN_SECRET: secret, VOICE_TURN_SECRET: 'short' })).toEqual(
+      { enabled: false },
+    );
   });
 
-  it('reads the secret and the bridge address', () => {
+  it('reads the secrets, the bridge address and the relay addresses', () => {
     const settings = voiceSettings({
       VOICE_ENABLED: 'true',
       VOICE_TOKEN_SECRET: secret,
+      VOICE_TURN_SECRET: 'y'.repeat(minSecretBytes),
       VOICE_BRIDGE_URL: 'wss://rcalvert.dev/sip',
+      VOICE_TURN_URLS: 'turn:turn.rcalvert.dev:3478',
     });
-    expect(settings).toMatchObject({ enabled: true, bridgeUrl: 'wss://rcalvert.dev/sip' });
+    expect(settings).toMatchObject({
+      enabled: true,
+      bridgeUrl: 'wss://rcalvert.dev/sip',
+      turn: { urls: ['turn:turn.rcalvert.dev:3478'] },
+    });
   });
 });
 
