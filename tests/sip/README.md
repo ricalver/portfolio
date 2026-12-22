@@ -37,7 +37,7 @@ The test container sits on the private network next to the running Asterisk. It 
 
 ## DTMF through the bridge
 
-`test_dtmf_echo.py` places one call, and its tests check what it left behind. The test presses 4, which joins the call to the DTMF echo app, then holds down 1 to 9, `*`, `#` and `A` to `D` for 2 seconds each, and 0 last. The IVR stays in the call the whole time: it records it, and it keeps the 0 to hang up the app's leg and go back to the menu. SIPp places the call, and the test sends G.711 audio and the RFC 4733 events from its own UDP socket, as a phone would, because SIPp can't send A to D or a long press, and its capture playback needs root. The `ivr-capture` service runs tcpdump inside the Asterisk container's network, keeping only telephone-event packets (payload type 101), so it sees both sides of the bridge.
+`test_dtmf_echo.py` places one call, and its tests check what it left behind. The test presses 4, which joins the call to the DTMF echo app, then holds down 1 to 9, `*`, `#` and `A` to `D` for 2 seconds each, and 0 last. The IVR stays in the call the whole time: it records it, and it keeps the 0 to hang up the app's leg and go back to the menu. SIPp places the call, and the test sends G.711 audio and the RFC 4733 events from its own UDP socket, as a phone would, because SIPp can't send A to D or a long press, and its capture playback needs root. The `ivr-capture` service runs tcpdump inside the Asterisk container's network, only while `pnpm ivr:test:sip` runs (it starts it and stops it afterward, even when tests fail), keeping only telephone-event packets (payload type 101), so it sees both sides of the bridge.
 
 The tests check, from the capture alone:
 
