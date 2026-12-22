@@ -104,3 +104,4 @@ export { expect } from '@playwright/test';
 export { sitePages, homeSections, repoUrl, githubUrl, linkedinUrl } from './pages';
 export type { SitePage } from './pages';
 export { validMessage } from './contact-page';
+export { newVisitor } from './visitor';
