@@ -10,7 +10,7 @@ import isEmail from 'validator/es/lib/isEmail';
 import isFQDN from 'validator/es/lib/isFQDN';
 import isLength from 'validator/es/lib/isLength';
 import isURL from 'validator/es/lib/isURL';
-import { z } from 'zod';
+import { z } from '@/lib/zod';
 
 /** Field limits, shared by the form, the endpoint and the tests. */
 export const contactLimits = {

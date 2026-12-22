@@ -5,23 +5,26 @@ A portfolio site, a browser SIP phone that calls a live Asterisk IVR, and the te
 [![CI](https://github.com/ricalver/portfolio/actions/workflows/ci.yml/badge.svg)](https://github.com/ricalver/portfolio/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-> **Status: v1.0.0, site live on AWS.** Each release deploys from `main` and is smoke tested. Contact delivery (M1b) is next, and the voice demo follows at M2 and M3. See [the roadmap](#roadmap).
+> **Status: v1.2.1, site live on AWS.** Each release deploys from `main` and is smoke tested. The voice demo is being built locally (M2) and goes live at M3. See [the roadmap](#roadmap).
 
 - **Live site:** [rcalvert.dev](https://rcalvert.dev)
-- **Latest test report:** the `playwright-report` artifact on each CI run
+- **Run the tests yourself:** [rcalvert.dev/tests](https://rcalvert.dev/tests) starts Playwright tests on GitHub Actions and shows past runs
+- **Latest CI report:** the `playwright-report` artifact on each CI run
 
 ## What this is
 
 | Piece          | What it shows                                                             |
 | -------------- | ------------------------------------------------------------------------- |
-| Next.js site   | Resume, projects, contact form, and a "Call the sample IVR" demo          |
-| Browser phone  | SIP over secure WebSocket, audio over WebRTC, DTMF dial pad               |
+| Next.js site   | Resume, projects, contact form, and a page that runs the test suite       |
+| Browser phone  | SIP over secure WebSocket, audio over WebRTC, DTMF dial pad (M2)          |
 | Asterisk IVR   | A small sample menu that every SIP and browser test has a known answer to |
-| Test pyramid   | Unit, API, E2E, accessibility, WebRTC call, SIPp, security, supply chain  |
+| Test pyramid   | Unit, API, E2E, accessibility, visual, security; WebRTC and SIPp in M2    |
 | CI/CD          | Cached, parallel GitHub Actions; OIDC deploys to AWS through SSM          |
 | Infrastructure | One CloudFormation stack; HTTPS only from Cloudflare, no SSH port         |
 
 ## Architecture
+
+This is the target for M3. Today the DMZ host runs Caddy and the Next.js site, and the voice parts are built and tested locally first.
 
 Visitors only ever reach the DMZ host. Asterisk runs on a private host with no public IP and accepts SIP and media from the DMZ host alone.
 
@@ -65,19 +68,35 @@ The full local stack (`docker compose up`) arrives with M2.
 
 ## Running the checks
 
-| Command           | Runs                                                    |
-| ----------------- | ------------------------------------------------------- |
-| `pnpm check`      | Everything below except Python, in the order CI runs it |
-| `pnpm lint`       | ESLint, Prettier check, markdownlint                    |
-| `pnpm typecheck`  | `tsc --noEmit` in strict mode for each package          |
-| `pnpm test`       | Vitest unit tests                                       |
-| `pnpm build`      | Production Next.js build                                |
-| `pnpm e2e`        | Playwright against the production build (build first)   |
-| `pnpm e2e:docker` | Playwright in the CI Linux image, with visual tests     |
-| `pnpm py:lint`    | Ruff lint and format check for the SIP test code        |
-| `pnpm py:test`    | pytest for the SIP test helpers                         |
+| Command           | Runs                                                     |
+| ----------------- | -------------------------------------------------------- |
+| `pnpm check`      | Lint, typecheck, unit tests and build, as CI runs them   |
+| `pnpm lint`       | ESLint, Prettier check, markdownlint                     |
+| `pnpm typecheck`  | `tsc --noEmit` in strict mode for each package           |
+| `pnpm test`       | Vitest unit tests                                        |
+| `pnpm build`      | Production Next.js build                                 |
+| `pnpm e2e`        | Playwright against the production build (build first)    |
+| `pnpm e2e:docker` | Playwright in the CI Linux image, with visual tests      |
+| `pnpm security`   | Security suite against the production build              |
+| `pnpm docs:api`   | TypeDoc API docs; fails on an undocumented export        |
+| `pnpm ci:full`    | Full CI suite on GitHub (`develop`, or `--ref <branch>`) |
+| `pnpm py:lint`    | Ruff lint, format and docstring check for all Python     |
 
 On macOS and Linux the `Makefile` wraps the same commands (`make check`). For a walkthrough of each test layer and the Playwright debugging tools, see [docs/local-testing.md](docs/local-testing.md).
+
+## Running the IVR
+
+The sample Asterisk IVR and its tests run in Docker, in the same image that gets deployed. These commands arrive with the M2 branch.
+
+| Command             | Runs                                                       |
+| ------------------- | ---------------------------------------------------------- |
+| `pnpm ivr:up`       | Starts Asterisk and the Piper voice with the test settings |
+| `pnpm ivr:logs`     | Follows the Asterisk log                                   |
+| `pnpm ivr:test`     | pytest unit tests for the IVR and SIP harness; no stack    |
+| `pnpm ivr:test:sip` | The SIPp test calls (needs `pnpm ivr:up` first)            |
+| `pnpm ivr:down`     | Stops the IVR stack                                        |
+
+More in [tests/sip/README.md](tests/sip/README.md).
 
 ## For reviewers
 
@@ -87,7 +106,7 @@ Five files worth reading first:
 2. [`docs/adr/`](docs/adr/): why the system looks the way it does
 3. [`CLAUDE.md`](CLAUDE.md): how AI-assisted work in this repo is kept safe and consistent
 4. [`docs/testing-strategy.md`](docs/testing-strategy.md): what each test layer catches
-5. [`apps/web/`](apps/web/): the site (grows from M1)
+5. [`apps/web/`](apps/web/): the site
 
 ## Project structure
 
@@ -96,22 +115,22 @@ apps/web/          Next.js site, API routes, SIP client UI
 apps/sip-bridge/   WebSocket bridge to Asterisk (M2)
 voice/             Asterisk and coturn configs (M2)
 deploy/            CloudFormation stack, per-host compose files, Caddyfile
-tests/             e2e (Playwright), sip (SIPp + pytest), security, load
+tests/             e2e (Playwright), sip (SIPp + pytest), security
 docs/              Architecture, AWS setup, testing strategy, ADRs
 .claude/           Commands, skills, agents and settings for Claude Code
 ```
 
 ## Roadmap
 
-| Milestone                          | Gate                                                    |
-| ---------------------------------- | ------------------------------------------------------- |
-| M0 Foundation                      | CI green on an empty app, domain chosen                 |
-| M1a Site design and tests          | Design and test suite signed off; nothing external yet  |
-| M1b Contact delivery               | Every contact form path passes with email mocked        |
-| **M1c Site live on AWS** (current) | Live URL, smoke tests pass after each deploy            |
-| M2 Voice stack locally             | A full browser call to the IVR passes in CI             |
-| M3 Voice in AWS behind a DMZ       | A test proves Asterisk is unreachable from the internet |
-| M4 Polish                          | Published reports, Lighthouse CI, load profiles         |
+| Milestone                            | Gate                                                    |
+| ------------------------------------ | ------------------------------------------------------- |
+| M0 Foundation                        | CI green on an empty app, domain chosen                 |
+| M1a Site design and tests            | Design and test suite signed off; nothing external yet  |
+| M1b Contact delivery                 | Every contact form path passes with email mocked        |
+| M1c Site live on AWS                 | Live URL, smoke tests pass after each deploy            |
+| **M2 Voice stack locally** (current) | A full browser call to the IVR passes in CI             |
+| M3 Voice in AWS behind a DMZ         | A test proves Asterisk is unreachable from the internet |
+| M4 Polish                            | Published reports, Lighthouse CI, load profiles         |
 
 ## Contributing and security
 

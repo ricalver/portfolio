@@ -195,4 +195,16 @@ describe('ContactForm', () => {
     expect(await screen.findByRole('status')).toHaveTextContent(/did not send\. Try again/);
     expect(name).toHaveValue('Jane Smith');
   });
+
+  it('tells a visitor past the limit to come back tomorrow, keeping their text', async () => {
+    answer(429, { status: 'limited', waitSeconds: 3600 });
+    const { user, name, email, message, submit } = setup();
+    await user.type(name, 'Jane Smith');
+    await user.type(email, 'jane@example.com');
+    await user.type(message, 'We have a senior SDET role.');
+    await user.click(submit);
+
+    expect(await screen.findByRole('status')).toHaveTextContent(/did not send.*Try again tomorrow/);
+    expect(message).toHaveValue('We have a senior SDET role.');
+  });
 });

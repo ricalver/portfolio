@@ -39,6 +39,25 @@ export default defineConfig([
     rules: { 'tsdoc/syntax': 'error' },
   },
   {
+    // Zod must come from lib/zod.ts, which turns off its eval probe (ADR 0033).
+    files: ['apps/web/**/*.{ts,tsx}'],
+    ignores: ['apps/web/lib/zod.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex: '^zod(/|$)',
+              message:
+                "Import { z } from '@/lib/zod' instead: it stops zod from trying eval, which the Content-Security-Policy does not allow.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     // Playwright fixtures call a parameter named `use`; it is not the React hook.
     files: ['tests/e2e/**'],
     rules: { 'react-hooks/rules-of-hooks': 'off' },

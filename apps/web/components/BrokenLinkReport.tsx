@@ -8,7 +8,7 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
-type ReportState = 'idle' | 'sending' | 'sent' | 'failed';
+type ReportState = 'idle' | 'sending' | 'sent' | 'limited' | 'failed';
 
 /** Nothing to subscribe to: the answer changes only from server render to hydration. */
 const subscribe = () => () => {};
@@ -63,7 +63,8 @@ export function BrokenLinkReport() {
           referrer: document.referrer,
         }),
       });
-      setState(response.ok ? 'sent' : 'failed');
+      if (response.status === 429) setState('limited');
+      else setState(response.ok ? 'sent' : 'failed');
     } catch {
       setState('failed');
     }
@@ -81,6 +82,9 @@ export function BrokenLinkReport() {
         {state === 'sending' ? 'Sending…' : 'Tell me about a broken link'}
       </button>
       <span id="report-status" role="status" className="report-status">
+        {state === 'limited'
+          ? 'That didn’t send: you’ve reported several links today already. Try again tomorrow.'
+          : null}
         {state === 'failed' ? (
           <>
             That didn&rsquo;t send. Try again, or use the <Link href="/contact">contact form</Link>.

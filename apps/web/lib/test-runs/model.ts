@@ -8,7 +8,7 @@
  * @packageDocumentation
  */
 
-import { z } from 'zod';
+import { z } from '@/lib/zod';
 
 /** How one test ended in one browser project. The suite never retries, so there is no "flaky". */
 export const resultStatuses = ['passed', 'failed', 'skipped'] as const;
