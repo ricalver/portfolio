@@ -54,12 +54,18 @@ export default function PrivacyPage() {
           Messages are kept in my mailbox for as long as the conversation is useful, and deleted on
           request.
         </p>
+        <p>
+          To stop one visitor from flooding my mailbox, the server also keeps your IP address in
+          memory, with a count of your messages, for up to 24 hours after the first one.
+        </p>
 
         <h2>Broken-link reports</h2>
         <p>
           If you press &ldquo;Tell me about a broken link&rdquo; on a page-not-found page, the site
           emails me the address you tried and the page you came from, if your browser shares it, so
-          I can fix the link. Nothing about you is included.
+          I can fix the link. Nothing about you is included. As with contact messages, the server
+          keeps your IP address in memory for up to 24 hours to limit how many reports one visitor
+          can send.
         </p>
 
         <h2>Test runs</h2>
