@@ -1,6 +1,6 @@
 # Security tests
 
-Tests that attack this project's own site: the contact endpoint, and the probes real scanners send to a Next.js site. They only ever target this project's own stack: the local production build, or another deployment of this site given as `BASE_URL`. ZAP rules, SIP scan scripts and header checks join them in M3.
+Tests that attack this project's own site: the contact endpoint, and the probes real scanners send to a Next.js site. They only ever target this project's own stack: the local production build, or another deployment of this site given as `BASE_URL`. ZAP rules and SIP scan scripts join them in M3.
 
 ## Run them
 
@@ -37,6 +37,10 @@ Against the live site, with few workers:
 ```sh
 BASE_URL=https://rcalvert.dev pnpm security -- exposure next --workers 2
 ```
+
+## Security headers
+
+`next/security-headers.spec.ts` checks the headers from [ADR 0032](../../docs/adr/0032-set-security-headers-in-next-config.md) on pages, the 404 page, the API and other files, and that the static pages are still served from the cache. The browser side is in the e2e suite: every test there fails if the page does something the Content-Security-Policy would block.
 
 ## The naughty strings list
 
