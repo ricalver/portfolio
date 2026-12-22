@@ -121,17 +121,17 @@ Change a field to see a 422 with its error, for example `"name":"<b>Jane</b>"` o
 
 ## 3. Unit tests (Vitest and Testing Library)
 
-Unit tests sit next to the code they test, as `*.test.ts` or `*.test.tsx` in `apps/web`.
+Unit tests live in `apps/web/test/`, as `*.test.ts` or `*.test.tsx`. Its folders mirror the code they test, so the tests for `apps/web/lib/http.ts` are in `apps/web/test/lib/http.test.ts`.
 
 | Command                                                           | What it does                                                        |
 | ----------------------------------------------------------------- | ------------------------------------------------------------------- |
 | `pnpm test`                                                       | Runs every unit test once                                           |
 | `pnpm --filter @portfolio/web exec vitest`                        | Watch mode: reruns tests as you save files                          |
-| `pnpm --filter @portfolio/web exec vitest components/ContactForm` | Only files whose path matches                                       |
+| `pnpm --filter @portfolio/web exec vitest ContactForm`            | Only files whose path matches                                       |
 | `pnpm --filter @portfolio/web exec vitest -t "focuses the first"` | Only tests whose name matches                                       |
 | `pnpm test:coverage`                                              | Runs with coverage; open `apps/web/coverage/lcov-report/index.html` |
 
-Good files to read first: `lib/contact/schema.test.ts` (pure logic, table-driven with `it.each`) and `components/ContactForm.test.tsx` (rendering a component and driving it like a user with `userEvent`).
+Good files to read first: `test/lib/contact/schema.test.ts` (pure logic, table-driven with `it.each`) and `test/components/features/contact/ContactForm.test.tsx` (rendering a component and driving it like a user with `userEvent`).
 
 ## 4. End-to-end tests (Playwright)
 
@@ -176,7 +176,7 @@ Codegen is good for finding locators, but rewrite what it records in the house s
 
 Some exercises to try:
 
-1. Break something on purpose, for example change "Send message" to "Submit" in `apps/web/components/ContactForm.tsx`. Rebuild, run `pnpm e2e contact`, read the failure, then open its trace.
+1. Break something on purpose, for example change "Send message" to "Submit" in `apps/web/components/features/contact/ContactForm.tsx`. Rebuild, run `pnpm e2e contact`, read the failure, then open its trace.
 2. In UI mode, pick "an empty submit shows each error beside its field" and step through it with the DOM snapshot open.
 3. Open `tests/e2e/site/reveal.spec.ts` in UI mode, run "a block rises in step with the scroll", and click through its steps. The DOM snapshots show the StackPath role a quarter, then half way up.
 4. Run `pnpm e2e contact --grep "live checking"` to watch the form flag errors as the test types.
