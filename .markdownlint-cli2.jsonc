@@ -19,6 +19,5 @@
     "**/test-results/**",
     "docs/vendor/**",
     "docs/api/**",
-    ".claude/skills/web-design-guidelines/**",
   ],
 }

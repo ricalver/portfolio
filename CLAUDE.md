@@ -60,7 +60,7 @@ The `context-mode` plugin is enabled (ADR 0023). When a hook names a `ctx_*` cal
 ### Other rules
 
 - Don't read these unless the task needs them: `pnpm-lock.yaml`, `tests/sip/uv.lock`, `*.png` (including `tests/e2e/__screenshots__/`), `playwright-report/`, `test-results/`, `coverage/`, `logs/`, `.next/`, `docs/api/`.
-- UI work: load the `ui-essentials` skill. The full guidelines (`docs/vendor/`, `web-design-guidelines` skill) are for `/design-review` only.
+- UI work: load the `ui-essentials` skill. The `web-design-guidelines` skill is for `/design-review`, and for its short design brief before a new or restyled surface. Load no other design skill.
 - To look at a running page, load the `playwright-cli` skill instead of asking for screenshots.
 - When running tests or watching CI, report the result and failures, not the full log. Use `--reporter=line` or `dot` locally when only the outcome matters.
 
