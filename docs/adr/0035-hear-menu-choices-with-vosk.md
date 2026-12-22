@@ -1,0 +1,29 @@
+# 0035. Hear menu choices with Vosk
+
+- Status: accepted
+- Date: 2026-12-22
+
+## Context
+
+Callers could only press keys, and keys can travel apart from the audio (SIP INFO). A menu choice made by voice proves that the caller's audio reached Asterisk, which is what the TURN relay (ADR 0031) is for. Asterisk has no speech recognition of its own. It has to run locally, on arm64, in little memory.
+
+## Decision
+
+- **Vosk with its small English model** runs in its own container, `deploy/ivr/vosk`, on the private network. It is Vosk's own WebSocket server script, pinned by commit and checksum, and the model is downloaded and checked against its checksum when the image is built. Nothing leaves the network at run time, and another engine can take its place behind `listen.py`.
+- **No training.** The small model takes a list of phrases when recognition starts and hears nothing else. The list is JSON, such as `["one", "sample prompt", "[unk]"]`, where `[unk]` stands for any other sound. The phrases are in `apps/ivr/prompts.ini`, in `[speech:menu]`, beside the key each one stands for. `listen.py` adds `[unk]` and the fillers "um", "uh" and "hmm", because without them Vosk takes "um" for "one".
+- **`apps/ivr/ivr_agi/listen.py`** runs through EAGI, which gives a script the caller's audio. It plays the menu, streams the audio to Vosk with the `websockets` library, and sets the key the caller pressed or said. The audio is 16 kHz, the model's own rate.
+- A key works at any time. Speech counts only after the prompt, so the prompt heard back from a caller's loudspeaker can't choose. Speech that matches no phrase is ignored, and the menu's 8 seconds go on.
+- When Vosk can't be reached, the reason is logged and keys still work.
+
+## Consequences
+
+- Vosk takes about 155 MB of memory, and 175 MB with three callers speaking at once, the bridge's limit. Beside Piper (about 350 MB) and Asterisk (about 75 MB) that is some 600 MB, too tight for a 1 GB host once the system is counted, so M3 should plan for 2 GB.
+- `test_speech.py` says every phrase to Vosk with Piper's voice, and makes choices by voice in a real call. The browser call test (M2f) can say a phrase through coturn and look for it in the IVR's log.
+- A synthetic voice is an easy speaker. Real voices, accents and noise will do worse, and a word that sounds like a phrase can pass for it: "tooth" is heard as "two".
+- Vosk's server script needs `websockets` 13, an old release. Only the private network can reach it.
+- Vosk's last release is from 2022. If it stops working, `listen.py` is the only code that knows it.
+
+## Alternatives considered
+
+- Vosk's ready-made image: amd64 only, and its 1.8 GB model can't take a phrase list.
+- Vosk's Asterisk module (`res_speech_vosk`): it ignores phrase lists, and would have to be compiled for each Asterisk version.
