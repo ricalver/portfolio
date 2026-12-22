@@ -1,14 +1,16 @@
-"""Talks to the coturn relay the way a browser does, to check what it allows (ADR 0031).
+"""Talks to the coturn relay with aioice's TURN client, the way a browser does (ADR 0031).
 
 The tests make TURN credentials as the site's ``POST /api/voice/token`` does
 (``apps/web/lib/voice/turn.ts``, the TURN REST API scheme): the user name is
 ``<expiry>:<visitor>`` and the password is the Base64 HMAC-SHA1 of that name with the secret
-shared with coturn. Messages are built and read with aioice's STUN codec; this module only
-sends them, over UDP or TCP, and answers the relay's 401 challenge.
+shared with coturn. Everything on the wire is aioice's: its ``TurnClientUdpProtocol`` and
+``TurnClientTcpProtocol`` allocate, answer the 401 challenge, bind channels, relay data and
+delete the allocation. This module only opens them and collects what the relay sends back.
 """
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import hashlib
 import hmac
@@ -16,23 +18,27 @@ import os
 import socket
 import time
 import uuid
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from types import TracebackType
-from typing import Literal, Self
+from typing import Literal
 
 from aioice import stun
-from aioice.turn import make_integrity_key
+from aioice.turn import TurnClientTcpProtocol, TurnClientUdpProtocol
 
-TURN_HOST = os.environ.get("TURN_HOST", "coturn")
-"""The relay's compose service name; ``compose.test.yaml`` sets it."""
+TURN_HOST = os.environ.get("TURN_HOST", "turn")
+"""The relay's name on the DMZ network, where it listens; ``compose.test.yaml`` sets it."""
 TURN_PORT = 3478
 """The relay's port, for UDP and TCP."""
-TURN_SECRET = os.environ.get("VOICE_TURN_SECRET", "voice-turn-secret-for-tests-only-00000")
+TURN_SECRET = os.environ.get("VOICE_TURN_SECRET", "voice-turn-secret-for-tests-only-&|-0000")
 """The secret shared by the site and coturn; ``compose.test.yaml`` passes the same value."""
-UDP = 17
-"""REQUESTED-TRANSPORT for a UDP relay, the only kind coturn opens here."""
+LIFETIME = 300
+"""The allocation lifetime the tests ask for: coturn's ``max-allocate-lifetime``."""
 TCP = 6
 """REQUESTED-TRANSPORT for a TCP relay, which coturn refuses (``no-tcp-relay``)."""
+
+TurnProtocol = TurnClientUdpProtocol | TurnClientTcpProtocol
+"""aioice's TURN client, over UDP or TCP."""
 
 
 @dataclass(frozen=True)
@@ -59,134 +65,65 @@ def turn_credentials(
     return Credentials(username, base64.b64encode(digest).decode())
 
 
-def error_code(reply: stun.Message) -> int | None:
-    """Returns the reply's STUN error code, such as 401 or 403, or None for a success."""
-    if reply.message_class != stun.Class.ERROR:
-        return None
-    code, _reason = reply.attributes["ERROR-CODE"]
-    return int(code)
+def turn_address(host: str = TURN_HOST, port: int = TURN_PORT) -> tuple[str, int]:
+    """Returns the relay's listening address."""
+    return socket.gethostbyname(host), port
 
 
-class TurnClient:
-    """One TURN session from this container to the relay, over UDP or TCP.
+class Received(asyncio.DatagramProtocol):
+    """Collects what peers send back through the relay."""
 
-    Use it as a context manager: on exit it deletes its allocation, if it has one, so a test
-    never holds a relay port or quota after it ends.
+    def __init__(self) -> None:
+        """Starts with nothing received."""
+        self.datagrams: asyncio.Queue[tuple[bytes, tuple[str, int]]] = asyncio.Queue()
+
+    def datagram_received(self, data: bytes, addr: tuple[str, int]) -> None:
+        """Keeps a datagram a peer sent through the relay."""
+        self.datagrams.put_nowait((data, addr))
+
+
+@asynccontextmanager
+async def turn_client(
+    credentials: Credentials | None = None,
+    transport: Literal["udp", "tcp"] = "udp",
+    server: tuple[str, int] | None = None,
+) -> AsyncIterator[TurnProtocol]:
+    """Opens aioice's TURN client to the relay, without allocating yet.
+
+    Call ``connect()`` on it to allocate. On exit the allocation, if any, is deleted, so a test
+    never holds a relay port or quota after it ends. Its ``receiver`` is a `Received`.
     """
+    address = server or turn_address()
+    username, password = (
+        (credentials.username, credentials.password) if credentials else (None, None)
+    )
+    loop = asyncio.get_running_loop()
+    client: TurnProtocol
+    if transport == "tcp":
+        _, client = await loop.create_connection(
+            lambda: TurnClientTcpProtocol(address, username, password, LIFETIME, LIFETIME),
+            *address,
+        )
+    else:
+        _, client = await loop.create_datagram_endpoint(
+            lambda: TurnClientUdpProtocol(address, username, password, LIFETIME, LIFETIME),
+            remote_addr=address,
+        )
+    client.receiver = Received()
+    try:
+        yield client
+    finally:
+        if client.relayed_address is not None:
+            await client.delete()
+        else:
+            client.transport.close()
 
-    def __init__(
-        self,
-        credentials: Credentials | None = None,
-        transport: Literal["udp", "tcp"] = "udp",
-        host: str = TURN_HOST,
-        port: int = TURN_PORT,
-        timeout: float = 2.0,
-    ) -> None:
-        """Prepares a session; nothing is sent until the first request."""
-        self.credentials = credentials
-        self.transport = transport
-        self.address = (socket.gethostbyname(host), port)
-        self.timeout = timeout
-        self.realm: str | None = None
-        self.nonce: bytes | None = None
-        self.allocated = False
-        kind = socket.SOCK_DGRAM if transport == "udp" else socket.SOCK_STREAM
-        self.socket = socket.socket(socket.AF_INET, kind)
-        self.socket.settimeout(timeout)
-        if transport == "tcp":
-            self.socket.connect(self.address)
 
-    def __enter__(self) -> Self:
-        """Returns the session."""
-        return self
+def stun_request(method: stun.Method, **attributes: object) -> stun.Message:
+    """Builds a STUN request for aioice's ``request`` and ``request_with_retry``.
 
-    def __exit__(
-        self,
-        kind: type[BaseException] | None,
-        error: BaseException | None,
-        trace: TracebackType | None,
-    ) -> None:
-        """Deletes the allocation, if any, and closes the socket."""
-        try:
-            if self.allocated:
-                self.request(stun.Method.REFRESH, {"LIFETIME": 0})
-        finally:
-            self.socket.close()
-
-    def _exchange(self, message: stun.Message) -> stun.Message:
-        """Sends ``message`` and returns the reply with its transaction id.
-
-        UDP requests are sent up to three times, since a datagram may be lost.
-        """
-        data = bytes(message)
-        if self.transport == "tcp":
-            self.socket.sendall(data)
-            return stun.parse_message(self._read_tcp())
-        for _attempt in range(3):
-            self.socket.sendto(data, self.address)
-            try:
-                while True:
-                    reply = stun.parse_message(self.socket.recv(2048))
-                    if reply.transaction_id == message.transaction_id:
-                        return reply
-            except TimeoutError:
-                continue
-        raise TimeoutError(f"no reply from the relay at {self.address}")
-
-    def _read_tcp(self) -> bytes:
-        """Reads one STUN message from the TCP stream: a 20-byte header, then its body."""
-        header = self._read_exactly(stun.HEADER_LENGTH)
-        length = int.from_bytes(header[2:4], "big")
-        return header + self._read_exactly(length)
-
-    def _read_exactly(self, size: int) -> bytes:
-        data = b""
-        while len(data) < size:
-            chunk = self.socket.recv(size - len(data))
-            if not chunk:
-                raise ConnectionError("the relay closed the connection")
-            data += chunk
-        return data
-
-    def _send(self, method: stun.Method, attributes: dict[str, object]) -> stun.Message:
-        """Sends one request, signed once the relay has said its realm and nonce."""
-        message = stun.Message(method, stun.Class.REQUEST, attributes=dict(attributes))
-        if self.credentials is not None and self.realm is not None:
-            message.attributes["USERNAME"] = self.credentials.username
-            message.attributes["REALM"] = self.realm
-            message.attributes["NONCE"] = self.nonce
-            key = make_integrity_key(
-                self.credentials.username, self.realm, self.credentials.password
-            )
-            message.add_message_integrity(key)
-        message.add_fingerprint()
-        return self._exchange(message)
-
-    def request(self, method: stun.Method, attributes: dict[str, object]) -> stun.Message:
-        """Sends a request and returns the relay's final reply.
-
-        A 401 that brings a realm and nonce, or a 438 stale nonce, is answered once with the
-        credentials, as a browser does. Without credentials the 401 is the reply.
-        """
-        reply = self._send(method, attributes)
-        if error_code(reply) in (401, 438) and self.credentials is not None:
-            first_challenge = self.realm is None
-            self.realm = reply.attributes.get("REALM", self.realm)
-            self.nonce = reply.attributes.get("NONCE", self.nonce)
-            if first_challenge or error_code(reply) == 438:
-                reply = self._send(method, attributes)
-        return reply
-
-    def binding(self) -> stun.Message:
-        """Sends a STUN Binding request, which asks the relay for this client's address."""
-        return self.request(stun.Method.BINDING, {})
-
-    def allocate(self, requested_transport: int = UDP) -> stun.Message:
-        """Asks for a relay; on success the reply's XOR-RELAYED-ADDRESS is where it listens."""
-        reply = self.request(stun.Method.ALLOCATE, {"REQUESTED-TRANSPORT": requested_transport})
-        self.allocated = error_code(reply) is None
-        return reply
-
-    def create_permission(self, peer_ip: str) -> stun.Message:
-        """Asks the relay to let ``peer_ip`` exchange packets with this allocation."""
-        return self.request(stun.Method.CREATE_PERMISSION, {"XOR-PEER-ADDRESS": (peer_ip, 0)})
+    Attribute names are given with underscores: ``REQUESTED_TRANSPORT=6``.
+    """
+    message = stun.Message(method, stun.Class.REQUEST)
+    message.attributes.update({name.replace("_", "-"): value for name, value in attributes.items()})
+    return message

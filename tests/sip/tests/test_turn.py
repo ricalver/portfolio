@@ -2,88 +2,143 @@
 
 The browser phone sends its audio through coturn (ADR 0031), so the relay is the second way in
 from the internet after the SIP bridge. These tests make credentials as the site does, then ask
-the relay for what a browser could ask: an allocation, and permissions to talk to peers.
+the relay, with aioice's TURN client, for what a browser could ask: an allocation, permissions
+to reach peers, and data sent on to them.
 """
 
 from __future__ import annotations
 
+import asyncio
 import socket
+from collections.abc import Awaitable
 
 import pytest
+from aioice import stun
 
-from sip_harness.turn_client import TCP, TurnClient, error_code, turn_credentials
+from sip_harness.turn_client import (
+    TCP,
+    TURN_PORT,
+    stun_request,
+    turn_address,
+    turn_client,
+    turn_credentials,
+)
 
-pytestmark = pytest.mark.sip
+pytestmark = [pytest.mark.sip, pytest.mark.asyncio]
 
 RELAY_PORTS = range(49160, 49200)
 """coturn's ``min-port`` to ``max-port``."""
 MAX_LIFETIME = 300
 """coturn's ``max-allocate-lifetime``, in seconds."""
+QUIET_SECONDS = 2.0
+"""How long a test waits to show that nothing comes back through the relay."""
 
 
-def private_ip(host: str) -> str:
-    """Returns ``host``'s address as this container sees it: on the private network."""
+def address_of(host: str) -> str:
+    """Returns ``host``'s address as this container sees it."""
     return socket.gethostbyname(host)
 
 
-def test_a_binding_request_needs_credentials() -> None:
+def own_private_address() -> str:
+    """Returns this container's address on the private network: the one that reaches Asterisk."""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+        probe.connect((address_of("asterisk"), 9))
+        return probe.getsockname()[0]
+
+
+def sip_options(relay: tuple[str, int], target: str) -> bytes:
+    """A SIP OPTIONS request whose replies would come back to ``relay``, the allocation."""
+    host, port = relay
+    return (
+        f"OPTIONS sip:probe@{target} SIP/2.0\r\n"
+        f"Via: SIP/2.0/UDP {host}:{port};branch=z9hG4bK-turn-probe;rport\r\n"
+        "Max-Forwards: 70\r\n"
+        f"From: <sip:probe@{host}>;tag=turn-probe\r\n"
+        f"To: <sip:probe@{target}>\r\n"
+        "Call-ID: turn-probe@pytest\r\n"
+        "CSeq: 1 OPTIONS\r\n"
+        "Content-Length: 0\r\n\r\n"
+    ).encode()
+
+
+async def refused_with(request: Awaitable[object]) -> int:
+    """Awaits an aioice request that must fail and returns the relay's error code."""
+    with pytest.raises(stun.TransactionFailed) as failure:
+        await request
+    return failure.value.response.error_code
+
+
+async def test_a_binding_request_needs_credentials() -> None:
     """``secure-stun``: a stranger can't even ask the relay for their own address."""
-    with TurnClient() as client:
-        reply = client.binding()
-    assert error_code(reply) == 401
-    assert "XOR-MAPPED-ADDRESS" not in reply.attributes
+    async with turn_client() as client:
+        assert await refused_with(client.request(stun_request(stun.Method.BINDING))) == 401
 
 
-def test_an_allocation_without_credentials_is_challenged() -> None:
+async def test_an_allocation_without_credentials_is_challenged() -> None:
     """The relay answers with its realm and a nonce, and opens nothing."""
-    with TurnClient() as client:
-        reply = client.allocate()
-    assert error_code(reply) == 401
+    async with turn_client() as client:
+        with pytest.raises(stun.TransactionFailed) as failure:
+            await client.connect()
+    reply = failure.value.response
+    assert reply.error_code == 401
     assert reply.attributes["REALM"] == "rcalvert.dev"
     assert reply.attributes["NONCE"]
     assert "XOR-RELAYED-ADDRESS" not in reply.attributes
 
 
-def test_credentials_signed_with_another_secret_are_refused() -> None:
+async def test_credentials_signed_with_another_secret_are_refused() -> None:
     """Only the site, which holds the shared secret, can issue credentials."""
-    with TurnClient(turn_credentials(secret="not-the-secret-the-relay-was-given")) as client:
-        assert error_code(client.allocate()) == 401
+    credentials = turn_credentials(secret="not-the-secret-the-relay-was-given")
+    async with turn_client(credentials) as client:
+        assert await refused_with(client.connect()) == 401
 
 
-def test_expired_credentials_are_refused() -> None:
+async def test_expired_credentials_are_refused() -> None:
     """Credentials stop working when their time is up."""
-    with TurnClient(turn_credentials(lifetime=-1)) as client:
-        assert error_code(client.allocate()) == 401
+    async with turn_client(turn_credentials(lifetime=-1)) as client:
+        assert await refused_with(client.connect()) == 401
 
 
-def test_an_allocation_relays_from_the_private_network() -> None:
-    """With fresh credentials the relay opens a port on its private side, toward Asterisk."""
-    with TurnClient(turn_credentials()) as client:
-        reply = client.allocate()
-    assert error_code(reply) is None
-    relay_ip, relay_port = reply.attributes["XOR-RELAYED-ADDRESS"]
-    assert relay_ip == private_ip("coturn")
+async def test_an_allocation_relays_from_the_private_network() -> None:
+    """The relay opens its port on its private side, not where browsers reach it.
+
+    It also caps how long an allocation can live.
+    """
+    async with turn_client(turn_credentials()) as client:
+        relay_ip, relay_port = await client.connect()
+        reply, _ = await client.request_with_retry(stun_request(stun.Method.REFRESH, LIFETIME=3600))
+    assert relay_ip != turn_address()[0]
     assert relay_port in RELAY_PORTS
     assert reply.attributes["LIFETIME"] <= MAX_LIFETIME
 
 
-def test_an_allocation_over_tcp_works() -> None:
+async def test_the_relay_listens_on_the_dmz_side_only() -> None:
+    """``listening-ip``: nothing on the private network can reach the relay's own port."""
+    async with turn_client(turn_credentials()) as client:
+        relay_ip, _ = await client.connect()
+    with pytest.raises(ConnectionRefusedError):
+        await asyncio.open_connection(relay_ip, TURN_PORT)
+
+
+async def test_an_allocation_over_tcp_works() -> None:
     """Browsers whose network blocks UDP can reach the relay over TCP."""
-    with TurnClient(turn_credentials(), transport="tcp") as client:
-        assert error_code(client.allocate()) is None
+    async with turn_client(turn_credentials(), transport="tcp") as client:
+        _, relay_port = await client.connect()
+    assert relay_port in RELAY_PORTS
 
 
-def test_a_tcp_relay_is_refused() -> None:
+async def test_a_tcp_relay_is_refused() -> None:
     """``no-tcp-relay``: the relay only carries UDP audio to its peer."""
-    with TurnClient(turn_credentials()) as client:
-        assert error_code(client.allocate(requested_transport=TCP)) == 442
+    request = stun_request(stun.Method.ALLOCATE, REQUESTED_TRANSPORT=TCP, LIFETIME=60)
+    async with turn_client(turn_credentials()) as client:
+        assert await refused_with(client.request_with_retry(request)) == 442
 
 
-def test_asterisk_is_an_allowed_peer() -> None:
-    """The one peer a browser's audio may reach."""
-    with TurnClient(turn_credentials()) as client:
-        assert error_code(client.allocate()) is None
-        assert error_code(client.create_permission(private_ip("asterisk"))) is None
+async def test_asterisk_is_an_allowed_peer() -> None:
+    """The one peer a browser's audio may reach: binding a channel to it succeeds."""
+    async with turn_client(turn_credentials()) as client:
+        await client.connect()
+        await client.channel_bind(0x4000, (address_of("asterisk"), 10000))
 
 
 @pytest.mark.parametrize(
@@ -97,21 +152,63 @@ def test_asterisk_is_an_allowed_peer() -> None:
         pytest.param("10.0.0.1", id="a-private-range"),
     ],
 )
-def test_every_other_peer_is_refused(peer: str) -> None:
+async def test_every_other_peer_is_refused(peer: str) -> None:
     """Not an open relay: any peer but Asterisk gets 403 Forbidden."""
-    peer_ip = socket.gethostbyname(socket.gethostname()) if peer == "this container" else peer
-    if not peer_ip[0].isdigit():
-        peer_ip = private_ip(peer_ip)
-    with TurnClient(turn_credentials()) as client:
-        assert error_code(client.allocate()) is None
-        assert error_code(client.create_permission(peer_ip)) == 403
+    if peer == "this container":
+        peer_ip = own_private_address()
+    elif peer[0].isdigit():
+        peer_ip = peer
+    else:
+        peer_ip = address_of(peer)
+    async with turn_client(turn_credentials()) as client:
+        await client.connect()
+        assert await refused_with(client.channel_bind(0x4000, (peer_ip, 10000))) == 403
 
 
-def test_one_visitor_gets_at_most_two_allocations() -> None:
+async def test_sip_on_asterisk_cannot_be_reached_through_the_relay() -> None:
+    """A SIP OPTIONS sent through the relay to Asterisk's port 5060 gets no reply.
+
+    coturn allows a peer's address, not its ports, so Asterisk must not listen for SIP where the
+    relay can reach it.
+    """
+    asterisk = address_of("asterisk")
+    async with turn_client(turn_credentials()) as client:
+        relay = await client.connect()
+        await client.send_data(sip_options(relay, asterisk), (asterisk, 5060))
+        with pytest.raises(TimeoutError):
+            await asyncio.wait_for(client.receiver.datagrams.get(), QUIET_SECONDS)
+
+
+async def test_one_visitor_gets_at_most_two_allocations() -> None:
     """``user-quota``: a call needs one or two relays, so a third with the same user is refused."""
     credentials = turn_credentials()
-    with TurnClient(credentials) as first, TurnClient(credentials, transport="tcp") as second:
-        assert error_code(first.allocate()) is None
-        assert error_code(second.allocate()) is None
-        with TurnClient(credentials) as third:
-            assert error_code(third.allocate()) == 486
+    async with (
+        turn_client(credentials) as first,
+        turn_client(credentials, transport="tcp") as second,
+        turn_client(credentials) as third,
+    ):
+        await first.connect()
+        await second.connect()
+        assert await refused_with(third.connect()) == 486
+
+
+async def test_unauthorized_replies_are_rate_limited() -> None:
+    """``unauthorized-ratelimit``: a burst without credentials gets about 10 challenges a second.
+
+    So the relay can't be used to bounce 401s at a spoofed address.
+    """
+    burst = 40
+    loop = asyncio.get_running_loop()
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp:
+        udp.setblocking(False)
+        udp.connect(turn_address())
+        for _ in range(burst):
+            udp.send(bytes(stun_request(stun.Method.ALLOCATE, REQUESTED_TRANSPORT=17)))
+        replies = 0
+        while True:
+            try:
+                await asyncio.wait_for(loop.sock_recv(udp, 2048), 1.0)
+            except TimeoutError:
+                break
+            replies += 1
+    assert 0 < replies < burst / 2
