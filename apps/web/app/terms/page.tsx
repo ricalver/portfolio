@@ -27,7 +27,7 @@ export default function TermsPage() {
         <h1>Terms of use</h1>
         <p className="lede">
           The short version: this is a personal portfolio. Read it, share it, learn from the code,
-          and please do not misuse the contact form.
+          and please do not misuse the contact form or the phone demo.
         </p>
         <p className="legal-updated">
           Last updated <time dateTime={legalUpdated.iso}>{legalUpdated.label}</time>
@@ -59,6 +59,18 @@ export default function TermsPage() {
         <p>
           How the form handles what you send is explained in the{' '}
           <Link href="/privacy">privacy notice</Link>.
+        </p>
+
+        <h2>The phone demo</h2>
+        <p>
+          Calls to the phone demo are recorded, and the recording is emailed to {site.name}. Placing
+          a call means you agree to be recorded. If you do not, please do not place one. What a
+          recording holds and how long it is kept are explained in the{' '}
+          <Link href="/privacy">privacy notice</Link>.
+        </p>
+        <p>
+          The demo can only call its own sample menu, and calls end after about three minutes. Do
+          not use it to say anything unlawful or abusive, or try to reach anything else through it.
         </p>
 
         <h2>Testing this site&rsquo;s security</h2>

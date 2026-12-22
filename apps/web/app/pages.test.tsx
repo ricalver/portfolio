@@ -158,4 +158,12 @@ describe.each([
     );
     expect(container.querySelector('a[href^="mailto:"]')).toBeNull();
   });
+
+  it('says that calls to the phone demo are recorded and emailed', () => {
+    render(<Page />);
+    const section = screen.getByRole('heading', { level: 2, name: /phone demo/i });
+    const text = section.nextElementSibling?.textContent ?? '';
+    expect(text).toMatch(/recorded/);
+    expect(text).toMatch(/emailed/);
+  });
 });
