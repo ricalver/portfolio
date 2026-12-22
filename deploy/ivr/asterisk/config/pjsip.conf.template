@@ -1,11 +1,16 @@
 ; PJSIP for the sample IVR. docker-entrypoint.sh fills the @...@ placeholders from the
 ; environment when the container starts, so no password or address is ever committed.
 ;
-; Two transports, both on the private network only (ADR 0004):
-; - ws: SIP over WebSocket through Asterisk's HTTP server (http.conf). The SIP bridge in the
-;   DMZ forwards browser calls here.
-; - udp: for the SIPp tests (tests/sip), which can't speak WebSocket, and for the leg from the
-;   IVR's option 4 to the DTMF echo app, which this same Asterisk takes over loopback.
+; Three transports, none of them on the internet (ADR 0004):
+; - ws: SIP over WebSocket through Asterisk's HTTP server (http.conf), on the private network.
+;   The SIP bridge in the DMZ forwards browser calls here.
+; - loopback: UDP on 127.0.0.1 only, for the leg from the IVR's option 4 to the DTMF echo app,
+;   which this same Asterisk takes over loopback.
+; - udp: the SIPp tests (tests/sip), which can't speak WebSocket. It binds to an address on
+;   the test stack's own network (SIP_TEST_HOST), or to loopback when there is no test stack.
+; No UDP transport listens on the private network: the TURN relay can reach any port on
+; Asterisk's private address, so SIP there would be open to any visitor with TURN credentials
+; (ADR 0031). Only RTP is.
 
 [global]
 type = global
@@ -27,10 +32,15 @@ type = transport
 protocol = ws
 bind = 0.0.0.0
 
+[transport-loopback]
+type = transport
+protocol = udp
+bind = 127.0.0.1:5060
+
 [transport-udp]
 type = transport
 protocol = udp
-bind = 0.0.0.0:5060
+bind = @SIP_TEST_BIND@
 
 ; Shared settings for both callers: the IVR context and nothing else, no video, short calls.
 [ivr-caller](!)
@@ -85,7 +95,7 @@ password = @SIP_TESTER_PASSWORD@
 ; host can send from 127.0.0.1, and the From user ivr-bridge marks the leg in captures.
 [ivr-bridge](ivr-caller)
 context = dtmf-echo
-transport = transport-udp
+transport = transport-loopback
 aors = ivr-bridge
 identify_by = ip
 from_user = ivr-bridge

@@ -23,8 +23,12 @@ from sip_harness.sip_helpers import SippRun
 
 SCENARIOS = Path(__file__).resolve().parents[1] / "scenarios"
 """The SIPp scenario files, ``tests/sip/scenarios``."""
-ASTERISK = "asterisk:5060"
-"""Asterisk's SIP over UDP address: its compose service name and port."""
+ASTERISK = "asterisk-sipp:5060"
+"""Asterisk's SIP over UDP address for SIPp: its name on the test stack's ``sip-test`` network.
+
+Asterisk listens for UDP SIP only there and on loopback, never on the private network, which
+the TURN relay can reach (ADR 0031).
+"""
 TESTER_USER = "tester"
 """The SIPp test endpoint in ``pjsip.conf``."""
 TESTER_PASSWORD = os.environ.get("SIP_TESTER_PASSWORD", "tester-test-password")

@@ -9,17 +9,24 @@ services:
     environment:
       VOICE_TOKEN_SECRET: ${VOICE_TOKEN_SECRET:-voice-token-secret-for-tests-only-0000}
 
+  # The test secret holds & and |, which the config writer must pass through unchanged.
   coturn:
     environment:
-      TURN_SECRET: ${VOICE_TURN_SECRET:-voice-turn-secret-for-tests-only-00000}
+      TURN_SECRET: ${VOICE_TURN_SECRET:-voice-turn-secret-for-tests-only-&|-0000}
 
   asterisk:
     environment:
       SIP_TESTER_PASSWORD: ${SIP_TESTER_PASSWORD:-tester-test-password}
+      # SIPp's UDP transport listens here, on the sip-test network, which the relay isn't on.
+      SIP_TEST_HOST: asterisk-sipp
       # The entry point adds this file to logger.conf, so the tests can read the IVR's notices.
       IVR_NOTICE_LOG: /var/log/ivr/notices.log
       # Test calls are recorded here, one file per call (MixMonitor in extensions.conf).
       IVR_RECORDINGS: /recordings
+    networks:
+      private:
+      sip-test:
+        aliases: [asterisk-sipp]
     volumes:
       - ivr-log:/var/log/ivr
       - ./tests/sip/recordings:/recordings
@@ -39,16 +46,20 @@ services:
       # The tests sign their own call tokens, as the site does, and call through the bridge.
       VOICE_TOKEN_SECRET: ${VOICE_TOKEN_SECRET:-voice-token-secret-for-tests-only-0000}
       BRIDGE_URL: ws://sip-bridge:8080/sip
-      # The tests make their own TURN credentials, as the site does, and allocate relays.
-      VOICE_TURN_SECRET: ${VOICE_TURN_SECRET:-voice-turn-secret-for-tests-only-00000}
-      TURN_HOST: coturn
+      # The tests make their own TURN credentials, as the site does, and allocate relays on
+      # the relay's DMZ side, as browsers do.
+      VOICE_TURN_SECRET: ${VOICE_TURN_SECRET:-voice-turn-secret-for-tests-only-&|-0000}
+      TURN_HOST: turn
       IVR_NOTICE_LOG: /var/log/ivr/notices.log
       IVR_CAPTURE: /captures/dtmf.pcap
       IVR_RECORDINGS: /recordings
       # Recordings kept per test; each call deletes that test's older ones.
       IVR_RECORDINGS_KEEP: ${IVR_RECORDINGS_KEEP:-3}
+    # private for the bridge and Asterisk's media, sip-test for SIPp, dmz for the relay.
     networks:
       - private
+      - sip-test
+      - dmz
     volumes:
       - .:/repo:ro
       - ivr-log:/var/log/ivr:ro
@@ -96,6 +107,12 @@ services:
       - ALL
     cap_add:
       - NET_RAW
+
+# SIPp's own way to Asterisk's UDP SIP transport, so that transport never listens on the
+# private network, where the TURN relay could reach it.
+networks:
+  sip-test:
+    internal: true
 
 volumes:
   ivr-log:

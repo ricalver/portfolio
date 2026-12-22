@@ -21,9 +21,35 @@ own_networks() {
 : "${SIP_BRIDGE_HOST:=sip-bridge}"
 [ -n "${SIP_ALLOWED_NET}" ] || { echo "no network found for the SIP ACL" >&2; exit 1; }
 
+# SIPp's UDP transport listens on SIP_TEST_HOST, a name only the test stack's own network
+# knows (compose.test.yaml). Without it, the transport sits on loopback, out of reach. It
+# never listens on the private network, which the TURN relay can reach (ADR 0031).
+if [ -n "${SIP_TEST_HOST:-}" ]; then
+  test_ip=$(getent ahostsv4 "${SIP_TEST_HOST}" | awk 'NR == 1 { print $1 }')
+  [ -n "${test_ip}" ] || { echo "cannot resolve ${SIP_TEST_HOST}" >&2; exit 1; }
+  SIP_TEST_BIND="${test_ip}:5060"
+else
+  SIP_TEST_BIND="127.0.0.1:5070"
+fi
+
+# Every value goes into sed below, where & | or \ would change the result, so each must match
+# what it is before it is used.
+matches() {
+  printf '%s' "$2" | grep -Eqx "$1"
+}
+matches '[A-Za-z0-9._~-]{8,128}' "${SIP_TESTER_PASSWORD}" ||
+  { echo "SIP_TESTER_PASSWORD may hold only letters, digits and . _ ~ -" >&2; exit 1; }
+matches '[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?' "${SIP_BRIDGE_HOST}" ||
+  { echo "SIP_BRIDGE_HOST is not a host name" >&2; exit 1; }
+matches '[0-9./]+(,[0-9./]+)*' "${SIP_ALLOWED_NET}" ||
+  { echo "SIP_ALLOWED_NET is not a list of IPv4 networks" >&2; exit 1; }
+matches '[0-9.]+:[0-9]+' "${SIP_TEST_BIND}" ||
+  { echo "the SIPp transport address is not IPv4:port" >&2; exit 1; }
+
 sed -e "s|@SIP_TESTER_PASSWORD@|${SIP_TESTER_PASSWORD}|" \
     -e "s|@SIP_BRIDGE_HOST@|${SIP_BRIDGE_HOST}|" \
     -e "s|@SIP_ALLOWED_NET@|${SIP_ALLOWED_NET}|" \
+    -e "s|@SIP_TEST_BIND@|${SIP_TEST_BIND}|" \
     /etc/asterisk/pjsip.conf.template > /etc/asterisk/pjsip.conf
 unset SIP_TESTER_PASSWORD
 
