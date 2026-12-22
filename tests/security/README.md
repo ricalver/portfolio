@@ -13,7 +13,7 @@ pnpm security
 
 Every request and response is logged to the console in full locally. In CI and against a deployed site the console log is off; the report attachments still carry it. `API_LOG_CONSOLE=summary` cuts it to one line per call anywhere, and `API_LOG_FILE=1` also writes rolling log files. See "API test logs" in [docs/local-testing.md](../../docs/local-testing.md).
 
-The rules themselves are also tested against the same list, much faster, in `apps/web/lib/contact/naughty-strings.test.ts`, which runs with the unit tests (`pnpm test`). That one can see the value the rules accept, and checks it by parsing it as HTML: anything accepted must come out as plain text.
+The rules themselves are also tested against the same list, much faster, in `apps/web/test/lib/contact/naughty-strings.test.ts`, which runs with the unit tests (`pnpm test`). That one can see the value the rules accept, and checks it by parsing it as HTML: anything accepted must come out as plain text.
 
 ## Scanner probes
 
