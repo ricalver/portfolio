@@ -274,21 +274,23 @@ jobs:
       - name: Make the recordings folder writable
         run: chmod 0777 tests/sip/recordings
       # Asterisk brings the SIP bridge and Piper; ivr-capture is tcpdump for the DTMF counts.
-      - name: Start the SIP bridge, Asterisk, Piper and tcpdump
-        run: docker compose up -d --build --wait --wait-timeout 300 asterisk ivr-capture
+      - name: Start the SIP bridge, Asterisk, Piper, coturn and tcpdump
+        run: docker compose up -d --build --wait --wait-timeout 300 asterisk coturn ivr-capture
       - name: Build the Asterisk test stage
         run: docker compose build ivr-tests
       # The same container and commands as `pnpm ivr:test` and `pnpm ivr:test:sip` locally.
       - name: Unit tests in the Asterisk test image
         run: docker compose run --rm ivr-tests
-      # A restarted Asterisk must behave like a fresh one (it restarts with the bridge). tcpdump
-      # shares Asterisk's network namespace, which a restart replaces, so it restarts after it.
+      # A restarted Asterisk must behave like a fresh one (it restarts with the bridge). coturn
+      # looks up Asterisk's address when it starts, and tcpdump shares Asterisk's network
+      # namespace, which a restart replaces, so both restart after it.
       - name: Restart Asterisk once
         run: |
           docker compose restart asterisk && docker compose up -d --wait asterisk
+          docker compose restart coturn && docker compose up -d --wait coturn
           docker compose --profile test restart ivr-capture
           docker compose --profile test up -d --wait ivr-capture
-      - name: SIP calls to every IVR branch, and through the bridge
+      - name: SIP calls to every IVR branch and through the bridge, and the TURN relay
         run: docker compose run --rm ivr-tests uv run pytest -m sip
       - name: Upload the call recordings
         if: always()
@@ -300,7 +302,7 @@ jobs:
           retention-days: 7
       - name: IVR logs (on failure only)
         if: failure()
-        run: docker compose logs --no-color --tail 300 sip-bridge asterisk piper
+        run: docker compose logs --no-color --tail 300 sip-bridge asterisk piper coturn
       - name: Stop the stack
         if: always()
         run: docker compose down

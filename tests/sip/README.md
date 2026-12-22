@@ -9,11 +9,13 @@ SIPp scenarios driven by pytest (see [ADR 0005](../../docs/adr/0005-python-and-p
 | `sip_harness/sip_helpers.py`   | Builds a SIPp command line                                          |
 | `sip_harness/bridge_client.py` | Signs call tokens and sends SIP through the bridge's WebSocket      |
 | `sip_harness/rtp_events.py`    | Builds RFC 4733 key presses (Scapy) and counts them in captures     |
+| `sip_harness/turn_client.py`   | Makes TURN credentials as the site does and talks to coturn         |
 | `sip_harness/audio.py`         | Fingerprints recordings with SciPy's FFT tools and compares them    |
 | `sip_harness/references.py`    | `pnpm ivr:references`: makes the newest recordings the references   |
 | `tests/test_ivr.py`            | The calls, marked `sip`; they need the IVR stack                    |
 | `tests/test_bridge.py`         | Calls through the SIP bridge, and what it refuses, marked `sip`     |
 | `tests/test_dtmf_echo.py`      | Every key, held down, through the bridge to the DTMF echo app       |
+| `tests/test_turn.py`           | The TURN relay: fresh credentials only, Asterisk the only peer      |
 | `tests/test_recordings.py`     | Each test's newest recording against its reference recording        |
 | `tests/test_*.py`              | Unit tests for the harness                                          |
 
@@ -23,7 +25,7 @@ Every test runs in the deployed Asterisk image itself: `ivr-tests` in `compose.t
 
 ```sh
 pnpm ivr:test       # unit tests (apps/ivr and tests/sip), no stack needed
-pnpm ivr:up         # start the SIP bridge, Asterisk, the DTMF echo app, Piper and tcpdump
+pnpm ivr:up         # start the SIP bridge, Asterisk, Piper, coturn and tcpdump
 pnpm ivr:test:sip   # the SIP calls and the recording checks, about four minutes
 pnpm ivr:down
 ```

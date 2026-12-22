@@ -11,6 +11,7 @@ dependencies = [
     "scapy>=2.6",
     # FFT and spectra for comparing call recordings.
     "scipy>=1.16",
+    "aioice>=0.15.1",
 ]
 
 [build-system]
