@@ -191,8 +191,18 @@ export class JsSipAdapter implements SipAdapter {
       user_agent: 'rcalvert.dev phone',
     });
     this.ua = ua;
-    ua.on('connected', () => this.call(jssip, ua, session));
-    ua.on('disconnected', () => this.finish({ type: 'failed', problem: 'connection' }));
+    let opened = false;
+    ua.on('connected', () => {
+      opened = true;
+      this.call(jssip, ua, session);
+    });
+    // A far end whose own server never opens the WebSocket takes no calls from browsers.
+    ua.on('disconnected', () =>
+      this.finish({
+        type: 'failed',
+        problem: session.direct === true && !opened ? 'no-webrtc' : 'connection',
+      }),
+    );
     ua.start();
   }
 

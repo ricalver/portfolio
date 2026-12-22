@@ -50,6 +50,7 @@ async function setUp({
       about={<p>About this phone</p>}
       help={<p>How to call</p>}
       footer={<a href="/privacy">Privacy notice</a>}
+      problemHelp={{ 'no-webrtc': <a href="https://example.com/webrtc">WebRTC setup</a> }}
     />,
   );
   const latest = (): FakeAdapter => {
@@ -241,6 +242,21 @@ describe('PhoneWidget', () => {
     await answer(phone);
     act(() => phone.latest().emit({ type: 'failed', problem: 'audio' }));
     expect(status()).toHaveTextContent('its audio could not get through');
+  });
+
+  it('explains a far end without WebRTC, with the help the host gave for it', async () => {
+    const phone = await setUp();
+    expect(screen.queryByRole('link', { name: 'WebRTC setup' })).not.toBeInTheDocument();
+    await phone.user.click(button('Call'));
+    act(() => phone.latest().emit({ type: 'failed', problem: 'no-webrtc' }));
+    expect(status()).toHaveTextContent('does not take calls from browsers');
+    expect(screen.getByRole('link', { name: 'WebRTC setup' })).toHaveAttribute(
+      'href',
+      'https://example.com/webrtc',
+    );
+    // The help belongs to that failure, so the next call clears it.
+    await phone.user.click(button('Call'));
+    expect(screen.queryByRole('link', { name: 'WebRTC setup' })).not.toBeInTheDocument();
   });
 
   it('keeps the call going when minimized', async () => {

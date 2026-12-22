@@ -9,7 +9,14 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { usePathname } from 'next/navigation';
 import { PhoneError } from '@/sip-phone';
-import { SitePhone, demoAppList, fetchCallSession, parseSipAddress, sessionFor } from './SitePhone';
+import {
+  SitePhone,
+  demoAppList,
+  fetchCallSession,
+  noWebRtcHelp,
+  parseSipAddress,
+  sessionFor,
+} from './SitePhone';
 
 vi.mock('next/navigation', () => ({ usePathname: vi.fn(() => '/') }));
 
@@ -109,6 +116,7 @@ describe('sessionFor', () => {
       webSocketUrl: 'wss://example.com:7443',
       iceServers: [],
       relayOnly: false,
+      direct: true,
       target: 'sip:alice@example.com:7443',
     });
   });
@@ -145,6 +153,17 @@ describe('SitePhone', () => {
     vi.mocked(usePathname).mockReturnValueOnce(path);
     const { container } = render(<SitePhone bridgeHost="rcalvert.dev" />);
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it('points a far end without WebRTC to how SIP over WebSocket works and how to set it up', () => {
+    render(<>{noWebRtcHelp}</>);
+    const links = screen.getAllByRole('link');
+    expect(links.map((link) => link.getAttribute('href'))).toEqual([
+      'https://www.rfc-editor.org/rfc/rfc7118.html',
+      'https://developer.mozilla.org/en-US/docs/Web/API/WebRTC_API/Protocols',
+      'https://docs.asterisk.org/Configuration/WebRTC/Configuring-Asterisk-for-WebRTC-Clients/',
+    ]);
+    for (const link of links) expect(link).toHaveAttribute('rel', 'noopener noreferrer');
   });
 
   it('lists the demo apps by the bridge host', () => {

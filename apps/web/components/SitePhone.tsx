@@ -150,11 +150,51 @@ export async function sessionFor(
     // The site's relay carries demo calls only, so other calls get no relay.
     iceServers: [],
     relayOnly: false,
+    direct: true,
     target: `sip:${address.user}@${host}`,
   };
 }
 
 const createAdapter = () => new JsSipAdapter();
+
+/** Where to read about browser calls to SIP: the standard, the media side, and a server's setup. */
+const webRtcDocs = [
+  {
+    href: 'https://www.rfc-editor.org/rfc/rfc7118.html',
+    name: 'RFC 7118: SIP over WebSocket',
+  },
+  {
+    href: 'https://developer.mozilla.org/en-US/docs/Web/API/WebRTC_API/Protocols',
+    name: 'MDN: WebRTC protocols',
+  },
+  {
+    href: 'https://docs.asterisk.org/Configuration/WebRTC/Configuring-Asterisk-for-WebRTC-Clients/',
+    name: 'Asterisk: configuring for WebRTC clients',
+  },
+] as const;
+
+/**
+ * Shown when a typed address's server takes no browser calls: what that server would need, and
+ * where to read how.
+ */
+export const noWebRtcHelp = (
+  <>
+    <p className="m-0">
+      A browser can only place SIP calls over secure WebSocket, with WebRTC audio. To take them, the
+      far end needs a <code translate="no">wss://</code> SIP endpoint and WebRTC media (ICE and
+      DTLS-SRTP).
+    </p>
+    <ul className="m-0 flex list-disc flex-col gap-1 pl-5">
+      {webRtcDocs.map(({ href, name }) => (
+        <li key={href}>
+          <a href={href} target="_blank" rel="noopener noreferrer">
+            {name}
+          </a>
+        </li>
+      ))}
+    </ul>
+  </>
+);
 
 /** Props of {@link SitePhone}. */
 export interface SitePhoneProps {
@@ -213,6 +253,7 @@ export function SitePhone({ bridgeHost }: SitePhoneProps) {
           </ul>
         </>
       }
+      problemHelp={{ 'no-webrtc': noWebRtcHelp }}
       footer={
         <p className="m-0">
           Calls are recorded. See the <Link href="/privacy">privacy notice</Link> and{' '}

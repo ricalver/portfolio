@@ -31,7 +31,7 @@ import { Label } from '@/components/ui/label';
 import { Slider } from '@/components/ui/slider';
 import { Toggle } from '@/components/ui/toggle';
 import { cn } from '@/lib/utils';
-import type { CallState } from '../core/call-state';
+import type { CallProblem, CallState } from '../core/call-state';
 import type { SipAdapter, WebPhoneConfig } from '../core/sip-adapter';
 import { useWebPhone } from '../react/use-web-phone';
 import { AddressField, type PhoneApp } from './AddressField';
@@ -63,6 +63,8 @@ export interface PhoneWidgetProps {
   readonly labels?: Partial<PhoneLabels>;
   /** Shown under the controls, such as links to the site's privacy notice. */
   readonly footer?: ReactNode;
+  /** More help to show under the status after a call fails with a problem, such as links. */
+  readonly problemHelp?: Partial<Readonly<Record<CallProblem, ReactNode>>>;
 }
 
 /** Which of the menu's dialogs is open. */
@@ -131,6 +133,7 @@ export function PhoneWidget({
   help,
   labels: changes,
   footer,
+  problemHelp,
 }: PhoneWidgetProps) {
   const labels: PhoneLabels = { ...defaultLabels, ...changes };
   const { state, remoteStream, sentDigits, call, hangUp, toggleMute, sendDigit } = useWebPhone(
@@ -138,6 +141,10 @@ export function PhoneWidget({
     createAdapter,
   );
   const [open, setOpen] = useState(false);
+  const failedHelp =
+    state.status === 'idle' && state.last?.kind === 'failed'
+      ? problemHelp?.[state.last.problem]
+      : undefined;
   const [opened, setOpened] = useState(false);
   const [address, setAddress] = useState(apps[0]?.uri ?? '');
   const [volume, setVolume] = useState(80);
@@ -276,6 +283,10 @@ export function PhoneWidget({
               </p>
             ) : null}
           </div>
+
+          {failedHelp === undefined ? null : (
+            <div className="text-sm text-muted-foreground">{failedHelp}</div>
+          )}
 
           {idle ? null : (
             <div className="flex flex-col gap-2 animate-in fade-in-0 slide-in-from-bottom-2 duration-200 motion-reduce:animate-none">

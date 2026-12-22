@@ -24,6 +24,11 @@ export type CallProblem =
   | 'relay'
   /** The call was answered, but its audio could not get through. */
   | 'audio'
+  /**
+   * The far end's own server never opened a SIP WebSocket, so it takes no calls from browsers
+   * (WebRTC). Only reported for sessions marked `direct`.
+   */
+  | 'no-webrtc'
   /** The address typed is not a SIP address the phone can call. */
   | 'bad-address'
   /** Anything else: the call was refused, or the audio could not be set up. */

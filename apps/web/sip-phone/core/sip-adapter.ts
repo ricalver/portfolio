@@ -15,6 +15,11 @@ export interface PhoneSession {
   readonly iceServers: readonly RTCIceServer[];
   /** Only relay candidates when true, so the audio never tries a direct path. */
   readonly relayOnly: boolean;
+  /**
+   * True when the browser connects straight to the far end's own server rather than the host
+   * app's bridge. A WebSocket that never opens then means the far end takes no WebRTC calls.
+   */
+  readonly direct?: boolean;
   /** SIP URI to call, such as `sip:ivr@example.com`. */
   readonly target: string;
 }

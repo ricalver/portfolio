@@ -199,6 +199,28 @@ describe('JsSipAdapter', () => {
     expect(events.at(-1)).toEqual({ type: 'failed', problem: 'connection' });
   });
 
+  it('says the far end takes no browser calls when its own server never opens the WebSocket', async () => {
+    const { adapter, jssip, events } = setUp();
+    adapter.start({ ...session, direct: true });
+    await settle();
+    jssip.made[0]?.ua.on_.disconnected?.();
+    expect(events).toEqual([{ type: 'failed', problem: 'no-webrtc' }]);
+  });
+
+  it('reports a bridge that never opens the WebSocket as a connection problem', async () => {
+    const { adapter, jssip, events } = setUp();
+    adapter.start(session);
+    await settle();
+    jssip.made[0]?.ua.on_.disconnected?.();
+    expect(events).toEqual([{ type: 'failed', problem: 'connection' }]);
+  });
+
+  it('reports a direct call whose WebSocket drops after opening as a connection problem', async () => {
+    const { jssip, events } = await placed({ ...session, direct: true });
+    jssip.made[0]?.ua.on_.disconnected?.();
+    expect(events.at(-1)).toEqual({ type: 'failed', problem: 'connection' });
+  });
+
   it('reports a busy IVR', async () => {
     const { call, events } = await placed();
     call.session.fire('failed', 'remote', C.causes.BUSY);
