@@ -261,7 +261,7 @@ jobs:
         run: uv run --locked pdoc -o docs/api-python sip_harness ivr_agi tests/sip/tests/test_ivr.py
 
   ivr:
-    name: IVR (Asterisk, Piper, SIPp calls)
+    name: IVR (Asterisk, Piper, Vosk, SIPp calls)
     needs: changes
     if: needs.changes.outputs.ivr == 'true'
     runs-on: ubuntu-latest
@@ -273,9 +273,9 @@ jobs:
       # Asterisk's uid inside the image isn't the runner's, so let it write the recordings.
       - name: Make the recordings folder writable
         run: chmod 0777 tests/sip/recordings
-      # Asterisk brings the SIP bridge and Piper; ivr-capture is tcpdump for the DTMF counts, and
+      # Asterisk brings the SIP bridge, Piper and Vosk; ivr-capture is tcpdump for the DTMF counts, and
       # ivr-listeners lists Asterisk's sockets.
-      - name: Start the SIP bridge, Asterisk, Piper, coturn, tcpdump and the listener list
+      - name: Start the SIP bridge, Asterisk, Piper, Vosk, coturn, tcpdump and the listener list
         run: docker compose up -d --build --wait --wait-timeout 300 asterisk coturn ivr-capture ivr-listeners
       - name: Build the Asterisk test stage
         run: docker compose build ivr-tests
@@ -295,7 +295,7 @@ jobs:
         run: docker compose run --rm ivr-tests uv run pytest -m sip
       - name: IVR logs (on failure only)
         if: failure()
-        run: docker compose logs --no-color --tail 300 sip-bridge asterisk piper coturn
+        run: docker compose logs --no-color --tail 300 sip-bridge asterisk piper vosk coturn
       - name: Stop the stack
         if: always()
         run: docker compose down

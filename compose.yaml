@@ -1,5 +1,5 @@
 # Full local stack for the voice demo (M2): the site, the SIP bridge, the coturn relay, and
-# Asterisk with its Piper voice. Two networks mirror the AWS subnets (ADR 0002, ADR 0004):
+# Asterisk with its Piper voice and Vosk speech recognition. Two networks mirror the AWS subnets (ADR 0002, ADR 0004):
 #
 # - dmz: what the internet reaches in production. The site, the SIP bridge and coturn.
 # - private: Asterisk's network. `internal: true` gives it no route out, and only the bridge
@@ -61,10 +61,13 @@ services:
       # point reads the network from the container's interface for the pjsip.conf ACL. The SIPp
       # tester exists only in the test stack (SIP_TEST_HOST in compose.test.yaml).
       PIPER_URL: http://piper:5000
+      VOSK_URL: ws://vosk:2700
     networks:
       - private
     depends_on:
       piper:
+        condition: service_healthy
+      vosk:
         condition: service_healthy
       # Asterisk looks up the bridge's address when it loads pjsip.conf, so the bridge starts
       # first, and Asterisk restarts with it in case a new bridge container has a new address.
@@ -115,6 +118,17 @@ services:
     build: deploy/ivr/piper
     networks:
       - private
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+  # Speech recognition for the IVR's menu (ADR 0035): Vosk with its small English model.
+  vosk:
+    build: deploy/ivr/vosk
+    networks:
+      - private
+    read_only: true
     security_opt:
       - no-new-privileges:true
     cap_drop:
