@@ -18,10 +18,14 @@ import { createHmac } from 'node:crypto';
  */
 export const turnCredentialSeconds = 300;
 
-/** The relay's addresses when `VOICE_TURN_URLS` is unset: the local stack, UDP then TCP. */
+/**
+ * The relay's addresses when `VOICE_TURN_URLS` is unset: the local stack, UDP then TCP. By IP,
+ * not `localhost`: Windows resolves `localhost` to `::1` first, a browser's TURN client tries
+ * only that, and the stack publishes the relay on 127.0.0.1.
+ */
 export const defaultTurnUrls: readonly string[] = [
-  'turn:localhost:3478?transport=udp',
-  'turn:localhost:3478?transport=tcp',
+  'turn:127.0.0.1:3478?transport=udp',
+  'turn:127.0.0.1:3478?transport=tcp',
 ];
 
 /** One entry of `RTCConfiguration.iceServers`, as the browser phone passes it to JsSIP. */

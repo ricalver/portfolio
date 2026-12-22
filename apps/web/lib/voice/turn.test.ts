@@ -34,4 +34,8 @@ describe('turnUrls', () => {
     expect(turnUrls(undefined)).toEqual(defaultTurnUrls);
     expect(turnUrls(' , ')).toEqual(defaultTurnUrls);
   });
+
+  it('reaches the local relay by IP, since Windows resolves localhost to ::1 first', () => {
+    for (const url of defaultTurnUrls) expect(url).toMatch(/^turn:127\.0\.0\.1:3478\?transport=(udp|tcp)$/);
+  });
 });
