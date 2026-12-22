@@ -78,8 +78,9 @@ services:
       - ALL
 
   # The TURN relay for the browser phone's audio (ADR 0031). Browsers reach it on the DMZ side;
-  # it opens relays on the private network to Asterisk and denies every other peer. Its address
-  # for Asterisk is looked up at start, so it restarts with Asterisk. Bound to this machine only.
+  # it opens relays on the private network to Asterisk and denies every other peer. It looks up
+  # Asterisk's address when it starts, so it waits for Asterisk and restarts with it. Asterisk
+  # doesn't depend on it, so the two can't wait on each other. Bound to this machine only.
   coturn:
     build: deploy/ivr/coturn
     environment:
@@ -89,8 +90,11 @@ services:
       - '127.0.0.1:3478:3478/udp'
       - '127.0.0.1:3478:3478/tcp'
     networks:
-      - dmz
-      - private
+      dmz:
+        # Only the DMZ network knows this name, so it resolves to the side browsers reach,
+        # where the relay listens (listening-ip). It never listens on the private network.
+        aliases: [turn]
+      private:
     depends_on:
       asterisk:
         condition: service_healthy

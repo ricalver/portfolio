@@ -5,6 +5,7 @@
 FROM coturn/coturn:4.19.2-alpine
 
 COPY --chmod=0755 docker-entrypoint.sh /usr/local/bin/turn-entrypoint.sh
+COPY --chmod=0755 turn-config.sh /usr/local/bin/turn-config.sh
 COPY turnserver.conf.template /etc/coturn/turnserver.conf.template
 USER 65534:65533
 
