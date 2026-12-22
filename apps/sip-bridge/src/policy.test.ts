@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CallPolicy } from './policy.ts';
 import type { Verdict } from './policy.ts';
-import { sipRequest, sipResponse } from './test-messages.ts';
+import { disguisedInvites, sipRequest, sipResponse } from './test-messages.ts';
 
 /** The status line of the bridge's answer, `forward`, or `silent` when it drops the frame. */
 function status(verdict: Verdict): string {
@@ -95,6 +95,22 @@ describe('CallPolicy', () => {
     expect(status(policy.check(sipRequest('INVITE', { callId: 'second' })))).toBe(
       'SIP/2.0 486 Busy Here',
     );
+  });
+
+  it.each(disguisedInvites)('refuses a second INVITE during the call: %s', (_name, text) => {
+    const policy = new CallPolicy('ivr');
+    policy.check(sipRequest('INVITE'));
+    expect(status(policy.check(text))).toBe('SIP/2.0 400 Bad Request');
+    expect(policy.state).toBe('calling');
+  });
+
+  it('drops an ACK of the call that hides an INVITE, without answering it', () => {
+    const policy = new CallPolicy('ivr');
+    policy.check(sipRequest('INVITE'));
+    const ack = sipRequest('ACK', { toTag: 'a' });
+    const verdict = policy.check(ack + sipRequest('INVITE', { user: '911' }));
+    expect(verdict).toEqual({ forward: false, reason: expect.any(String) });
+    expect(policy.check(ack)).toEqual(forwarded(ack));
   });
 
   it.each(['REGISTER', 'MESSAGE', 'SUBSCRIBE', 'OPTIONS', 'INFO', 'REFER', 'PUBLISH'])(

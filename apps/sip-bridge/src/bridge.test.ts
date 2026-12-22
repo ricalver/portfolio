@@ -7,7 +7,7 @@ import { maxFramesPerWindow, maxRefusedFrames, startBridge } from './bridge.ts';
 import { parseFrame } from './sip.ts';
 import type { Bridge, BridgeEvent } from './bridge.ts';
 import { tokenAudience, tokenIssuer } from './token.ts';
-import { sipRequest, sipResponse } from './test-messages.ts';
+import { disguisedInvites, sipRequest, sipResponse } from './test-messages.ts';
 
 const secret = new TextEncoder().encode('a-test-secret-that-is-long-enough-1234');
 let ids = 0;
@@ -436,6 +436,38 @@ describe('the bridge', () => {
       browser.send(sipRequest('INVITE'));
       expect((await reply).split('\r\n')[0]).toBe('SIP/2.0 403 Forbidden');
       expect(asterisk.received.map((text) => text.split(' ')[0])).toEqual(['INVITE', 'BYE']);
+    });
+
+    it.each(disguisedInvites)(
+      'refuses a second INVITE during the call, and Asterisk never sees it: %s',
+      async (_name, text) => {
+        const { asterisk, open } = await setUp();
+        const browser = open(`?token=${await token()}`);
+        running.push({ close: async () => browser.terminate() });
+        await opened(browser);
+        browser.send(sipRequest('INVITE'));
+        const reply = nextMessage(browser);
+        browser.send(text);
+        expect((await reply).split('\r\n')[0]).toBe('SIP/2.0 400 Bad Request');
+        // The first call is untouched: its BYE is the next thing Asterisk gets.
+        const bye = sipRequest('BYE', { toTag: 'ast' });
+        browser.send(bye);
+        await until(() => asterisk.received.length === 2);
+        expect(asterisk.received).toEqual([sipRequest('INVITE'), bye]);
+      },
+    );
+
+    it('drops an ACK that hides an INVITE, and Asterisk gets neither', async () => {
+      const { asterisk, open } = await setUp();
+      const browser = open(`?token=${await token()}`);
+      running.push({ close: async () => browser.terminate() });
+      await opened(browser);
+      const ack = sipRequest('ACK', { toTag: 'ast' });
+      browser.send(sipRequest('INVITE'));
+      browser.send(ack + sipRequest('INVITE', { user: '911' }));
+      browser.send(ack);
+      await until(() => asterisk.received.length === 2);
+      expect(asterisk.received).toEqual([sipRequest('INVITE'), ack]);
     });
 
     it('refuses a new INVITE after Asterisk hangs up', async () => {
