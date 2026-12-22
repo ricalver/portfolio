@@ -120,6 +120,18 @@ export function reply(status: number, body: unknown): Response {
 }
 
 /**
+ * The answer for a visitor past their limit: 429, with the wait in `Retry-After` as well.
+ *
+ * @param waitSeconds - Seconds until the visitor may try again.
+ * @returns The response, never cached.
+ */
+export function replyLimited(waitSeconds: number): Response {
+  const response = reply(429, { status: 'limited', waitSeconds });
+  response.headers.set('Retry-After', String(waitSeconds));
+  return response;
+}
+
+/**
  * Who is asking, for per-visitor limits. Cloudflare sets `CF-Connecting-IP` on every request it
  * passes on, replacing whatever the visitor sent, and the origin only admits Cloudflare. Without
  * it, as on a local server, everyone counts as one visitor.

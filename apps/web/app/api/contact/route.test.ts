@@ -7,9 +7,13 @@
 
 import { delivery } from '@/lib/contact/deliver';
 import { contactMessages, parseContact } from '@/lib/contact/schema';
+import { mailWindowSeconds, mailsPerVisitor } from '@/lib/visitor-limit';
 import { POST, maxBodyBytes } from './route';
 
 const site = 'http://localhost:3000';
+let visitors = 0;
+/** A new visitor's address, so one test's sends never count against another's limit. */
+const newVisitor = () => `2001:db8:0:${(visitors += 1).toString(16)}::1`;
 
 const valid = {
   name: 'Jane Smith',
@@ -27,6 +31,7 @@ function post(body: unknown, init: { headers?: Record<string, string>; raw?: str
         'content-type': 'application/json',
         host: 'localhost:3000',
         origin: site,
+        'cf-connecting-ip': newVisitor(),
         ...init.headers,
       },
       body: init.raw ?? JSON.stringify(body),
@@ -113,6 +118,26 @@ describe('POST /api/contact', () => {
 
     expect(response.status).toBe(200);
     expect(send).toHaveBeenCalledExactlyOnceWith(valid);
+  });
+
+  it('stops one visitor before the shared daily cap, and says how long to wait', async () => {
+    const send = vi.spyOn(delivery, 'send').mockResolvedValue();
+    const headers = { 'cf-connecting-ip': newVisitor() };
+    // Messages that fail validation never reach delivery, so they do not count.
+    expect((await post({ ...valid, email: 'nope' }, { headers })).status).toBe(422);
+    for (let sent = 0; sent < mailsPerVisitor; sent += 1) {
+      expect((await post(valid, { headers })).status).toBe(200);
+    }
+
+    const refused = await post(valid, { headers });
+    expect(refused.status).toBe(429);
+    const wait = Number(refused.headers.get('retry-after'));
+    expect(wait).toBeGreaterThan(mailWindowSeconds - 60);
+    expect(await refused.json()).toEqual({ status: 'limited', waitSeconds: wait });
+    expect(send).toHaveBeenCalledTimes(mailsPerVisitor);
+
+    // Someone else is not held up.
+    expect((await post(valid)).status).toBe(200);
   });
 
   it('refuses a post from another site with 403', async () => {
