@@ -290,14 +290,6 @@ jobs:
           docker compose --profile test up -d --wait ivr-capture
       - name: SIP calls to every IVR branch, and through the bridge
         run: docker compose run --rm ivr-tests uv run pytest -m sip
-      - name: Upload the call recordings
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: ivr-call-recordings
-          path: tests/sip/recordings/*.wav
-          if-no-files-found: ignore
-          retention-days: 7
       - name: IVR logs (on failure only)
         if: failure()
         run: docker compose logs --no-color --tail 300 sip-bridge asterisk piper
