@@ -19,7 +19,7 @@ ADR 0011 left contact delivery as a stub that accepted a valid message and dropp
 ## Consequences
 
 - While the account is in the SES sandbox, `CONTACT_TO` must be a verified identity; `put-parameters.sh` starts that verification.
-- The daily cap resets when the container restarts. A per-IP rate limit, honeypot and time-to-submit check (threat model) are still to come.
+- The daily cap resets when the container restarts. The per-visitor limit is in ADR 0032; a honeypot and time-to-submit check (threat model) are still to come.
 - One more runtime dependency, `@aws-sdk/client-sesv2`.
 
 ## Alternatives considered

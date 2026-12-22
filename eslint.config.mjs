@@ -41,14 +41,38 @@ export default defineConfig([
     rules: { 'tsdoc/syntax': 'error' },
   },
   {
+    // Zod must come from lib/zod.ts, which turns off its eval probe (ADR 0033).
+    files: ['apps/web/**/*.{ts,tsx}'],
+    ignores: ['apps/web/lib/zod.ts', 'apps/web/sip-phone/**'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex: '^zod(/|$)',
+              message:
+                "Import { z } from '@/lib/zod' instead: it stops zod from trying eval, which the Content-Security-Policy does not allow.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     // The SIP phone stays modular so it could become its own package (ADR 0025): it may use
-    // the shadcn/ui parts and `cn`, but nothing else from the site.
+    // the shadcn/ui parts and `cn`, but nothing else from the site. It has no zod either, and
+    // this rule replaces the one above for its files, so it doesn't repeat the zod pattern.
     files: ['apps/web/sip-phone/**'],
     rules: {
       'no-restricted-imports': [
         'error',
         {
           patterns: [
+            {
+              regex: '^zod(/|$)',
+              message: 'The SIP phone takes no zod: it must not depend on the site.',
+            },
             {
               regex: '^@/(?!components/ui/|lib/utils$)',
               message:

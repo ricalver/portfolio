@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-17
+- Extended by: [ADR 0034](0034-require-cloudflares-client-certificate-at-the-origin.md) (client certificate from Cloudflare)
 - Supersedes: the gray-cloud and Let's Encrypt parts of [ADR 0006](0006-register-domain-and-dns-on-cloudflare.md)
 
 ## Context

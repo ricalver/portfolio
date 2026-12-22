@@ -8,10 +8,17 @@
 import { delivery } from './deliver';
 import { parseContact } from './schema';
 import type { ContactField, FieldErrors } from './schema';
+import { mailLimit } from '@/lib/visitor-limit';
 
 /** What happened to one submission. */
 export type SubmitResult =
-  { status: 'sent' } | { status: 'invalid'; errors: FieldErrors } | { status: 'failed' };
+  | { status: 'sent' }
+  | { status: 'invalid'; errors: FieldErrors }
+  | { status: 'limited'; waitSeconds: number }
+  | { status: 'failed' };
+
+/** Counts each visitor's messages, whichever entry point they use. */
+const limit = mailLimit();
 
 /**
  * Validates a submission with the shared rules, whatever the browser already checked, and
@@ -20,14 +27,22 @@ export type SubmitResult =
  * "failed", so no internal detail leaks.
  *
  * Both entry points (the endpoint and the no-JavaScript server action) come through here, so
- * any future rate limit or bot check belongs here, not in only one of them.
+ * the per-visitor limit is here, and any future bot check belongs here, not in only one of them.
+ * The limit counts valid messages only, before delivery, so a visitor past it cannot touch the
+ * daily send cap that everyone shares.
  *
  * @param input - The raw field values; anything that is not a string is rejected.
- * @returns Sent, invalid with one error per field, or failed.
+ * @param visitor - Who is sending, from `visitorOf`.
+ * @returns Sent, invalid with one error per field, limited with the seconds to wait, or failed.
  */
-export async function submitContact(input: Record<ContactField, unknown>): Promise<SubmitResult> {
+export async function submitContact(
+  input: Record<ContactField, unknown>,
+  visitor: string,
+): Promise<SubmitResult> {
   const parsed = parseContact(input);
   if (!parsed.ok) return { status: 'invalid', errors: parsed.errors };
+  const waitSeconds = await limit.take(visitor);
+  if (waitSeconds > 0) return { status: 'limited', waitSeconds };
   try {
     await delivery.send(parsed.data);
     return { status: 'sent' };

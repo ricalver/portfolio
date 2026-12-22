@@ -8,6 +8,7 @@
  */
 
 import { expect, test } from '../fixtures/api-logging';
+import { newVisitor } from '../fixtures/visitor';
 
 test.describe('broken-link endpoint', () => {
   /**
@@ -18,10 +19,29 @@ test.describe('broken-link endpoint', () => {
   test('accepts a report', async ({ request }) => {
     const response = await request.post('/api/broken-link', {
       data: { path: '/old-page', referrer: 'https://example.com/post' },
+      headers: newVisitor(),
     });
     expect(response.status()).toBe(200);
     expect(await response.json()).toEqual({ status: 'sent' });
     expect(response.headers()['cache-control']).toBe('no-store');
+  });
+
+  /**
+   * Steps:
+   * 1. POST reports of different paths as one visitor until one is refused, at most ten.
+   * 2. Check the refusal is a 429 that says how long to wait.
+   */
+  test('limits how many reports one visitor can send', async ({ request }) => {
+    const headers = newVisitor();
+    const report = (page: number) =>
+      request.post('/api/broken-link', {
+        data: { path: `/old-page-${page}`, referrer: '' },
+        headers,
+      });
+    let response = await report(0);
+    for (let sent = 1; sent < 10 && response.ok(); sent += 1) response = await report(sent);
+    expect(response.status()).toBe(429);
+    expect(Number(response.headers()['retry-after'])).toBeGreaterThan(60 * 60);
   });
 
   /**

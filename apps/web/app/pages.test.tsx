@@ -166,3 +166,12 @@ describe.each([
     expect(text).toMatch(/recorded/);
   });
 });
+
+describe('privacy notice', () => {
+  it('describes the Cloudflare Web Analytics script and does not deny having analytics', () => {
+    render(<PrivacyPage />);
+    expect(screen.getByRole('heading', { name: 'Visitor statistics' })).toBeInTheDocument();
+    expect(screen.getByText(/Web Analytics service/)).toBeInTheDocument();
+    expect(screen.queryByText(/no analytics/i)).toBeNull();
+  });
+});
