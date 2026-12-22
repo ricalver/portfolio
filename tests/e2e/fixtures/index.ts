@@ -34,7 +34,8 @@ export interface Fixtures {
   /**
    * Runs automatically in every test: records every console error and uncaught page error,
    * and fails the test at the end if there was any that `allowedConsoleErrors` does not
-   * cover. React reports hydration mismatches and render problems this way.
+   * cover. React reports hydration mismatches and render problems this way. Anything the
+   * site's Content-Security-Policy would block counts as an error too.
    */
   failOnConsoleErrors: void;
 }
@@ -44,6 +45,14 @@ export const placeholderBadge = fileURLToPath(new URL('./ci-badge.svg', import.m
 
 /** The placeholder served in place of the profile photo. */
 export const placeholderPhoto = fileURLToPath(new URL('./portrait.png', import.meta.url));
+
+/**
+ * Safari logs this error on every page while the Content-Security-Policy is Report-Only and names
+ * no report address (ADR 0033). It says nothing about the page; remove it once the policy is
+ * enforced.
+ */
+const reportOnlyNotice =
+  /^The Content Security Policy '.*' was delivered in report-only mode, but does not specify a 'report-to'/;
 
 /**
  * Playwright's `test` with this suite's {@link Fixtures}. Import `test` and `expect` from
@@ -80,12 +89,19 @@ export const test = base.extend<Fixtures>({
     async ({ page, allowedConsoleErrors }, use) => {
       const errors: string[] = [];
       const record = (text: string) => {
+        if (reportOnlyNotice.test(text)) return;
         if (!allowedConsoleErrors.some((pattern) => pattern.test(text))) errors.push(text);
       };
       page.on('console', (message) => {
         if (message.type() === 'error') record(message.text());
       });
       page.on('pageerror', (error) => record(`Uncaught: ${error.message}`));
+      // The policy is Report-Only, which browsers log below error level, so raise it to one.
+      await page.addInitScript(() => {
+        document.addEventListener('securitypolicyviolation', (event) => {
+          console.error(`CSP violation: ${event.effectiveDirective} ${event.blockedURI}`);
+        });
+      });
 
       await use();
 

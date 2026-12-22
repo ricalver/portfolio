@@ -5,7 +5,7 @@
  */
 
 import { LRUCache } from 'lru-cache';
-import { z } from 'zod';
+import { z } from '@/lib/zod';
 import {
   declaredWithin,
   isJson,

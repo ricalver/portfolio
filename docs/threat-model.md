@@ -24,6 +24,7 @@ Status: covers the live site. The SIP, TURN and call rows are planned controls u
 | Phishing via the job link   | http(s) and a real domain only; shown as unverified text; never fetched by the server |
 | Visitor test runs abused    | Known test ids only; one at a time, 20 a day; token limited to Actions on this repo   |
 | Personal data in logs       | Delivery errors logged by name only; no message, address or link in logs              |
+| Framing, injected scripts   | `X-Frame-Options: DENY`; Content-Security-Policy, Report-Only for now (ADR 0033)      |
 
 ## Contact form: done and still open
 
