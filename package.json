@@ -1,6 +1,6 @@
 {
   "name": "portfolio",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "private": true,
   "description": "Portfolio site, browser SIP phone and sample Asterisk IVR, with the full test and CI/CD pipeline.",
   "packageManager": "pnpm@12.29.0",
