@@ -1,19 +1,21 @@
 # SIP tests
 
-SIPp scenarios driven by pytest (see [ADR 0005](../../docs/adr/0005-python-and-pytest-for-sip-tests.md)). Each scenario calls the sample IVR ([apps/ivr](../../apps/ivr/)) on the compose stack, and the test reads Asterisk's log to see which branch ran.
+SIPp scenarios driven by pytest (see [ADR 0005](../../docs/adr/0005-python-and-pytest-for-sip-tests.md)). Each scenario calls the sample IVR ([apps/ivr](../../apps/ivr/)) on the compose stack, and the test reads Asterisk's log to see which branch ran. SIPp speaks no WebSocket, so the calls through the SIP bridge ([apps/sip-bridge](../../apps/sip-bridge/)) send their SIP with the `websockets` library instead.
 
-| File                         | Holds                                                               |
-| ---------------------------- | ------------------------------------------------------------------- |
-| `scenarios/*.xml`            | One SIPp call each: every IVR branch, no input, and a bad password  |
-| `sip_harness/ivr_stack.py`   | Runs SIPp and reads the IVR's notice log                            |
-| `sip_harness/sip_helpers.py` | Builds a SIPp command line                                          |
-| `sip_harness/rtp_events.py`  | Builds RFC 4733 key presses (Scapy) and counts them in captures     |
-| `sip_harness/audio.py`       | Fingerprints recordings with SciPy's FFT tools and compares them    |
-| `tests/test_dtmf_echo.py`    | Every key, held down, through the bridge to the DTMF echo app       |
-| `sip_harness/references.py`  | `pnpm ivr:references`: makes the newest recordings the references   |
-| `tests/test_recordings.py`   | Each test's newest recording against its reference recording        |
-| `tests/test_ivr.py`          | The calls, marked `sip`; they need the IVR stack                    |
-| `tests/test_*.py`            | Unit tests for the harness                                          |
+| File                           | Holds                                                               |
+| ------------------------------ | ------------------------------------------------------------------- |
+| `scenarios/*.xml`              | One SIPp call each: every IVR branch, no input, and a bad password  |
+| `sip_harness/ivr_stack.py`     | Runs SIPp and reads the IVR's notice log                            |
+| `sip_harness/sip_helpers.py`   | Builds a SIPp command line                                          |
+| `sip_harness/bridge_client.py` | Signs call tokens and sends SIP through the bridge's WebSocket      |
+| `sip_harness/rtp_events.py`    | Builds RFC 4733 key presses (Scapy) and counts them in captures     |
+| `sip_harness/audio.py`         | Fingerprints recordings with SciPy's FFT tools and compares them    |
+| `sip_harness/references.py`    | `pnpm ivr:references`: makes the newest recordings the references   |
+| `tests/test_ivr.py`            | The calls, marked `sip`; they need the IVR stack                    |
+| `tests/test_bridge.py`         | Calls through the SIP bridge, and what it refuses, marked `sip`     |
+| `tests/test_dtmf_echo.py`      | Every key, held down, through the bridge to the DTMF echo app       |
+| `tests/test_recordings.py`     | Each test's newest recording against its reference recording        |
+| `tests/test_*.py`              | Unit tests for the harness                                          |
 
 ## Running the tests
 
@@ -21,8 +23,8 @@ Every test runs in the deployed Asterisk image itself: `ivr-tests` in `compose.t
 
 ```sh
 pnpm ivr:test       # unit tests (apps/ivr and tests/sip), no stack needed
-pnpm ivr:up         # start Asterisk, the DTMF echo app, Piper and tcpdump with the test settings
-pnpm ivr:test:sip   # the SIPp calls and the recording checks, about four minutes
+pnpm ivr:up         # start the SIP bridge, Asterisk, the DTMF echo app, Piper and tcpdump
+pnpm ivr:test:sip   # the SIP calls and the recording checks, about four minutes
 pnpm ivr:down
 ```
 
@@ -65,9 +67,8 @@ The helpers in `sip_harness` read these; `compose.test.yaml` sets them in `ivr-t
 | Variable               | Default                       | What it is                                               |
 | ---------------------- | ----------------------------- | -------------------------------------------------------- |
 | `SIP_TESTER_PASSWORD`  | `tester-test-password`        | The `tester` endpoint's password (see below)             |
-| `IVR_NOTICE_LOG`       | `/var/log/ivr/notices.log`    | The IVR's notices                                        |
-| `DTMF_ECHO_NOTICE_LOG` | `/var/log/ivr/dtmf-echo.log`  | The DTMF echo app's notices                              |
-| `IVR_CAPTURE`          | `/captures/dtmf.pcap`         | tcpdump's capture of telephone events (`ivr-capture`)    |
+| `IVR_NOTICE_LOG`       | `/var/log/ivr/notices.log`    | The IVR's notices, and the echo app's (`app=dtmf-echo`)  |
+| `IVR_CAPTURE`          | `/captures/dtmf.pcap`         | tcpdump's capture of SIP and telephone events            |
 | `IVR_RECORDINGS`       | unset (recordings off)        | Folder of call recordings                                |
 | `IVR_RECORDINGS_KEEP`  | `3`                           | Recordings kept per test, besides its reference          |
 
@@ -83,7 +84,7 @@ Point your editor at that interpreter (`.venv\Scripts\python.exe` on Windows, `.
 
 ## Call recordings
 
-Every test call is recorded, one file per call, in `tests/sip/recordings/` in your checkout. The folder is git-ignored, except each test's `--reference.wav` (see above). Each file is named after the test, such as `test_an_invalid_digit_returns_to_the_menu--1a2b3c4d.wav`, and after each call only the newest 3 recordings of that test are kept. To keep a different number:
+Every test call is recorded, one file per call, in `tests/sip/recordings/` in your checkout. The folder is git-ignored, except each test's `--reference.wav` (see above). Each call's test id is a UUID, which the IVR logs as `test=`. Asterisk names the file by it, and the harness then puts the test's name in front, such as `test_an_invalid_digit_returns_to_the_menu--<uuid>.wav`, and after each call only the newest 3 recordings of that test are kept. To keep a different number:
 
 ```sh
 IVR_RECORDINGS_KEEP=10 pnpm ivr:test:sip

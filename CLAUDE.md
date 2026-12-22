@@ -9,7 +9,7 @@ pnpm monorepo. The repo itself is the portfolio piece, so code, tests and histor
 - `apps/web/app/`: Next.js routes (home `page.tsx`, `contact/`, `tests/`, `privacy/`, `terms/`, `badges/`, `api/contact/`, `api/broken-link/`, `api/test-runs/`).
 - `apps/web/components/`: UI components; Vitest `*.test.tsx` files sit beside them.
 - `apps/web/lib/`: site data (`site.ts`, `resume.ts`, `legal.ts`), `contact/`, `broken-link/`, `test-runs/` (GitHub Actions client), color helpers.
-- `apps/sip-bridge/`: WebRTC-to-SIP bridge (README so far). `apps/ivr/`: the sample IVR's dialplan, prompts and TTS script.
+- `apps/sip-bridge/`: the browsers' SIP WebSocket into Asterisk; checks call tokens from `api/voice/token/`. `apps/ivr/`: the sample IVR's dialplan, prompts and TTS script.
 - `deploy/ivr/`: the Asterisk and Piper containers that run the IVR (`pnpm ivr:up`).
 - `tests/e2e/`: Playwright `site/`, `contact/`, `a11y/`, `api/`, `visual/`, shared `fixtures/`.
 - `tests/security/`: Playwright security suite. `tests/sip/`: pytest + SIPp, with the `sip_harness` package.

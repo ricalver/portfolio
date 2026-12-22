@@ -4,18 +4,23 @@ SIPp has no way to send a long key press, nor the keys A to D, and its capture p
 (``play_pcap_audio``) needs a raw socket, so root. So in the DTMF echo test SIPp only places
 the call, and the test sends the key presses itself, from an ordinary UDP socket on the media
 port that SIPp's offer names. Scapy builds the packets. After the call the test reads the
-capture that tcpdump took on the IVR's interface (``ivr-capture`` in ``compose.test.yaml``) and
+capture that tcpdump took on the IVR's interfaces (``ivr-capture`` in ``compose.test.yaml``) and
 counts the event packets that went into the IVR's bridge and came out of it, key by key.
+
+The bridge's far side is the DTMF echo app in the same Asterisk, reached over loopback, so both
+ends of that leg have the same address. `echo_leg` finds the leg in the capture's SIP by its
+From and To users and the test id, and reads its two media ports from the SDP.
 """
 
 from __future__ import annotations
 
+import re
 import socket
 import struct
 import threading
 import time
 from collections import Counter
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -48,6 +53,10 @@ class EventPacket:
     """The sender's IPv4 address."""
     dst: str
     """The receiver's IPv4 address."""
+    sport: int
+    """The sender's UDP port."""
+    dport: int
+    """The receiver's UDP port."""
     key: str
     """The key it carries, one of `KEYS`, or ``event-<code>`` for any other event code
     (such as 16, flash), so a stray event shows up in the counts too."""
@@ -205,32 +214,127 @@ def read_events(capture: Path, since: float = 0.0) -> Iterator[EventPacket]:
                 continue
             event = parse_event(bytes(packet[UDP].payload))
             if event is not None:
-                yield EventPacket(float(packet.time), packet[IP].src, packet[IP].dst, *event)
+                yield EventPacket(
+                    float(packet.time),
+                    packet[IP].src,
+                    packet[IP].dst,
+                    int(packet[UDP].sport),
+                    int(packet[UDP].dport),
+                    *event,
+                )
 
 
-def presses(events: Iterable[EventPacket], src: str, dst: str) -> list[tuple[str, int]]:
-    """Returns each key press from ``src`` to ``dst``, in order, with how long it was held.
+Flow = Callable[[EventPacket], bool]
+"""Picks the packets of one direction of one call leg."""
+
+
+def between(src: str, dst: str) -> Flow:
+    """Returns a `Flow` for the packets from address ``src`` to address ``dst``."""
+    return lambda event: event.src == src and event.dst == dst
+
+
+def ports(sport: int, dport: int) -> Flow:
+    """Returns a `Flow` for the packets from port ``sport`` to port ``dport``."""
+    return lambda event: event.sport == sport and event.dport == dport
+
+
+def presses(events: Iterable[EventPacket], flow: Flow) -> list[tuple[str, int]]:
+    """Returns each key press in ``flow``, in order, with how long it was held.
 
     A press is the packets with one RTP timestamp; its length is the duration in its first
     end packet, in RTP clock ticks.
     """
     held: dict[int, tuple[str, int]] = {}
     for event in events:
-        if event.src == src and event.dst == dst and event.end:
+        if flow(event) and event.end:
             held.setdefault(event.timestamp, (event.key, event.duration))
     return list(held.values())
 
 
-def packets_per_press(events: Iterable[EventPacket], src: str, dst: str) -> list[tuple[str, int]]:
-    """Returns each key press from ``src`` to ``dst``, in order, with how many packets it took."""
+def packets_per_press(events: Iterable[EventPacket], flow: Flow) -> list[tuple[str, int]]:
+    """Returns each key press in ``flow``, in order, with how many packets it took."""
     counts: dict[int, tuple[str, int]] = {}
     for event in events:
-        if event.src == src and event.dst == dst:
+        if flow(event):
             key, count = counts.get(event.timestamp, (event.key, 0))
             counts[event.timestamp] = (key, count + 1)
     return list(counts.values())
 
 
-def count_by_key(events: Iterable[EventPacket], src: str, dst: str) -> Counter[str]:
-    """Counts the packets from ``src`` to ``dst``, key by key."""
-    return Counter(event.key for event in events if event.src == src and event.dst == dst)
+def count_by_key(events: Iterable[EventPacket], flow: Flow) -> Counter[str]:
+    """Counts the packets in ``flow``, key by key."""
+    return Counter(event.key for event in events if flow(event))
+
+
+@dataclass(frozen=True)
+class EchoLeg:
+    """The leg from the IVR to the DTMF echo app, as its SIP in a capture shows it."""
+
+    call_id: str
+    """The leg's Call-ID."""
+    ivr_port: int
+    """The IVR side's media port: the one in the INVITE's SDP offer."""
+    app_port: int
+    """The echo app's media port: the one in the 200 OK's SDP answer."""
+
+
+def read_sip(capture: Path, since: float = 0.0) -> Iterator[str]:
+    """Yields the text of each SIP message in ``capture`` captured at or after ``since``."""
+    with PcapReader(str(capture)) as reader:
+        while True:
+            try:
+                packet = reader.read_packet()
+            except EOFError:
+                return
+            if packet is None or float(packet.time) < since or UDP not in packet:
+                continue
+            udp = packet[UDP]
+            if 5060 in (udp.sport, udp.dport):
+                yield bytes(udp.payload).decode("utf-8", errors="replace")
+
+
+def sip_header(message: str, name: str) -> str | None:
+    """Returns the first value of header ``name`` in SIP ``message``, or None."""
+    for line in message.split("\r\n\r\n", 1)[0].split("\r\n")[1:]:
+        key, _, value = line.partition(":")
+        if key.strip().lower() == name.lower():
+            return value.strip()
+    return None
+
+
+def _uri_user(value: str | None) -> str | None:
+    match = re.search(r"sips?:([^@;>]+)@", value or "")
+    return match[1] if match else None
+
+
+def _audio_port(message: str) -> int | None:
+    match = re.search(r"^m=audio (\d+) ", message, re.MULTILINE)
+    return int(match[1]) if match else None
+
+
+def echo_leg(
+    messages: Iterable[str], test_id: str, from_user: str = "ivr-bridge", to_user: str = "echo"
+) -> EchoLeg | None:
+    """Finds the IVR's leg to the echo app for ``test_id`` in ``messages``, or None.
+
+    The leg is the INVITE from ``from_user`` to ``to_user`` that carries ``test_id`` in its
+    X-Test-Id header; its media ports come from that INVITE's offer and the 200 OK's answer.
+    """
+    leg: tuple[str, int] | None = None
+    for message in messages:
+        call_id = sip_header(message, "Call-ID")
+        if leg is None and message.startswith("INVITE "):
+            port = _audio_port(message)
+            if (
+                _uri_user(sip_header(message, "From")) == from_user
+                and _uri_user(sip_header(message, "To")) == to_user
+                and sip_header(message, "X-Test-Id") == test_id
+                and call_id
+                and port
+            ):
+                leg = (call_id, port)
+        elif leg and message.startswith("SIP/2.0 200 ") and call_id == leg[0]:
+            port = _audio_port(message)
+            if port and (sip_header(message, "CSeq") or "").endswith(" INVITE"):
+                return EchoLeg(call_id=leg[0], ivr_port=leg[1], app_port=port)
+    return None

@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import os
+import uuid
 from pathlib import Path
 
 from sip_harness.ivr_stack import (
     ASTERISK,
     SCENARIOS,
     calls_in_progress,
+    file_recording,
     new_test_id,
     newest_recordings,
     parse_ivr_events,
@@ -36,6 +38,16 @@ def test_parse_ivr_events_keeps_only_notices_for_the_test() -> None:
         {"call": "1.0", "test": "a", "event": "answer"},
         {"call": "1.0", "test": "a", "event": "choice", "digit": "1"},
     ]
+
+
+def test_parse_ivr_events_reads_an_apps_notices_apart_from_the_ivrs() -> None:
+    log = (
+        "[14:12:01] NOTICE[1][C-1]: Ext. ivr:1 @ ivr: IVR call=1.0 test=a event=answer\n"
+        "[14:12:02] NOTICE[2][C-2]: Ext. echo:1 @ dtmf-echo: IVR app=dtmf-echo call=2.0 test=a "
+        "event=answer"
+    )
+    assert [event["call"] for event in parse_ivr_events(log, "a")] == ["1.0"]
+    assert [event["call"] for event in parse_ivr_events(log, "a", "dtmf-echo")] == ["2.0"]
 
 
 def test_parse_ivr_events_ignores_other_tests() -> None:
@@ -73,11 +85,23 @@ def test_read_log_is_empty_before_asterisk_writes_it(tmp_path: Path) -> None:
     assert read_log(log) == "line\n"
 
 
-def test_new_test_id_starts_with_a_file_safe_test_name() -> None:
-    test_id = new_test_id("test_branch[2-keypad]")
-    assert test_id.startswith("test_branch_2-keypad_--")
+def test_new_test_id_is_a_uuid() -> None:
+    test_id = new_test_id()
+    assert str(uuid.UUID(test_id)) == test_id
+    assert new_test_id() != new_test_id()
+
+
+def test_file_recording_puts_the_file_safe_test_name_in_front(tmp_path: Path) -> None:
+    (tmp_path / "1234.wav").write_bytes(b"RIFF")
+    filed = file_recording("test_branch[2-keypad]", "1234", folder=tmp_path)
+    assert filed == tmp_path / "test_branch_2-keypad_--1234.wav"
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["test_branch_2-keypad_--1234.wav"]
     assert recording_prefix("test_branch[2-keypad]") == "test_branch_2-keypad_"
-    assert new_test_id("t") != new_test_id("t")
+
+
+def test_file_recording_does_nothing_without_a_recording(tmp_path: Path) -> None:
+    assert file_recording("test_a", "1234", folder=tmp_path) is None
+    assert file_recording("test_a", "1234", folder=None) is None
 
 
 def test_rotate_recordings_keeps_the_newest_per_test(tmp_path: Path) -> None:

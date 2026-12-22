@@ -4,10 +4,17 @@
  * @packageDocumentation
  */
 
-import { isIP } from 'node:net';
 import { LRUCache } from 'lru-cache';
 import { z } from 'zod';
-import { declaredWithin, isJson, parseJsonObject, readLimited, reply, sameSite } from '@/lib/http';
+import {
+  declaredWithin,
+  isJson,
+  parseJsonObject,
+  readLimited,
+  reply,
+  sameSite,
+  visitorOf,
+} from '@/lib/http';
 import { testRunsBackend } from '@/lib/test-runs/backend';
 import { planRun } from '@/lib/test-runs/selection';
 
@@ -28,16 +35,6 @@ const lastRuns = new LRUCache<string, string>({
   ttl: 20 * 60_000,
   ttlAutopurge: true,
 });
-
-/**
- * Who is asking, for the wait between runs. Cloudflare sets this header on every request it
- * passes on, replacing whatever the visitor sent, and the origin only admits Cloudflare. Without
- * it, as on a local server, everyone counts as one visitor.
- */
-function visitorOf(request: Request): string {
-  const address = request.headers.get('cf-connecting-ip') ?? '';
-  return isIP(address) ? address : 'unknown';
-}
 
 /**
  * Starts a run. The browser sends ids only; what runs is looked up in the newest full run of `main`, so

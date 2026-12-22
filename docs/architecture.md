@@ -20,7 +20,7 @@ SIP over secure WebSocket, audio over WebRTC (DTLS-SRTP).
 
 ## SIP bridge and TURN (M2, M3)
 
-Token-checked WebSocket bridge to Asterisk; coturn with `allowed-peer-ip` locked to Asterisk.
+Token-checked WebSocket bridge to Asterisk ([ADR 0029](adr/0029-admit-browser-calls-with-a-one-time-token-at-the-bridge.md)), running in the local compose stack since M2b; coturn with `allowed-peer-ip` locked to Asterisk.
 
 ## Asterisk sample IVR (M2)
 

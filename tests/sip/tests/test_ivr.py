@@ -11,6 +11,8 @@ from collections.abc import Callable
 import pytest
 
 from sip_harness.ivr_stack import (
+    TESTER_PASSWORD,
+    file_recording,
     ivr_events,
     new_test_id,
     rotate_recordings,
@@ -34,13 +36,18 @@ def call(request: pytest.FixtureRequest) -> Call:
     recordings of each test are kept (``IVR_RECORDINGS_KEEP``).
     """
 
-    def place(scenario: str, password: str | None = None) -> tuple[int, list[dict[str, str]], str]:
+    def place(
+        scenario: str, password: str | None = None, caller: str | None = None
+    ) -> tuple[int, list[dict[str, str]], str]:
         wait_until_idle()
-        test_id = new_test_id(request.node.name)
+        test_id = new_test_id()
         extra = {"password": password} if password else {}
+        if caller:
+            extra["caller"] = caller
         result = run_sipp(sipp_run(scenario, test_id, next(_ports), **extra))
-        until = "answer" if password else "hangup"
+        until = "answer" if password or caller else "hangup"
         events = ivr_events(test_id, until=until)
+        file_recording(request.node.name, test_id)
         rotate_recordings(request.node.name)
         return result.returncode, events, result.stdout + result.stderr
 
@@ -108,5 +115,12 @@ def test_no_input_re_prompts_then_says_goodbye(call: Call) -> None:
 
 def test_a_wrong_password_is_refused(call: Call) -> None:
     code, events, output = call("bad_auth.xml", password="not-the-password")
+    assert code == 0, output
+    assert events == []
+
+
+def test_the_browser_endpoint_takes_no_call_from_outside_the_bridge(call: Call) -> None:
+    # SIPp is on the private network but isn't the bridge, so the browser endpoint must not match.
+    code, events, output = call("bad_auth.xml", password=TESTER_PASSWORD, caller="browser")
     assert code == 0, output
     assert events == []

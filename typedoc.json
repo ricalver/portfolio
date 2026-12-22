@@ -2,7 +2,7 @@
   "$schema": "https://typedoc.org/schema.json",
   "name": "Portfolio",
   "entryPointStrategy": "packages",
-  "entryPoints": ["apps/web", "tests/e2e", "tests/security"],
+  "entryPoints": ["apps/web", "apps/sip-bridge", "tests/e2e", "tests/security"],
   "out": "docs/api",
   "readme": "none",
   "includeVersion": false,

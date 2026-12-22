@@ -1,15 +1,17 @@
-# Test settings for the IVR stack: known SIP passwords, Asterisk's notices in a shared log file,
+# Test settings for the IVR stack: known SIP and token secrets, Asterisk's notices in a shared log file,
 # and the tests, run in the Asterisk image on the private network. Never used in production.
 #
-#   pnpm ivr:up          start Asterisk, the DTMF echo app and Piper with these settings
+#   pnpm ivr:up          start the SIP bridge, Asterisk and Piper with these settings
 #   pnpm ivr:test        unit tests in the Asterisk test image (no stack needed)
 #   pnpm ivr:test:sip    the SIPp calls from the Asterisk test image
 services:
+  sip-bridge:
+    environment:
+      VOICE_TOKEN_SECRET: ${VOICE_TOKEN_SECRET:-voice-token-secret-for-tests-only-0000}
+
   asterisk:
     environment:
-      SIP_BROWSER_PASSWORD: ${SIP_BROWSER_PASSWORD:-browser-test-password}
       SIP_TESTER_PASSWORD: ${SIP_TESTER_PASSWORD:-tester-test-password}
-      SIP_BRIDGE_PASSWORD: ${SIP_BRIDGE_PASSWORD:-bridge-test-password}
       # The entry point adds this file to logger.conf, so the tests can read the IVR's notices.
       IVR_NOTICE_LOG: /var/log/ivr/notices.log
       # Test calls are recorded here, one file per call (MixMonitor in extensions.conf).
@@ -17,14 +19,6 @@ services:
     volumes:
       - ivr-log:/var/log/ivr
       - ./tests/sip/recordings:/recordings
-
-  # The DTMF echo app writes its notices to a log of its own: its call ids can match the IVR's.
-  dtmf-echo:
-    environment:
-      SIP_BRIDGE_PASSWORD: ${SIP_BRIDGE_PASSWORD:-bridge-test-password}
-      IVR_NOTICE_LOG: /var/log/ivr/dtmf-echo.log
-    volumes:
-      - ivr-log:/var/log/ivr
 
   # The deployed Asterisk image plus pytest, uv and SIPp (its `test` stage). Runs the tests and
   # exits; started with `docker compose run`.
@@ -38,8 +32,10 @@ services:
     profiles: [test]
     environment:
       SIP_TESTER_PASSWORD: ${SIP_TESTER_PASSWORD:-tester-test-password}
+      # The tests sign their own call tokens, as the site does, and call through the bridge.
+      VOICE_TOKEN_SECRET: ${VOICE_TOKEN_SECRET:-voice-token-secret-for-tests-only-0000}
+      BRIDGE_URL: ws://sip-bridge:8080/sip
       IVR_NOTICE_LOG: /var/log/ivr/notices.log
-      DTMF_ECHO_NOTICE_LOG: /var/log/ivr/dtmf-echo.log
       IVR_CAPTURE: /captures/dtmf.pcap
       IVR_RECORDINGS: /recordings
       # Recordings kept per test; each call deletes that test's older ones.
@@ -56,10 +52,11 @@ services:
     cap_drop:
       - ALL
 
-  # tcpdump on Asterisk's own interface: it shares the asterisk container's network, so it sees
-  # every packet into and out of the IVR's bridge. It keeps only RFC 4733 telephone events
-  # (RTP payload type 101), which the DTMF echo test counts. Runs as root with NET_RAW and
-  # nothing else, and only in the test stack.
+  # tcpdump on Asterisk's own interfaces: it shares the asterisk container's network, so it sees
+  # every packet into the IVR's bridge, from the caller, and out of it, over loopback to the
+  # DTMF echo app. It keeps SIP, so the test can find the echo leg by its From and To and read
+  # its media ports, and RFC 4733 telephone events (RTP payload type 101), which the test
+  # counts. Runs as root with NET_RAW and nothing else, and only in the test stack.
   ivr-capture:
     build:
       context: deploy/ivr/asterisk
@@ -80,7 +77,7 @@ services:
       - root
       - -w
       - /captures/dtmf.pcap
-      - udp portrange 10000-10099 and (udp[9] & 0x7f) = 101
+      - udp port 5060 or (udp portrange 10000-10099 and (udp[9] & 0x7f) = 101)
     volumes:
       - ivr-captures:/captures
     depends_on:

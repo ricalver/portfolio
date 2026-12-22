@@ -31,10 +31,8 @@ TESTER_PASSWORD = os.environ.get("SIP_TESTER_PASSWORD", "tester-test-password")
 """The test endpoint's password; ``compose.test.yaml`` passes the same value to Asterisk."""
 NOTICE_LOG = Path(os.environ.get("IVR_NOTICE_LOG", "/var/log/ivr/notices.log"))
 """Where Asterisk writes the IVR's notices; ``compose.test.yaml`` shares it with the tests."""
-DTMF_ECHO_NOTICE_LOG = Path(os.environ.get("DTMF_ECHO_NOTICE_LOG", "/var/log/ivr/dtmf-echo.log"))
-"""Where the DTMF echo app writes its notices, in the same shared volume."""
 CAPTURE = Path(os.environ.get("IVR_CAPTURE", "/captures/dtmf.pcap"))
-"""tcpdump's capture of the telephone events on Asterisk's interface (``ivr-capture``)."""
+"""tcpdump's capture of SIP and telephone events on Asterisk's interfaces (``ivr-capture``)."""
 
 RECORDINGS = Path(os.environ["IVR_RECORDINGS"]) if os.environ.get("IVR_RECORDINGS") else None
 """Where Asterisk records test calls (``compose.test.yaml``), or None when recording is off."""
@@ -52,9 +50,32 @@ def recording_prefix(test_name: str) -> str:
     return re.sub(r"[^A-Za-z0-9_-]", "_", test_name)
 
 
-def new_test_id(test_name: str) -> str:
-    """Returns a unique id for one call of ``test_name``; it also names the call's recording."""
-    return f"{recording_prefix(test_name)}--{uuid.uuid4().hex[:8]}"
+def new_test_id() -> str:
+    """Returns a unique id for one test call: a UUID, which the IVR logs as ``test=``.
+
+    Asterisk names the call's recording ``<test id>.wav``; `file_recording` then puts the
+    test's name in front, so the recordings of one test sort together.
+    """
+    return str(uuid.uuid4())
+
+
+def recording_path(test_name: str, test_id: str, folder: Path) -> Path:
+    """Returns where the recording of call ``test_id`` of ``test_name`` is kept in ``folder``."""
+    return folder / f"{recording_prefix(test_name)}--{test_id}.wav"
+
+
+def file_recording(test_name: str, test_id: str, folder: Path | None = RECORDINGS) -> Path | None:
+    """Renames call ``test_id``'s recording to `recording_path`; returns it, or None if none.
+
+    Asterisk names the file by the test id alone. Renaming it while Asterisk still has it open
+    is safe: it keeps writing to the same file.
+    """
+    if folder is None:
+        return None
+    recorded = folder / f"{test_id}.wav"
+    if not recorded.exists():
+        return None
+    return recorded.rename(recording_path(test_name, test_id, folder))
 
 
 def rotate_recordings(
@@ -117,13 +138,15 @@ def sipp_run(
     test_id: str,
     port: int,
     password: str = TESTER_PASSWORD,
+    caller: str = TESTER_USER,
     extra: tuple[str, ...] = (),
 ) -> SippRun:
     """Builds the SIPp call for ``scenario``, tagged with ``test_id`` in an X-Test-Id header.
 
     Each run uses its own local ``port`` and a Call-ID with ``test_id`` in it, so a late
-    request from one call can never be matched to the next call's dialog. ``extra`` adds
-    SIPp options, such as more ``-key`` values for the scenario.
+    request from one call can never be matched to the next call's dialog. Scenarios that take
+    a ``caller`` key put it in the From header. ``extra`` adds SIPp options, such as more
+    ``-key`` values for the scenario.
     """
     return SippRun(
         scenario=SCENARIOS / scenario,
@@ -133,6 +156,7 @@ def sipp_run(
             "-au", TESTER_USER,
             "-ap", password,
             "-key", "test_id", test_id,
+            "-key", "caller", caller,
             "-cid_str", f"{test_id}-%u@%s",
             "-p", str(port),
             "-timeout", "120s",
@@ -177,9 +201,17 @@ def parse_notices(log: str) -> list[dict[str, str]]:
     return notices
 
 
-def parse_ivr_events(log: str, test_id: str) -> list[dict[str, str]]:
-    """Returns the IVR's notices for ``test_id`` from Asterisk's log, oldest first."""
-    return [fields for fields in parse_notices(log) if fields.get("test") == test_id]
+def parse_ivr_events(log: str, test_id: str, app: str | None = None) -> list[dict[str, str]]:
+    """Returns the notices for ``test_id`` from Asterisk's log, oldest first.
+
+    The IVR's own notices by default; with ``app``, such as ``dtmf-echo``, that app's, which
+    carry ``app=<name>`` and the same test id.
+    """
+    return [
+        fields
+        for fields in parse_notices(log)
+        if fields.get("test") == test_id and fields.get("app") == app
+    ]
 
 
 def calls_in_progress(log: str) -> set[str]:
@@ -195,15 +227,15 @@ def calls_in_progress(log: str) -> set[str]:
 
 
 def ivr_events(
-    test_id: str, until: str = "hangup", wait: float = 15, log: Path = NOTICE_LOG
+    test_id: str, until: str = "hangup", wait: float = 15, app: str | None = None
 ) -> list[dict[str, str]]:
     """Reads the notices for ``test_id``, waiting up to ``wait`` seconds for ``until``.
 
-    ``log`` is the IVR's notice log by default; pass `DTMF_ECHO_NOTICE_LOG` for the echo app's.
+    The IVR's own notices by default; pass ``app="dtmf-echo"`` for the echo app's.
     """
     deadline = time.monotonic() + wait
     while True:
-        events = parse_ivr_events(read_log(log), test_id)
+        events = parse_ivr_events(read_log(), test_id, app)
         if any(event.get("event") == until for event in events) or time.monotonic() > deadline:
             return events
         time.sleep(0.5)

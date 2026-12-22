@@ -4,6 +4,9 @@ version = "1.2.1"
 description = "SIPp scenarios driven by pytest against the Asterisk sample IVR (milestone M2)."
 requires-python = ">=3.12"
 dependencies = [
+    # Calls through the SIP bridge (sip_harness.bridge_client).
+    "pyjwt>=2.15.1",
+    "websockets>=17.4",
     # Writes the RFC 4733 events SIPp plays and reads tcpdump's captures.
     "scapy>=2.6",
     # FFT and spectra for comparing call recordings.
