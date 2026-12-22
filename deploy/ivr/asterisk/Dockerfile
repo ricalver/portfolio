@@ -20,11 +20,14 @@ RUN apt-get update \
  && find /etc/asterisk -mindepth 1 ! -name asterisk.conf ! -name indications.conf -delete
 
 COPY --chown=asterisk:asterisk config/ /etc/asterisk/
-# The IVR app: its dialplan, its prompts and the script that speaks them.
+# The IVR app: its dialplan, its prompts, and the scripts that speak them.
+# Asterisk runs the scripts in agi-bin; Python finds the ivr_agi package beside them.
 # hadolint ignore=DL3022
 COPY --from=ivr-app --chown=asterisk:asterisk extensions.conf dtmf-echo.conf prompts.ini /etc/asterisk/
 # hadolint ignore=DL3022
-COPY --from=ivr-app --chmod=755 ivr_agi/tts.py /usr/share/asterisk/agi-bin/tts.py
+COPY --from=ivr-app --chmod=755 agi-bin/ /usr/share/asterisk/agi-bin/
+# hadolint ignore=DL3022
+COPY --from=ivr-app ivr_agi/ /usr/share/asterisk/agi-bin/ivr_agi/
 COPY --chmod=755 docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 
 RUN mkdir -p /var/cache/asterisk/tts /var/run/asterisk /var/log/ivr \

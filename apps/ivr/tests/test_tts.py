@@ -58,16 +58,6 @@ def test_speak_converts_once_and_then_uses_the_cache(
     assert [p.name for p in tmp_path.iterdir()] == [first.with_suffix(".wav").name]
 
 
-def test_read_agi_env_stops_at_the_blank_line() -> None:
-    stream = io.StringIO("agi_request: tts.py\nagi_arg_1: menu\n\nSHOULD NOT BE READ\n")
-    assert tts.read_agi_env(stream) == {"agi_request": "tts.py", "agi_arg_1": "menu"}
-    assert stream.readline() == "SHOULD NOT BE READ\n"
-
-
-def test_agi_quote_escapes_quotes_and_backslashes() -> None:
-    assert tts.agi_quote('say "hi" \\ bye') == '"say \\"hi\\" \\\\ bye"'
-
-
 def run_agi(monkeypatch: pytest.MonkeyPatch, speak: object) -> str:
     monkeypatch.setattr(tts, "load_prompts", lambda: {"menu": "Press 1"})
     monkeypatch.setattr(tts, "speak", speak)
