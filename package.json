@@ -32,7 +32,7 @@
     "ivr:test": "docker compose -f compose.yaml -f compose.test.yaml run --rm --build ivr-tests",
     "ivr:test:sip": "docker compose -f compose.yaml -f compose.test.yaml run --rm --build ivr-tests uv run pytest -m sip",
     "ivr:references": "docker compose -f compose.yaml -f compose.test.yaml run --rm ivr-tests uv run python -m sip_harness.references",
-    "ivr:up": "docker compose -f compose.yaml -f compose.test.yaml up -d --build --wait asterisk coturn ivr-capture",
+    "ivr:up": "docker compose -f compose.yaml -f compose.test.yaml up -d --build --wait asterisk coturn ivr-capture ivr-listeners",
     "ivr:logs": "docker compose -f compose.yaml -f compose.test.yaml logs -f asterisk",
     "ivr:down": "docker compose -f compose.yaml -f compose.test.yaml down",
     "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm build",

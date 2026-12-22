@@ -14,6 +14,8 @@ dependencies = [
     # TURN allocations against coturn (sip_harness.turn_client). The harness reads attributes
     # outside aioice's documented API, so a minor upgrade must be a deliberate change.
     "aioice~=0.15.1",
+    # Lists the sockets Asterisk listens on, from inside its network (sip_harness.listeners).
+    "psutil>=7.1",
 ]
 
 [build-system]
