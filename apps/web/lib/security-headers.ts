@@ -31,7 +31,9 @@ const cloudflareAnalytics = 'https://static.cloudflareinsights.com';
  *
  * The browser phone's WebSocket to the SIP bridge is in `connect-src`. On the live site the
  * bridge is on this site's own origin, which `'self'` covers; on the local stack it is
- * `ws://localhost:8081`, another origin, so the bridge's origin is listed as well.
+ * `ws://localhost:8081`, another origin, so the bridge's origin is listed as well. `wss:` lets
+ * the phone call any other SIP address the visitor types, straight from the browser to that
+ * address's own server (ADR 0033); only secure WebSockets, never plain `ws:` elsewhere.
  *
  * @param nodeEnv - `NODE_ENV`; `development` also allows the `eval` that React's dev tools use.
  * @param voiceBridgeUrl - `VOICE_BRIDGE_URL`, the bridge's address; unset means the local stack.
@@ -45,7 +47,7 @@ export function contentSecurityPolicy(
   const bridge = new URL(bridgeUrl(voiceBridgeUrl)).origin;
   return [
     "default-src 'self'",
-    `connect-src 'self' ${bridge}`,
+    `connect-src 'self' ${bridge} wss:`,
     `script-src 'self' 'unsafe-inline' ${cloudflareAnalytics}${evalInDev}`,
     "style-src 'self' 'unsafe-inline'",
     "object-src 'none'",

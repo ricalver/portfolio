@@ -16,13 +16,21 @@ describe('contentSecurityPolicy', () => {
 
   it("lets the phone reach the local stack's bridge when no bridge is set", () => {
     expect(contentSecurityPolicy('production')).toContain(
-      "connect-src 'self' ws://localhost:8081;",
+      "connect-src 'self' ws://localhost:8081 wss:;",
     );
   });
 
   it('lists the configured bridge by its origin only', () => {
     const policy = contentSecurityPolicy('production', 'wss://phone.example.com/sip');
-    expect(policy).toContain("connect-src 'self' wss://phone.example.com;");
+    expect(policy).toContain("connect-src 'self' wss://phone.example.com wss:;");
+  });
+
+  it('lets the phone reach other SIP servers over secure WebSockets only', () => {
+    const connect = contentSecurityPolicy('production')
+      .split('; ')
+      .find((directive) => directive.startsWith('connect-src'));
+    expect(connect?.split(' ')).toContain('wss:');
+    expect(connect?.split(' ')).not.toContain('ws:');
   });
 });
 

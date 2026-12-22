@@ -16,6 +16,7 @@ Status: covers the live site. The SIP, TURN and call rows are planned controls u
 | SIP scanning and toll fraud | Asterisk has no public IP; bridge allows only the IVR extension; no PSTN trunk        |
 | Bypassing Cloudflare        | Port 443 takes Cloudflare's IPs only; Caddy requires our zone's client certificate    |
 | Open TURN relay             | coturn `allowed-peer-ip` locked to Asterisk; 5-minute HMAC credentials (ADR 0031)     |
+| Phone used to reach others  | Typed addresses go browser to `wss://` host directly; bridge, Asterisk, relay refuse  |
 | Call abuse and cost         | Short-lived tokens, per-IP rate limit, 3-minute cap, concurrency limit                |
 | Leaked credentials          | OIDC deploys, no stored AWS keys, gitleaks in CI                                      |
 | Vulnerable dependencies     | Dependabot, dependency review, Trivy, CodeQL                                          |
