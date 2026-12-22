@@ -1,0 +1,44 @@
+# coturn for the browser phone (ADR 0031). docker-entrypoint.sh fills the @...@ placeholders when
+# the container starts, so no secret or address is ever committed.
+
+listening-port=3478
+# Relays open on the private network, toward Asterisk only.
+relay-ip=@TURN_RELAY_IP@
+# A small range, like Asterisk's RTP range: about 20 calls at once.
+min-port=49160
+max-port=49199
+
+# Short-lived credentials from the site's token API (the TURN REST API scheme): the user name is
+# "<expiry>:<visitor>" and the password an HMAC-SHA1 of it with this shared secret.
+use-auth-secret
+static-auth-secret=@TURN_SECRET@
+realm=@TURN_REALM@
+# Even a STUN Binding needs credentials, so the server tells strangers nothing.
+secure-stun
+fingerprint
+stale-nonce=600
+
+# Not an open relay: every peer is denied but Asterisk. Loopback and multicast are denied too.
+denied-peer-ip=0.0.0.0-255.255.255.255
+denied-peer-ip=::-ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff
+allowed-peer-ip=@TURN_PEER_IP@
+no-multicast-peers
+# Audio goes to Asterisk over UDP only.
+no-tcp-relay
+
+# Abuse limits: a call needs one or two allocations, and an allocation lasts at most as long as
+# its credentials (about five minutes, ADR 0031).
+user-quota=2
+total-quota=40
+max-bps=256000
+max-allocate-lifetime=300
+
+# TLS and DTLS arrive with the public host (M3); locally the stack is bound to this machine.
+no-tls
+no-dtls
+no-cli
+no-rfc5780
+no-software-attribute
+log-file=stdout
+simple-log
+pidfile=/tmp/turnserver.pid

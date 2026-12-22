@@ -14,7 +14,7 @@ Status: covers the live site. The SIP, TURN and call rows are planned controls u
 | --------------------------- | ------------------------------------------------------------------------------------- |
 | Contact form spam           | Honeypot, minimum time-to-submit, per-IP rate limit, link filter; Turnstile if needed |
 | SIP scanning and toll fraud | Asterisk has no public IP; bridge allows only the IVR extension; no PSTN trunk        |
-| Open TURN relay             | coturn `allowed-peer-ip` locked to Asterisk; short-lived credentials                  |
+| Open TURN relay             | coturn `allowed-peer-ip` locked to Asterisk; 5-minute HMAC credentials (ADR 0031)     |
 | Call abuse and cost         | Short-lived tokens, per-IP rate limit, 3-minute cap, concurrency limit                |
 | Leaked credentials          | OIDC deploys, no stored AWS keys, gitleaks in CI                                      |
 | Vulnerable dependencies     | Dependabot, dependency review, Trivy, CodeQL                                          |

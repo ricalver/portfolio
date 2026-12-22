@@ -1,13 +1,17 @@
 # Test settings for the IVR stack: known SIP and token secrets, Asterisk's notices in a shared log file,
 # and the tests, run in the Asterisk image on the private network. Never used in production.
 #
-#   pnpm ivr:up          start the SIP bridge, Asterisk and Piper with these settings
+#   pnpm ivr:up          start the SIP bridge, Asterisk, Piper and coturn with these settings
 #   pnpm ivr:test        unit tests in the Asterisk test image (no stack needed)
 #   pnpm ivr:test:sip    the SIPp calls from the Asterisk test image
 services:
   sip-bridge:
     environment:
       VOICE_TOKEN_SECRET: ${VOICE_TOKEN_SECRET:-voice-token-secret-for-tests-only-0000}
+
+  coturn:
+    environment:
+      TURN_SECRET: ${VOICE_TURN_SECRET:-voice-turn-secret-for-tests-only-00000}
 
   asterisk:
     environment:
@@ -35,6 +39,9 @@ services:
       # The tests sign their own call tokens, as the site does, and call through the bridge.
       VOICE_TOKEN_SECRET: ${VOICE_TOKEN_SECRET:-voice-token-secret-for-tests-only-0000}
       BRIDGE_URL: ws://sip-bridge:8080/sip
+      # The tests make their own TURN credentials, as the site does, and allocate relays.
+      VOICE_TURN_SECRET: ${VOICE_TURN_SECRET:-voice-turn-secret-for-tests-only-00000}
+      TURN_HOST: coturn
       IVR_NOTICE_LOG: /var/log/ivr/notices.log
       IVR_CAPTURE: /captures/dtmf.pcap
       IVR_RECORDINGS: /recordings
