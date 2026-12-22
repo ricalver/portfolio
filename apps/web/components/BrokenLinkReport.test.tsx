@@ -80,4 +80,14 @@ describe('BrokenLinkReport', () => {
     expect(screen.getByRole('link', { name: 'contact form' })).toHaveAttribute('href', '/contact');
     expect(screen.getByRole('button', { name: 'Tell me about a broken link' })).toBeEnabled();
   });
+
+  it('tells a visitor past the limit to come back tomorrow', async () => {
+    const user = userEvent.setup();
+    fetchMock.mockResolvedValueOnce(Response.json({ status: 'limited' }, { status: 429 }));
+    render(<BrokenLinkReport />);
+
+    await user.click(screen.getByRole('button', { name: 'Tell me about a broken link' }));
+
+    expect(await screen.findByText(/didn’t send.*Try again tomorrow/)).toBeVisible();
+  });
 });

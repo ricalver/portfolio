@@ -1,8 +1,12 @@
 /**
- * Request checks shared by the site's JSON endpoints (`/api/contact`, `/api/broken-link`).
+ * Request checks shared by the site's JSON endpoints (`/api/contact`, `/api/broken-link`,
+ * `/api/test-runs`).
  *
  * @packageDocumentation
  */
+
+import { isIP } from 'node:net';
+import ipaddr from 'ipaddr.js';
 
 /** Every endpoint answer is about one request and must never be cached. */
 const noStore = { 'Cache-Control': 'no-store' };
@@ -113,4 +117,36 @@ export function parseJsonObject(
  */
 export function reply(status: number, body: unknown): Response {
   return Response.json(body, { status, headers: noStore });
+}
+
+/**
+ * The answer for a visitor past their limit: 429, with the wait in `Retry-After` as well.
+ *
+ * @param waitSeconds - Seconds until the visitor may try again.
+ * @returns The response, never cached.
+ */
+export function replyLimited(waitSeconds: number): Response {
+  const response = reply(429, { status: 'limited', waitSeconds });
+  response.headers.set('Retry-After', String(waitSeconds));
+  return response;
+}
+
+/**
+ * Who is asking, for per-visitor limits. Cloudflare sets `CF-Connecting-IP` on every request it
+ * passes on, replacing whatever the visitor sent, and the origin only admits Cloudflare. Without
+ * it, as on a local server, everyone counts as one visitor.
+ *
+ * An IPv6 visitor is named by their /64 network: one connection is usually given a whole /64, so
+ * counting single addresses would let one visitor pass for any number of them.
+ *
+ * @param request - The incoming request, or anything else that carries its headers.
+ * @returns The visitor's IPv4 address or IPv6 /64 network, or `unknown`.
+ */
+export function visitorOf(request: { headers: Pick<Headers, 'get'> }): string {
+  const header = request.headers.get('cf-connecting-ip') ?? '';
+  if (!isIP(header)) return 'unknown';
+  // An IPv4 address written as IPv6 (::ffff:192.0.2.1) becomes plain IPv4.
+  const address = ipaddr.process(header);
+  if (address.kind() === 'ipv4') return address.toString();
+  return `${ipaddr.IPv6.networkAddressFromCIDR(`${address.toString()}/64`).toString()}/64`;
 }

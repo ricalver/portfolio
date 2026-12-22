@@ -7,7 +7,20 @@
 
 import { delivery } from '@/lib/contact/deliver';
 import { parseContact } from '@/lib/contact/schema';
+import { mailsPerVisitor } from '@/lib/visitor-limit';
+import { POST } from '@/app/api/contact/route';
 import { sendMessage } from './actions';
+
+let visitors = 0;
+let visitor = '';
+vi.mock('next/headers', () => ({
+  headers: () => Promise.resolve(new Headers({ 'cf-connecting-ip': visitor })),
+}));
+
+// Each test is a visitor of its own, so one test's sends never count against another's limit.
+beforeEach(() => {
+  visitor = `2001:db8:1:${(visitors += 1).toString(16)}::1`;
+});
 
 function form(values: Record<string, string>) {
   const data = new FormData();
@@ -53,6 +66,31 @@ describe('sendMessage server action', () => {
 
     expect(state).toMatchObject({ status: 'failed' });
     expect(log).toHaveBeenCalledOnce();
+  });
+});
+
+describe('sendMessage limits each visitor', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('shares one count with the endpoint, and keeps the text of a refused message', async () => {
+    const send = vi.spyOn(delivery, 'send').mockResolvedValue();
+    for (let sent = 1; sent < mailsPerVisitor; sent += 1) {
+      expect(await sendMessage({ status: 'idle' }, form(valid))).toEqual({ status: 'sent' });
+    }
+    const viaEndpoint = await POST(
+      new Request('http://localhost:3000/api/contact', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'cf-connecting-ip': visitor },
+        body: JSON.stringify(valid),
+      }),
+    );
+    expect(viaEndpoint.status).toBe(200);
+
+    const refused = await sendMessage({ status: 'idle' }, form(valid));
+    expect(refused).toEqual({ status: 'limited', values: valid });
+    expect(send).toHaveBeenCalledTimes(mailsPerVisitor);
   });
 });
 

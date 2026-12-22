@@ -5,21 +5,24 @@
  *
  * @packageDocumentation
  */
+import { headers } from 'next/headers';
 import { readContactForm } from '@/lib/contact/schema';
 import type { ContactField, FieldErrors } from '@/lib/contact/schema';
 import { submitContact } from '@/lib/contact/submit';
+import { visitorOf } from '@/lib/http';
 
 /** What the visitor typed, echoed back so a failed or rejected send never loses their text. */
 export type ContactValues = Record<ContactField, string>;
 
 /**
- * What the contact form shows after a submit: nothing yet, field errors, sent, or a
- * delivery failure.
+ * What the contact form shows after a submit: nothing yet, field errors, sent, past
+ * the visitor's limit, or a delivery failure.
  */
 export type ContactState =
   | { status: 'idle' }
   | { status: 'invalid'; errors: FieldErrors; values: ContactValues }
   | { status: 'sent' }
+  | { status: 'limited'; values: ContactValues }
   | { status: 'failed'; values: ContactValues };
 
 /**
@@ -36,8 +39,9 @@ export async function sendMessage(_prev: ContactState, formData: FormData): Prom
   const values = Object.fromEntries(
     Object.entries(input).map(([field, value]) => [field, typeof value === 'string' ? value : '']),
   ) as ContactValues;
-  const result = await submitContact(input);
+  const result = await submitContact(input, visitorOf({ headers: await headers() }));
   if (result.status === 'invalid') return { ...result, values };
+  if (result.status === 'limited') return { status: 'limited', values };
   if (result.status === 'failed') return { ...result, values };
   return result;
 }

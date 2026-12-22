@@ -11,9 +11,8 @@
  * @packageDocumentation
  */
 
-import { randomInt } from 'node:crypto';
 import type { Page } from '@playwright/test';
-import { expect, test } from '../fixtures';
+import { expect, newVisitor, test } from '../fixtures';
 
 /** Any run's answer from the API, as far as these tests change it. */
 interface RunAnswer {
@@ -266,10 +265,7 @@ test.describe('run history', () => {
 test.describe('starting a run', () => {
   test.beforeEach(async ({ page }) => {
     // Each visitor waits between runs, so every test is a visitor of its own.
-    const part = () => randomInt(1, 0xffff).toString(16);
-    await page.setExtraHTTPHeaders({
-      'cf-connecting-ip': `2001:db8:${part()}:${part()}:${part()}::1`,
-    });
+    await page.setExtraHTTPHeaders(newVisitor());
     await page.goto('/tests');
   });
 
