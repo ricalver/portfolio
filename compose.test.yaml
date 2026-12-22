@@ -1,7 +1,7 @@
 # Test settings for the IVR stack: known SIP and token secrets, Asterisk's notices in a shared log file,
 # and the tests, run in the Asterisk image on the private network. Never used in production.
 #
-#   pnpm ivr:up          start the SIP bridge, Asterisk and Piper with these settings
+#   pnpm ivr:up          start the SIP bridge, Asterisk, Piper and coturn with these settings
 #   pnpm ivr:test        unit tests in the Asterisk test image (no stack needed)
 #   pnpm ivr:test:sip    the SIPp calls from the Asterisk test image
 services:
@@ -9,13 +9,24 @@ services:
     environment:
       VOICE_TOKEN_SECRET: ${VOICE_TOKEN_SECRET:-voice-token-secret-for-tests-only-0000}
 
+  # The test secret holds & and |, which the config writer must pass through unchanged.
+  coturn:
+    environment:
+      TURN_SECRET: ${VOICE_TURN_SECRET:-voice-turn-secret-for-tests-only-&|-0000}
+
   asterisk:
     environment:
       SIP_TESTER_PASSWORD: ${SIP_TESTER_PASSWORD:-tester-test-password}
+      # SIPp's UDP transport listens here, on the sip-test network, which the relay isn't on.
+      SIP_TEST_HOST: asterisk-sipp
       # The entry point adds this file to logger.conf, so the tests can read the IVR's notices.
       IVR_NOTICE_LOG: /var/log/ivr/notices.log
       # Test calls are recorded here, one file per call (MixMonitor in extensions.conf).
       IVR_RECORDINGS: /recordings
+    networks:
+      private:
+      sip-test:
+        aliases: [asterisk-sipp]
     volumes:
       - ivr-log:/var/log/ivr
       - ./tests/sip/recordings:/recordings
@@ -35,17 +46,26 @@ services:
       # The tests sign their own call tokens, as the site does, and call through the bridge.
       VOICE_TOKEN_SECRET: ${VOICE_TOKEN_SECRET:-voice-token-secret-for-tests-only-0000}
       BRIDGE_URL: ws://sip-bridge:8080/sip
+      # The tests make their own TURN credentials, as the site does, and allocate relays on
+      # the relay's DMZ side, as browsers do.
+      VOICE_TURN_SECRET: ${VOICE_TURN_SECRET:-voice-turn-secret-for-tests-only-&|-0000}
+      TURN_HOST: turn
       IVR_NOTICE_LOG: /var/log/ivr/notices.log
       IVR_CAPTURE: /captures/dtmf.pcap
+      IVR_LISTENERS: /listeners/asterisk.json
       IVR_RECORDINGS: /recordings
       # Recordings kept per test; each call deletes that test's older ones.
       IVR_RECORDINGS_KEEP: ${IVR_RECORDINGS_KEEP:-3}
+    # private for the bridge and Asterisk's media, sip-test for SIPp, dmz for the relay.
     networks:
       - private
+      - sip-test
+      - dmz
     volumes:
       - .:/repo:ro
       - ivr-log:/var/log/ivr:ro
       - ivr-captures:/captures:ro
+      - ivr-listeners:/listeners:ro
       - ./tests/sip/recordings:/recordings
     security_opt:
       - no-new-privileges:true
@@ -90,6 +110,41 @@ services:
     cap_add:
       - NET_RAW
 
+  # Lists the sockets Asterisk listens on, from inside its network, every second
+  # (sip_harness.listeners). test_asterisk_listeners.py fails on any the TURN relay could reach
+  # beyond RTP, the bridge's WebSocket and PJSIP's DNS resolver (ADR 0031).
+  ivr-listeners:
+    build:
+      context: deploy/ivr/asterisk
+      target: test
+      additional_contexts:
+        ivr-app: apps/ivr
+        repo: .
+    profiles: [test]
+    network_mode: service:asterisk
+    command: [uv, run, python, -m, sip_harness.listeners, /listeners/asterisk.json]
+    volumes:
+      - .:/repo:ro
+      - ivr-listeners:/listeners
+    depends_on:
+      asterisk:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, test, -s, /listeners/asterisk.json]
+      interval: 2s
+      retries: 10
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+# SIPp's own way to Asterisk's UDP SIP transport, so that transport never listens on the
+# private network, where the TURN relay could reach it.
+networks:
+  sip-test:
+    internal: true
+
 volumes:
   ivr-log:
   ivr-captures:
+  ivr-listeners:

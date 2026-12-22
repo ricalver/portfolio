@@ -141,7 +141,10 @@ export async function startBridge(
       }
       socket.destroy();
     };
-    const url = new URL(request.url ?? '/', 'http://bridge');
+    // URL.parse returns null for a target the URL parser rejects, such as `//`, where the
+    // constructor would throw out of this handler and take the whole bridge down.
+    const url = URL.parse(request.url ?? '/', 'http://bridge');
+    if (url === null) return refuse(400, 'request-target');
     if (url.pathname !== bridgePath) return refuse(404, 'path');
     if (!isWebSocketUpgrade(request)) return refuse(400, 'handshake');
     const protocols = (request.headers['sec-websocket-protocol'] ?? '').split(',');

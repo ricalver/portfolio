@@ -18,6 +18,7 @@ dev = [
     "portfolio-ivr",
     "portfolio-sip-tests",
     "pytest>=9",
+    "pytest-asyncio>=1.5",
     "ruff>=0.14",
 ]
 

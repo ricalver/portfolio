@@ -1,0 +1,68 @@
+/**
+ * TURN credentials for the browser phone. Its audio goes through the coturn relay
+ * (`deploy/ivr/coturn`, ADR 0031), which takes credentials in the TURN REST API scheme
+ * (coturn's `use-auth-secret`): the user name is `<expiry>:<visitor>`, in Unix seconds, and the
+ * password is the Base64 HMAC-SHA1 of that name with the secret the site shares with coturn.
+ * coturn checks the HMAC and refuses the name once its time is up, so nothing is stored.
+ *
+ * `tests/sip/sip_harness/turn_client.py` makes credentials the same way.
+ *
+ * @packageDocumentation
+ */
+
+import { createHmac } from 'node:crypto';
+
+/**
+ * How long TURN credentials last, in seconds: a call token's 60 seconds, plus the bridge's
+ * longest call (190 seconds), plus a margin. coturn also ends every allocation by then.
+ */
+export const turnCredentialSeconds = 300;
+
+/** The relay's addresses when `VOICE_TURN_URLS` is unset: the local stack, UDP then TCP. */
+export const defaultTurnUrls: readonly string[] = [
+  'turn:localhost:3478?transport=udp',
+  'turn:localhost:3478?transport=tcp',
+];
+
+/** One entry of `RTCConfiguration.iceServers`, as the browser phone passes it to JsSIP. */
+export interface IceServer {
+  /** The relay's `turn:` addresses. */
+  readonly urls: readonly string[];
+  /** `<expiry>:<visitor>`. */
+  readonly username: string;
+  /** The HMAC of {@link IceServer.username}. */
+  readonly credential: string;
+}
+
+/**
+ * Reads the relay's addresses from a comma-separated list, such as `VOICE_TURN_URLS`.
+ *
+ * @param value - The list; unset or blank gives {@link defaultTurnUrls}.
+ */
+export function turnUrls(value: string | undefined): readonly string[] {
+  const urls = (value ?? '')
+    .split(',')
+    .map((url) => url.trim())
+    .filter((url) => url !== '');
+  return urls.length > 0 ? urls : defaultTurnUrls;
+}
+
+/**
+ * Makes TURN credentials for one visitor, good for {@link turnCredentialSeconds}.
+ *
+ * @param secret - The secret shared with coturn.
+ * @param urls - The relay's addresses.
+ * @param visitor - Who the credentials are for, without their IP address: the call token's `sub`.
+ * @param now - The current time, for tests.
+ */
+export function turnIceServer(
+  secret: Uint8Array,
+  urls: readonly string[],
+  visitor: string,
+  now: Date = new Date(),
+): IceServer {
+  const expiry = Math.floor(now.getTime() / 1000) + turnCredentialSeconds;
+  const username = `${expiry}:${visitor}`;
+  const credential = createHmac('sha1', secret).update(username).digest('base64');
+  return { urls, username, credential };
+}

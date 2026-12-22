@@ -10,7 +10,7 @@ description: How to write and run SIPp scenarios with their pytest wrappers agai
 - `tests/sip/scenarios/*.xml`: SIPp scenario files, one behavior each.
 - `tests/sip/tests/test_*.py`: pytest modules (a package, with `__init__.py`). Calls go through `sip_harness.ivr_stack`, which runs SIPp and reads the IVR's notice log (`IVR_NOTICE_LOG`, a volume shared with Asterisk).
 - `ivr-tests` in `compose.test.yaml`: the `test` stage of `deploy/ivr/asterisk/Dockerfile`, the deployed Asterisk image plus pytest, uv and SIPp, on the private network. Every test runs in it; Docker picks its address. Never install test tools in the `runtime` stage.
-- `tests/sip/sip_harness/`: the `sip_harness` package (`ivr_stack`, `sip_helpers`, and `bridge_client` for calls through the SIP bridge's WebSocket, which SIPp can't speak). Tests import it absolutely: `from sip_harness.ivr_stack import sipp_run`.
+- `tests/sip/sip_harness/`: the `sip_harness` package (`ivr_stack`, `sip_helpers`, `bridge_client` for calls through the SIP bridge's WebSocket, which SIPp can't speak, and `turn_client` for the coturn relay). Tests import it absolutely: `from sip_harness.ivr_stack import sipp_run`.
 - `tests/sip/pyproject.toml`: the `portfolio-sip-tests` package. pytest, Ruff and the dev tools are configured once in the root `pyproject.toml`, a uv workspace; `uv sync` installs every member, editable, into the root `.venv`. No `sys.path` or `pythonpath` tricks: if an import fails, run `uv sync`.
 
 ## Running

@@ -1,0 +1,41 @@
+# coturn for the browser phone (ADR 0031). turn-config.sh appends the addresses, the realm and
+# the secret when the container starts, so no secret or address is ever committed. Every option
+# here is in coturn 4.19's README.turnserver; options that are already the default (no DTLS, no
+# CLI, no RFC 5780, no SOFTWARE attribute) are left out.
+
+listening-port=3478
+# A small range, like Asterisk's RTP range: about 20 calls at once.
+min-port=49160
+max-port=49199
+
+# Short-lived credentials from the site's token API (the TURN REST API scheme): the user name is
+# "<expiry>:<visitor>" and the password an HMAC-SHA1 of it with the shared secret.
+use-auth-secret
+# Even a STUN Binding needs credentials, so the server tells strangers nothing.
+secure-stun
+fingerprint
+stale-nonce=600
+# At most 10 401 challenges a second to any one address, so spoofed requests can't turn the
+# relay into a reflector.
+unauthorized-ratelimit=enforce
+
+# Not an open relay: every peer is denied but Asterisk (allowed-peer-ip, appended). Loopback
+# peers are denied by default, and multicast here.
+denied-peer-ip=0.0.0.0-255.255.255.255
+denied-peer-ip=::-ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff
+no-multicast-peers
+# Audio goes to Asterisk over UDP only.
+no-tcp-relay
+
+# Abuse limits: a call needs one or two allocations, and an allocation lasts at most as long as
+# its credentials (about five minutes, ADR 0031).
+user-quota=2
+total-quota=40
+max-bps=256000
+max-allocate-lifetime=300
+
+# TLS arrives with the public host (M3); locally the stack is bound to this machine.
+no-tls
+log-file=stdout
+simple-log
+pidfile=/tmp/turnserver.pid

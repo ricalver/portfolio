@@ -102,14 +102,16 @@ function nextMessage(socket: WebSocket): Promise<string> {
 }
 
 /**
- * Sends a raw WebSocket handshake for `/sip` and resolves with the HTTP status line the bridge
- * answers with, once it closes the socket. `headers` replaces the standard ones by name.
+ * Sends a raw WebSocket handshake for `path` (default `/sip`) and resolves with the HTTP status
+ * line the bridge answers with, once it closes the socket. `headers` replaces the standard ones
+ * by name.
  */
 async function rawHandshake(
   port: number,
   query: string,
   headers: Record<string, string | undefined> = {},
   method = 'GET',
+  path = '/sip',
 ): Promise<string> {
   const lines = {
     Host: 'x',
@@ -130,7 +132,7 @@ async function rawHandshake(
     .filter((entry): entry is [string, string] => entry[1] !== undefined)
     .map(([name, value]) => `${name}: ${value}\r\n`)
     .join('');
-  raw.write(`${method} /sip${query} HTTP/1.1\r\n${head}\r\n`);
+  raw.write(`${method} ${path}${query} HTTP/1.1\r\n${head}\r\n`);
   await closed;
   return answer.split('\r\n')[0] ?? '';
 }
@@ -194,6 +196,18 @@ describe('the bridge', () => {
     const socket = new WebSocket(`ws://127.0.0.1:${port}/ws?token=${await token()}`, 'sip');
     expect(await opened(socket)).toBe(404);
   });
+
+  it.each(['//', '//[', 'http://[::1'])(
+    'refuses the request-target %s with 400 and keeps serving',
+    async (target) => {
+      const { port, open } = await setUp();
+      expect(await rawHandshake(port, '', {}, 'GET', target)).toBe('HTTP/1.1 400 Bad Request');
+      expect((await fetch(`http://127.0.0.1:${port}/healthz`)).status).toBe(200);
+      const next = open(`?token=${await token()}`);
+      running.push({ close: async () => next.terminate() });
+      expect(await opened(next)).toBe('open');
+    },
+  );
 
   it('refuses a connection without the SIP subprotocol', async () => {
     const { open, asterisk } = await setUp();
