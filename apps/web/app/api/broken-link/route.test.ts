@@ -7,9 +7,13 @@
  */
 
 import { reportDelivery } from '@/lib/broken-link/report';
+import { mailsPerVisitor } from '@/lib/visitor-limit';
 import { POST, maxReportBytes } from './route';
 
 const site = 'http://localhost:3000';
+let visitors = 0;
+/** A new visitor's address, so one test's sends never count against another's limit. */
+const newVisitor = () => `2001:db8:0:${(visitors += 1).toString(16)}::1`;
 const valid = { path: '/old-page', referrer: 'https://example.com/post' };
 
 /** A POST to the endpoint. Same-origin JSON unless the options say otherwise. */
@@ -21,6 +25,7 @@ function post(body: unknown, init: { headers?: Record<string, string>; raw?: str
         'content-type': 'application/json',
         host: 'localhost:3000',
         origin: site,
+        'cf-connecting-ip': newVisitor(),
         ...init.headers,
       },
       body: init.raw ?? JSON.stringify(body),
@@ -40,6 +45,23 @@ describe('POST /api/broken-link', () => {
     expect(await response.json()).toEqual({ status: 'sent' });
     expect(response.headers.get('cache-control')).toBe('no-store');
     expect(send).toHaveBeenCalledExactlyOnceWith(valid);
+  });
+
+  it('stops one visitor before the shared daily cap, even when the path changes', async () => {
+    const send = vi.spyOn(reportDelivery, 'send').mockResolvedValue();
+    const headers = { 'cf-connecting-ip': newVisitor() };
+    for (let sent = 0; sent < mailsPerVisitor; sent += 1) {
+      expect((await post({ ...valid, path: `/old-${sent}` }, { headers })).status).toBe(200);
+    }
+
+    const refused = await post({ ...valid, path: '/one-more' }, { headers });
+    expect(refused.status).toBe(429);
+    expect(Number(refused.headers.get('retry-after'))).toBeGreaterThan(0);
+    expect(await refused.json()).toMatchObject({ status: 'limited' });
+    expect(send).toHaveBeenCalledTimes(mailsPerVisitor);
+
+    // Someone else is not held up.
+    expect((await post(valid)).status).toBe(200);
   });
 
   it('refuses an address on another host with 422 and sends nothing', async () => {

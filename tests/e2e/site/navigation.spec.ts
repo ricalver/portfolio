@@ -16,6 +16,7 @@
 import {
   expect,
   githubUrl,
+  newVisitor,
   homeSections,
   linkedinUrl,
   repoUrl,
@@ -310,6 +311,11 @@ test.describe('not found page @smoke', () => {
 // Not `@smoke`: against the live site a report would really email the owner.
 test.describe('not found page broken-link report', () => {
   test.use({ allowedConsoleErrors: [/status of (404|500)/] });
+
+  // The endpoint limits each visitor, so every test is a visitor of its own.
+  test.beforeEach(async ({ page }) => {
+    await page.setExtraHTTPHeaders(newVisitor());
+  });
 
   /**
    * Steps:
