@@ -20,6 +20,8 @@ export type CallProblem =
   | 'unavailable'
   /** The connection dropped. */
   | 'connection'
+  /** The audio relay gave the call no address, so it could carry no sound. */
+  | 'relay'
   /** The call was answered, but its audio could not get through. */
   | 'audio'
   /** The address typed is not a SIP address the phone can call. */

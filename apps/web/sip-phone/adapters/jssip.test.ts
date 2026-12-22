@@ -32,7 +32,9 @@ class FakeSession {
   sendDTMF = (tone: string, options: unknown) => this.dtmf.push([tone, options]);
   mute = () => this.mutes.push('mute');
   unmute = () => this.mutes.push('unmute');
-  terminate = () => (this.terminated += 1);
+  terminate: () => void = () => {
+    this.terminated += 1;
+  };
   fire(name: string, originator: 'local' | 'remote' = 'remote', cause = '') {
     this.handlers[name]?.({ originator, cause });
   }
@@ -95,6 +97,7 @@ function setUp(getUserMedia?: () => Promise<MediaStream>) {
     loadJsSip: () => Promise.resolve(jssip.jsSip),
     getUserMedia: getUserMedia ?? (() => Promise.resolve(mic.stream)),
     audioTimeoutMs: 1000,
+    relayTimeoutMs: 500,
   });
   const events: SipAdapterEvent[] = [];
   adapter.subscribe((event) => events.push(event));
@@ -102,9 +105,9 @@ function setUp(getUserMedia?: () => Promise<MediaStream>) {
 }
 
 /** Starts a call and lets JsSIP connect. */
-async function placed() {
+async function placed(phoneSession: PhoneSession = session) {
   const setup = setUp();
-  setup.adapter.start(session);
+  setup.adapter.start(phoneSession);
   await settle();
   setup.jssip.made[0]?.ua.on_.connected?.();
   const call = setup.jssip.calls[0];
@@ -303,6 +306,10 @@ describe('problem mapping', () => {
 
     it('ends the call when ICE fails', async () => {
       const { call, connection, events } = await withConnection();
+      call.session.terminate = () => {
+        call.session.terminated += 1;
+        call.session.fire('ended', 'local');
+      };
       connection.move('failed', 'stable');
       expect(call.session.terminated).toBe(1);
       expect(events.at(-1)).toEqual({ type: 'failed', problem: 'audio' });
@@ -326,6 +333,62 @@ describe('problem mapping', () => {
       connection.move('connected');
       vi.advanceTimersByTime(5000);
       expect(call.session.terminated).toBe(0);
+      expect(events.some((event) => event.type === 'failed')).toBe(false);
+    });
+  });
+
+  describe('offer', () => {
+    /** Hands the call a gathered candidate of `type`; returns how often JsSIP was told to send. */
+    function gather(call: Awaited<ReturnType<typeof placed>>['call'], type: string) {
+      const handlers = call.session.handlers as unknown as Record<
+        string,
+        (event: { candidate: { type: string }; ready: () => void }) => void
+      >;
+      const ready = vi.fn();
+      handlers.icecandidate?.({ candidate: { type }, ready });
+      return ready;
+    }
+
+    afterEach(() => vi.useRealTimers());
+
+    it('sends the INVITE on the first relay address, without waiting for gathering to end', async () => {
+      const { call } = await placed();
+      expect(gather(call, 'host')).not.toHaveBeenCalled();
+      expect(gather(call, 'relay')).toHaveBeenCalledOnce();
+    });
+
+    it('ends the call when the relay gives no address in time', async () => {
+      // The relay timer starts with the call, so the clock is faked first; it still moves on its
+      // own, so the adapter's own awaits settle.
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const { call, events } = await placed();
+      // Like JsSIP, terminating an unanswered call reports it canceled at once.
+      call.session.terminate = () => {
+        call.session.terminated += 1;
+        call.session.fire('failed', 'local', C.causes.CANCELED);
+      };
+      gather(call, 'host');
+      vi.advanceTimersByTime(300);
+      expect(call.session.terminated).toBe(0);
+      vi.advanceTimersByTime(200);
+      expect(call.session.terminated).toBe(1);
+      expect(events.at(-1)).toEqual({ type: 'failed', problem: 'relay' });
+    });
+
+    it('leaves the call alone once it has offered a relay address', async () => {
+      const { call, events } = await placed();
+      vi.useFakeTimers();
+      gather(call, 'relay');
+      vi.advanceTimersByTime(5000);
+      expect(call.session.terminated).toBe(0);
+      expect(events.some((event) => event.type === 'failed')).toBe(false);
+    });
+
+    it('sends at once without a relay, and never fails for want of one', async () => {
+      const { call, events } = await placed({ ...session, iceServers: [], relayOnly: false });
+      expect(gather(call, 'host')).toHaveBeenCalledOnce();
+      vi.useFakeTimers();
+      vi.advanceTimersByTime(5000);
       expect(events.some((event) => event.type === 'failed')).toBe(false);
     });
   });

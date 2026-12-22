@@ -120,6 +120,8 @@ export const defaultLabels: PhoneLabels = {
     failed: 'The call could not be completed. Try again.',
     audio:
       'The call connected, but its audio could not get through. Check your network, then call again.',
+    relay:
+      'The phone could not reach its audio relay, so the call would have no sound. Check your network or firewall, then call again.',
     'bad-address': 'That is not a SIP address. Try one like sip:user@example.com.',
   },
 };

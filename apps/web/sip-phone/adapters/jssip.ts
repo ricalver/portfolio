@@ -30,7 +30,12 @@ export interface JsSipAdapterOptions {
   readonly getUserMedia?: (constraints: MediaStreamConstraints) => Promise<MediaStream>;
   /** How long an answered call may wait for its audio to connect, in milliseconds. */
   readonly audioTimeoutMs?: number;
+  /** How long a call may wait for its first relay address before the INVITE, in milliseconds. */
+  readonly relayTimeoutMs?: number;
 }
+
+/** How long a call waits for the relay to hand it an address by default. */
+export const defaultRelayTimeoutMs = 8_000;
 
 /** How long an answered call waits for its audio path by default: ICE through the relay. */
 export const defaultAudioTimeoutMs = 10_000;
@@ -75,6 +80,8 @@ export class JsSipAdapter implements SipAdapter {
   private readonly loadJsSip: () => Promise<JsSipModule>;
   private readonly getUserMedia: (constraints: MediaStreamConstraints) => Promise<MediaStream>;
   private readonly audioTimeoutMs: number;
+  private readonly relayTimeoutMs: number;
+  private relayTimer: ReturnType<typeof setTimeout> | undefined;
   private audioTimer: ReturnType<typeof setTimeout> | undefined;
   private jssip: JsSipModule | undefined;
   private ua: UA | undefined;
@@ -91,6 +98,7 @@ export class JsSipAdapter implements SipAdapter {
     this.getUserMedia =
       options.getUserMedia ?? ((constraints) => navigator.mediaDevices.getUserMedia(constraints));
     this.audioTimeoutMs = options.audioTimeoutMs ?? defaultAudioTimeoutMs;
+    this.relayTimeoutMs = options.relayTimeoutMs ?? defaultRelayTimeoutMs;
   }
 
   /** Asks the browser for the microphone; rejects with a PhoneError when it isn't granted. */
@@ -190,6 +198,16 @@ export class JsSipAdapter implements SipAdapter {
 
   private call(jssip: JsSipModule, ua: UA, session: PhoneSession): void {
     if (this.finished || this.session !== undefined || this.microphone === undefined) return;
+    // JsSIP sends the INVITE once ICE gathering ends. When the relay can't be reached, gathering
+    // only ends after the browser gives up on it, long after the visitor has, so the call goes as
+    // soon as it has an address to offer, and ends with a clear problem if none comes in time.
+    let sendOffer: (() => void) | undefined;
+    let offered = false;
+    this.relayTimer = setTimeout(() => {
+      if (this.finished || offered) return;
+      if (!session.relayOnly && sendOffer !== undefined) return sendOffer();
+      this.failWith('relay');
+    }, this.relayTimeoutMs);
     const call = ua.call(session.target, {
       mediaStream: this.microphone,
       pcConfig: {
@@ -199,6 +217,14 @@ export class JsSipAdapter implements SipAdapter {
       eventHandlers: {
         progress: () => this.emit({ type: 'progress' }),
         peerconnection: ({ peerconnection }) => this.watchAudio(peerconnection),
+        icecandidate: ({ candidate, ready }) => {
+          sendOffer = () => {
+            offered = true;
+            this.clearRelayTimer();
+            ready();
+          };
+          if (!session.relayOnly || candidate.type === 'relay') sendOffer();
+        },
         confirmed: () => {
           const stream = new MediaStream();
           for (const receiver of call.connection?.getReceivers() ?? []) {
@@ -226,11 +252,7 @@ export class JsSipAdapter implements SipAdapter {
    * the visitor isn't left in a silent call where the keys do nothing.
    */
   private watchAudio(connection: RTCPeerConnection): void {
-    const fail = () => {
-      if (this.finished) return;
-      this.session?.terminate();
-      this.finish({ type: 'failed', problem: 'audio' });
-    };
+    const fail = () => this.failWith('audio');
     connection.addEventListener('iceconnectionstatechange', () => {
       const state = connection.iceConnectionState;
       if (state === 'failed') fail();
@@ -242,6 +264,22 @@ export class JsSipAdapter implements SipAdapter {
       if (state === 'connected' || state === 'completed') return;
       this.audioTimer = setTimeout(fail, this.audioTimeoutMs);
     });
+  }
+
+  /**
+   * Ends the call for a problem the adapter found itself. The problem is reported first: JsSIP
+   * reports the call's end inside `terminate()`, which would otherwise win as "ended by you".
+   */
+  private failWith(problem: CallProblem): void {
+    if (this.finished) return;
+    const call = this.session;
+    this.finish({ type: 'failed', problem });
+    if (call !== undefined && !call.isEnded()) call.terminate();
+  }
+
+  private clearRelayTimer(): void {
+    if (this.relayTimer !== undefined) clearTimeout(this.relayTimer);
+    this.relayTimer = undefined;
   }
 
   private clearAudioTimer(): void {
@@ -264,6 +302,7 @@ export class JsSipAdapter implements SipAdapter {
 
   private release(): void {
     this.clearAudioTimer();
+    this.clearRelayTimer();
     for (const track of this.microphone?.getTracks() ?? []) track.stop();
     this.microphone = undefined;
     const ua = this.ua;
