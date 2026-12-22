@@ -5,7 +5,8 @@
  * A plain-language draft written for this site, not legal advice. It describes the site as
  * designed: contact messages are emailed to the owner once delivery is switched on (M1b), and
  * the retention periods below must be configured to match when the site is hosted (M1c).
- * Update this page before adding analytics or anything else that collects data.
+ * Cloudflare adds its Web Analytics script to the live pages; it is not in this repo.
+ * Update this page before adding anything else that collects data.
  *
  * @packageDocumentation
  */
@@ -28,9 +29,9 @@ export default function PrivacyPage() {
       <header className="page-header">
         <h1>Privacy notice</h1>
         <p className="lede">
-          The short version: no cookies, no analytics, no tracking. The only personal details this
-          site collects are the ones you type into the contact form, and they are used only to reply
-          to you.
+          The short version: no cookies, no ads, and only anonymous visitor statistics. The only
+          personal details this site collects are the ones you type into the contact form, and they
+          are used only to reply to you.
         </p>
         <p className="legal-updated">
           Last updated <time dateTime={legalUpdated.iso}>{legalUpdated.label}</time>
@@ -84,6 +85,25 @@ export default function PrivacyPage() {
           after 30 days.
         </p>
 
+        <h2>Visitor statistics</h2>
+        <p>
+          Cloudflare, which carries this site&rsquo;s traffic, adds a small script to each page for
+          its Web Analytics service. The script sends Cloudflare the address of the page, the page
+          you came from, and how fast the page loaded and responded, so I can see which pages are
+          visited and whether they are slow.
+        </p>
+        <p>
+          The script sets no cookies and stores nothing in your browser. Cloudflare says it discards
+          your IP address instead of storing it with the statistics, and does not follow visitors
+          over time. See{' '}
+          <a href="https://developers.cloudflare.com/speed/observatory/rum-beacon/">
+            what the script collects
+          </a>{' '}
+          and{' '}
+          <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare&rsquo;s privacy policy</a>.
+          A content blocker that stops the script does not affect the rest of the site.
+        </p>
+
         <h2>What stays in your browser</h2>
         <p>
           If you pick colors or switch between light and dark mode, your choice is saved in your
@@ -115,8 +135,8 @@ export default function PrivacyPage() {
 
         <h2>Changes</h2>
         <p>
-          This notice will be updated before the site starts collecting anything new, such as
-          visitor analytics. The date at the top shows when it last changed.
+          This notice will be updated before the site starts collecting anything new. The date at
+          the top shows when it last changed.
         </p>
       </div>
     </div>
