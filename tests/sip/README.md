@@ -16,6 +16,7 @@ SIPp scenarios driven by pytest (see [ADR 0005](../../docs/adr/0005-python-and-p
 | `tests/test_bridge.py`         | Calls through the SIP bridge, and what it refuses, marked `sip`     |
 | `tests/test_dtmf_echo.py`      | Every key, held down, through the bridge to the DTMF echo app       |
 | `tests/test_turn.py`           | The TURN relay: fresh credentials only, Asterisk the only peer      |
+| `tests/test_turn_config.py`    | coturn's config writer: values checked, `&` and `\|` kept as is     |
 | `tests/test_recordings.py`     | Each test's newest recording against its reference recording        |
 | `tests/test_*.py`              | Unit tests for the harness                                          |
 

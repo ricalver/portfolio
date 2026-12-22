@@ -5,7 +5,8 @@ The containers that run the sample IVR (M2). Asterisk and Piper sit on the priva
 - `asterisk/`: Asterisk 22 LTS on Ubuntu 26.04. `config/` holds the service configs (modules, PJSIP, RTP, logging), and `docker-entrypoint.sh` fills in the SIP passwords, limits SIP to the container's own network, and lets the `browser` endpoint match only the bridge's address (`SIP_BRIDGE_HOST`, default `sip-bridge`). The image also copies in `apps/ivr` (compose names it the `ivr-app` build context). Its `test` stage adds pytest, uv and SIPp to the deployed image, and every IVR test runs there (`pnpm ivr:test`); a plain build stops at `runtime`. Test calls are recorded into `tests/sip/recordings/` only when `compose.test.yaml` sets `IVR_RECORDINGS`.
 - The DTMF echo app runs in the same Asterisk as the IVR: one instance. Option 4 dials the `ivr-bridge` endpoint at `127.0.0.1`, and the call comes back in over loopback, where only that endpoint matches. The ACL lets the private network and `127.0.0.1` send SIP.
 - `piper/`: Piper text to speech, with its voice built into the image.
-- `coturn/`: the TURN relay for browser audio ([ADR 0031](../../docs/adr/0031-relay-browser-audio-through-coturn-locked-to-asterisk.md)), the official coturn image with `turnserver.conf.template`. Its entry point finds Asterisk by its service name and lets the relay reach that one address. It takes only credentials the site made with the shared `TURN_SECRET`, and is bound to `127.0.0.1:3478` locally.
+- `coturn/`: the TURN relay for browser audio ([ADR 0031](../../docs/adr/0031-relay-browser-audio-through-coturn-locked-to-asterisk.md)), the official coturn image with `turnserver.conf.template`. Its entry point finds Asterisk by its service name and lets the relay reach that one address, and listens only on the DMZ side. `turn-config.sh` checks each value and appends it to the template. It takes only credentials the site made with the shared `TURN_SECRET`, and is bound to `127.0.0.1:3478` locally.
+- Asterisk listens for UDP SIP only on `127.0.0.1` and, in the test stack, on the `sip-test` network (`SIP_TEST_HOST`). The relay can reach every port on Asterisk's private address, so nothing but RTP and the bridge's WebSocket listens there.
 
 ## Run it
 
@@ -27,11 +28,13 @@ Each container's `docker-entrypoint.sh` reads these when it starts. Compose sets
 | `SIP_BRIDGE_HOST`     | asterisk | Host name of the SIP bridge, the only address the `browser` endpoint takes calls from; default `sip-bridge` |
 | `SIP_TESTER_PASSWORD` | asterisk | Password of the `tester` endpoint (SIPp)                                                                    |
 | `SIP_ALLOWED_NET`     | asterisk | Networks allowed to send SIP besides loopback; defaults to the container's own networks                     |
+| `SIP_TEST_HOST`       | asterisk | Host name SIPp's UDP transport listens on (test stack only); unset means loopback                           |
 | `PIPER_URL`           | asterisk | Piper's HTTP address, read by `tts.py`                                                                      |
 | `IVR_NOTICE_LOG`      | asterisk | Extra log file for the notices the tests read (test stack only)                                             |
 | `IVR_RECORDINGS`      | asterisk | Folder for test call recordings (test stack only)                                                           |
 | `TURN_SECRET`         | coturn   | Secret the site signs TURN credentials with (`VOICE_TURN_SECRET` in compose), at least 32 bytes             |
 | `TURN_REALM`          | coturn   | Realm the relay names in its challenges; default `rcalvert.dev`                                             |
 | `TURN_PEER_HOST`      | coturn   | Host name of the one peer the relay may reach; default `asterisk`                                           |
+| `TURN_LISTEN_HOST`    | coturn   | Host name of the side browsers reach, where the relay listens; default `turn`, the DMZ network's alias      |
 
 See the `asterisk-dialplan` skill in `.claude/skills/` before changing anything here.
