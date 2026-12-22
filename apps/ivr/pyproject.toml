@@ -1,10 +1,13 @@
 [project]
 name = "portfolio-ivr"
 version = "1.2.1"
-description = "The sample IVR's AGI steps, such as speaking prompts through Piper (milestone M2)."
+description = "The sample IVR's AGI steps, speaking prompts through Piper and hearing choices through Vosk (milestone M2)."
 requires-python = ">=3.12"
-# Standard library only: Asterisk runs ivr_agi/tts.py as a standalone script.
-dependencies = []
+# The Asterisk image has no pip: it installs these from Ubuntu (deploy/ivr/asterisk/Dockerfile).
+dependencies = [
+    # Streams callers' audio to Vosk (ivr_agi.listen). Ubuntu 26.04 has 15.0.
+    "websockets>=15.0",
+]
 
 [build-system]
 requires = ["hatchling>=1.27"]

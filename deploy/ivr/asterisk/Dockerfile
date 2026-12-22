@@ -13,14 +13,14 @@ FROM ubuntu:26.04 AS runtime
 # hadolint ignore=DL3008
 RUN apt-get update \
  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-      asterisk iproute2 python3 sox \
+      asterisk iproute2 python3 python3-websockets sox \
  && rm -rf /var/lib/apt/lists/* \
  # Keep only asterisk.conf (its module path is per-architecture) and the tone tables; the IVR
  # brings every other config, so none of the package's samples can load.
  && find /etc/asterisk -mindepth 1 ! -name asterisk.conf ! -name indications.conf -delete
 
 COPY --chown=asterisk:asterisk config/ /etc/asterisk/
-# The IVR app: its dialplan, its prompts, and the scripts that speak them.
+# The IVR app: its dialplan, its prompts, and the scripts that speak them and hear the caller.
 # Asterisk runs the scripts in agi-bin; Python finds the ivr_agi package beside them.
 # hadolint ignore=DL3022
 COPY --from=ivr-app --chown=asterisk:asterisk extensions.conf dtmf-echo.conf prompts.ini /etc/asterisk/

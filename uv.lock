@@ -311,6 +311,12 @@ wheels = [
 name = "portfolio-ivr"
 version = "1.2.1"
 source = { editable = "apps/ivr" }
+dependencies = [
+    { name = "websockets" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "websockets", specifier = ">=15.0" }]
 
 [[package]]
 name = "portfolio-sip-tests"
