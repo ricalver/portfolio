@@ -1,0 +1,216 @@
+/**
+ * The SIP adapter on JsSIP (ADR 0024). It asks for the microphone itself, so it can tell a
+ * refused microphone from a missing one, then places one call over its own WebSocket and
+ * reports what happens as {@link SipAdapterEvent}s.
+ *
+ * JsSIP is loaded only when a call starts, so pages that never call don't download it.
+ *
+ * @packageDocumentation
+ */
+
+import type * as JsSip from 'jssip';
+import type { RTCSession } from 'jssip/lib/RTCSession';
+import type { UA } from 'jssip/lib/UA';
+import type { CallProblem } from '../core/call-state';
+import type { PhoneSession, SipAdapter, SipAdapterEvent } from '../core/sip-adapter';
+
+/** The parts of JsSIP the adapter uses; tests pass a fake. */
+export type JsSipModule = Pick<typeof JsSip, 'UA' | 'WebSocketInterface' | 'C'>;
+
+/** How the adapter gets JsSIP and the microphone; tests replace both. */
+export interface JsSipAdapterOptions {
+  /** Loads JsSIP. Defaults to a dynamic import. */
+  readonly loadJsSip?: () => Promise<JsSipModule>;
+  /** Asks for the microphone. Defaults to `navigator.mediaDevices.getUserMedia`. */
+  readonly getUserMedia?: (constraints: MediaStreamConstraints) => Promise<MediaStream>;
+}
+
+/** Sent as the From user; the bridge identifies the caller by its call token, not by this. */
+const fromUser = 'visitor';
+
+/** Maps a `getUserMedia` failure to a problem the visitor can act on. */
+export function microphoneProblem(error: unknown): CallProblem {
+  const name = error instanceof Error ? error.name : '';
+  if (name === 'NotAllowedError' || name === 'SecurityError') return 'microphone-blocked';
+  if (name === 'NotFoundError' || name === 'OverconstrainedError') return 'no-microphone';
+  return 'failed';
+}
+
+/**
+ * Maps the cause of a JsSIP `failed` event to a problem.
+ *
+ * @param cause - The event's cause, one of `JsSIP.C.causes`.
+ * @param causes - `JsSIP.C.causes`.
+ * @returns The problem to show.
+ */
+export function causeProblem(cause: string, causes: JsSipModule['C']['causes']): CallProblem {
+  switch (cause) {
+    case causes.USER_DENIED_MEDIA_ACCESS:
+      return 'microphone-blocked';
+    case causes.CONNECTION_ERROR:
+    case causes.REQUEST_TIMEOUT:
+    case causes.RTP_TIMEOUT:
+      return 'connection';
+    case causes.BUSY:
+    case causes.UNAVAILABLE:
+      return 'busy';
+    default:
+      return 'failed';
+  }
+}
+
+/** One call on JsSIP. Make a new adapter for each call. */
+export class JsSipAdapter implements SipAdapter {
+  private readonly listeners = new Set<(event: SipAdapterEvent) => void>();
+  private readonly loadJsSip: () => Promise<JsSipModule>;
+  private readonly getUserMedia: (constraints: MediaStreamConstraints) => Promise<MediaStream>;
+  private jssip: JsSipModule | undefined;
+  private ua: UA | undefined;
+  private session: RTCSession | undefined;
+  private microphone: MediaStream | undefined;
+  /** True once the call is over, or closed: nothing is reported after that. */
+  private finished = false;
+  /** True once the visitor hung up, so a cancel counts as their own hang-up. */
+  private hungUp = false;
+
+  /** @param options - Replacements for JsSIP and the microphone, for tests. */
+  constructor(options: JsSipAdapterOptions = {}) {
+    this.loadJsSip = options.loadJsSip ?? (() => import('jssip'));
+    this.getUserMedia =
+      options.getUserMedia ?? ((constraints) => navigator.mediaDevices.getUserMedia(constraints));
+  }
+
+  /** Subscribes to the call's events; returns a function that unsubscribes. */
+  subscribe(listener: (event: SipAdapterEvent) => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  /** Connects with the session and places its call. */
+  start(session: PhoneSession): void {
+    void this.place(session);
+  }
+
+  /** Sends one DTMF digit on the call. */
+  sendDtmf(digit: string): void {
+    const { jssip, session } = this;
+    if (!/^[0-9A-D*#]$/.test(digit) || jssip === undefined || session?.isEstablished() !== true) {
+      return;
+    }
+    // RFC 4733 events in the RTP stream, which the IVR's endpoint expects.
+    session.sendDTMF(digit, { transportType: jssip.C.DTMF_TRANSPORT.RFC2833, duration: 160 });
+  }
+
+  /** Mutes or unmutes the microphone on the call. */
+  setMuted(muted: boolean): void {
+    if (this.session === undefined) return;
+    if (muted) this.session.mute({ audio: true });
+    else this.session.unmute({ audio: true });
+  }
+
+  /** Ends the call, or stops it being placed. */
+  hangUp(): void {
+    if (this.finished) return;
+    this.hungUp = true;
+    if (this.session !== undefined && !this.session.isEnded()) {
+      this.session.terminate();
+      return;
+    }
+    // Not placed yet: there is nothing to send, so the call is over now.
+    this.finish({ type: 'ended', by: 'you' });
+  }
+
+  /** Drops the connection and releases the microphone, without more events. */
+  close(): void {
+    this.finished = true;
+    this.listeners.clear();
+    this.release();
+  }
+
+  private async place(session: PhoneSession): Promise<void> {
+    let jssip: JsSipModule;
+    try {
+      this.microphone = await this.getUserMedia({ audio: true, video: false });
+    } catch (error) {
+      return this.finish({ type: 'failed', problem: microphoneProblem(error) });
+    }
+    try {
+      jssip = await this.loadJsSip();
+    } catch {
+      return this.finish({ type: 'failed', problem: 'unavailable' });
+    }
+    if (this.finished) return this.release();
+    if (this.hungUp) return this.finish({ type: 'ended', by: 'you' });
+    this.jssip = jssip;
+
+    const host = new URL(session.webSocketUrl).hostname;
+    const ua = new jssip.UA({
+      sockets: [new jssip.WebSocketInterface(session.webSocketUrl)],
+      uri: `sip:${fromUser}@${host}`,
+      register: false,
+      // The bridge carries one INVITE per call, so no session refreshes.
+      session_timers: false,
+      user_agent: 'rcalvert.dev phone',
+    });
+    this.ua = ua;
+    ua.on('connected', () => this.call(jssip, ua, session));
+    ua.on('disconnected', () => this.finish({ type: 'failed', problem: 'connection' }));
+    ua.start();
+  }
+
+  private call(jssip: JsSipModule, ua: UA, session: PhoneSession): void {
+    if (this.finished || this.session !== undefined || this.microphone === undefined) return;
+    const call = ua.call(session.target, {
+      mediaStream: this.microphone,
+      pcConfig: {
+        iceServers: [...session.iceServers],
+        iceTransportPolicy: session.relayOnly ? 'relay' : 'all',
+      },
+      eventHandlers: {
+        progress: () => this.emit({ type: 'progress' }),
+        confirmed: () => {
+          const stream = new MediaStream();
+          for (const receiver of call.connection?.getReceivers() ?? []) {
+            stream.addTrack(receiver.track);
+          }
+          this.emit({ type: 'answered', remoteStream: stream });
+        },
+        ended: (event) => {
+          this.finish({ type: 'ended', by: event.originator === 'local' ? 'you' : 'them' });
+        },
+        failed: (event) => {
+          if (this.hungUp || event.cause === jssip.C.causes.CANCELED) {
+            return this.finish({ type: 'ended', by: 'you' });
+          }
+          this.finish({ type: 'failed', problem: causeProblem(event.cause, jssip.C.causes) });
+        },
+      },
+    });
+    this.session = call;
+    this.emit({ type: 'connected' });
+  }
+
+  private emit(event: SipAdapterEvent): void {
+    if (this.finished) return;
+    for (const listener of this.listeners) listener(event);
+  }
+
+  /** Reports the last event, then lets go of everything. */
+  private finish(event: SipAdapterEvent): void {
+    if (this.finished) return;
+    this.emit(event);
+    this.finished = true;
+    this.release();
+  }
+
+  private release(): void {
+    for (const track of this.microphone?.getTracks() ?? []) track.stop();
+    this.microphone = undefined;
+    const ua = this.ua;
+    this.ua = undefined;
+    if (ua !== undefined) {
+      ua.removeAllListeners();
+      ua.stop();
+    }
+  }
+}
