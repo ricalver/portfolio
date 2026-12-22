@@ -14,7 +14,7 @@
  * `tests/e2e/fixtures/api-logging.ts`; with 6,000 calls, `API_LOG_CONSOLE=summary` keeps the
  * console readable.
  *
- * What an accepted value may contain is checked in `apps/web/lib/contact/naughty-strings.test.ts`,
+ * What an accepted value may contain is checked in `apps/web/test/lib/contact/naughty-strings.test.ts`,
  * which can see the cleaned value; this suite checks the server as a black box.
  *
  * @packageDocumentation
