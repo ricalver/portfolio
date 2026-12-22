@@ -46,6 +46,7 @@ RECORDINGS_KEEP = int(os.environ.get("IVR_RECORDINGS_KEEP", "3"))
 REFERENCE = "reference"
 """The name that marks a test's verified reference recording: ``<test>--reference.wav``."""
 
+_ANSWERED = re.compile(r"answered c=IN IP4 (?P<host>[0-9.]+) m=audio (?P<port>[0-9]+)")
 _NOTICE = re.compile(r"NOTICE\[[^\]]*\].*?: IVR (?P<fields>.+)$")
 
 
@@ -183,6 +184,19 @@ def start_sipp(run: SippRun, cwd: Path = Path("/tmp")) -> subprocess.Popen[str]:
     return subprocess.Popen(
         run.argv(), cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True
     )
+
+
+def wait_for_answer(log: Path, sipp: subprocess.Popen[str], wait: float = 20) -> tuple[str, int]:
+    """Returns where the IVR wants its RTP, once SIPp has logged the answer."""
+    deadline = time.monotonic() + wait
+    while time.monotonic() < deadline and sipp.poll() is None:
+        match = _ANSWERED.search(log.read_text()) if log.exists() else None
+        if match:
+            return match["host"], int(match["port"])
+        time.sleep(0.2)
+    sipp.kill()
+    output, _ = sipp.communicate()
+    raise AssertionError(f"SIPp logged no answer (exit {sipp.returncode}):\n{output}")
 
 
 def read_log(path: Path = NOTICE_LOG) -> str:
