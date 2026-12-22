@@ -12,8 +12,10 @@ import './styles.css';
 import { SiteFooter } from '@/components/SiteFooter';
 import { RevealOnScroll } from '@/components/RevealOnScroll';
 import { SiteHeader } from '@/components/SiteHeader';
+import { SitePhoneLoader } from '@/components/SitePhoneLoader';
 import { SmoothScrollAfterInput } from '@/components/SmoothScrollAfterInput';
 import { site } from '@/lib/site';
+import { voiceSettings } from '@/lib/voice/token';
 
 /**
  * Shown only when JavaScript is off: stands every scroll reveal block up, since no script
@@ -44,11 +46,15 @@ export const viewport: Viewport = {
 };
 
 /**
- * The shell around every page: skip link, header, main content, footer and the scroll reveal.
+ * The shell around every page: skip link, header, main content, footer, the scroll reveal and,
+ * where voice is on, the phone widget.
  *
  * @param props - `children` is the page being rendered.
  */
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
+  // Read when the layout renders: at build time for static pages, so production builds without
+  // VOICE_ENABLED have no phone (M3 turns it on).
+  const voice = voiceSettings();
   return (
     // RevealOnScroll and SmoothScrollAfterInput add classes to <html> after hydration;
     // suppressHydrationWarning covers them.
@@ -67,6 +73,7 @@ export default function RootLayout({ children }: Readonly<{ children: ReactNode 
         <SiteFooter />
         <RevealOnScroll />
         <SmoothScrollAfterInput />
+        {voice.enabled ? <SitePhoneLoader bridgeHost={new URL(voice.bridgeUrl).hostname} /> : null}
       </body>
     </html>
   );

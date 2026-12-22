@@ -6,7 +6,7 @@
  * designed: contact messages are emailed to the owner once delivery is switched on (M1b), and
  * the retention periods below must be configured to match when the site is hosted (M1c).
  * Cloudflare adds its Web Analytics script to the live pages; it is not in this repo.
- * Calls to the phone demo are recorded (M2f).
+ * Calls to the phone demo are recorded (M2g).
  * Update this page before adding anything else that collects data.
  *
  * @packageDocumentation

@@ -15,7 +15,7 @@ services:
       - '127.0.0.1:3000:3000'
     environment:
       NEXT_TELEMETRY_DISABLED: '1'
-      # The browser phone on /call, against the IVR stack from `pnpm ivr:up`. The secrets are the
+      # The browser phone widget, against the IVR stack from `pnpm ivr:up`. The secrets are the
       # test stack's own (compose.test.yaml), so tokens from this server work with its bridge and
       # relay. The browser reaches both on localhost (8081 and 3478).
       VOICE_ENABLED: ${VOICE_ENABLED:-true}
