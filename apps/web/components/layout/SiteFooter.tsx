@@ -8,7 +8,7 @@ import Link from 'next/link';
 import { ciBadgePath, ciRunsUrl } from '@/lib/badge';
 import { legalPages, legalUpdated } from '@/lib/legal';
 import { site } from '@/lib/site';
-import { GitHubMark } from './BrandMarks';
+import { GitHubMark } from '@/components/shared/BrandMarks';
 
 /**
  * Footer on every page. Left: the contact link (the profiles live in the hero and on the

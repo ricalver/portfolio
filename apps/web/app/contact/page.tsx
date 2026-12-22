@@ -5,8 +5,8 @@
  */
 
 import type { Metadata } from 'next';
-import { ContactForm } from '@/components/ContactForm';
-import { ProfileLinks } from '@/components/ProfileLinks';
+import { ContactForm } from '@/components/features/contact/ContactForm';
+import { ProfileLinks } from '@/components/shared/ProfileLinks';
 import { Button } from '@/components/ui/button';
 import { site } from '@/lib/site';
 

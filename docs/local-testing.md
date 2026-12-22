@@ -176,7 +176,7 @@ Codegen is good for finding locators, but rewrite what it records in the house s
 
 Some exercises to try:
 
-1. Break something on purpose, for example change "Send message" to "Submit" in `apps/web/components/ContactForm.tsx`. Rebuild, run `pnpm e2e contact`, read the failure, then open its trace.
+1. Break something on purpose, for example change "Send message" to "Submit" in `apps/web/components/features/contact/ContactForm.tsx`. Rebuild, run `pnpm e2e contact`, read the failure, then open its trace.
 2. In UI mode, pick "an empty submit shows each error beside its field" and step through it with the DOM snapshot open.
 3. Open `tests/e2e/site/reveal.spec.ts` in UI mode, run "a block rises in step with the scroll", and click through its steps. The DOM snapshots show the StackPath role a quarter, then half way up.
 4. Run `pnpm e2e contact --grep "live checking"` to watch the form flag errors as the test types.
