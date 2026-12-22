@@ -1,4 +1,5 @@
 import type { NextConfig } from 'next';
+import { securityHeaders } from './lib/security-headers';
 
 const nextConfig: NextConfig = {
   // Standalone output gives a small self-contained server for the container image.
@@ -35,6 +36,10 @@ const nextConfig: NextConfig = {
     qualities: [75],
     // No files from public/ go through the optimizer (Next still adds its static media folders).
     localPatterns: [],
+  },
+  // Fixed headers, set here rather than in proxy.ts, so the pages stay static and cached.
+  async headers() {
+    return [{ source: '/:path*', headers: securityHeaders(process.env.NODE_ENV) }];
   },
   // Experience and Projects moved onto the home page; keep old links working.
   async redirects() {
