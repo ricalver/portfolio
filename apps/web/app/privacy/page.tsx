@@ -5,7 +5,7 @@
  * A plain-language draft written for this site, not legal advice. It describes the site as
  * designed: contact messages are emailed to the owner once delivery is switched on (M1b), and
  * the retention periods below must be configured to match when the site is hosted (M1c).
- * Calls to the phone demo are recorded and the recording is emailed to the owner (M2f).
+ * Calls to the phone demo are recorded (M2f).
  * Update this page before adding analytics or anything else that collects data.
  *
  * @packageDocumentation
@@ -30,8 +30,8 @@ export default function PrivacyPage() {
         <h1>Privacy notice</h1>
         <p className="lede">
           The short version: no cookies, no analytics, no tracking. The only personal details this
-          site collects are the ones you type into the contact form and your voice if you call the
-          phone demo, and they are used only to reply to you and to check the demo works.
+          site collects are the ones you type into the contact form. Further, all calls are recorded
+          for quality and security purposes.
         </p>
         <p className="legal-updated">
           Last updated <time dateTime={legalUpdated.iso}>{legalUpdated.label}</time>
@@ -60,15 +60,15 @@ export default function PrivacyPage() {
         <p>
           Every call you place with the phone demo is recorded. The recording holds your voice, the
           keys you press and the demo&rsquo;s own prompts, along with the time and length of the
-          call. When the call ends, the recording is emailed to me, so I can check the demo works
-          and hear any feedback you leave. It is not used for anything else, and not sold or shared.
+          call. Call recordings are used for quality purposes only. No recordings, or metrics
+          therein, are sold or shared.
         </p>
         <p>
           Your browser asks before the demo can use your microphone, and sound is sent only while a
           call is up. When you start a call, the site&rsquo;s server keeps your IP address in memory
-          for about a minute, to limit how often calls can be started. Recordings are kept in my
-          mailbox for as long as they are useful, and deleted on request. If you would rather not be
-          recorded, do not place a call: the rest of the site works without it.
+          for about a minute, to limit how often calls can be started. Recordings are kept for as
+          long as they are useful, and deleted on request. If you would rather not be recorded, do
+          not place a call: the rest of the site works without it.
         </p>
 
         <h2>Broken-link reports</h2>
@@ -112,8 +112,8 @@ export default function PrivacyPage() {
             sent to those sites unless you click one, and then their own privacy policies apply.
           </li>
           <li>
-            Contact messages and call recordings are sent as email through Amazon Web Services,
-            which hosts the site and carries the demo&rsquo;s calls.
+            This site is hosted by <a href="https://aws.amazon.com/privacy/">Amazon Web Services</a>{' '}
+            fronted by <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare</a>.
           </li>
         </ul>
 
