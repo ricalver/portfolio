@@ -6,7 +6,7 @@
  */
 
 import { decodeJwt } from 'jose';
-import { POST, tokensPerWindow } from './route';
+import { POST, tokensPerWindow } from '@/app/api/voice/token/route';
 
 const site = 'http://localhost:3000';
 let visitors = 0;

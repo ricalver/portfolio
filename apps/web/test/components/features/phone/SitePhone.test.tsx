@@ -16,7 +16,7 @@ import {
   noWebRtcHelp,
   parseSipAddress,
   sessionFor,
-} from './SitePhone';
+} from '@/components/features/phone/SitePhone';
 
 vi.mock('next/navigation', () => ({ usePathname: vi.fn(() => '/') }));
 

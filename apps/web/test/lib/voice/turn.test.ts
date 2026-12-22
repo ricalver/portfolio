@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { defaultTurnUrls, turnCredentialSeconds, turnIceServer, turnUrls } from './turn';
+import { defaultTurnUrls, turnCredentialSeconds, turnIceServer, turnUrls } from '@/lib/voice/turn';
 
 const secret = new TextEncoder().encode('x'.repeat(32));
 const visitor = '0123456789abcdef0123456789abcdef';

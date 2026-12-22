@@ -19,7 +19,7 @@ Each call waits for the microphone before anything else, so no call token is spe
 ## Rules
 
 - Code here imports only from this folder, `@/components/ui/*` (shadcn/ui) and `@/lib/utils`. ESLint enforces it.
-- The site passes everything site-specific in: `getSession(target)` (the WebSocket URL, with a token for the demo apps, the ICE servers and the address to call), the demo apps, the heading, the About and Help content, any changed words, and a footer. The site's own wrapper is `components/SitePhone.tsx`: demo apps go through the bridge and the relay; any other address goes straight from the browser to `wss://<its host>`, without either.
+- The site passes everything site-specific in: `getSession(target)` (the WebSocket URL, with a token for the demo apps, the ICE servers and the address to call), the demo apps, the heading, the About and Help content, any changed words, and a footer. The site's own wrapper is `components/features/phone/SitePhone.tsx`: demo apps go through the bridge and the relay; any other address goes straight from the browser to `wss://<its host>`, without either.
 - `core/` has no React, DOM UI or SIP library imports.
 
 ## Try it

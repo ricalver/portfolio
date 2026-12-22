@@ -13,7 +13,7 @@ import { SiteFooter } from '@/components/layout/SiteFooter';
 import { RevealOnScroll } from '@/components/layout/RevealOnScroll';
 import { SiteHeader } from '@/components/layout/SiteHeader';
 import { SmoothScrollAfterInput } from '@/components/layout/SmoothScrollAfterInput';
-import { SitePhoneLoader } from '@/components/SitePhoneLoader';
+import { SitePhoneLoader } from '@/components/features/phone/SitePhoneLoader';
 import { site } from '@/lib/site';
 import { voiceSettings } from '@/lib/voice/token';
 

@@ -8,7 +8,7 @@ import {
   tokenLifetimeSeconds,
   visitorSubject,
   voiceSettings,
-} from './token';
+} from '@/lib/voice/token';
 
 const secret = 'x'.repeat(minSecretBytes);
 
