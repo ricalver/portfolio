@@ -2,6 +2,12 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.2.2] - 2026-12-22
+
+### Security
+
+- **Origin access:** the web server accepts only connections that present Cloudflare's client certificate for this site (Authenticated Origin Pulls), so requests sent through another Cloudflare account are refused (ADR 0034).
+
 ## [1.2.1] - 2026-12-20
 
 ### Fixed
@@ -74,6 +80,7 @@ The first release: the portfolio site, its test suite and the AWS environment it
 - **AWS:** a CloudFormation stack for the environment, plus scripts that deploy the stack and store its secrets in Parameter Store. The site sits behind Cloudflare with an origin certificate.
 - **Agent setup:** a git-flow branching skill and repo rules for Claude Code.
 
+[1.2.2]: https://github.com/ricalver/portfolio/releases/tag/v1.2.2
 [1.2.1]: https://github.com/ricalver/portfolio/releases/tag/v1.2.1
 [1.2.0]: https://github.com/ricalver/portfolio/releases/tag/v1.2.0
 [1.1.0]: https://github.com/ricalver/portfolio/releases/tag/v1.1.0

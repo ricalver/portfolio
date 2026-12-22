@@ -14,6 +14,7 @@ Status: placeholder for M0. The full model is written in M3 and M4; the `securit
 | --------------------------- | ------------------------------------------------------------------------------------- |
 | Contact form spam           | Honeypot, minimum time-to-submit, per-IP rate limit, link filter; Turnstile if needed |
 | SIP scanning and toll fraud | Asterisk has no public IP; bridge allows only the IVR extension; no PSTN trunk        |
+| Bypassing Cloudflare        | Port 443 takes Cloudflare's IPs only; Caddy requires our zone's client certificate    |
 | Open TURN relay             | coturn `allowed-peer-ip` locked to Asterisk; short-lived credentials                  |
 | Call abuse and cost         | Short-lived tokens, per-IP rate limit, 3-minute cap, concurrency limit                |
 | Leaked credentials          | OIDC deploys, no stored AWS keys, gitleaks in CI                                      |
