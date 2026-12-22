@@ -1,5 +1,5 @@
 /**
- * The security headers sent with every response from the site (ADR 0032). `next.config.ts`
+ * The security headers sent with every response from the site (ADR 0033). `next.config.ts`
  * applies them, so they cover pages, API routes and static files alike.
  *
  * @packageDocumentation

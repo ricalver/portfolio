@@ -48,7 +48,7 @@ export const placeholderPhoto = fileURLToPath(new URL('./portrait.png', import.m
 
 /**
  * Safari logs this error on every page while the Content-Security-Policy is Report-Only and names
- * no report address (ADR 0032). It says nothing about the page; remove it once the policy is
+ * no report address (ADR 0033). It says nothing about the page; remove it once the policy is
  * enforced.
  */
 const reportOnlyNotice =
@@ -120,3 +120,4 @@ export { expect } from '@playwright/test';
 export { sitePages, homeSections, repoUrl, githubUrl, linkedinUrl } from './pages';
 export type { SitePage } from './pages';
 export { validMessage } from './contact-page';
+export { newVisitor } from './visitor';

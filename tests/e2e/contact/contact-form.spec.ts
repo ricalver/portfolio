@@ -15,8 +15,13 @@
  * @packageDocumentation
  */
 
-import { expect, test, validMessage } from '../fixtures';
+import { expect, newVisitor, test, validMessage } from '../fixtures';
 import type { ContactPage } from '../fixtures/contact-page';
+
+// The endpoint limits each visitor, so every test is a visitor of its own.
+test.beforeEach(async ({ page }) => {
+  await page.setExtraHTTPHeaders(newVisitor());
+});
 
 test.describe('contact form', () => {
   test.beforeEach(async ({ contactPage }) => {

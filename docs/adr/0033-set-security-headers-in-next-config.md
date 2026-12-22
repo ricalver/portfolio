@@ -1,4 +1,4 @@
-# 0032. Set security headers in next.config.ts
+# 0033. Set security headers in next.config.ts
 
 - Status: proposed
 - Date: 2026-12-22

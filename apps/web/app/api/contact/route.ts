@@ -8,7 +8,16 @@
 import { contactFields } from '@/lib/contact/schema';
 import type { ContactField } from '@/lib/contact/schema';
 import { submitContact } from '@/lib/contact/submit';
-import { declaredWithin, isJson, parseJsonObject, readLimited, reply, sameSite } from '@/lib/http';
+import {
+  declaredWithin,
+  isJson,
+  parseJsonObject,
+  readLimited,
+  reply,
+  replyLimited,
+  sameSite,
+  visitorOf,
+} from '@/lib/http';
 
 /** The largest request body accepted, in bytes. A full form is under 30 KB even in emoji. */
 export const maxBodyBytes = 32 * 1024;
@@ -19,10 +28,11 @@ export const maxBodyBytes = 32 * 1024;
  * Checks, in order: the request comes from this site's own pages when the browser says where
  * it comes from (Origin and Sec-Fetch-Site), the body is JSON (a JSON content type also means a cross-site page
  * cannot post here without a CORS preflight, which this endpoint never grants), the body is
- * not too large, and it is a JSON object. Then the shared validation runs.
+ * not too large, and it is a JSON object. Then the shared validation and
+ * the per-visitor limit run.
  *
  * @param request - The incoming request.
- * @returns 200 sent, 422 with field errors, or 400, 403, 413, 415 or 500 with a short reason.
+ * @returns 200 sent, 422 with field errors, 429 past the visitor's limit, or 400, 403, 413, 415 or 500 with a short reason.
  */
 export async function POST(request: Request): Promise<Response> {
   if (!sameSite(request)) return reply(403, { status: 'forbidden' });
@@ -47,12 +57,14 @@ export async function POST(request: Request): Promise<Response> {
     contactFields.map((field) => [field, Object.hasOwn(fields, field) ? fields[field] : '']),
   ) as Record<ContactField, unknown>;
 
-  const result = await submitContact(input);
+  const result = await submitContact(input, visitorOf(request));
   switch (result.status) {
     case 'sent':
       return reply(200, result);
     case 'invalid':
       return reply(422, result);
+    case 'limited':
+      return replyLimited(result.waitSeconds);
     default:
       return reply(500, result);
   }
