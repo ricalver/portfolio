@@ -1,8 +1,8 @@
 /**
  * Navigation `@smoke`: titles, one h1 per page, repo, profile and legal links and the CI
  * badge in the footer,
- * header links to home page sections, old addresses, smooth scrolling, the skip link
- * and the 404 page.
+ * header links to home page sections, old addresses, smooth scrolling, the skip link,
+ * the 404 page, and an address with a stray `%`.
  *
  * Variations: every test runs in all five functional projects (desktop Chromium, Firefox and
  * WebKit; Pixel 7 and iPhone 15 emulation).
@@ -16,6 +16,7 @@
 import {
   expect,
   githubUrl,
+  newVisitor,
   homeSections,
   linkedinUrl,
   repoUrl,
@@ -305,11 +306,32 @@ test.describe('not found page @smoke', () => {
     await page.getByRole('link', { name: 'Go to the home page' }).click();
     await expect(page).toHaveURL('/');
   });
+
+  /**
+   * On the live site this goes through Cloudflare and Caddy, which once turned such an address
+   * into a 520 (ADR 0024).
+   *
+   * Steps:
+   * 1. Request addresses with a `%` that starts no valid escape.
+   * 2. Check each gets a client error, not a server error.
+   */
+  test('an address with a stray % gets a client error', async ({ request }) => {
+    for (const path of ['/%', '/contact/%']) {
+      const status = (await request.get(path)).status();
+      expect(status, path).toBeGreaterThanOrEqual(400);
+      expect(status, path).toBeLessThan(500);
+    }
+  });
 });
 
 // Not `@smoke`: against the live site a report would really email the owner.
 test.describe('not found page broken-link report', () => {
   test.use({ allowedConsoleErrors: [/status of (404|500)/] });
+
+  // The endpoint limits each visitor, so every test is a visitor of its own.
+  test.beforeEach(async ({ page }) => {
+    await page.setExtraHTTPHeaders(newVisitor());
+  });
 
   /**
    * Steps:

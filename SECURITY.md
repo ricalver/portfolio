@@ -12,12 +12,12 @@ Out of scope: denial-of-service testing, social engineering, and anything target
 
 ## Testing this project yourself
 
-The repo's own security tests (ZAP baseline, SIP scans, malformed SIP messages) run only against the local compose stack or the project's own AWS account. Please run them locally with `docker compose` rather than against the live site.
+The repo's security suite (`tests/security/`) runs only against the local production build or the project's own deployment. Please run it locally with `pnpm build && pnpm security` rather than against the live site. ZAP, SIP scans and malformed SIP messages join it in M3.
 
 ## Design notes
 
-- Asterisk has no public IP. Only the SIP bridge and coturn on the DMZ host can reach it.
-- Browser calls need a short-lived credential from the site's API, and are rate-limited, time-capped and limited in concurrency.
+- Voice (from M3): Asterisk has no public IP. Only the SIP bridge and coturn on the DMZ host can reach it.
+- Voice (from M3): browser calls need a short-lived credential from the site's API, and are rate-limited, time-capped and limited in concurrency.
 - Deploys use GitHub OIDC and AWS Systems Manager. No SSH port is open and no long-lived AWS keys are stored in GitHub.
 
 See [docs/threat-model.md](docs/threat-model.md) for more.

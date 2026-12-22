@@ -52,7 +52,7 @@ export function ContactForm() {
 
   const serverErrors = state.status === 'invalid' ? state.errors : {};
   // Without JavaScript the page re-renders from the server, so typed text comes back as defaults.
-  const values = state.status === 'invalid' || state.status === 'failed' ? state.values : null;
+  const values = 'values' in state ? state.values : null;
   // The browser's latest check wins; a field it has not checked shows the server's error.
   const errors: FieldErrors = {};
   for (const field of contactFields) {
@@ -290,6 +290,8 @@ function statusText(state: ContactState, pending: boolean): string {
       return 'Thanks, your message was sent. A reply will come by email.';
     case 'failed':
       return 'Your message did not send. Try again in a minute, or use the GitHub or LinkedIn link above.';
+    case 'limited':
+      return 'Your message did not send: you have sent several today already. Try again tomorrow, or use the GitHub or LinkedIn link above.';
     case 'invalid':
       return 'Check the highlighted fields and send again.';
     default:
@@ -299,7 +301,7 @@ function statusText(state: ContactState, pending: boolean): string {
 
 /**
  * Posts the form to the endpoint and turns its answer into the form's state. Field errors
- * come back with a 422; anything else that is not a 200, or no answer at all, is a failure
+ * come back with a 422, and a 429 means the visitor is past their limit; anything else that is not a 200, or no answer at all, is a failure
  * that keeps the visitor's text.
  */
 async function postContact(values: ContactValues): Promise<ContactState> {
@@ -314,6 +316,7 @@ async function postContact(values: ContactValues): Promise<ContactState> {
       const body = (await response.json()) as { errors?: FieldErrors };
       return { status: 'invalid', errors: body.errors ?? {}, values };
     }
+    if (response.status === 429) return { status: 'limited', values };
   } catch {
     // Offline or the request was cut off: report it as a failed send below.
   }
