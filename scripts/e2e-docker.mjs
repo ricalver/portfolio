@@ -5,7 +5,7 @@
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-const image = 'mcr.microsoft.com/playwright:v1.66.0-noble';
+const image = 'mcr.microsoft.com/playwright:v1.66.1-noble';
 const repo = fileURLToPath(new URL('..', import.meta.url));
 const args = process.argv
   .slice(2)
