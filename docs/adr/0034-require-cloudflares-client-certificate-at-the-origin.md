@@ -13,7 +13,7 @@ The DMZ security group accepts port 443 only from Cloudflare's IP ranges. Every 
 - Turn on **zone-level Authenticated Origin Pulls** with our own client certificate, signed by our own CA. Cloudflare's shared certificate would prove only that a request came through Cloudflare, not through this zone.
 - Caddy requires and verifies that certificate for `rcalvert.dev` and `www` (`client_auth` with `require_and_verify`).
 - `deploy.sh` copies only the CA certificate from Parameter Store (`/portfolio/aop-ca`). The CA's private key never reaches AWS or the host.
-- Before it restarts anything, `deploy.sh` checks that the parameter holds a PEM certificate and runs `caddy validate`, which on its own accepts an empty CA file.
+- Before it restarts anything, `deploy.sh` parses the certificate with `openssl` and runs `caddy validate`, which on its own accepts a CA file it can't read.
 
 ## Consequences
 

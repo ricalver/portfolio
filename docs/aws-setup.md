@@ -58,6 +58,14 @@ cd portfolio
      --name /portfolio/aop-ca --value file://aop-ca.pem
    ```
 
+   Use the file, not a paste into the console, which can damage it. Then check that the stored CA signed the client certificate. The last line must say `OK`:
+
+   ```bash
+   aws ssm get-parameter --region us-east-2 --with-decryption --name /portfolio/aop-ca \
+     --query Parameter.Value --output text > stored-ca.pem
+   openssl verify -purpose sslclient -CAfile stored-ca.pem client.pem
+   ```
+
 3. **Update Cloudflare** with the Elastic IP and the DKIM records.
 
 4. **Update GitHub** with the deploy role ARN.
@@ -164,6 +172,8 @@ Settings:
   1. Upload the client certificate and its key (signed by the CA) as the **zone-level** certificate.
   2. Turn on zone-level Authenticated Origin Pulls. Uploading the certificate does not turn it on.
   3. Store the CA certificate as `/portfolio/aop-ca`, then deploy. Keep the CA's private key offline: never in AWS, on the host or in the repo.
+
+  If the site returns error 520 after a deploy, roll back by re-running the last good Deploy run on `main`. A run started on a tag is refused by the `production` environment.
 
   To turn it off, deploy a Caddyfile without `client_auth` first, then turn it off in Cloudflare. To change the CA, put the old and new CA certificates together in `/portfolio/aop-ca` and deploy, replace the client certificate in Cloudflare, then remove the old CA and deploy again. Renew the client certificate before it expires.
 

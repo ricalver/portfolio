@@ -7,8 +7,8 @@
 # Writes the origin certificate, the CA for Cloudflare's client certificate and the contact
 # addresses from Parameter Store, and pins the image in .env. Then it pulls, checks the Caddy
 # config and restarts the stack. A failure before the restart leaves the running containers alone.
-# To roll back, run the deploy workflow again on an earlier commit, or copy .env.previous to .env
-# and rerun this script with that WEB_IMAGE.
+# To roll back, re-run the last good run of the deploy workflow on main, or copy .env.previous to
+# .env and rerun this script with that WEB_IMAGE.
 set -euo pipefail
 
 : "${WEB_IMAGE:?WEB_IMAGE is required}"
@@ -27,9 +27,10 @@ param origin-cert >certs/origin.pem.new
 param origin-key >certs/origin.key.new
 # Only the CA certificate. Its private key signs client certificates and never comes here.
 param aop-ca >certs/aop-ca.pem.new
-# caddy validate accepts a CA file with no certificate in it, and Caddy would then refuse everyone.
-grep -q -- '-----BEGIN CERTIFICATE-----' certs/aop-ca.pem.new || {
-  echo "$PREFIX/aop-ca is not a PEM certificate" >&2
+# caddy validate accepts a CA file it can't read a certificate from, and Caddy would then refuse
+# everyone. Parse it: a damaged copy can still have the right header.
+openssl x509 -in certs/aop-ca.pem.new -noout || {
+  echo "$PREFIX/aop-ca is not a readable PEM certificate" >&2
   exit 1
 }
 mv certs/origin.pem.new certs/origin.pem
