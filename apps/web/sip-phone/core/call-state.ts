@@ -20,6 +20,10 @@ export type CallProblem =
   | 'unavailable'
   /** The connection dropped. */
   | 'connection'
+  /** The call was answered, but its audio could not get through. */
+  | 'audio'
+  /** The address typed is not a SIP address the phone can call. */
+  | 'bad-address'
   /** Anything else: the call was refused, or the audio could not be set up. */
   | 'failed';
 
@@ -37,8 +41,11 @@ export type CallOutcome =
 export type CallState =
   /** No call. `last` says how the previous one finished, if there was one. */
   | { readonly status: 'idle'; readonly last?: CallOutcome }
-  /** Getting a call token, asking for the microphone and opening the connection. */
-  | { readonly status: 'connecting' }
+  /**
+   * Getting ready to call: first waiting for the microphone (`microphone`), then getting a call
+   * token and opening the connection (`network`). No call is placed before the microphone.
+   */
+  | { readonly status: 'connecting'; readonly phase: 'microphone' | 'network' }
   /** Call placed; `ringing` turns true once the far end reports progress. */
   | { readonly status: 'calling'; readonly ringing: boolean }
   /** Call answered at `answeredAt` (milliseconds since the epoch). */
@@ -49,6 +56,7 @@ export type CallState =
 /** Every input to the state machine, from the visitor or from the SIP adapter. */
 export type CallAction =
   | { readonly type: 'start' }
+  | { readonly type: 'microphone-ready' }
   | { readonly type: 'connected' }
   | { readonly type: 'progress' }
   | { readonly type: 'answered'; readonly at: number }
@@ -83,7 +91,7 @@ function failedWith(action: Extract<CallAction, { type: 'failed' }>): CallState 
  */
 export function callReducer(state: CallState, action: CallAction): CallState {
   if (state.status === 'idle') {
-    return action.type === 'start' ? { status: 'connecting' } : state;
+    return action.type === 'start' ? { status: 'connecting', phase: 'microphone' } : state;
   }
   // Once a call is under way, an end or a failure always returns the phone to idle.
   if (action.type === 'ended') return { status: 'idle', last: { kind: 'ended', by: action.by } };
@@ -91,7 +99,12 @@ export function callReducer(state: CallState, action: CallAction): CallState {
 
   switch (state.status) {
     case 'connecting':
-      if (action.type === 'connected') return { status: 'calling', ringing: false };
+      if (action.type === 'microphone-ready' && state.phase === 'microphone') {
+        return { status: 'connecting', phase: 'network' };
+      }
+      if (action.type === 'connected' && state.phase === 'network') {
+        return { status: 'calling', ringing: false };
+      }
       if (action.type === 'hang-up') return { status: 'ending' };
       return state;
 

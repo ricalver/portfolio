@@ -12,7 +12,12 @@ import type * as JsSip from 'jssip';
 import type { RTCSession } from 'jssip/lib/RTCSession';
 import type { UA } from 'jssip/lib/UA';
 import type { CallProblem } from '../core/call-state';
-import type { PhoneSession, SipAdapter, SipAdapterEvent } from '../core/sip-adapter';
+import {
+  PhoneError,
+  type PhoneSession,
+  type SipAdapter,
+  type SipAdapterEvent,
+} from '../core/sip-adapter';
 
 /** The parts of JsSIP the adapter uses; tests pass a fake. */
 export type JsSipModule = Pick<typeof JsSip, 'UA' | 'WebSocketInterface' | 'C'>;
@@ -23,7 +28,12 @@ export interface JsSipAdapterOptions {
   readonly loadJsSip?: () => Promise<JsSipModule>;
   /** Asks for the microphone. Defaults to `navigator.mediaDevices.getUserMedia`. */
   readonly getUserMedia?: (constraints: MediaStreamConstraints) => Promise<MediaStream>;
+  /** How long an answered call may wait for its audio to connect, in milliseconds. */
+  readonly audioTimeoutMs?: number;
 }
+
+/** How long an answered call waits for its audio path by default: ICE through the relay. */
+export const defaultAudioTimeoutMs = 10_000;
 
 /** Sent as the From user; the bridge identifies the caller by its call token, not by this. */
 const fromUser = 'visitor';
@@ -64,6 +74,8 @@ export class JsSipAdapter implements SipAdapter {
   private readonly listeners = new Set<(event: SipAdapterEvent) => void>();
   private readonly loadJsSip: () => Promise<JsSipModule>;
   private readonly getUserMedia: (constraints: MediaStreamConstraints) => Promise<MediaStream>;
+  private readonly audioTimeoutMs: number;
+  private audioTimer: ReturnType<typeof setTimeout> | undefined;
   private jssip: JsSipModule | undefined;
   private ua: UA | undefined;
   private session: RTCSession | undefined;
@@ -78,6 +90,23 @@ export class JsSipAdapter implements SipAdapter {
     this.loadJsSip = options.loadJsSip ?? (() => import('jssip'));
     this.getUserMedia =
       options.getUserMedia ?? ((constraints) => navigator.mediaDevices.getUserMedia(constraints));
+    this.audioTimeoutMs = options.audioTimeoutMs ?? defaultAudioTimeoutMs;
+  }
+
+  /** Asks the browser for the microphone; rejects with a PhoneError when it isn't granted. */
+  async requestMicrophone(): Promise<void> {
+    if (this.microphone !== undefined) return;
+    let stream: MediaStream;
+    try {
+      stream = await this.getUserMedia({ audio: true, video: false });
+    } catch (error) {
+      throw new PhoneError(microphoneProblem(error));
+    }
+    if (this.finished) {
+      for (const track of stream.getTracks()) track.stop();
+      return;
+    }
+    this.microphone = stream;
   }
 
   /** Subscribes to the call's events; returns a function that unsubscribes. */
@@ -130,9 +159,10 @@ export class JsSipAdapter implements SipAdapter {
   private async place(session: PhoneSession): Promise<void> {
     let jssip: JsSipModule;
     try {
-      this.microphone = await this.getUserMedia({ audio: true, video: false });
+      await this.requestMicrophone();
     } catch (error) {
-      return this.finish({ type: 'failed', problem: microphoneProblem(error) });
+      const problem = error instanceof PhoneError ? error.problem : 'failed';
+      return this.finish({ type: 'failed', problem });
     }
     try {
       jssip = await this.loadJsSip();
@@ -168,6 +198,7 @@ export class JsSipAdapter implements SipAdapter {
       },
       eventHandlers: {
         progress: () => this.emit({ type: 'progress' }),
+        peerconnection: ({ peerconnection }) => this.watchAudio(peerconnection),
         confirmed: () => {
           const stream = new MediaStream();
           for (const receiver of call.connection?.getReceivers() ?? []) {
@@ -190,6 +221,34 @@ export class JsSipAdapter implements SipAdapter {
     this.emit({ type: 'connected' });
   }
 
+  /**
+   * Ends the call if its audio path fails, or hasn't connected some time after the answer, so
+   * the visitor isn't left in a silent call where the keys do nothing.
+   */
+  private watchAudio(connection: RTCPeerConnection): void {
+    const fail = () => {
+      if (this.finished) return;
+      this.session?.terminate();
+      this.finish({ type: 'failed', problem: 'audio' });
+    };
+    connection.addEventListener('iceconnectionstatechange', () => {
+      const state = connection.iceConnectionState;
+      if (state === 'failed') fail();
+      if (state === 'connected' || state === 'completed') this.clearAudioTimer();
+    });
+    connection.addEventListener('signalingstatechange', () => {
+      const state = connection.iceConnectionState;
+      if (connection.signalingState !== 'stable' || this.audioTimer !== undefined) return;
+      if (state === 'connected' || state === 'completed') return;
+      this.audioTimer = setTimeout(fail, this.audioTimeoutMs);
+    });
+  }
+
+  private clearAudioTimer(): void {
+    if (this.audioTimer !== undefined) clearTimeout(this.audioTimer);
+    this.audioTimer = undefined;
+  }
+
   private emit(event: SipAdapterEvent): void {
     if (this.finished) return;
     for (const listener of this.listeners) listener(event);
@@ -204,6 +263,7 @@ export class JsSipAdapter implements SipAdapter {
   }
 
   private release(): void {
+    this.clearAudioTimer();
     for (const track of this.microphone?.getTracks() ?? []) track.stop();
     this.microphone = undefined;
     const ua = this.ua;

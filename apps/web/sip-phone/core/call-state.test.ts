@@ -5,11 +5,8 @@ function run(...actions: CallAction[]): CallState {
   return actions.reduce(callReducer, initialCallState);
 }
 
-const answered: CallAction[] = [
-  { type: 'start' },
-  { type: 'connected' },
-  { type: 'answered', at: 1_000 },
-];
+const ready: CallAction[] = [{ type: 'start' }, { type: 'microphone-ready' }];
+const answered: CallAction[] = [...ready, { type: 'connected' }, { type: 'answered', at: 1_000 }];
 
 describe('callReducer', () => {
   it('starts idle', () => {
@@ -17,8 +14,9 @@ describe('callReducer', () => {
   });
 
   it('connects, calls, rings, answers and hangs up', () => {
-    expect(run({ type: 'start' })).toEqual({ status: 'connecting' });
-    const calling = run({ type: 'start' }, { type: 'connected' });
+    expect(run({ type: 'start' })).toEqual({ status: 'connecting', phase: 'microphone' });
+    expect(run(...ready)).toEqual({ status: 'connecting', phase: 'network' });
+    const calling = run(...ready, { type: 'connected' });
     expect(calling).toEqual({ status: 'calling', ringing: false });
     expect(callReducer(calling, { type: 'progress' })).toEqual({
       status: 'calling',
@@ -46,6 +44,7 @@ describe('callReducer', () => {
   it('can start another call after one ends', () => {
     expect(run(...answered, { type: 'ended', by: 'them' }, { type: 'start' })).toEqual({
       status: 'connecting',
+      phase: 'microphone',
     });
   });
 
@@ -55,13 +54,14 @@ describe('callReducer', () => {
     expect(muted).toEqual({ status: 'in-call', muted: true, answeredAt: 1_000 });
     expect(callReducer(muted, { type: 'toggle-mute' })).toEqual(inCall);
 
-    const calling = run({ type: 'start' }, { type: 'connected' });
+    const calling = run(...ready, { type: 'connected' });
     expect(callReducer(calling, { type: 'toggle-mute' })).toBe(calling);
   });
 
   it.each<[string, CallAction[]]>([
     ['connecting', [{ type: 'start' }]],
-    ['calling', [{ type: 'start' }, { type: 'connected' }]],
+    ['waiting for the network', ready],
+    ['calling', [...ready, { type: 'connected' }]],
     ['in a call', answered],
     ['ending', [...answered, { type: 'hang-up' }]],
   ])('reports a failure while %s and goes idle', (_name, actions) => {
@@ -90,6 +90,8 @@ describe('callReducer', () => {
     ['start during a call', answered, { type: 'start' }],
     ['an answer before the call is placed', [{ type: 'start' }], { type: 'answered', at: 5 }],
     ['progress during a call', answered, { type: 'progress' }],
+    ['a connection before the microphone is ready', [{ type: 'start' }], { type: 'connected' }],
+    ['the microphone twice', ready, { type: 'microphone-ready' }],
     ['an end while idle', [], { type: 'ended', by: 'them' }],
     ['a failure while idle', [], { type: 'failed', problem: 'failed' }],
     ['a second hang-up', [...answered, { type: 'hang-up' }], { type: 'hang-up' }],

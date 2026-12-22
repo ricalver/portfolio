@@ -22,10 +22,11 @@ export interface PhoneSession {
 /** Where the phone gets its sessions. The host app supplies it. */
 export interface WebPhoneConfig {
   /**
-   * Makes the session for one call, such as by fetching a call token. Throws a
-   * {@link PhoneError} to say why there can't be one.
+   * Makes the session for a call to `target`, such as by fetching a call token. Throws a
+   * {@link PhoneError} to say why there can't be one, such as `bad-address` for text that
+   * isn't a SIP address.
    */
-  readonly getSession: () => Promise<PhoneSession>;
+  readonly getSession: (target: string) => Promise<PhoneSession>;
 }
 
 /** A failure the phone can explain to the visitor, thrown by `getSession` or an adapter. */
@@ -62,6 +63,11 @@ export type SipAdapterEvent =
 
 /** What a SIP library adapter must provide. Each adapter object carries at most one call. */
 export interface SipAdapter {
+  /**
+   * Asks the browser for the microphone. Resolves once it is granted; rejects with a
+   * {@link PhoneError} (`microphone-blocked`, `no-microphone`) when it isn't.
+   */
+  requestMicrophone(): Promise<void>;
   /** Connects with `session` and places its call. Progress arrives as events. */
   start(session: PhoneSession): void;
   /** Sends one DTMF digit (`0`-`9`, `*`, `#`, `A`-`D`) on the call. */

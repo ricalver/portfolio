@@ -7,7 +7,7 @@
  */
 
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
-import { callReducer, initialCallState, type CallState } from '../core/call-state';
+import { callReducer, initialCallState, type CallAction, type CallState } from '../core/call-state';
 import { PhoneError, type SipAdapter, type WebPhoneConfig } from '../core/sip-adapter';
 
 /** What {@link useWebPhone} gives the phone's UI. */
@@ -16,8 +16,10 @@ export interface WebPhone {
   readonly state: CallState;
   /** The far end's audio once answered, for an `<audio>` element's `srcObject`. */
   readonly remoteStream: MediaStream | undefined;
-  /** Places a call. Does nothing unless the phone is idle. */
-  readonly call: () => void;
+  /** The keys sent during the current call, in order; cleared when the next call starts. */
+  readonly sentDigits: string;
+  /** Calls `target`, such as `sip:ivr@example.com`. Does nothing unless the phone is idle. */
+  readonly call: (target: string) => void;
   /** Hangs up, or stops a call that is still connecting. */
   readonly hangUp: () => void;
   /** Mutes or unmutes the microphone during a call. */
@@ -26,9 +28,19 @@ export interface WebPhone {
   readonly sendDigit: (digit: string) => void;
 }
 
+/** The failure action for an error from the microphone or the session source. */
+function failure(error: unknown): CallAction {
+  if (!(error instanceof PhoneError)) return { type: 'failed', problem: 'unavailable' };
+  return error.retryAfterSeconds === undefined
+    ? { type: 'failed', problem: error.problem }
+    : { type: 'failed', problem: error.problem, retryAfterSeconds: error.retryAfterSeconds };
+}
+
 /**
- * Runs the phone. Each call gets a fresh adapter from `createAdapter` and a fresh session from
- * `config.getSession`. The call is dropped when the component unmounts.
+ * Runs the phone. Each call gets a fresh adapter from `createAdapter`. It first waits for the
+ * microphone, then gets a session from `config.getSession` and places the call, so no call
+ * token is spent before the visitor has allowed the microphone. The call is dropped when the
+ * component unmounts.
  *
  * @param config - Where sessions come from.
  * @param createAdapter - Makes the adapter for one call, such as `() => new JsSipAdapter()`.
@@ -37,6 +49,7 @@ export interface WebPhone {
 export function useWebPhone(config: WebPhoneConfig, createAdapter: () => SipAdapter): WebPhone {
   const [state, dispatch] = useReducer(callReducer, initialCallState);
   const [remoteStream, setRemoteStream] = useState<MediaStream | undefined>();
+  const [sentDigits, setSentDigits] = useState('');
   const adapter = useRef<SipAdapter | undefined>(undefined);
   // The controls are stable callbacks, so they read the latest values through refs.
   const stateRef = useRef(state);
@@ -51,13 +64,21 @@ export function useWebPhone(config: WebPhoneConfig, createAdapter: () => SipAdap
   // An unmounted phone drops its call and releases the microphone.
   useEffect(() => () => adapter.current?.close(), []);
 
-  const call = useCallback(() => {
+  const call = useCallback((target: string) => {
     // The adapter check also stops a double click before the state reaches the ref.
     if (stateRef.current.status !== 'idle' || adapter.current !== undefined) return;
     dispatch({ type: 'start' });
     setRemoteStream(undefined);
+    setSentDigits('');
     const current = createRef.current();
     adapter.current = current;
+    const isCurrent = () => adapter.current === current;
+    const giveUp = (error: unknown) => {
+      if (!isCurrent()) return;
+      adapter.current = undefined;
+      current.close();
+      dispatch(failure(error));
+    };
     current.subscribe((event) => {
       if (event.type === 'answered') {
         setRemoteStream(event.remoteStream);
@@ -70,29 +91,13 @@ export function useWebPhone(config: WebPhoneConfig, createAdapter: () => SipAdap
       }
       dispatch(event);
     });
-    configRef.current.getSession().then(
-      (session) => {
-        if (adapter.current === current) current.start(session);
-      },
-      (error: unknown) => {
-        if (adapter.current !== current) return;
-        adapter.current = undefined;
-        current.close();
-        if (error instanceof PhoneError) {
-          dispatch(
-            error.retryAfterSeconds === undefined
-              ? { type: 'failed', problem: error.problem }
-              : {
-                  type: 'failed',
-                  problem: error.problem,
-                  retryAfterSeconds: error.retryAfterSeconds,
-                },
-          );
-        } else {
-          dispatch({ type: 'failed', problem: 'unavailable' });
-        }
-      },
-    );
+    current.requestMicrophone().then(() => {
+      if (!isCurrent()) return;
+      dispatch({ type: 'microphone-ready' });
+      configRef.current.getSession(target).then((session) => {
+        if (isCurrent()) current.start(session);
+      }, giveUp);
+    }, giveUp);
   }, []);
 
   const hangUp = useCallback(() => {
@@ -110,8 +115,10 @@ export function useWebPhone(config: WebPhoneConfig, createAdapter: () => SipAdap
   }, []);
 
   const sendDigit = useCallback((digit: string) => {
-    if (stateRef.current.status === 'in-call') adapter.current?.sendDtmf(digit);
+    if (stateRef.current.status !== 'in-call' || adapter.current === undefined) return;
+    adapter.current.sendDtmf(digit);
+    setSentDigits((digits) => digits + digit);
   }, []);
 
-  return { state, remoteStream, call, hangUp, toggleMute, sendDigit };
+  return { state, remoteStream, sentDigits, call, hangUp, toggleMute, sendDigit };
 }

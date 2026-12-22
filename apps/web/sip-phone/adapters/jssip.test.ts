@@ -94,6 +94,7 @@ function setUp(getUserMedia?: () => Promise<MediaStream>) {
   const adapter = new JsSipAdapter({
     loadJsSip: () => Promise.resolve(jssip.jsSip),
     getUserMedia: getUserMedia ?? (() => Promise.resolve(mic.stream)),
+    audioTimeoutMs: 1000,
   });
   const events: SipAdapterEvent[] = [];
   adapter.subscribe((event) => events.push(event));
@@ -252,5 +253,80 @@ describe('problem mapping', () => {
   it('maps any other microphone error to failed', () => {
     expect(microphoneProblem(new Error('odd'))).toBe('failed');
     expect(microphoneProblem('not even an error')).toBe('failed');
+  });
+
+  it('asks for the microphone on its own, once, and uses it for the call', async () => {
+    const mic = microphone();
+    const getUserMedia = vi.fn(() => Promise.resolve(mic.stream));
+    const { adapter, jssip } = setUp(getUserMedia);
+    await adapter.requestMicrophone();
+    adapter.start(session);
+    await settle();
+    jssip.made[0]?.ua.on_.connected?.();
+    expect(getUserMedia).toHaveBeenCalledOnce();
+    expect(jssip.calls[0]?.options.mediaStream).toBe(mic.stream);
+  });
+
+  it('rejects the microphone request with the problem', async () => {
+    const denied = Object.assign(new Error('denied'), { name: 'NotAllowedError' });
+    const { adapter } = setUp(() => Promise.reject(denied));
+    await expect(adapter.requestMicrophone()).rejects.toMatchObject({
+      problem: 'microphone-blocked',
+    });
+  });
+
+  describe('audio path', () => {
+    /** A fake peer connection the test moves through ICE and signaling states. */
+    class FakeConnection extends EventTarget {
+      iceConnectionState = 'new';
+      signalingState = 'have-local-offer';
+      move(ice: string, signaling = this.signalingState) {
+        this.iceConnectionState = ice;
+        this.signalingState = signaling;
+        this.dispatchEvent(new Event('signalingstatechange'));
+        this.dispatchEvent(new Event('iceconnectionstatechange'));
+      }
+    }
+
+    async function withConnection() {
+      const setup = await placed();
+      const connection = new FakeConnection();
+      const handlers = setup.call.session.handlers as unknown as Record<
+        string,
+        (event: { peerconnection: FakeConnection }) => void
+      >;
+      handlers.peerconnection?.({ peerconnection: connection });
+      return { ...setup, connection };
+    }
+
+    afterEach(() => vi.useRealTimers());
+
+    it('ends the call when ICE fails', async () => {
+      const { call, connection, events } = await withConnection();
+      connection.move('failed', 'stable');
+      expect(call.session.terminated).toBe(1);
+      expect(events.at(-1)).toEqual({ type: 'failed', problem: 'audio' });
+    });
+
+    it('ends the call when the audio has not connected soon after the answer', async () => {
+      const { call, connection, events } = await withConnection();
+      vi.useFakeTimers();
+      connection.move('checking', 'stable');
+      vi.advanceTimersByTime(999);
+      expect(call.session.terminated).toBe(0);
+      vi.advanceTimersByTime(1);
+      expect(call.session.terminated).toBe(1);
+      expect(events.at(-1)).toEqual({ type: 'failed', problem: 'audio' });
+    });
+
+    it('leaves a call alone once its audio connects', async () => {
+      const { call, connection, events } = await withConnection();
+      vi.useFakeTimers();
+      connection.move('checking', 'stable');
+      connection.move('connected');
+      vi.advanceTimersByTime(5000);
+      expect(call.session.terminated).toBe(0);
+      expect(events.some((event) => event.type === 'failed')).toBe(false);
+    });
   });
 });

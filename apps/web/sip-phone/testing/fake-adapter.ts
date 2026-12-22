@@ -5,7 +5,13 @@
  * @packageDocumentation
  */
 
-import type { PhoneSession, SipAdapter, SipAdapterEvent } from '../core/sip-adapter';
+import type { CallProblem } from '../core/call-state';
+import {
+  PhoneError,
+  type PhoneSession,
+  type SipAdapter,
+  type SipAdapterEvent,
+} from '../core/sip-adapter';
 
 /** A SIP adapter that does nothing until the test tells it what happened. */
 export class FakeAdapter implements SipAdapter {
@@ -19,7 +25,40 @@ export class FakeAdapter implements SipAdapter {
   hangUps = 0;
   /** True once `close` was called. */
   closed = false;
+  /** How many times the phone asked for the microphone. */
+  microphoneRequests = 0;
   private readonly listeners = new Set<(event: SipAdapterEvent) => void>();
+  private answerMicrophone: ((problem: CallProblem | undefined) => void) | undefined;
+
+  /**
+   * @param autoGrant - Grant the microphone at once; false leaves the request waiting until the
+   * test calls {@link FakeAdapter.grantMicrophone} or {@link FakeAdapter.denyMicrophone}.
+   */
+  constructor(private readonly autoGrant = true) {}
+
+  /** Asks for the microphone: granted at once, or when the test says. */
+  requestMicrophone(): Promise<void> {
+    this.microphoneRequests += 1;
+    if (this.autoGrant) return Promise.resolve();
+    return new Promise((resolve, reject) => {
+      this.answerMicrophone = (problem) =>
+        problem === undefined ? resolve() : reject(new PhoneError(problem));
+    });
+  }
+
+  /** Grants a waiting microphone request. */
+  grantMicrophone(): void {
+    this.answerMicrophone?.(undefined);
+  }
+
+  /**
+   * Refuses a waiting microphone request.
+   *
+   * @param problem - Why.
+   */
+  denyMicrophone(problem: CallProblem = 'microphone-blocked'): void {
+    this.answerMicrophone?.(problem);
+  }
 
   /** Connects with the session and places its call. */
   start(session: PhoneSession): void {
