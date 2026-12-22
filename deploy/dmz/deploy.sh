@@ -4,10 +4,11 @@
 #
 #   WEB_IMAGE=ghcr.io/ricalver/portfolio-web:sha-<commit> AWS_REGION=us-east-2 ./deploy.sh
 #
-# Writes the origin certificate and the contact addresses from Parameter Store, pins the image
-# in .env, then pulls and restarts the stack. A failure leaves the running containers alone. To roll back, run the
-# deploy workflow again on an earlier commit, or copy .env.previous to .env and rerun this
-# script with that WEB_IMAGE.
+# Writes the origin certificate, the CA for Cloudflare's client certificate and the contact
+# addresses from Parameter Store, and pins the image in .env. Then it pulls, checks the Caddy
+# config and restarts the stack. A failure before the restart leaves the running containers alone.
+# To roll back, run the deploy workflow again on an earlier commit, or copy .env.previous to .env
+# and rerun this script with that WEB_IMAGE.
 set -euo pipefail
 
 : "${WEB_IMAGE:?WEB_IMAGE is required}"
@@ -24,8 +25,16 @@ umask 077
 install -d -m 0700 certs
 param origin-cert >certs/origin.pem.new
 param origin-key >certs/origin.key.new
+# Only the CA certificate. Its private key signs client certificates and never comes here.
+param aop-ca >certs/aop-ca.pem.new
+# caddy validate accepts a CA file with no certificate in it, and Caddy would then refuse everyone.
+grep -q -- '-----BEGIN CERTIFICATE-----' certs/aop-ca.pem.new || {
+  echo "$PREFIX/aop-ca is not a PEM certificate" >&2
+  exit 1
+}
 mv certs/origin.pem.new certs/origin.pem
 mv certs/origin.key.new certs/origin.key
+mv certs/aop-ca.pem.new certs/aop-ca.pem
 
 # Read into variables first: a failed read inside printf's arguments would not stop the script.
 CONTACT_TO="$(param contact-to)"
@@ -48,11 +57,14 @@ umask 022
 # Pull with the new values (exported above, so they win over the old .env) before switching to
 # it, so a bad tag never replaces a working one.
 docker compose pull --quiet
+# Check the config with the real certificates while the old containers still serve the site.
+docker compose run --rm --no-deps -T caddy \
+  caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
 mv .env.new .env
 docker compose up -d --remove-orphans --wait --wait-timeout 120
 
 # Caddy runs with its admin API off, so it only rereads its config or certificate on restart.
-config_sum="$(cat Caddyfile certs/origin.pem certs/origin.key | sha256sum)"
+config_sum="$(cat Caddyfile certs/origin.pem certs/origin.key certs/aop-ca.pem | sha256sum)"
 if [ ! -f .caddy.sum ] || [ "$(cat .caddy.sum)" != "$config_sum" ]; then
   docker compose restart caddy
   printf '%s\n' "$config_sum" >.caddy.sum

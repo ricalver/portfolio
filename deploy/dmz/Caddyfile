@@ -16,7 +16,14 @@
 }
 
 (origin_tls) {
-	tls /certs/origin.pem /certs/origin.key
+	tls /certs/origin.pem /certs/origin.key {
+		# Cloudflare signs in with a client certificate (Authenticated Origin Pulls). This CA signed
+		# it, and any connection without one is refused. See ADR 0034.
+		client_auth {
+			mode require_and_verify
+			trust_pool file /certs/aop-ca.pem
+		}
+	}
 }
 
 https://www.rcalvert.dev:443 {
