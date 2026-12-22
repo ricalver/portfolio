@@ -7,7 +7,8 @@ Map and rules for agents working in this repo. Read this first; it should save e
 pnpm monorepo. The repo itself is the portfolio piece, so code, tests and history quality matter.
 
 - `apps/web/app/`: Next.js routes (home `page.tsx`, `contact/`, `tests/`, `privacy/`, `terms/`, `badges/`, `api/contact/`, `api/broken-link/`, `api/test-runs/`).
-- `apps/web/components/`: `ui/` (vendored shadcn/ui), `layout/` (header, footer, page-wide behavior), `features/<name>/` (one page area each, such as `contact/`, `test-lab/`), `shared/` (used by several); Vitest `*.test.tsx` files sit beside them.
+- `apps/web/components/`: `ui/` (vendored shadcn/ui), `layout/` (header, footer, page-wide behavior), `features/<name>/` (one page area each, such as `contact/`, `test-lab/`), `shared/` (used by several).
+- `apps/web/test/`: Vitest unit tests, in folders that mirror `app/`, `components/` and `lib/`.
 - `apps/web/lib/`: site data (`site.ts`, `resume.ts`, `legal.ts`), `contact/`, `broken-link/`, `test-runs/` (GitHub Actions client), color helpers.
 - `apps/sip-bridge/`, `voice/`: WebRTC-to-SIP bridge and sample Asterisk IVR (READMEs so far).
 - `tests/e2e/`: Playwright `site/`, `contact/`, `a11y/`, `api/`, `visual/`, shared `fixtures/`.
