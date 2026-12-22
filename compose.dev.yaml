@@ -1,5 +1,7 @@
 # Local dev server in Docker, with hot reload. Not the production stack (that is compose.yaml, M2).
-#   docker compose -f compose.dev.yaml up -d     then open http://localhost:3000
+#   pnpm dev:docker     then open http://localhost:3000
+# `pnpm dev:docker` recreates the container each time, so the pnpm install in its command runs
+# again and picks up packages a branch added; a running container would keep the old ones.
 name: portfolio-dev
 
 services:
