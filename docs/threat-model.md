@@ -10,20 +10,21 @@ Status: covers the live site. The SIP, TURN and call rows are planned controls u
 
 ## Main threats and controls
 
-| Threat                       | Control                                                                               |
-| ---------------------------- | ------------------------------------------------------------------------------------- |
-| Contact form spam            | Honeypot, minimum time-to-submit, per-visitor limit, link filter; Turnstile if needed |
-| SIP scanning and toll fraud  | Asterisk has no public IP; bridge allows only the IVR extension; no PSTN trunk        |
-| Open TURN relay              | coturn `allowed-peer-ip` locked to Asterisk; short-lived credentials                  |
-| Call abuse and cost          | Short-lived tokens, per-IP rate limit, 3-minute cap, concurrency limit                |
-| Leaked credentials           | OIDC deploys, no stored AWS keys, gitleaks in CI                                      |
-| Vulnerable dependencies      | Dependabot, dependency review, Trivy, CodeQL                                          |
-| Contact endpoint DoS         | JSON only, 32 KB body read in pieces, same limit on the server action                 |
-| Cross-site posts (CSRF)      | Origin host must match Host; `Sec-Fetch-Site: cross-site` refused; JSON content type  |
-| Phishing via the job link    | http(s) and a real domain only; shown as unverified text; never fetched by the server |
-| Visitor test runs abused     | Known test ids only; one at a time, 20 a day; token limited to Actions on this repo   |
-| Personal data in logs        | Delivery errors logged by name only; no message, address or link in logs              |
-| Framing and injected scripts | `X-Frame-Options: DENY`; Content-Security-Policy, Report-Only for now (ADR 0033)      |
+| Threat                      | Control                                                                               |
+| --------------------------- | ------------------------------------------------------------------------------------- |
+| Contact form spam           | Honeypot, minimum time-to-submit, per-visitor limit, link filter; Turnstile if needed |
+| SIP scanning and toll fraud | Asterisk has no public IP; bridge allows only the IVR extension; no PSTN trunk        |
+| Bypassing Cloudflare        | Port 443 takes Cloudflare's IPs only; Caddy requires our zone's client certificate    |
+| Open TURN relay             | coturn `allowed-peer-ip` locked to Asterisk; short-lived credentials                  |
+| Call abuse and cost         | Short-lived tokens, per-IP rate limit, 3-minute cap, concurrency limit                |
+| Leaked credentials          | OIDC deploys, no stored AWS keys, gitleaks in CI                                      |
+| Vulnerable dependencies     | Dependabot, dependency review, Trivy, CodeQL                                          |
+| Contact endpoint DoS        | JSON only, 32 KB body read in pieces, same limit on the server action                 |
+| Cross-site posts (CSRF)     | Origin host must match Host; `Sec-Fetch-Site: cross-site` refused; JSON content type  |
+| Phishing via the job link   | http(s) and a real domain only; shown as unverified text; never fetched by the server |
+| Visitor test runs abused    | Known test ids only; one at a time, 20 a day; token limited to Actions on this repo   |
+| Personal data in logs       | Delivery errors logged by name only; no message, address or link in logs              |
+| Framing, injected scripts   | `X-Frame-Options: DENY`; Content-Security-Policy, Report-Only for now (ADR 0033)      |
 
 ## Contact form: done and still open
 
