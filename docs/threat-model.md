@@ -12,7 +12,7 @@ Status: covers the live site. The SIP, TURN and call rows are planned controls u
 
 | Threat                      | Control                                                                               |
 | --------------------------- | ------------------------------------------------------------------------------------- |
-| Contact form spam           | Honeypot, minimum time-to-submit, per-IP rate limit, link filter; Turnstile if needed |
+| Contact form spam           | Honeypot, minimum time-to-submit, per-visitor limit, link filter; Turnstile if needed |
 | SIP scanning and toll fraud | Asterisk has no public IP; bridge allows only the IVR extension; no PSTN trunk        |
 | Open TURN relay             | coturn `allowed-peer-ip` locked to Asterisk; short-lived credentials                  |
 | Call abuse and cost         | Short-lived tokens, per-IP rate limit, 3-minute cap, concurrency limit                |
@@ -26,7 +26,7 @@ Status: covers the live site. The SIP, TURN and call rows are planned controls u
 
 ## Contact form: done and still open
 
-SES sending is on (ADR 0018). Done from the list below: fixed recipient and From, Reply-To only for the visitor, an encoded Subject, a CR/LF check in the adapter, text/plain, and a global daily send cap. Still to do: the honeypot, time-to-submit and per-IP rate limit, and the submission log decision. A review on 2026-12-16 listed:
+SES sending is on (ADR 0018). Done from the list below: fixed recipient and From, Reply-To only for the visitor, an encoded Subject, a CR/LF check in the adapter, text/plain, a per-visitor limit (ADR 0032) and a global daily send cap. Still to do: the honeypot, time-to-submit and link filter, and the submission log decision. A review on 2026-12-16 listed:
 
 - Spam and abuse controls on the shared `submitContact` path (both entry points): honeypot, minimum time-to-submit, per-IP rate limit keyed on the client address Caddy sets, a link filter, and a global daily send cap.
 - Fixed recipient and From; the visitor's address only in Reply-To, built with the mail library's address type; a fixed or encoded Subject; a CR/LF check in the adapter as well.
