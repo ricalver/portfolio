@@ -30,6 +30,7 @@ test.describe('security headers', () => {
 
       expect.soft(headers['x-content-type-options']).toBe('nosniff');
       expect.soft(headers['x-frame-options']).toBe('DENY');
+      expect.soft(headers['cross-origin-opener-policy']).toBe('same-origin');
       expect.soft(headers['referrer-policy']).toBe('strict-origin-when-cross-origin');
       expect.soft(headers['permissions-policy']).toContain('microphone=()');
 

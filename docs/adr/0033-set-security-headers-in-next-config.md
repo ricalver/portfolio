@@ -10,7 +10,7 @@ No page sent a Content-Security-Policy (CSP), framing protection, `X-Content-Typ
 ## Decision
 
 - **One place:** `headers()` in `next.config.ts`, with the values in `apps/web/lib/security-headers.ts`. They are fixed strings, so pages stay static, and tests can check them without Caddy.
-- **Enforced now:** `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, and a `Permissions-Policy` that turns off the camera, microphone, screen capture, location, payment and USB.
+- **Enforced now:** `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Cross-Origin-Opener-Policy: same-origin`, `Referrer-Policy: strict-origin-when-cross-origin`, and a `Permissions-Policy` that turns off the camera, microphone, screen capture, location, payment and USB.
 - **CSP as Report-Only:** browsers log what the policy would block and block nothing. It allows this site only, plus the Cloudflare Web Analytics script that Cloudflare adds to the live pages.
 - **Inline scripts stay allowed.** Next.js puts inline scripts in every page. Allowing only those takes a nonce, which makes every page render per request.
 - **No `eval`:** zod's one-time `eval` check is turned off (`apps/web/lib/zod.ts`), as it was the only thing on the site the policy objected to. Development mode allows `eval`, which React's dev tools use.

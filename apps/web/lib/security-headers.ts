@@ -55,6 +55,8 @@ export function securityHeaders(nodeEnv: string | undefined): ResponseHeader[] {
     { key: 'Content-Security-Policy-Report-Only', value: contentSecurityPolicy(nodeEnv) },
     { key: 'X-Content-Type-Options', value: 'nosniff' },
     { key: 'X-Frame-Options', value: 'DENY' },
+    // Other sites' windows that open this site, or that it opens, get no handle on its window.
+    { key: 'Cross-Origin-Opener-Policy', value: 'same-origin' },
     { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
     // Browser features the site does not use. The browser phone (M2) will need the microphone:
     // change it to `microphone=(self)` with that work.
