@@ -60,8 +60,8 @@ export default function PrivacyPage() {
         <p>
           Every call you place with the phone demo is recorded. The recording holds your voice, the
           keys you press and the demo&rsquo;s own prompts, along with the time and length of the
-          call. Call recordings are used for quality purposes only. No recordings, or metrics
-          therein, are sold or shared.
+          call. Call recordings are used for quality and security purposes only. No recordings, or
+          metrics therein, are sold or shared.
         </p>
         <p>
           Your browser asks before the demo can use your microphone, and sound is sent only while a
