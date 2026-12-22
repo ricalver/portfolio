@@ -6,7 +6,7 @@ The containers that run the sample IVR (M2). Asterisk and Piper sit on the priva
 - The DTMF echo app runs in the same Asterisk as the IVR: one instance. Option 4 dials the `ivr-bridge` endpoint at `127.0.0.1`, and the call comes back in over loopback, where only that endpoint matches. The ACL lets the private network and `127.0.0.1` send SIP.
 - `piper/`: Piper text to speech, with its voice built into the image.
 - `coturn/`: the TURN relay for browser audio ([ADR 0031](../../docs/adr/0031-relay-browser-audio-through-coturn-locked-to-asterisk.md)), the official coturn image with `turnserver.conf.template`. Its entry point finds Asterisk by its service name and lets the relay reach that one address, and listens only on the DMZ side. `turn-config.sh` checks each value and appends it to the template. It takes only credentials the site made with the shared `TURN_SECRET`, and is bound to `127.0.0.1:3478` locally.
-- Asterisk listens for UDP SIP only on `127.0.0.1` and, in the test stack, on the `sip-test` network (`SIP_TEST_HOST`). The relay can reach every port on Asterisk's private address, so nothing but RTP and the bridge's WebSocket listens there.
+- Asterisk listens for UDP SIP only on `127.0.0.1`. The SIPp tester's transport and endpoint (`config/pjsip_tester.conf.template`) exist only when `SIP_TEST_HOST` is set, as the test stack does, and then listen on the `sip-test` network. The relay can reach every port on Asterisk's private address, so only RTP, the bridge's WebSocket and PJSIP's DNS resolver listen there; `test_asterisk_listeners.py` lists them and fails on anything else.
 
 ## Run it
 
@@ -26,9 +26,9 @@ Each container's `docker-entrypoint.sh` reads these when it starts. Compose sets
 | Variable              | Used by  | What it does                                                                                                |
 | --------------------- | -------- | ----------------------------------------------------------------------------------------------------------- |
 | `SIP_BRIDGE_HOST`     | asterisk | Host name of the SIP bridge, the only address the `browser` endpoint takes calls from; default `sip-bridge` |
-| `SIP_TESTER_PASSWORD` | asterisk | Password of the `tester` endpoint (SIPp)                                                                    |
+| `SIP_TESTER_PASSWORD` | asterisk | Password of the `tester` endpoint (SIPp); required when `SIP_TEST_HOST` is set                              |
 | `SIP_ALLOWED_NET`     | asterisk | Networks allowed to send SIP besides loopback; defaults to the container's own networks                     |
-| `SIP_TEST_HOST`       | asterisk | Host name SIPp's UDP transport listens on (test stack only); unset means loopback                           |
+| `SIP_TEST_HOST`       | asterisk | Turns on the SIPp tester and names the address its UDP transport listens on; unset means no tester          |
 | `PIPER_URL`           | asterisk | Piper's HTTP address, read by `tts.py`                                                                      |
 | `IVR_NOTICE_LOG`      | asterisk | Extra log file for the notices the tests read (test stack only)                                             |
 | `IVR_RECORDINGS`      | asterisk | Folder for test call recordings (test stack only)                                                           |

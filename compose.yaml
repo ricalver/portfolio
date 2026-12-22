@@ -58,9 +58,8 @@ services:
         ivr-app: apps/ivr
     environment:
       # Only the private network (and loopback, for the DTMF echo leg) may send SIP: the entry
-      # point reads the network from the container's interface for the pjsip.conf ACL. An unset
-      # tester password is random.
-      SIP_TESTER_PASSWORD: ${SIP_TESTER_PASSWORD:-}
+      # point reads the network from the container's interface for the pjsip.conf ACL. The SIPp
+      # tester exists only in the test stack (SIP_TEST_HOST in compose.test.yaml).
       PIPER_URL: http://piper:5000
     networks:
       - private

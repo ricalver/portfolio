@@ -1,0 +1,31 @@
+; The SIPp tester (tests/sip), which can't speak WebSocket: a UDP transport and a password
+; endpoint. pjsip.conf includes this file, and docker-entrypoint.sh writes it from this
+; template only when SIP_TEST_HOST is set. Without it the file is empty, so a stack started
+; without test settings has no tester transport, endpoint or password at all.
+;
+; The transport binds to SIP_TEST_HOST, an address on a network only the tester shares with
+; Asterisk (sip-test in compose.test.yaml), never on the private network the TURN relay can
+; reach (ADR 0031). Visitor-run tests from the site may turn this on in production later; that
+; needs its own network and its own review first.
+
+[transport-udp]
+type = transport
+protocol = udp
+bind = @SIP_TEST_BIND@
+
+; Plain RTP and G.711. DTMF as RFC 4733 events when SIPp's offer has telephone-event (the DTMF
+; echo test), otherwise as SIP INFO.
+[tester](ivr-caller)
+transport = transport-udp
+disallow = all
+allow = ulaw
+dtmf_mode = auto_info
+auth = tester-auth
+; SIPp sends no audio, and the no-input test sits silent through three menus.
+rtp_timeout = 120
+
+[tester-auth]
+type = auth
+auth_type = digest
+username = tester
+password = @SIP_TESTER_PASSWORD@
