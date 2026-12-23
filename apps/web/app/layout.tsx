@@ -15,7 +15,7 @@ import { SiteHeader } from '@/components/layout/SiteHeader';
 import { SmoothScrollAfterInput } from '@/components/layout/SmoothScrollAfterInput';
 import { SitePhoneLoader } from '@/components/features/phone/SitePhoneLoader';
 import { site } from '@/lib/site';
-import { voiceSettings } from '@/lib/voice/token';
+import { phoneBridgeHost } from '@/lib/voice/bridge';
 
 /**
  * Shown only when JavaScript is off: stands every scroll reveal block up, since no script
@@ -54,7 +54,7 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   // Read when the layout renders: at build time for static pages, so production builds without
   // VOICE_ENABLED have no phone (M3 turns it on).
-  const voice = voiceSettings();
+  const bridgeHost = phoneBridgeHost();
   return (
     // RevealOnScroll and SmoothScrollAfterInput add classes to <html> after hydration;
     // suppressHydrationWarning covers them.
@@ -73,7 +73,7 @@ export default function RootLayout({ children }: Readonly<{ children: ReactNode 
         <SiteFooter />
         <RevealOnScroll />
         <SmoothScrollAfterInput />
-        {voice.enabled ? <SitePhoneLoader bridgeHost={new URL(voice.bridgeUrl).hostname} /> : null}
+        {bridgeHost === undefined ? null : <SitePhoneLoader bridgeHost={bridgeHost} />}
       </body>
     </html>
   );

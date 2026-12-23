@@ -21,7 +21,9 @@ description: How to write Playwright tests in this repo (locators, fixtures, tag
 
 ## WebRTC call tests (M2+)
 
-- Chromium only, launched with `--use-fake-ui-for-media-stream` and `--use-fake-device-for-media-stream` (set in `compose.test.yaml` and the Playwright project config).
+- Specs in `tests/e2e/call/`, run by `pnpm e2e:call` with `playwright.call.config.ts` after `pnpm call:up`. Chromium and Firefox; WebKit has no fake microphone.
+- What the caller says goes through `fixtures/call-audio.ts` (`playToCall`, `whileToneToCall`), and what the browser hears is checked by FFT with `CallListener`. Check the other end in the IVR's log with `IvrLog`.
+- One call at a time: the log can't tell a browser's calls apart.
 - Assert on UI call state (`connecting`, `in call`, `ended`) through the `aria-live` status region, not on internal JS state.
 - Send DTMF through the visible dial pad buttons.
 
