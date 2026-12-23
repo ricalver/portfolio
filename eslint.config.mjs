@@ -14,6 +14,8 @@ export default defineConfig([
     '**/playwright-report/**',
     '**/test-results/**',
     'docs/api/**',
+    // Locked upstream copy (skills-lock.json).
+    '.claude/skills/shadcn/**',
   ]),
   ...nextVitals,
   ...nextTs,

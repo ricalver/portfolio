@@ -11,11 +11,15 @@ The skill's `references/command.md` was also a second copy of rules that `docs/v
 
 ## Decision
 
-The repo owns `web-design-guidelines`. Its entry leaves `skills-lock.json`, which had no other entries, so that file goes too. Vercel's text stays untouched in `docs/vendor/`, refreshed by `scripts/sync-guidelines.mjs`, and the skill points there.
+The repo owns `web-design-guidelines`. Its entry leaves `skills-lock.json`, which now locks only the `shadcn` skill. Vercel's text stays untouched in `docs/vendor/`, refreshed by `scripts/sync-guidelines.mjs`, and the skill points there.
 
 `ui-essentials` stays the only skill for everyday work. `web-design-guidelines` holds a design brief and a craft review, each in its own file, read only when needed. Ideas from the other skills are rewritten in our own words, with credit in `references/sources.md`.
 
+The official `shadcn` skill and MCP server are added for this project only. The skill is a locked copy of upstream, used for shadcn components and not for design rules. The MCP server is pinned in `.mcp.json` and runs against `apps/web`, where `components.json` lives.
+
 ## Consequences
+
+- The `shadcn` skill runs `npx shadcn@latest info` when it loads, so it is not pinned. Skill scanners flag this. The package is the official one, and pinning it would mean editing the locked copy.
 
 - One short skill for daily work, and no design plugins needed.
 - Prettier and markdownlint now check `web-design-guidelines`.

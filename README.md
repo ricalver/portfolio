@@ -138,4 +138,4 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
 
 ## License
 
-[MIT](LICENSE). The vendored web interface guidelines in `docs/vendor/` are Vercel's, also under MIT. The design skills in `.claude/skills/` credit [their sources](.claude/skills/web-design-guidelines/references/sources.md).
+[MIT](LICENSE). The vendored web interface guidelines in `docs/vendor/` are Vercel's, also under MIT. The design skills in `.claude/skills/` credit [their sources](.claude/skills/web-design-guidelines/references/sources.md). The `shadcn` skill is [shadcn/ui's](https://github.com/shadcn-ui/ui), also under MIT.

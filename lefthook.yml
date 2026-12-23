@@ -7,7 +7,7 @@ pre-commit:
       run: pnpm exec prettier --check {staged_files}
     eslint:
       glob: '*.{js,mjs,cjs,ts,tsx}'
-      run: pnpm exec eslint --max-warnings=0 {staged_files}
+      run: pnpm exec eslint --no-warn-ignored --max-warnings=0 {staged_files}
     markdownlint:
       glob: '*.md'
       run: pnpm exec markdownlint-cli2 {staged_files}

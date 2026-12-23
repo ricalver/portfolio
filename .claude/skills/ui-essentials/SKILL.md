@@ -7,7 +7,7 @@ description: Short UI checklist for everyday changes under apps/web/ (copy, layo
 
 The one skill for everyday UI work. It holds what this site uses from Vercel's guidelines and three design skills ([sources](../web-design-guidelines/references/sources.md)). [AGENTS.md](../../../AGENTS.md) wins where they differ, and the owner's request wins over both.
 
-Don't load another design skill or the full guidelines next to this one. Before building a new surface, or restyling one, settle the [design brief](../web-design-guidelines/references/design-brief.md) with the owner. For a full review, `/design-review`.
+Don't load another design skill or the full guidelines next to this one (`shadcn` is for its components, not for design). Before building a new surface, or restyling one, settle the [design brief](../web-design-guidelines/references/design-brief.md) with the owner. For a full review, `/design-review`.
 
 ## Taste
 
@@ -19,7 +19,7 @@ Don't load another design skill or the full guidelines next to this one. Before 
 
 ## Components
 
-- shadcn/ui first; add a missing one with its CLI and style it on the site tokens. Then a popular, maintained library. Homemade code needs a reason.
+- shadcn/ui first; add a missing one and style it on the site tokens. Look parts up with the `shadcn` MCP tools. Load the `shadcn` skill only to add, fix or compose its components; where it differs, the rules here win. Then a popular, maintained library. Homemade code needs a reason.
 - Read the license before copying component source into this public MIT repo. "MIT + Commons Clause" is not MIT: name the problem to the owner first.
 - One icon set per surface, one stroke width, one color. `lucide-react` unless the owner picks another. The icon says what opens: gear for settings, dots for "more".
 
