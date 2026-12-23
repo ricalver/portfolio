@@ -102,6 +102,12 @@ services:
       - udp port 5060 or (udp portrange 10000-10099 and (udp[9] & 0x7f) = 101)
     volumes:
       - ivr-captures:/captures
+    # Healthy once tcpdump (pid 1) holds the capture file open: `up --wait` needs a check on every
+    # service it starts, and the file alone may be left over from an earlier run.
+    healthcheck:
+      test: [CMD-SHELL, 'readlink /proc/1/fd/* | grep -qx /captures/dtmf.pcap']
+      interval: 2s
+      retries: 10
     depends_on:
       asterisk:
         condition: service_healthy

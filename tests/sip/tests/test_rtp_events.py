@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import subprocess
+import sys
+
 from sip_harness.rtp_events import (
     EchoLeg,
     EventPacket,
@@ -76,3 +79,10 @@ def test_flows_pick_packets_by_address_or_by_port() -> None:
     ]
     assert count_by_key(events, ports(10010, 10020)) == {"1": 1}
     assert count_by_key(events, between("192.0.2.9", "127.0.0.1")) == {"3": 1}
+
+
+def test_importing_the_harness_leaves_the_network_interfaces_alone() -> None:
+    """On Windows, ``scapy.arch`` loads Npcap, which asks for admin rights."""
+    code = "import sys, sip_harness.rtp_events; sys.exit('scapy.arch' in sys.modules)"
+    # A new interpreter: another test may already have read a capture in this one.
+    assert subprocess.run([sys.executable, "-c", code], check=False).returncode == 0

@@ -10,6 +10,11 @@ counts the event packets that went into the IVR's bridge and came out of it, key
 The bridge's far side is the DTMF echo app in the same Asterisk, reached over loopback, so both
 ends of that leg have the same address. `echo_leg` finds the leg in the capture's SIP by its
 From and To users and the test id, and reads its two media ports from the SDP.
+
+The functions that read captures import ``scapy.layers.inet`` themselves. Importing it makes
+Scapy list the network interfaces, which on Windows loads Npcap, and Npcap asks for admin rights.
+At the top of this module, that import would bring up the prompt whenever an editor collects
+the tests.
 """
 
 from __future__ import annotations
@@ -24,7 +29,6 @@ from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
-from scapy.layers.inet import IP, UDP
 from scapy.layers.rtp import RTP
 from scapy.packet import Raw
 from scapy.utils import PcapReader
@@ -218,6 +222,8 @@ def read_events(capture: Path, since: float = 0.0) -> Iterator[EventPacket]:
 
     tcpdump may still be writing the file, so a half-written last packet ends the reading.
     """
+    from scapy.layers.inet import IP, UDP
+
     with PcapReader(str(capture)) as reader:
         while True:
             try:
@@ -296,6 +302,8 @@ class EchoLeg:
 
 def read_sip(capture: Path, since: float = 0.0) -> Iterator[str]:
     """Yields the text of each SIP message in ``capture`` captured at or after ``since``."""
+    from scapy.layers.inet import UDP
+
     with PcapReader(str(capture)) as reader:
         while True:
             try:

@@ -88,13 +88,13 @@ On macOS and Linux the `Makefile` wraps the same commands (`make check`). For a 
 
 The sample Asterisk IVR and its tests run in Docker, in the same image that gets deployed. These commands arrive with the M2 branch.
 
-| Command             | Runs                                                     |
-| ------------------- | -------------------------------------------------------- |
-| `pnpm ivr:up`       | Starts Asterisk, the Piper voice and Vosk, test settings |
-| `pnpm ivr:logs`     | Follows the Asterisk log                                 |
-| `pnpm ivr:test`     | pytest unit tests for the IVR and SIP harness; no stack  |
-| `pnpm ivr:test:sip` | The SIPp test calls (needs `pnpm ivr:up` first)          |
-| `pnpm ivr:down`     | Stops the IVR stack                                      |
+| Command             | Runs                                                                              |
+| ------------------- | --------------------------------------------------------------------------------- |
+| `pnpm ivr:up`       | Starts Asterisk, the Piper voice and Vosk, test settings                          |
+| `pnpm ivr:logs`     | Follows the Asterisk log                                                          |
+| `pnpm ivr:test`     | pytest unit tests for the IVR and SIP harness; no stack                           |
+| `pnpm ivr:test:sip` | The SIPp test calls, with tcpdump only while they run (needs `pnpm ivr:up` first) |
+| `pnpm ivr:down`     | Stops the IVR stack                                                               |
 
 More in [tests/sip/README.md](tests/sip/README.md).
 
