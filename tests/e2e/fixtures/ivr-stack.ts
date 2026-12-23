@@ -16,9 +16,23 @@ const repo = fileURLToPath(new URL('../../..', import.meta.url));
 /** Where Asterisk writes the IVR's notices (`IVR_NOTICE_LOG` in `compose.test.yaml`). */
 const noticeLog = '/var/log/ivr/notices.log';
 
-/** Says its argument with the IVR's own Piper client and writes the WAV file to stdout. */
-const sayScript =
-  'import sys; from ivr_agi import tts; sys.stdout.buffer.write(tts.synthesize(sys.argv[1]))';
+/**
+ * Says its argument with the IVR's own Piper and writes the WAV file to stdout. Piper normally
+ * varies its voice at random, and now and then a word is too unclear for Vosk, so both sources of
+ * variation are off, as in `say()` in `tests/sip/sip_harness/speech.py`.
+ */
+const sayScript = `
+import json, sys, urllib.request
+from ivr_agi import tts
+body = {"text": sys.argv[1], "noise_scale": 0, "noise_w_scale": 0}
+request = urllib.request.Request(
+    f"{tts.PIPER_URL}/synthesize",
+    data=json.dumps(body).encode(),
+    headers={"Content-Type": "application/json"},
+)
+with urllib.request.urlopen(request, timeout=15) as response:
+    sys.stdout.buffer.write(response.read())
+`;
 
 /** Runs a command in the running Asterisk container and returns its output. */
 async function inAsterisk(...command: string[]): Promise<Buffer> {
@@ -34,7 +48,8 @@ async function inAsterisk(...command: string[]): Promise<Buffer> {
 }
 
 /**
- * Speaks a phrase with Piper, the voice the IVR itself uses, so no recorded voice is needed.
+ * Speaks a phrase with Piper, the voice the IVR itself uses, so no recorded voice is needed. The
+ * same text always gives the same audio.
  *
  * @param text - What the caller says.
  * @returns A WAV file.
