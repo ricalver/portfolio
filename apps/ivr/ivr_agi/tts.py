@@ -58,20 +58,27 @@ def load_prompts(path: Path = PROMPTS_FILE) -> dict[str, str]:
     return dict(parser["prompts"]) if parser.has_section("prompts") else {}
 
 
-def cache_key(text: str, voice: str = PIPER_VOICE) -> str:
-    """Names the cached file after the voice and text, so an edited prompt gets a new file."""
-    return hashlib.sha256(f"{voice}\n{text}".encode()).hexdigest()[:32]
+def load_length(path: Path = PROMPTS_FILE) -> float:
+    """Returns how long the voice takes to say things, from prompts.ini; 1 is Piper's own pace."""
+    parser = configparser.ConfigParser(interpolation=None)
+    parser.read(path, encoding="utf-8")
+    return parser.getfloat("voice", "length", fallback=1.0)
 
 
-def synthesize(text: str, url: str = PIPER_URL, timeout: float = 15) -> bytes:
-    """Asks Piper's HTTP server for a WAV of ``text``.
+def cache_key(text: str, length: float = 1.0, voice: str = PIPER_VOICE) -> str:
+    """Names the cached file after the voice, its pace and the text, so an edit gets a new file."""
+    return hashlib.sha256(f"{voice}\n{length}\n{text}".encode()).hexdigest()[:32]
+
+
+def synthesize(text: str, length: float = 1.0, url: str = PIPER_URL, timeout: float = 15) -> bytes:
+    """Asks Piper's HTTP server for a WAV of ``text``, ``length`` times as long as usual.
 
     Raises:
         PiperError: Piper answered with an HTTP error, or couldn't be reached in time.
     """
     request = urllib.request.Request(
         f"{url}/synthesize",
-        data=json.dumps({"text": text}).encode(),
+        data=json.dumps({"text": text, "length_scale": length}).encode(),
         headers={"Content-Type": "application/json"},
         method="POST",
     )
@@ -105,7 +112,7 @@ def convert(raw: Path, converted: Path) -> None:
         raise ConversionError("sox took longer than 30 seconds") from error
 
 
-def speak(text: str, cache_dir: Path = CACHE_DIR) -> Path:
+def speak(text: str, length: float = 1.0, cache_dir: Path = CACHE_DIR) -> Path:
     """Returns the cached prompt's path without its extension, making it first if needed.
 
     Raises:
@@ -113,11 +120,11 @@ def speak(text: str, cache_dir: Path = CACHE_DIR) -> Path:
         ConversionError: from `convert`.
         CacheError: the cache directory or a file in it couldn't be written.
     """
-    target = cache_dir / cache_key(text)
+    target = cache_dir / cache_key(text, length)
     wav = target.with_suffix(".wav")
     if wav.exists():
         return target
-    audio = synthesize(text)
+    audio = synthesize(text, length)
     try:
         cache_dir.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=cache_dir) as work:
@@ -146,7 +153,7 @@ def run_agi(inp: TextIO = sys.stdin, out: TextIO = sys.stdout) -> int:
     try:
         if name not in prompts:
             raise TtsError(f"no prompt named {name!r} in {PROMPTS_FILE}")
-        path = str(speak(prompts[name]))
+        path = str(speak(prompts[name], load_length()))
     except TtsError as error:
         agi_command(f"VERBOSE {agi_quote(f'tts: {name}: {error}')} 1", out, inp)
         path = FALLBACK_SOUND
@@ -160,11 +167,11 @@ def warm(attempts: int = 30, delay: float = 2) -> int:
     Only `PiperError` is retried, since Piper may still be starting. A conversion or cache
     error won't fix itself, so it stops at once. Either way the reason is printed.
     """
-    prompts = load_prompts()
+    prompts, length = load_prompts(), load_length()
     for attempt in range(attempts):
         try:
             for text in prompts.values():
-                speak(text)
+                speak(text, length)
         except PiperError as error:
             if attempt == attempts - 1:
                 print(f"tts: gave up after {attempts} tries: {error}", file=sys.stderr)

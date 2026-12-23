@@ -1,8 +1,9 @@
-"""Says every menu phrase to Vosk, then makes menu choices by voice in a real call.
+"""Says every menu phrase to Vosk, then talks over the menu in a real call.
 
 Piper speaks for the caller (`sip_harness.speech`). The audio goes through G.711 first, as a
 phone's would. In the call it arrives over RTP, so a choice made by voice shows that the caller's
-audio got all the way through Asterisk to Vosk, and not only the signaling.
+audio got all the way through Asterisk to Vosk, and not only the signaling. The menu's own echo,
+as from a caller's loudspeaker, must choose nothing.
 """
 
 from __future__ import annotations
@@ -10,11 +11,14 @@ from __future__ import annotations
 import asyncio
 import socket
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
 
-from ivr_agi import listen
+from ivr_agi import listen, tts
+from ivr_agi.prompt_echo import Prompt
 from sip_harness.ivr_stack import (
     file_recording,
     ivr_events,
@@ -26,9 +30,12 @@ from sip_harness.ivr_stack import (
     wait_until_idle,
 )
 from sip_harness.rtp_events import RtpCaller
-from sip_harness.speech import as_eagi_audio, say_ulaw
+from sip_harness.speech import as_eagi_audio, echo_of, noise, over, say, say_ulaw
 
 pytestmark = pytest.mark.sip
+
+type Address = tuple[str, int]
+"""A host and port."""
 
 PROMPTS = Path(listen.__file__).resolve().parents[1] / "prompts.ini"
 """The IVR's prompts and phrases, in the checkout."""
@@ -40,35 +47,51 @@ RTP_PORT = 5302
 HOLD_SECONDS = 60
 """How long SIPp stays on the line after the answer: the last pause in ivr_speech.xml."""
 CHOICE_WAIT = 25.0
-"""Most seconds for a menu prompt to end and a spoken choice to be heard."""
+"""Most seconds for another prompt to end and a spoken choice to be heard."""
+NO_INPUT_WAIT = 40.0
+"""Most seconds for the menu and its wait for a choice to pass."""
 PAUSE = 1.5
 """Seconds of silence after each try, enough for Vosk to see that the phrase has ended."""
 
 
-async def heard(text: str) -> listen.Choice | None:
-    """Returns the choice that the IVR's own code, and Vosk, make of ``text`` spoken aloud."""
+async def choice_in(
+    caller: bytes, learning: asyncio.Task[Prompt] | None = None
+) -> listen.Choice | None:
+    """Returns the choice that the IVR's own code, and Vosk, make of the EAGI audio ``caller``.
+
+    ``learning`` is the prompt it plays meanwhile, none by default.
+    """
+    if learning is None:
+        learning = asyncio.create_task(asyncio.sleep(0, Prompt()))
     audio = asyncio.StreamReader()
-    audio.feed_data(as_eagi_audio(await asyncio.to_thread(say_ulaw, text)))
+    audio.feed_data(caller)
     audio.feed_eof()
-    vosk = await listen.open_vosk(GRAMMAR)
+    vosk = await listen.open_vosk(GRAMMAR.vosk_list())
     try:
-        await listen.stream(audio, vosk)
-        await vosk.send(listen.END_OF_AUDIO)
-        return await listen.recognize(vosk, GRAMMAR)
+        async with asyncio.TaskGroup() as group:
+            choice = group.create_task(listen.recognize(vosk, GRAMMAR, learning))
+            await listen.stream(audio, vosk, learning, GRAMMAR.quiet)
+            await vosk.send(listen.END_OF_AUDIO)
+        return choice.result()
     finally:
         await vosk.close()
+
+
+async def heard(text: str) -> tuple[str, str] | None:
+    """Returns the key and the phrase the IVR hears in ``text`` spoken aloud, if any."""
+    choice = await choice_in(as_eagi_audio(await asyncio.to_thread(say_ulaw, text)))
+    return choice and (choice.key, choice.heard)
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("phrase", GRAMMAR.phrases)
 async def test_vosk_hears_every_phrase_on_the_menu(phrase: str) -> None:
-    assert await heard(phrase) == listen.Choice(GRAMMAR.phrases[phrase], "speech", phrase)
+    assert await heard(phrase) == (GRAMMAR.phrases[phrase], phrase)
 
 
 @pytest.mark.asyncio
 async def test_a_phrase_counts_inside_a_sentence() -> None:
-    choice = await heard("I would like the echo test please")
-    assert choice == listen.Choice("3", "speech", "echo test")
+    assert await heard("I would like the echo test please") == ("3", "echo test")
 
 
 @pytest.mark.asyncio
@@ -83,15 +106,67 @@ async def test_anything_else_chooses_nothing(text: str) -> None:
     assert await heard(text) is None
 
 
-def choices(events: list[dict[str, str]]) -> list[tuple[str, str, str]]:
-    """Returns the digit, the means and the phrase of each menu choice, in order."""
-    return [(e["digit"], e["by"], e["heard"]) for e in events if e["event"] == "choice"]
+@pytest.fixture(scope="module")
+def menu(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """The menu as Piper says it, in a WAV file."""
+    path = tmp_path_factory.mktemp("prompt") / "menu.wav"
+    path.write_bytes(say(tts.load_prompts(PROMPTS)["menu"], tts.load_length(PROMPTS)))
+    return path
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("volume", [1, 0.1, 0.02])
+@pytest.mark.parametrize("delay", [0, 0.3, 0.6])
+async def test_the_menus_own_echo_chooses_nothing(menu: Path, delay: float, volume: float) -> None:
+    """A caller on a loudspeaker: the menu comes back, later and quieter."""
+    learning = asyncio.create_task(listen.learn_prompt("menu", str(menu.with_suffix("")), GRAMMAR))
+    assert await choice_in(echo_of(menu, delay, volume), learning) is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("volume", [0.003, 0.01])
+@pytest.mark.parametrize(("phrase", "at"), [("one", 1.0), ("two", 7.0), ("echo app", 4.0)])
+async def test_a_caller_is_heard_over_what_is_left_of_the_echo(
+    menu: Path, phrase: str, at: float, volume: float
+) -> None:
+    """A browser cancels most of the echo, and what is left must not hide the caller's words."""
+    learning = asyncio.create_task(listen.learn_prompt("menu", str(menu.with_suffix("")), GRAMMAR))
+    caller = over(echo_of(menu, 0.2, volume), as_eagi_audio(say_ulaw(phrase)), at)
+    choice = await choice_in(caller, learning)
+    assert choice is not None
+    assert (choice.key, choice.during) == (GRAMMAR.phrases[phrase], "prompt")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("phrase", ["one", "two", "four", "keypad"])
+async def test_a_caller_who_repeats_a_choice_over_the_menu_is_heard(
+    menu: Path, phrase: str
+) -> None:
+    """With so little time between that Vosk takes it all as one sentence."""
+    learning = asyncio.create_task(listen.learn_prompt("menu", str(menu.with_suffix("")), GRAMMAR))
+    caller, voice = echo_of(menu, 0.2, 0.01), as_eagi_audio(say_ulaw(phrase))
+    for at in range(1, 6):
+        caller = over(caller, voice, at)
+    choice = await choice_in(caller, learning)
+    assert choice is not None
+    assert (choice.key, choice.during) == (GRAMMAR.phrases[phrase], "prompt")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("kind", ["whitenoise", "pinknoise", "brownnoise"])
+async def test_noise_chooses_nothing(kind: str) -> None:
+    assert await choice_in(noise(kind, seconds=5)) is None
+
+
+def choices(events: list[dict[str, str]]) -> list[dict[str, str]]:
+    """Returns the menu choices, in order."""
+    return [event for event in events if event["event"] == "choice"]
 
 
 def say_until_chosen(phone: RtpCaller, phrase: str, test_id: str, count: int) -> None:
     """Repeats ``phrase`` until the IVR has logged ``count`` choices.
 
-    The menu takes speech only once its prompt has ended, and nothing on the line says when.
+    Another prompt may be playing first, and nothing on the line says when the menu starts.
     """
     audio = say_ulaw(phrase)
     deadline = time.monotonic() + CHOICE_WAIT
@@ -101,10 +176,15 @@ def say_until_chosen(phone: RtpCaller, phrase: str, test_id: str, count: int) ->
         time.sleep(PAUSE)
 
 
-def test_a_caller_can_choose_by_voice(request: pytest.FixtureRequest, tmp_path: Path) -> None:
+@contextmanager
+def speech_call(test_name: str, folder: Path) -> Iterator[tuple[str, socket.socket, Address]]:
+    """Calls the IVR; yields the test id, the caller's media socket and the IVR's RTP address.
+
+    The call ends with the block, and its recording is kept under ``test_name``.
+    """
     wait_until_idle()
     test_id = new_test_id()
-    log = tmp_path / "sipp.log"
+    log = folder / "sipp.log"
     run = sipp_run(
         "ivr_speech.xml",
         test_id,
@@ -113,19 +193,47 @@ def test_a_caller_can_choose_by_voice(request: pytest.FixtureRequest, tmp_path: 
     )
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as rtp:
         rtp.bind(("", RTP_PORT))
-        sipp = start_sipp(run, cwd=tmp_path)
+        sipp = start_sipp(run, cwd=folder)
         try:
-            with RtpCaller(rtp, wait_for_answer(log, sipp)) as phone:
-                say_until_chosen(phone, "sample prompt", test_id, 1)
-                say_until_chosen(phone, "keypad", test_id, 2)
-                output, _ = sipp.communicate(timeout=HOLD_SECONDS + 30)
+            yield test_id, rtp, wait_for_answer(log, sipp)
+            output, _ = sipp.communicate(timeout=HOLD_SECONDS + 30)
         finally:
             if sipp.poll() is None:
                 sipp.kill()
-    events = ivr_events(test_id)
-    file_recording(request.node.name, test_id)
-    rotate_recordings(request.node.name)
+    ivr_events(test_id)
+    file_recording(test_name, test_id)
+    rotate_recordings(test_name)
     assert sipp.returncode == 0, output
-    assert choices(events)[:2] == [("1", "speech", "sample_prompt"), ("2", "speech", "keypad")]
+
+
+def test_a_caller_can_talk_over_the_menu(request: pytest.FixtureRequest, tmp_path: Path) -> None:
+    with speech_call(request.node.name, tmp_path) as (test_id, rtp, ivr), RtpCaller(rtp, ivr) as me:
+        say_until_chosen(me, "sample prompt", test_id, 1)
+        say_until_chosen(me, "keypad", test_id, 2)
+    events = ivr_events(test_id)
+    first, second = choices(events)[:2]
+    assert (first["digit"], first["by"], first["heard"]) == ("1", "speech", "sample_prompt")
+    assert (second["digit"], second["by"], second["heard"]) == ("2", "speech", "keypad")
+    assert first["during"] == second["during"] == "prompt"
     branches = [event["name"] for event in events if event["event"] == "branch"]
     assert branches[:2] == ["sample", "keypad"]
+
+
+def test_a_loudspeaker_chooses_nothing_in_a_call(
+    request: pytest.FixtureRequest, tmp_path: Path
+) -> None:
+    """The caller's phone sends all it hears straight back, as loud as it came."""
+    with (
+        speech_call(request.node.name, tmp_path) as (test_id, rtp, ivr),
+        RtpCaller(rtp, ivr, loudspeaker=True) as phone,
+    ):
+        ivr_events(test_id, wait=NO_INPUT_WAIT, until="noinput")
+        # The echo test keeps the IVR on the line until SIPp hangs up. The menu takes the key once
+        # the IVR has said that it heard no choice.
+        deadline = time.monotonic() + CHOICE_WAIT
+        while not choices(ivr_events(test_id, wait=0)):
+            assert time.monotonic() < deadline, "the IVR never got the key"
+            phone.press("3", duration=0.2, gap=1)
+    events = ivr_events(test_id)
+    assert any(event["event"] == "noinput" for event in events)
+    assert [(e["digit"], e["by"]) for e in choices(events)] == [("3", "dtmf")]
