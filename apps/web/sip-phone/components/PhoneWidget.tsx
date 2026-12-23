@@ -69,25 +69,58 @@ export interface PhoneWidgetProps {
 }
 
 /**
- * A small green bar beside the mute button that bounces with the microphone's level, so the
- * visitor can see the browser hears them. A `meter` for assistive technology.
+ * The microphone's level for assistive technology: a visually hidden `meter`. Sighted visitors
+ * see the level as the green fill in the mute button's icon ({@link MicrophoneFill}).
  */
 function MicrophoneLevel({ level, label }: { readonly level: number; readonly label: string }) {
-  const percent = Math.round(level * 100);
   return (
-    <div
+    <span
       role="meter"
       aria-label={label}
       aria-valuemin={0}
       aria-valuemax={100}
-      aria-valuenow={percent}
-      className="relative h-11 w-2 shrink-0 overflow-hidden rounded-full bg-muted"
-    >
-      <div
-        className="absolute inset-0 origin-bottom rounded-full bg-green-600 transition-transform duration-75 ease-out motion-reduce:transition-none dark:bg-green-400"
-        style={{ transform: `scaleY(${level})` }}
-      />
-    </div>
+      aria-valuenow={Math.round(level * 100)}
+      className="sr-only"
+    />
+  );
+}
+
+/**
+ * The mute button's microphone icon with its capsule filled green from the bottom up to the
+ * current level, so the visitor sees the browser hears them. The fill is lucide's Mic capsule
+ * (`rect x=9 y=2 width=6 height=13 rx=3`, 1 unit of stroke around it) drawn over the icon,
+ * since lucide has no capsule on its own. It moves by transforms only: its window slides up
+ * while the capsule inside slides back down by the same amount, so the capsule stays put.
+ */
+function MicrophoneFill({ level }: { readonly level: number }) {
+  // The capsule with its stroke spans y 1 to 16 of the icon's 24 units.
+  const hidden = `${((1 + 15 * (1 - level)) / 24) * 100}%`;
+  const motion = 'transition-transform duration-75 ease-out motion-reduce:transition-none';
+  return (
+    <span aria-hidden="true" className="relative inline-flex size-4">
+      <Mic className="absolute inset-0" />
+      <span
+        className={cn('absolute inset-0 overflow-hidden', motion)}
+        style={{ transform: `translateY(${hidden})` }}
+      >
+        <svg
+          viewBox="0 0 24 24"
+          className={cn('absolute inset-0 size-4 text-green-600 dark:text-green-400', motion)}
+          style={{ transform: `translateY(-${hidden})` }}
+        >
+          <rect
+            x="9"
+            y="2"
+            width="6"
+            height="13"
+            rx="3"
+            fill="currentColor"
+            stroke="currentColor"
+            strokeWidth="2"
+          />
+        </svg>
+      </span>
+    </span>
   );
 }
 
@@ -373,7 +406,13 @@ export function PhoneWidget({
               disabled={!inCall}
               onPressedChange={toggleMute}
             >
-              {inCall && state.muted ? <MicOff aria-hidden="true" /> : <Mic aria-hidden="true" />}
+              {inCall && state.muted ? (
+                <MicOff aria-hidden="true" />
+              ) : microphone === undefined ? (
+                <Mic aria-hidden="true" />
+              ) : (
+                <MicrophoneFill level={micLevel} />
+              )}
             </Toggle>
             {microphone === undefined ? null : (
               <MicrophoneLevel level={micLevel} label={labels.microphoneLevel} />
