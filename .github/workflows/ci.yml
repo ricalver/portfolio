@@ -44,6 +44,7 @@ jobs:
       python: ${{ steps.tier.outputs.all == 'true' || steps.filter.outputs.python == 'true' }}
       security: ${{ steps.tier.outputs.all == 'true' || steps.filter.outputs.security == 'true' }}
       ivr: ${{ steps.tier.outputs.all == 'true' || steps.filter.outputs.ivr == 'true' }}
+      calls: ${{ steps.tier.outputs.all == 'true' || steps.filter.outputs.calls == 'true' }}
     steps:
       - name: Pick the tier
         id: tier
@@ -103,6 +104,23 @@ jobs:
               - 'tests/sip/**'
               - 'compose.yaml'
               - 'compose.test.yaml'
+              - '.github/workflows/ci.yml'
+            calls:
+              - 'apps/ivr/**'
+              - 'apps/sip-bridge/**'
+              - 'apps/web/sip-phone/**'
+              - 'apps/web/components/features/phone/**'
+              - 'apps/web/lib/voice/**'
+              - 'apps/web/app/api/voice/**'
+              - 'apps/web/app/layout.tsx'
+              - 'apps/web/Dockerfile'
+              - 'deploy/ivr/**'
+              - 'tests/e2e/call/**'
+              - 'tests/e2e/fixtures/**'
+              - 'tests/e2e/playwright.call.config.ts'
+              - 'compose.yaml'
+              - 'compose.test.yaml'
+              - 'pnpm-lock.yaml'
               - '.github/workflows/ci.yml'
             security:
               - 'tests/security/**'
@@ -303,6 +321,52 @@ jobs:
         if: always()
         run: docker compose down
 
+  calls:
+    name: Browser calls (Playwright, WebRTC, Asterisk)
+    needs: changes
+    if: needs.changes.outputs.calls == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      COMPOSE_FILE: compose.yaml:compose.test.yaml
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # On the runner, not in the Playwright image: the tests read the IVR's log and make the
+      # caller's voice through `docker compose exec`.
+      - name: Install Chromium and Firefox
+        run: pnpm --filter @portfolio/e2e exec playwright install --with-deps chromium firefox
+      # The runner has no sound card, and Firefox runs Web Audio only with an output device.
+      - name: Start a virtual sound device
+        run: |
+          sudo apt-get install -y --no-install-recommends pulseaudio
+          pulseaudio --start --exit-idle-time=-1
+      - name: Start the site, the SIP bridge, Asterisk, Piper, Vosk and coturn
+        run: docker compose up -d --build --wait --wait-timeout 300 web asterisk coturn
+      - name: Calls from the browser phone to the IVR
+        run: pnpm e2e:call
+      - name: Stack logs (on failure only)
+        if: failure()
+        run: docker compose logs --no-color --tail 300 web sip-bridge asterisk vosk coturn
+      - name: Upload report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: call-report
+          path: |
+            tests/e2e/playwright-report/call
+            tests/e2e/test-results/call
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Stop the stack
+        if: always()
+        run: docker compose down
+
   repo-lint:
     name: Workflows, Dockerfiles, shell, CloudFormation
     runs-on: ubuntu-latest
@@ -360,7 +424,7 @@ jobs:
   ci-passed:
     name: CI passed
     if: always()
-    needs: [changes, lint, node, e2e, python, ivr, repo-lint, image]
+    needs: [changes, lint, node, e2e, python, ivr, calls, repo-lint, image]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
