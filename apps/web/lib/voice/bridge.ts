@@ -17,3 +17,18 @@ export const defaultBridgeUrl = 'ws://localhost:8081/sip';
 export function bridgeUrl(value: string | undefined): string {
   return value || defaultBridgeUrl;
 }
+
+/**
+ * Whether pages show the phone, and the bridge it calls. Static pages read this when the site is
+ * built, so it needs only settings that may be in an image: the secrets reach the server later,
+ * and without them `/api/voice/token` issues no call.
+ *
+ * @param env - The environment, `process.env` by default.
+ * @returns The bridge's host name, or `undefined` for no phone unless `VOICE_ENABLED` is `true`.
+ */
+export function phoneBridgeHost(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): string | undefined {
+  if (env.VOICE_ENABLED !== 'true') return undefined;
+  return new URL(bridgeUrl(env.VOICE_BRIDGE_URL)).hostname;
+}
