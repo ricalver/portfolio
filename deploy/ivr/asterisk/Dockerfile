@@ -34,6 +34,12 @@ RUN mkdir -p /var/cache/asterisk/tts /var/run/asterisk /var/log/ivr \
  && chown -R asterisk:asterisk /etc/asterisk /var/cache/asterisk /var/lib/asterisk \
       /var/spool/asterisk /var/log/asterisk /var/run/asterisk /var/log/ivr
 
+# Browser calls are recorded here for the call mailer (ADR 0037). The two containers share the
+# group and its id, so the mailer can delete what it has sent (deploy/ivr/call-mailer).
+RUN groupadd --gid 2000 call-recordings \
+ && usermod --append --groups call-recordings asterisk \
+ && install -d -o asterisk -g call-recordings -m 2770 /var/spool/calls
+
 # The asterisk user comes from the package, so its uid isn't fixed here.
 # hadolint ignore=DL3066
 USER asterisk
@@ -66,6 +72,10 @@ WORKDIR /repo
 # internet when the tests run.
 # hadolint ignore=DL3022
 COPY --from=repo pyproject.toml uv.lock ./
+# hadolint ignore=DL3022
+COPY --from=repo apps/call-mailer/pyproject.toml apps/call-mailer/
+# hadolint ignore=DL3022
+COPY --from=repo apps/call-mailer/call_mailer apps/call-mailer/call_mailer
 # hadolint ignore=DL3022
 COPY --from=repo apps/ivr/pyproject.toml apps/ivr/
 # hadolint ignore=DL3022

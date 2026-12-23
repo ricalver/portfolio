@@ -10,7 +10,7 @@ pnpm monorepo. The repo itself is the portfolio piece, so code, tests and histor
 - `apps/web/components/`: `ui/` (vendored shadcn/ui), `layout/` (header, footer, page-wide behavior), `features/<name>/` (one page area each, such as `contact/`, `test-lab/`), `shared/` (used by several).
 - `apps/web/test/`: Vitest unit tests, in folders that mirror `app/`, `components/` and `lib/`.
 - `apps/web/lib/`: site data (`site.ts`, `resume.ts`, `legal.ts`), `contact/`, `broken-link/`, `test-runs/` (GitHub Actions client), color helpers.
-- `apps/sip-bridge/`: the browsers' SIP WebSocket into Asterisk; checks call tokens from `api/voice/token/`. `apps/ivr/`: the sample IVR's dialplan, prompts and speech scripts (Piper speaks, Vosk listens).
+- `apps/sip-bridge/`: the browsers' SIP WebSocket into Asterisk; checks call tokens from `api/voice/token/`. `apps/ivr/`: the sample IVR's dialplan, prompts and speech scripts (Piper speaks, Vosk listens). `apps/call-mailer/`: emails browser call recordings to the owner (Mailpit locally, <http://localhost:8025>).
 - `deploy/ivr/`: the Asterisk, Piper and Vosk containers that run the IVR (`pnpm ivr:up`).
 - `tests/e2e/`: Playwright `site/`, `contact/`, `call/`, `a11y/`, `api/`, `visual/`, shared `fixtures/`.
 - `tests/security/`: Playwright security suite. `tests/sip/`: pytest + SIPp, with the `sip_harness` package.

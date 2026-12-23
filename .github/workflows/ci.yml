@@ -93,11 +93,13 @@ jobs:
               - 'uv.lock'
               - 'tests/sip/**'
               - 'apps/sip-bridge/**'
+              - 'apps/call-mailer/**'
               - 'apps/ivr/**'
               - '.github/workflows/ci.yml'
             ivr:
               - 'pyproject.toml'
               - 'uv.lock'
+              - 'apps/call-mailer/**'
               - 'apps/ivr/**'
               - 'apps/sip-bridge/**'
               - 'deploy/ivr/**'
@@ -276,7 +278,7 @@ jobs:
       - name: pytest
         run: uv run --locked pytest
       - name: API docs (pdoc)
-        run: uv run --locked pdoc -o docs/api-python sip_harness ivr_agi tests/sip/tests/test_ivr.py
+        run: uv run --locked pdoc -o docs/api-python sip_harness ivr_agi call_mailer tests/sip/tests/test_ivr.py
 
   ivr:
     name: IVR (Asterisk, Piper, Vosk, SIPp calls)
@@ -291,7 +293,7 @@ jobs:
       # Asterisk's uid inside the image isn't the runner's, so let it write the recordings.
       - name: Make the recordings folder writable
         run: chmod 0777 tests/sip/recordings
-      # Asterisk brings the SIP bridge, Piper and Vosk; ivr-listeners lists Asterisk's sockets.
+      # Asterisk brings the SIP bridge, Piper, Vosk, the call mailer and its test inbox; ivr-listeners lists Asterisk's sockets.
       # tcpdump (ivr-capture) runs only during the SIP calls, started and stopped by `pnpm ivr:test:sip`.
       - name: Start the SIP bridge, Asterisk, Piper, Vosk, coturn and the listener list
         run: docker compose up -d --build --wait --wait-timeout 300 asterisk coturn ivr-listeners
@@ -316,7 +318,7 @@ jobs:
         run: node scripts/ivr-test-sip.mjs
       - name: IVR logs (on failure only)
         if: failure()
-        run: docker compose logs --no-color --tail 300 sip-bridge asterisk piper vosk coturn
+        run: docker compose logs --no-color --tail 300 sip-bridge asterisk piper vosk coturn call-mailer
       - name: Stop the stack
         if: always()
         run: docker compose down

@@ -7,13 +7,16 @@ Vosk's model takes no less); the script streams it to the Vosk container with a 
 phrases Vosk may hear. The list is in prompts.ini: the menu's phrases and the key each one stands
 for in ``[speech:<menu>]``, and what callers may say that chooses nothing in ``[speech]``.
 
-It sets three channel variables: ``CHOICE``, the key pressed or the one the phrase stands for,
-empty when there was neither; ``CHOICE_BY``, ``dtmf`` or ``speech``; and ``CHOICE_HEARD``, the
-phrase, with ``_`` for spaces.
+It sets these channel variables:
 
-A key works at any time, also during the prompt. Speech counts only once the prompt has ended,
-so the prompt coming back from a caller's loudspeaker can't choose. If Vosk can't be reached,
-keys still work.
+- ``CHOICE``: the key pressed, or the one the phrase stands for; empty when there was neither.
+- ``CHOICE_BY``: ``dtmf`` or ``speech``.
+- ``CHOICE_DURING``: ``prompt`` when the caller didn't wait for its end, or else ``wait``.
+- ``CHOICE_HEARD``: the phrase, with ``_`` for spaces.
+- ``CHOICE_CONFIDENCE``: how sure Vosk was of it, from 0 to 1.
+
+Either kind of choice works at any time and stops the prompt. What may be the prompt's own echo
+doesn't count (`ivr_agi.prompt_echo`). If Vosk can't be reached, keys still work.
 """
 
 from __future__ import annotations
@@ -22,19 +25,35 @@ import asyncio
 import configparser
 import contextlib
 import json
+import logging
+import math
 import os
 import re
 import signal
 import sys
-from collections.abc import Mapping
-from dataclasses import dataclass
+from collections.abc import AsyncIterator, Mapping, Sequence
+from dataclasses import dataclass, replace
 from pathlib import Path
+from subprocess import SubprocessError
 from typing import TextIO
 
 from websockets.asyncio.client import ClientConnection, connect
 from websockets.exceptions import ConnectionClosed, InvalidHandshake
 
 from ivr_agi.agi import agi_quote, read_agi_env
+from ivr_agi.prompt_echo import (
+    ECHO_SECONDS,
+    UNKNOWN,
+    Gate,
+    Prompt,
+    Word,
+    collect_words,
+    loudness,
+    read_audio,
+    spoken_phrases,
+    words_of,
+)
+from ivr_agi.tts import load_prompts
 
 PROMPTS_FILE = Path(os.environ.get("TTS_PROMPTS", "/etc/asterisk/prompts.ini"))
 VOSK_URL = os.environ.get("VOSK_URL", "ws://vosk:2700")
@@ -50,12 +69,13 @@ CONNECT_SECONDS = 3.0
 """How long to wait for Vosk to accept the connection."""
 FINAL_SECONDS = 2.0
 """How long to wait for Vosk's last result after the caller's time is up."""
-UNKNOWN = "[unk]"
-"""What Vosk writes for sounds that match no phrase, when the phrase list includes it."""
+INTERRUPTED = "interrupted"
+"""A word Asterisk is asked to repeat, to know that the command before it has ended."""
 
 END_OF_AUDIO = '{"eof" : 1}'
 """Tells Vosk to send its last result. Its server compares the text, spaces included."""
 
+_log = logging.getLogger(__name__)
 _RESULT = re.compile(r"^200 result=(-?\d+)")
 
 
@@ -73,7 +93,9 @@ class Choice:
 
     key: str = ""
     by: str = ""
+    during: str = ""
     heard: str = ""
+    confidence: float | None = None
 
 
 @dataclass(frozen=True)
@@ -85,23 +107,37 @@ class Grammar:
     ignored: tuple[str, ...] = ()
     """Phrases that choose nothing. Vosk picks the closest thing in its list, so without "um" here
     it takes "um" for "one"."""
+    confidence: float = 0.0
+    """How sure Vosk must be of every word of a phrase, from 0 to 1."""
+    quiet: float = -math.inf
+    """Sounds below this level, in dB, don't count while the prompt plays."""
 
     def vosk_list(self) -> list[str]:
         """Returns the phrase list for Vosk."""
         return [*self.phrases, *self.ignored, UNKNOWN]
 
-    def match(self, text: str) -> Choice | None:
-        """Returns the choice in Vosk's ``text``, or None if it isn't exactly one phrase.
+    def match(self, words: Sequence[Word]) -> Choice | None:
+        """Returns the choice in what Vosk heard, or None if it isn't exactly one choice.
 
         Ignored phrases and unknown sounds around it don't matter, so "um, I'd like the echo test"
-        counts too.
+        counts too. So does a choice said more than once, as callers repeat it over the menu.
         """
         # Longest first, so "repeat that" goes as a whole and not only its "repeat".
         ignored = sorted((UNKNOWN, *self.ignored), key=len, reverse=True)
         pattern = "|".join(map(re.escape, ignored))
-        heard = " ".join(re.sub(rf"(?<!\S)(?:{pattern})(?!\S)", " ", text).split())
-        key = self.phrases.get(heard)
-        return Choice(key, "speech", heard) if key else None
+        text = " ".join(word.text for word in words)
+        heard = re.sub(rf"(?<!\S)(?:{pattern})(?!\S)", " ", text).split()
+        choices = "|".join(map(re.escape, sorted(self.phrases, key=len, reverse=True)))
+        if not heard or not re.fullmatch(rf"(?:(?:{choices})(?: |$))+", " ".join(heard)):
+            return None
+        phrases = re.findall(rf"(?<!\S)(?:{choices})(?!\S)", " ".join(heard))
+        keys = {self.phrases[phrase] for phrase in phrases}
+        if len(keys) != 1:
+            return None
+        confidence = min(word.confidence for word in words if word.text in heard)
+        if confidence < self.confidence:
+            return None
+        return Choice(keys.pop(), "speech", "wait", phrases[0], confidence)
 
 
 def split_phrases(value: str) -> list[str]:
@@ -128,7 +164,12 @@ def load_grammar(menu: str, path: Path = PROMPTS_FILE) -> Grammar:
     ignored = tuple(split_phrases(parser.get("speech", "ignored", fallback="")))
     if both := phrases.keys() & set(ignored):
         raise ListenError(f"both a choice and ignored: {', '.join(sorted(both))}")
-    return Grammar(phrases, ignored)
+    return Grammar(
+        phrases,
+        ignored,
+        parser.getfloat("speech", "confidence", fallback=0.0),
+        parser.getfloat("speech", "quiet", fallback=-math.inf),
+    )
 
 
 class Agi:
@@ -161,57 +202,155 @@ class Agi:
         code = await self.result()
         return chr(code) if code else ""
 
+    async def interrupt(self) -> None:
+        """Ends the running command, whose result no one waits for any more.
 
-async def discard(audio: asyncio.StreamReader) -> None:
-    """Throws the caller's audio away, so what they say later isn't stuck behind it."""
-    while await audio.read(CHUNK):
-        pass
+        Any new command does that. An interrupted ``WAIT FOR DIGIT`` still sends its result and
+        ``STREAM FILE`` doesn't, so this reads on until the new command's own reply.
+
+        Raises:
+            Hangup: the call is over.
+        """
+        self.send(f"GET FULL VARIABLE {agi_quote(INTERRUPTED)}")
+        while f"({INTERRUPTED})" not in (reply := (await self._replies.readline()).decode()):
+            result = _RESULT.match(reply)
+            if result is None or int(result[1]) < 0:
+                raise Hangup
 
 
-async def open_vosk(grammar: Grammar, url: str = VOSK_URL) -> ClientConnection:
-    """Connects to Vosk and limits it to ``grammar``."""
+async def wait_for_key(agi: Agi, prompt: str, seconds: float) -> Choice:
+    """Plays ``prompt`` and waits ``seconds`` more; returns the key pressed, or an empty choice."""
+    if key := await agi.key(f"STREAM FILE {agi_quote(prompt)} {agi_quote(KEYS)}"):
+        return Choice(key, "dtmf", "prompt")
+    if key := await agi.key(f"WAIT FOR DIGIT {round(seconds * 1000)}"):
+        return Choice(key, "dtmf", "wait")
+    return Choice()
+
+
+async def open_vosk(phrases: Sequence[str], url: str = VOSK_URL) -> ClientConnection:
+    """Connects to Vosk and limits it to ``phrases``."""
     vosk = await connect(url, open_timeout=CONNECT_SECONDS, close_timeout=1, proxy=None)
-    config = {"sample_rate": SAMPLE_RATE, "phrase_list": grammar.vosk_list()}
+    config = {"sample_rate": SAMPLE_RATE, "phrase_list": list(phrases)}
     await vosk.send(json.dumps({"config": config}))
     return vosk
 
 
-async def stream(audio: asyncio.StreamReader, vosk: ClientConnection) -> None:
-    """Sends the caller's audio to Vosk until it ends or the task is canceled."""
-    while chunk := await audio.read(CHUNK):
-        await vosk.send(chunk)
-
-
-async def recognize(vosk: ClientConnection, grammar: Grammar) -> Choice | None:
-    """Returns the first choice Vosk hears, or None once it closes the connection."""
+async def results(vosk: ClientConnection) -> AsyncIterator[dict]:
+    """Yields Vosk's results until it closes the connection."""
     async for message in vosk:
-        choice = grammar.match(json.loads(message).get("text", ""))
+        yield json.loads(message)
+
+
+async def hear_file(audio: bytes, phrases: Sequence[str], url: str) -> tuple[Word, ...]:
+    """Returns the words Vosk hears in ``audio``, limited to ``phrases``."""
+    # Vosk answers every message, so the answers must be read while the audio is sent.
+    async with await open_vosk(phrases, url) as vosk, asyncio.TaskGroup() as group:
+        words = group.create_task(collect_words(results(vosk)))
+        # Pieces as small as the caller's: Vosk can miss words after a pause inside a big one.
+        for at in range(0, len(audio), CHUNK):
+            await vosk.send(audio[at : at + CHUNK])
+        await vosk.send(END_OF_AUDIO)
+    return words.result()
+
+
+async def learn_prompt(menu: str, prompt: str, grammar: Grammar, url: str = VOSK_URL) -> Prompt:
+    """Returns when the prompt file ``prompt`` says each word of the text of ``menu``.
+
+    It also has the words that Vosk takes them for when it listens for the menu's choices, as it
+    does to the caller: the prompt's "to" sounds like "two". It takes a fraction of the time the
+    prompt plays. The fallback beep has no words.
+    """
+    path = Path(f"{prompt}.wav")
+    phrases = spoken_phrases(load_prompts(PROMPTS_FILE).get(menu, ""))
+    if not phrases or not path.is_file():
+        return Prompt()
+    audio = await read_audio(path, SAMPLE_RATE)
+    said, taken_for = await asyncio.gather(
+        hear_file(audio, [*phrases, UNKNOWN], url), hear_file(audio, grammar.vosk_list(), url)
+    )
+    return Prompt(said + taken_for, len(audio) / (2 * SAMPLE_RATE))
+
+
+async def stream(
+    audio: asyncio.StreamReader,
+    vosk: ClientConnection,
+    learning: asyncio.Future[Prompt],
+    quiet: float,
+) -> None:
+    """Sends the caller's audio to Vosk until it ends or the task is canceled.
+
+    While the prompt or its echo can be heard, what is quieter than ``quiet`` goes as silence.
+    """
+    gate = Gate(quiet)
+    seconds = 0.0
+    loudest = -math.inf
+    while chunk := await audio.read(CHUNK):
+        if (level := loudness(chunk)) > loudest + 6:
+            loudest = level
+            _log.info("caller's audio reaches %.0f dB at %.1f s", level, seconds)
+        if not learning.done() or seconds < learning.result().seconds + ECHO_SECONDS:
+            chunk = gate.push(chunk)
+        else:
+            chunk = gate.flush() + chunk
+        seconds += len(chunk) / (2 * SAMPLE_RATE)
+        if chunk:
+            await vosk.send(chunk)
+    if rest := gate.flush():
+        await vosk.send(rest)
+
+
+async def recognize(
+    vosk: ClientConnection, grammar: Grammar, learning: asyncio.Future[Prompt]
+) -> Choice | None:
+    """Returns the first choice Vosk hears, or None once it closes the connection.
+
+    All it hears goes to the log at once, with the reason when it isn't taken.
+    """
+    async for result in results(vosk):
+        words = words_of(result)
+        if not words:
+            if "text" in result:
+                _log.info("heard sounds but no words")
+            continue
+        prompt = await learning
+        choice = grammar.match(prompt.without_echo(words))
         if choice:
-            return choice
+            verdict = f"choice {choice.key}"
+        elif grammar.match(words):
+            verdict = "maybe the prompt's echo"
+        else:
+            verdict = "no choice"
+        text = " ".join(f"{word.text}@{word.start:.1f}/{word.confidence:.2f}" for word in words)
+        _log.info("heard %s: %s", text, verdict)
+        if choice:
+            return replace(choice, during="prompt" if words[0].start < prompt.seconds else "wait")
     return None
 
 
 async def hear(
-    waiting: asyncio.Task[str],
+    keys: asyncio.Task[Choice],
     audio: asyncio.StreamReader,
     vosk: ClientConnection,
     grammar: Grammar,
+    learning: asyncio.Future[Prompt],
 ) -> Choice:
-    """Returns what the caller says before ``waiting``, the wait for a key, ends.
+    """Returns what the caller says before ``keys``, the wait for a key, ends.
 
-    Empty when a key ended the wait or Vosk heard no phrase.
+    Empty when a key ended the wait, also when it came together with a phrase, or when Vosk heard
+    no choice.
     """
     async with asyncio.TaskGroup() as group:
-        streaming = group.create_task(stream(audio, vosk))
-        hearing = group.create_task(recognize(vosk, grammar))
-        await asyncio.wait({waiting, hearing}, return_when=asyncio.FIRST_COMPLETED)
+        streaming = group.create_task(stream(audio, vosk, learning, grammar.quiet))
+        hearing = group.create_task(recognize(vosk, grammar, learning))
+        await asyncio.wait({keys, hearing}, return_when=asyncio.FIRST_COMPLETED)
         streaming.cancel()
-        if not hearing.done() and waiting.exception() is None and not waiting.result():
+        pressed = keys.done() and (keys.exception() is not None or keys.result().key)
+        if not pressed and not hearing.done():
             # Time is up, maybe in the middle of a word: ask for what Vosk has so far.
             await vosk.send(END_OF_AUDIO)
             await asyncio.wait({hearing}, timeout=FINAL_SECONDS)
         hearing.cancel()
-    return (None if hearing.cancelled() else hearing.result()) or Choice()
+    return Choice() if pressed or hearing.cancelled() else hearing.result() or Choice()
 
 
 async def ask(
@@ -220,50 +359,41 @@ async def ask(
     grammar: Grammar,
     prompt: str,
     seconds: float,
+    learning: asyncio.Task[Prompt],
     url: str = VOSK_URL,
-) -> tuple[Choice, str]:
-    """Plays ``prompt``, then waits up to ``seconds`` for a key or a spoken choice.
+) -> Choice:
+    """Plays ``prompt`` and takes a key or a spoken choice until ``seconds`` after its end.
 
-    Returns the choice, empty if there was none, and why speech didn't work, empty if it did.
+    Returns the choice, empty if there was none.
 
     Raises:
         Hangup: the caller hung up.
     """
-    # Connecting while the prompt plays means Vosk is ready when it ends.
-    connecting = asyncio.create_task(open_vosk(grammar, url))
-    discarding = asyncio.create_task(discard(audio))
-    waiting: asyncio.Task[str] | None = None
+    keys = asyncio.create_task(wait_for_key(agi, prompt, seconds))
+    connecting = asyncio.create_task(open_vosk(grammar.vosk_list(), url))
     try:
-        if key := await agi.key(f"STREAM FILE {agi_quote(prompt)} {agi_quote(KEYS)}"):
-            return Choice(key, "dtmf"), ""
-        waiting = asyncio.create_task(agi.key(f"WAIT FOR DIGIT {round(seconds * 1000)}"))
-        problem = ""
         try:
-            vosk = await connecting
-            # Two readers can't share the audio, so the first must be gone before the next.
-            discarding.cancel()
-            await asyncio.wait({discarding})
-            choice = await hear(waiting, audio, vosk, grammar)
-            if choice.key and not waiting.done():
-                # Any new command ends the wait, which then reports 1.
-                agi.send("NOOP")
-                await waiting
-                await agi.result()
+            await asyncio.wait({keys, connecting}, return_when=asyncio.FIRST_COMPLETED)
+            if keys.done():
+                return keys.result()
+            choice = await hear(keys, audio, connecting.result(), grammar, learning)
             if choice.key:
-                return choice, ""
-        except* (OSError, InvalidHandshake, ConnectionClosed) as errors:
-            problem = f"no speech recognition from {url}: {errors.exceptions[0]!r}"
-        key = await waiting
-        return (Choice(key, "dtmf") if key else Choice()), problem
+                if not keys.done():
+                    # Nothing it has read is lost: a reply is taken only when it's complete.
+                    keys.cancel()
+                    await asyncio.wait({keys})
+                    await agi.interrupt()
+                return choice
+        except* (OSError, InvalidHandshake, ConnectionClosed, SubprocessError) as errors:
+            _log.warning("no speech recognition from %s: %r", url, errors.exceptions[0])
+        return await keys
     finally:
-        await clean_up(connecting, discarding, waiting)
+        await clean_up(connecting, learning, keys)
 
 
-async def clean_up(
-    connecting: asyncio.Task[ClientConnection], *others: asyncio.Task | None
-) -> None:
+async def clean_up(connecting: asyncio.Task[ClientConnection], *others: asyncio.Task) -> None:
     """Stops the tasks and says goodbye to Vosk, if it was reached."""
-    tasks = [connecting, *filter(None, others)]
+    tasks = [connecting, *others]
     for task in tasks:
         task.cancel()
     vosk, *_ = await asyncio.gather(*tasks, return_exceptions=True)
@@ -271,6 +401,14 @@ async def clean_up(
         with contextlib.suppress(ConnectionClosed):
             await vosk.send(END_OF_AUDIO)
         await vosk.close()
+
+
+def drain(fd: int) -> None:
+    """Throws away what is already in the pipe ``fd``: the audio since the script was started."""
+    os.set_blocking(fd, False)
+    with contextlib.suppress(BlockingIOError):
+        while os.read(fd, 65536):
+            pass
 
 
 async def open_pipe(fd: int) -> asyncio.StreamReader:
@@ -286,22 +424,25 @@ async def run_eagi(env: Mapping[str, str], out: TextIO = sys.stdout) -> int:
     """Asks for the choice the AGI request describes and sets the ``CHOICE`` variables."""
     menu, prompt, seconds = (env.get(f"agi_arg_{n}", "") for n in (1, 2, 3))
     agi = Agi(await open_pipe(sys.stdin.fileno()), out)
-    audio = await open_pipe(AUDIO_FD)
-    problem = ""
     try:
         grammar = load_grammar(menu)
     except ListenError as error:
-        grammar, problem = Grammar({}), str(error)
+        grammar = Grammar({})
+        _log.warning("no spoken choices: %s", error)
+    # The caller's audio and the prompt must start together, for their times to compare.
+    drain(AUDIO_FD)
+    audio = await open_pipe(AUDIO_FD)
+    learning = asyncio.create_task(learn_prompt(menu, prompt, grammar))
     try:
-        choice, unheard = await ask(agi, audio, grammar, prompt, float(seconds))
-        commands = [
+        choice = await ask(agi, audio, grammar, prompt, float(seconds), learning)
+        confidence = "" if choice.confidence is None else f"{choice.confidence:.2f}"
+        for command in (
             f"SET VARIABLE CHOICE {agi_quote(choice.key)}",
             f"SET VARIABLE CHOICE_BY {agi_quote(choice.by)}",
+            f"SET VARIABLE CHOICE_DURING {agi_quote(choice.during)}",
             f"SET VARIABLE CHOICE_HEARD {agi_quote(choice.heard.replace(' ', '_'))}",
-        ]
-        if problem := problem or unheard:
-            commands.append(f"VERBOSE {agi_quote(f'listen: {menu}: {problem}')} 1")
-        for command in commands:
+            f"SET VARIABLE CHOICE_CONFIDENCE {agi_quote(confidence)}",
+        ):
             agi.send(command)
             await agi.result()
     except Hangup:
@@ -317,4 +458,8 @@ def main() -> int:
     with os.fdopen(os.dup(sys.stdin.fileno()), "rb", buffering=0) as raw:
         lines = iter(lambda: raw.readline().decode(), "")
         env = read_agi_env(lines)
+    # Asterisk passes stderr on to the container's log, also while a command is running.
+    call = env.get("agi_uniqueid", "").replace("%", "")
+    logging.basicConfig(level=logging.WARNING, format=f"IVR listen call={call} %(message)s")
+    _log.setLevel(logging.INFO)
     return asyncio.run(run_eagi(env))

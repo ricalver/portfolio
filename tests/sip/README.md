@@ -11,12 +11,14 @@ SIPp scenarios driven by pytest (see [ADR 0005](../../docs/adr/0005-python-and-p
 | `sip_harness/rtp_events.py`        | Builds RFC 4733 key presses (Scapy) and counts them in captures    |
 | `sip_harness/speech.py`            | Speaks as the caller, with Piper's voice in G.711                  |
 | `sip_harness/turn_client.py`       | Makes TURN credentials as the site does and talks to coturn        |
+| `sip_harness/mailpit.py`           | Reads the test inbox the call mailer sends to                      |
 | `sip_harness/audio.py`             | Fingerprints recordings with SciPy's FFT tools and compares them   |
 | `sip_harness/references.py`        | `pnpm ivr:references`: makes the newest recordings the references  |
 | `tests/test_ivr.py`                | The calls, marked `sip`; they need the IVR stack                   |
 | `tests/test_bridge.py`             | Calls through the SIP bridge, and what it refuses, marked `sip`    |
+| `tests/test_call_emails.py`        | A browser call's recording arrives by email; a SIPp call's doesn't |
 | `tests/test_dtmf_echo.py`          | Every key, held down, through the bridge to the DTMF echo app      |
-| `tests/test_speech.py`             | Every menu phrase said to Vosk, and a call that chooses by voice   |
+| `tests/test_speech.py`             | Every menu phrase said to Vosk, and calls over the menu            |
 | `tests/test_speech_network.py`     | Only Asterisk shares a network with Piper and Vosk                 |
 | `tests/test_turn.py`               | The TURN relay: fresh credentials only, Asterisk the only peer     |
 | `tests/test_turn_config.py`        | coturn's config writer: values checked, `&` and `\|` kept as is    |
@@ -59,7 +61,7 @@ Open `dtmf.pcap` in Wireshark (Telephony, RTP, RTP Streams) to see the packets y
 
 ## Choosing by voice
 
-`test_speech.py` has Piper speak for the caller, so it needs no recorded voices. It turns the words into G.711, as a phone would, and gives each phrase in `prompts.ini` to the running Vosk through the IVR's own code. It also says things that must choose nothing, such as "um" and the other phrases in `[speech]`. Then it places one call, says "sample prompt" and "keypad" over RTP, and checks in the IVR's log that each was heard (`event=choice digit=1 by=speech heard=sample_prompt`). This call goes straight to Asterisk; the browser call test (M2f) will do the same through coturn.
+`test_speech.py` has Piper speak for the caller, so it needs no recorded voices. It turns the words into G.711, as a phone would, and gives each phrase in `prompts.ini` to the running Vosk through the IVR's own code. It also says things that must choose nothing, such as "um" and the other phrases in `[speech]`. The menu's own echo, at several delays and volumes, and noise must choose nothing too. Then it places two calls. One says "sample prompt" and "keypad" over the menu, and checks in the IVR's log that each was heard (`event=choice digit=1 by=speech during=prompt heard=sample_prompt confidence=1.00`). The other sends back all it hears, as a loudspeaker would, and must choose nothing. The first call goes straight to Asterisk; the browser call test (M2f) will do the same through coturn.
 
 ```sh
 docker compose -f compose.yaml -f compose.test.yaml run --rm ivr-tests uv run pytest -m sip tests/sip/tests/test_speech.py
@@ -87,6 +89,7 @@ The helpers in `sip_harness` read these; `compose.test.yaml` sets them in `ivr-t
 | `IVR_CAPTURE`         | `/captures/dtmf.pcap`      | tcpdump's capture of SIP and telephone events               |
 | `IVR_LISTENERS`       | `/listeners/asterisk.json` | Asterisk's sockets, written every second by `ivr-listeners` |
 | `IVR_RECORDINGS`      | unset (recordings off)     | Folder of call recordings                                   |
+| `MAILPIT_URL`         | `http://mailpit:8025`      | The test inbox                                              |
 | `IVR_RECORDINGS_KEEP` | `3`                        | Recordings kept per test, besides its reference             |
 
 ## Editor setup
