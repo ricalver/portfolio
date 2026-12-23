@@ -36,6 +36,8 @@ Each time the menu plays it logs `event=menu from=<step>`: `start` on the first 
 
 When `IVR_RECORDINGS` is set (`compose.test.yaml` only), calls with a valid `X-Test-Id` are recorded there with MixMonitor, named after the id. An id with anything but letters, digits, `_` and `-` is dropped, so it can't pick the file path. Production never sets it.
 
+Every call on the `browser` endpoint is also recorded into `IVR_CALL_RECORDINGS`, and the call mailer emails it to the owner when the call ends (ADR 0037). Asterisk writes a hidden file and renames it at the end; keep that, or the mailer sends half a call.
+
 ## Rules
 
 1. LF line endings only (`.gitattributes` enforces it). CRLF silently breaks dialplan parsing.

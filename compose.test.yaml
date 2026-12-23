@@ -9,6 +9,11 @@ services:
     environment:
       VOICE_TOKEN_SECRET: ${VOICE_TOKEN_SECRET:-voice-token-secret-for-tests-only-0000}
 
+  # The SIP tests alone place about ten browser calls a run, each with an email.
+  call-mailer:
+    environment:
+      CALL_MAIL_DAILY_LIMIT: ${CALL_MAIL_DAILY_LIMIT:-1000}
+
   # The test secret holds & and |, which the config writer must pass through unchanged.
   coturn:
     environment:
@@ -56,13 +61,17 @@ services:
       IVR_RECORDINGS: /recordings
       # Recordings kept per test; each call deletes that test's older ones.
       IVR_RECORDINGS_KEEP: ${IVR_RECORDINGS_KEEP:-3}
-    # private for the bridge and Asterisk's media, sip-test for SIPp, dmz for the relay, and
-    # speech to talk to Piper and Vosk, which in production only Asterisk can reach.
+      # The test inbox, where the call mailer sends recordings of browser calls.
+      MAILPIT_URL: http://mailpit:8025
+    # private for the bridge and Asterisk's media, sip-test for SIPp, dmz for the relay, speech
+    # to talk to Piper and Vosk, which in production only Asterisk can reach, and mail for the
+    # test inbox.
     networks:
       - private
       - sip-test
       - dmz
       - speech
+      - mail
     volumes:
       - .:/repo:ro
       - ivr-log:/var/log/ivr:ro

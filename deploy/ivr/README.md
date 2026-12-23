@@ -6,6 +6,7 @@ The containers that run the sample IVR (M2). Asterisk sits on the private Docker
 - The DTMF echo app runs in the same Asterisk as the IVR: one instance. Option 4 dials the `ivr-bridge` endpoint at `127.0.0.1`, and the call comes back in over loopback, where only that endpoint matches. The ACL lets the private network and `127.0.0.1` send SIP.
 - `piper/`: Piper text to speech, with its voice built into the image.
 - `vosk/`: Vosk speech recognition ([ADR 0035](../../docs/adr/0035-hear-menu-choices-with-vosk.md)), the project's own WebSocket server with the small English model built into the image. It takes about 155 MB of memory, and 175 MB with three callers speaking at once.
+- `call-mailer/`: emails each browser call's recording to the owner ([ADR 0037](../../docs/adr/0037-email-recordings-of-browser-calls-to-the-owner.md)); the app and its settings are in [apps/call-mailer](../../apps/call-mailer/). It and Asterisk share the `call-recordings` volume through a group with id 2000 in both images. Locally it sends to Mailpit, <http://localhost:8025>.
 - `coturn/`: the TURN relay for browser audio ([ADR 0031](../../docs/adr/0031-relay-browser-audio-through-coturn-locked-to-asterisk.md)), the official coturn image with `turnserver.conf.template`. Its entry point finds Asterisk by its service name and lets the relay reach that one address, and listens only on the DMZ side. `turn-config.sh` checks each value and appends it to the template. It takes only credentials the site made with the shared `TURN_SECRET`, and is bound to `127.0.0.1:3478` locally.
 - Asterisk listens for UDP SIP only on `127.0.0.1`. The SIPp tester's transport and endpoint (`config/pjsip_tester.conf.template`) exist only when `SIP_TEST_HOST` is set, as the test stack does, and then listen on the `sip-test` network. The relay can reach every port on Asterisk's private address, so only RTP, the bridge's WebSocket and PJSIP's DNS resolver listen there; `test_asterisk_listeners.py` lists them and fails on anything else.
 
@@ -18,7 +19,7 @@ pnpm ivr:test:sip   # call every IVR branch with SIPp and through the bridge, an
 pnpm ivr:down
 ```
 
-The first `ivr:up` builds five images and downloads the Piper voice and the Vosk model, which takes a few minutes. Docker picks the private network's addresses; nothing in the stack depends on a fixed IP.
+The first `ivr:up` builds six images and downloads the Piper voice and the Vosk model, which takes a few minutes. Docker picks the private network's addresses; nothing in the stack depends on a fixed IP.
 
 ## Environment variables
 
@@ -34,6 +35,7 @@ Each container's `docker-entrypoint.sh` reads these when it starts. Compose sets
 | `VOSK_URL`            | asterisk | Vosk's WebSocket address, read by `listen.py`; default `ws://vosk:2700`                                     |
 | `IVR_NOTICE_LOG`      | asterisk | Extra log file for the notices the tests read (test stack only)                                             |
 | `IVR_RECORDINGS`      | asterisk | Folder for test call recordings (test stack only)                                                           |
+| `IVR_CALL_RECORDINGS` | asterisk | Folder browser calls are recorded into for the call mailer; unset means they aren't recorded                |
 | `TURN_SECRET`         | coturn   | Secret the site signs TURN credentials with (`VOICE_TURN_SECRET` in compose), at least 32 bytes             |
 | `TURN_REALM`          | coturn   | Realm the relay names in its challenges; default `rcalvert.dev`                                             |
 | `TURN_PEER_HOST`      | coturn   | Host name of the one peer the relay may reach; default `asterisk`                                           |

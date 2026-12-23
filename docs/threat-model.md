@@ -16,6 +16,8 @@ Status: covers the live site. The SIP, TURN and call rows are planned controls u
 | SIP scanning and toll fraud | Asterisk has no public IP; bridge allows only the IVR extension; no PSTN trunk        |
 | Open TURN relay             | coturn `allowed-peer-ip` locked to Asterisk; 5-minute HMAC credentials (ADR 0031)     |
 | Call abuse and cost         | Short-lived tokens, per-IP rate limit, 3-minute cap, concurrency limit                |
+| Call recordings leaked      | Deleted once emailed, or after 7 days; mailer not on Asterisk's network; TLS sign-in  |
+| Inbox flooded by calls      | At most 50 call emails a day, on top of the call limits (ADR 0037)                    |
 | Leaked credentials          | OIDC deploys, no stored AWS keys, gitleaks in CI                                      |
 | Vulnerable dependencies     | Dependabot, dependency review, Trivy, CodeQL                                          |
 | Contact endpoint DoS        | JSON only, 32 KB body read in pieces, same limit on the server action                 |
