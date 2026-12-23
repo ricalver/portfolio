@@ -110,7 +110,7 @@ async def test_anything_else_chooses_nothing(text: str) -> None:
 def menu(tmp_path_factory: pytest.TempPathFactory) -> Path:
     """The menu as Piper says it, in a WAV file."""
     path = tmp_path_factory.mktemp("prompt") / "menu.wav"
-    path.write_bytes(tts.synthesize(tts.load_prompts(PROMPTS)["menu"]))
+    path.write_bytes(tts.synthesize(tts.load_prompts(PROMPTS)["menu"], tts.load_length(PROMPTS)))
     return path
 
 
