@@ -11,10 +11,12 @@ SIPp scenarios driven by pytest (see [ADR 0005](../../docs/adr/0005-python-and-p
 | `sip_harness/rtp_events.py`        | Builds RFC 4733 key presses (Scapy) and counts them in captures    |
 | `sip_harness/speech.py`            | Speaks as the caller, with Piper's voice in G.711                  |
 | `sip_harness/turn_client.py`       | Makes TURN credentials as the site does and talks to coturn        |
+| `sip_harness/mailpit.py`           | Reads the test inbox the call mailer sends to                      |
 | `sip_harness/audio.py`             | Fingerprints recordings with SciPy's FFT tools and compares them   |
 | `sip_harness/references.py`        | `pnpm ivr:references`: makes the newest recordings the references  |
 | `tests/test_ivr.py`                | The calls, marked `sip`; they need the IVR stack                   |
 | `tests/test_bridge.py`             | Calls through the SIP bridge, and what it refuses, marked `sip`    |
+| `tests/test_call_emails.py`        | A browser call's recording arrives by email; a SIPp call's doesn't |
 | `tests/test_dtmf_echo.py`          | Every key, held down, through the bridge to the DTMF echo app      |
 | `tests/test_speech.py`             | Every menu phrase said to Vosk, and a call that chooses by voice   |
 | `tests/test_speech_network.py`     | Only Asterisk shares a network with Piper and Vosk                 |
@@ -87,6 +89,7 @@ The helpers in `sip_harness` read these; `compose.test.yaml` sets them in `ivr-t
 | `IVR_CAPTURE`         | `/captures/dtmf.pcap`      | tcpdump's capture of SIP and telephone events               |
 | `IVR_LISTENERS`       | `/listeners/asterisk.json` | Asterisk's sockets, written every second by `ivr-listeners` |
 | `IVR_RECORDINGS`      | unset (recordings off)     | Folder of call recordings                                   |
+| `MAILPIT_URL`         | `http://mailpit:8025`      | The test inbox                                              |
 | `IVR_RECORDINGS_KEEP` | `3`                        | Recordings kept per test, besides its reference             |
 
 ## Editor setup
