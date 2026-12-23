@@ -15,7 +15,7 @@ The repo owns `web-design-guidelines`. Its entry leaves `skills-lock.json`, whic
 
 `ui-essentials` stays the only skill for everyday work. `web-design-guidelines` holds a design brief and a craft review, each in its own file, read only when needed. Ideas from the other skills are rewritten in our own words, with credit in `references/sources.md`.
 
-The official `shadcn` skill and MCP server are added for this project only. The skill is a locked copy of upstream, used for shadcn components and not for design rules. The MCP server is pinned in `.mcp.json` and runs against `apps/web`, where `components.json` lives.
+The official `shadcn` skill and MCP server are added for this project only. The skill is a locked copy of upstream, used for shadcn components and not for design rules. The MCP server is pinned in `.mcp.json` and runs against `apps/web`, where `components.json` lives. That file also names `@avara-ui` (MIT) as a registry for animated components.
 
 ## Consequences
 
