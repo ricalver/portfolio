@@ -1,6 +1,6 @@
 # 0028. Record test calls only
 
-- Status: accepted
+- Status: accepted, amended by [0037](0037-email-recordings-of-browser-calls-to-the-owner.md)
 - Date: 2026-12-21
 
 ## Context
