@@ -1,9 +1,11 @@
 # Full local stack for the voice demo (M2): the site, the SIP bridge, the coturn relay, and
-# Asterisk with its Piper voice and Vosk speech recognition. Two networks mirror the AWS subnets (ADR 0002, ADR 0004):
+# Asterisk with its Piper voice and Vosk speech recognition. Two networks mirror the AWS subnets
+# (ADR 0002, ADR 0004), and a third keeps the speech services to Asterisk alone (ADR 0035):
 #
 # - dmz: what the internet reaches in production. The site, the SIP bridge and coturn.
 # - private: Asterisk's network. `internal: true` gives it no route out, and only the bridge
 #   and coturn join it, so the browser can never reach Asterisk directly.
+# - speech: Asterisk, Piper and Vosk, so nothing else can reach Piper or Vosk. No route out.
 #
 #   docker compose up -d --build     then open http://localhost:8080
 #   docker compose logs -f asterisk  the IVR's log
@@ -60,10 +62,12 @@ services:
       # Only the private network (and loopback, for the DTMF echo leg) may send SIP: the entry
       # point reads the network from the container's interface for the pjsip.conf ACL. The SIPp
       # tester exists only in the test stack (SIP_TEST_HOST in compose.test.yaml).
+      # Both are on the speech network, which only Asterisk joins besides them.
       PIPER_URL: http://piper:5000
       VOSK_URL: ws://vosk:2700
     networks:
       - private
+      - speech
     depends_on:
       piper:
         condition: service_healthy
@@ -117,7 +121,7 @@ services:
   piper:
     build: deploy/ivr/piper
     networks:
-      - private
+      - speech
     security_opt:
       - no-new-privileges:true
     cap_drop:
@@ -127,7 +131,7 @@ services:
   vosk:
     build: deploy/ivr/vosk
     networks:
-      - private
+      - speech
     read_only: true
     security_opt:
       - no-new-privileges:true
@@ -137,4 +141,6 @@ services:
 networks:
   dmz:
   private:
+    internal: true
+  speech:
     internal: true

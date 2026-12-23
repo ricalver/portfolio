@@ -16,6 +16,8 @@ dependencies = [
     "aioice~=0.15.1",
     # Lists the sockets Asterisk listens on, from inside its network (sip_harness.listeners).
     "psutil>=7.1",
+    # Reads the compose files, to check which services share a network.
+    "pyyaml>=6.0.3",
 ]
 
 [build-system]

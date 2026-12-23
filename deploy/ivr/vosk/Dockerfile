@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # Vosk speech recognition for the IVR (ADR 0035). Build context: deploy/ivr/vosk.
-# Listens on 2700 on the private network only; Asterisk's listen.py streams callers' audio to it.
+# Listens on 2700 on the speech network only; Asterisk's listen.py streams callers' audio to it.
 #
 # This is Vosk's own WebSocket server (alphacep/vosk-server) with the small English model. The
 # project's ready-made image is amd64 only and holds the 1.8 GB model, which can't take a phrase
