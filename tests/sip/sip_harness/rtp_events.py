@@ -10,6 +10,11 @@ counts the event packets that went into the IVR's bridge and came out of it, key
 The bridge's far side is the DTMF echo app in the same Asterisk, reached over loopback, so both
 ends of that leg have the same address. `echo_leg` finds the leg in the capture's SIP by its
 From and To users and the test id, and reads its two media ports from the SDP.
+
+The functions that read captures import ``scapy.layers.inet`` themselves. Importing it makes
+Scapy list the network interfaces, which on Windows loads Npcap, and Npcap asks for admin rights.
+At the top of this module, that import would bring up the prompt whenever an editor collects
+the tests.
 """
 
 from __future__ import annotations
@@ -24,7 +29,6 @@ from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
-from scapy.layers.inet import IP, UDP
 from scapy.layers.rtp import RTP
 from scapy.packet import Raw
 from scapy.utils import PcapReader
@@ -80,10 +84,10 @@ def event_payload(key: str, duration: int, end: bool, volume: int = 10) -> bytes
 class RtpCaller:
     """Sends RTP as a phone does: G.711 audio every 20 ms, and key presses as RFC 4733 events.
 
-    Use it as a context manager: the audio, digital silence, runs in a thread from the start
-    until the end of the ``with`` block, and `press` sends events on the same stream (one
-    SSRC, one run of sequence numbers, one clock). While a key is down the audio pauses, as
-    phones do, unless ``audio_during_presses`` is set.
+    Use it as a context manager: the audio, digital silence unless `say` gives it speech, runs in
+    a thread from the start until the end of the ``with`` block, and `press` sends events on the
+    same stream (one SSRC, one run of sequence numbers, one clock). While a key is down the audio
+    pauses, as phones do, unless ``audio_during_presses`` is set.
     """
 
     FRAME = 0.02
@@ -106,6 +110,8 @@ class RtpCaller:
         self._audio_during_presses = audio_during_presses
         self._lock = threading.Lock()
         self._sequence = 0
+        self._speech: Iterator[bytes] = iter(())
+        self._spoken = threading.Event()
         self._pressing = threading.Event()
         self._stop = threading.Event()
         self._started = time.monotonic()
@@ -146,8 +152,22 @@ class RtpCaller:
             if delay > 0:
                 time.sleep(delay)
             if self._audio_during_presses or not self._pressing.is_set():
-                self._send(0, frame == 0, frame * 160, self.SILENCE)
+                self._send(0, frame == 0, frame * 160, self._next_frame())
             frame += 1
+
+    def _next_frame(self) -> bytes:
+        frame = next(self._speech, None)
+        if frame is None:
+            self._spoken.set()
+            return self.SILENCE
+        return frame.ljust(len(self.SILENCE), self.SILENCE[:1])
+
+    def say(self, audio: bytes) -> None:
+        """Sends ``audio``, G.711 mu-law, in place of the silence; returns once it's all sent."""
+        size = len(self.SILENCE)
+        self._spoken.clear()
+        self._speech = iter([audio[at : at + size] for at in range(0, len(audio), size)])
+        self._spoken.wait(timeout=len(audio) / CLOCK_RATE + 1)
 
     def press(
         self, keys: Iterable[str], duration: float, gap: float, interval: float = INTERVAL
@@ -202,6 +222,8 @@ def read_events(capture: Path, since: float = 0.0) -> Iterator[EventPacket]:
 
     tcpdump may still be writing the file, so a half-written last packet ends the reading.
     """
+    from scapy.layers.inet import IP, UDP
+
     with PcapReader(str(capture)) as reader:
         while True:
             try:
@@ -280,6 +302,8 @@ class EchoLeg:
 
 def read_sip(capture: Path, since: float = 0.0) -> Iterator[str]:
     """Yields the text of each SIP message in ``capture`` captured at or after ``since``."""
+    from scapy.layers.inet import UDP
+
     with PcapReader(str(capture)) as reader:
         while True:
             try:

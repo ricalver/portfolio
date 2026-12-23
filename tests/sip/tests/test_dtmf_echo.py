@@ -11,13 +11,10 @@ names with From ivr-bridge, To echo and this call's test id.
 
 from __future__ import annotations
 
-import re
 import socket
-import subprocess
 import time
 from collections import Counter
 from dataclasses import dataclass
-from pathlib import Path
 
 import pytest
 
@@ -32,6 +29,7 @@ from sip_harness.ivr_stack import (
     rotate_recordings,
     sipp_run,
     start_sipp,
+    wait_for_answer,
     wait_until_idle,
 )
 from sip_harness.rtp_events import (
@@ -78,8 +76,6 @@ APP = "dtmf-echo"
 RECORDING_SLACK = 3.0
 """Seconds the recording's length may differ from how long the call was up."""
 
-_ANSWERED = re.compile(r"answered c=IN IP4 (?P<host>[0-9.]+) m=audio (?P<port>[0-9]+)")
-
 
 @dataclass(frozen=True)
 class EchoCall:
@@ -97,19 +93,6 @@ class EchoCall:
     relayed: list[tuple[str, int]]
     packets_in: list[tuple[str, int]]
     packets_out: list[tuple[str, int]]
-
-
-def wait_for_answer(log: Path, sipp: subprocess.Popen[str], wait: float = 20) -> tuple[str, int]:
-    """Returns where the IVR wants its RTP, once SIPp has logged the answer."""
-    deadline = time.monotonic() + wait
-    while time.monotonic() < deadline and sipp.poll() is None:
-        match = _ANSWERED.search(log.read_text()) if log.exists() else None
-        if match:
-            return match["host"], int(match["port"])
-        time.sleep(0.2)
-    sipp.kill()
-    output, _ = sipp.communicate()
-    raise AssertionError(f"SIPp logged no answer (exit {sipp.returncode}):\n{output}")
 
 
 def own_address(peer: str) -> str:
