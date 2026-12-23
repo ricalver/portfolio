@@ -4,7 +4,19 @@
 #   pnpm ivr:up          start the SIP bridge, Asterisk, Piper and coturn with these settings
 #   pnpm ivr:test        unit tests in the Asterisk test image (no stack needed)
 #   pnpm ivr:test:sip    the SIPp calls from the Asterisk test image
+#   pnpm call:up         the same stack plus the site, with the browser phone on
+#   pnpm e2e:call        real calls from the browser phone (needs `pnpm call:up`)
 services:
+  # The production site image with the browser phone on, for the browser call tests.
+  web:
+    build:
+      args:
+        VOICE_ENABLED: 'true'
+    environment:
+      VOICE_ENABLED: 'true'
+      VOICE_TOKEN_SECRET: ${VOICE_TOKEN_SECRET:-voice-token-secret-for-tests-only-0000}
+      VOICE_TURN_SECRET: ${VOICE_TURN_SECRET:-voice-turn-secret-for-tests-only-&|-0000}
+
   sip-bridge:
     environment:
       VOICE_TOKEN_SECRET: ${VOICE_TOKEN_SECRET:-voice-token-secret-for-tests-only-0000}

@@ -94,6 +94,8 @@ The sample Asterisk IVR and its tests run in Docker, in the same image that gets
 | `pnpm ivr:logs`     | Follows the Asterisk log                                                          |
 | `pnpm ivr:test`     | pytest unit tests for the IVR and SIP harness; no stack                           |
 | `pnpm ivr:test:sip` | The SIPp test calls, with tcpdump only while they run (needs `pnpm ivr:up` first) |
+| `pnpm call:up`      | Starts the IVR stack and the site with the browser phone on, at :8080             |
+| `pnpm e2e:call`     | Real browser calls to the IVR in Chromium and Firefox (needs `pnpm call:up`)      |
 | `pnpm ivr:down`     | Stops the IVR stack                                                               |
 
 More in [tests/sip/README.md](tests/sip/README.md).
