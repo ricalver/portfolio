@@ -14,7 +14,9 @@ from websockets.asyncio.server import ServerConnection, serve
 
 from ivr_agi import listen
 
-PHRASES = {"one": "1", "sample prompt": "1", "echo test": "3"}
+GRAMMAR = listen.Grammar(
+    {"one": "1", "sample prompt": "1", "echo test": "3"}, ("um", "repeat", "repeat that")
+)
 
 
 class Asterisk(io.StringIO):
@@ -101,7 +103,7 @@ async def ask(asterisk: Asterisk, url: str) -> tuple[listen.Choice, str]:
     try:
         async with asyncio.timeout(5):
             agi = listen.Agi(asterisk.replies, asterisk)
-            return await listen.ask(agi, audio, PHRASES, "/cache/menu", 8, url)
+            return await listen.ask(agi, audio, GRAMMAR, "/cache/menu", 8, url)
     finally:
         talking.cancel()
 
@@ -112,6 +114,8 @@ async def ask(asterisk: Asterisk, url: str) -> tuple[listen.Choice, str]:
         ("one", listen.Choice("1", "speech", "one")),
         ("[unk] echo test [unk]", listen.Choice("3", "speech", "echo test")),
         ("um one", listen.Choice("1", "speech", "one")),
+        ("repeat that one", listen.Choice("1", "speech", "one")),
+        ("repeat that", None),
         ("one echo test", None),
         ("echo", None),
         ("[unk]", None),
@@ -119,29 +123,37 @@ async def ask(asterisk: Asterisk, url: str) -> tuple[listen.Choice, str]:
     ],
 )
 def test_match_takes_exactly_one_phrase(text: str, expected: listen.Choice | None) -> None:
-    assert listen.match(text, PHRASES) == expected
+    assert GRAMMAR.match(text) == expected
 
 
-def test_load_phrases_maps_each_phrase_to_its_key(tmp_path: Path) -> None:
+def test_load_grammar_reads_the_phrases_and_the_ignored_ones(tmp_path: Path) -> None:
     path = tmp_path / "prompts.ini"
-    path.write_text("[prompts]\nmenu = Hi\n[speech:menu]\n1 = One,  sample   prompt,\n2 = two\n")
-    assert listen.load_phrases("menu", path) == {"one": "1", "sample prompt": "1", "two": "2"}
+    path.write_text(
+        "[speech]\nignored = um, Hold  on\n[speech:menu]\n1 = One,  sample   prompt,\n2 = two\n"
+    )
+    assert listen.load_grammar("menu", path) == listen.Grammar(
+        {"one": "1", "sample prompt": "1", "two": "2"}, ("um", "hold on")
+    )
 
 
 @pytest.mark.parametrize(
     ("text", "problem"),
-    [("", "no \\[speech:menu\\] section"), ("[speech:menu]\n1 = a\n2 = a\n", "both 1 and 2")],
+    [
+        ("", "no \\[speech:menu\\] section"),
+        ("[speech:menu]\n1 = a\n2 = a\n", "both 1 and 2"),
+        ("[speech]\nignored = a\n[speech:menu]\n1 = a\n", "both a choice and ignored: a"),
+    ],
 )
-def test_load_phrases_says_what_is_wrong(tmp_path: Path, text: str, problem: str) -> None:
+def test_load_grammar_says_what_is_wrong(tmp_path: Path, text: str, problem: str) -> None:
     path = tmp_path / "prompts.ini"
     path.write_text(text)
     with pytest.raises(listen.ListenError, match=problem):
-        listen.load_phrases("menu", path)
+        listen.load_grammar("menu", path)
 
 
 def test_every_phrase_in_the_ivr_stands_for_a_key_on_its_menu() -> None:
     path = Path(listen.__file__).resolve().parents[1] / "prompts.ini"
-    assert set(listen.load_phrases("menu", path).values()) == set("1234")
+    assert set(listen.load_grammar("menu", path).phrases.values()) == set("1234")
 
 
 @pytest.mark.asyncio
@@ -160,7 +172,7 @@ async def test_a_spoken_phrase_ends_the_wait_for_a_key() -> None:
     assert (choice, problem) == (listen.Choice("1", "speech", "sample prompt"), "")
     assert asterisk.commands[1:] == ["WAIT FOR DIGIT 8000", "NOOP"]
     assert configs == [
-        {"sample_rate": 16000, "phrase_list": [*PHRASES, "um", "uh", "hmm", "[unk]"]}
+        {"sample_rate": 16000, "phrase_list": [*GRAMMAR.phrases, *GRAMMAR.ignored, "[unk]"]}
     ]
 
 

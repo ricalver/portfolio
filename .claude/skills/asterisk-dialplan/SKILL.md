@@ -13,7 +13,7 @@ The IVR app is in `apps/ivr/`; the containers and service configs are in `deploy
 - `deploy/ivr/asterisk/config/pjsip.conf.template`: the WebRTC endpoint (`browser`, WebSocket, no password: it matches only the SIP bridge's address, ADR 0029), the SIPp test endpoint (`tester`, UDP) and the private-network ACL. `docker-entrypoint.sh` fills in the tester password and the bridge's host name and sets the ACL to the container's own network, so no address is fixed.
 - `apps/ivr/dtmf-echo.conf`: the DTMF echo app that option 4 dials. It runs in the same Asterisk: option 4 dials `ivr-bridge` at `127.0.0.1` and the call comes back in over loopback. It logs `IVR app=dtmf-echo ...` notices to the IVR's log, under the call's test id.
 - `apps/ivr/prompts.ini`: every prompt, as text. `apps/ivr/ivr_agi/tts.py` speaks it through Piper at call time and caches it. There are no recorded prompts; a new prompt is a new line here plus `Gosub(tts,s,1(<name>))` and `Playback(${TTS_FILE})` in the dialplan.
-- `[speech:menu]` in `prompts.ini`: the phrases callers can say, by key. `apps/ivr/ivr_agi/listen.py` (`EAGI`) plays the menu and takes a key or a phrase through Vosk, then sets `CHOICE`, `CHOICE_BY` (`dtmf` or `speech`) and `CHOICE_HEARD`, which the `event=choice` notice logs.
+- `[speech:menu]` in `prompts.ini`: the phrases callers can say, by key. `[speech]` lists what chooses nothing. `apps/ivr/ivr_agi/listen.py` (`EAGI`) plays the menu and takes a key or a phrase through Vosk, then sets `CHOICE`, `CHOICE_BY` (`dtmf` or `speech`) and `CHOICE_HEARD`, which the `event=choice` notice logs.
 - `deploy/ivr/asterisk/config/modules.conf`: `autoload = no`. A new dialplan application needs its module listed here.
 
 ## The menu contract

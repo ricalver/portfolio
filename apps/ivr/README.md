@@ -4,7 +4,7 @@ The sample IVR that the browser phone calls (M2). Asterisk runs it; the containe
 
 - `extensions.conf`: the dialplan. 1 plays a sample prompt, 2 reads back the digits you key, 3 is an echo test, 4 joins the call to the DTMF echo app, anything else is invalid, and no input hangs up. Callers can press the key or say the choice. Each step logs an `IVR call=... test=... event=...` notice that the SIP tests read.
 - `dtmf-echo.conf`: the DTMF echo app that option 4 reaches. It runs in the IVR's own Asterisk, which calls it over loopback, says each key it gets, 1 to 9, `*`, `#` and A to D, and logs `IVR app=dtmf-echo ... event=key key=...`. The IVR stays in the call and keeps recording; 0 hangs up the app's leg and goes back to the menu (`end-echo-leg` in `deploy/ivr/asterisk/config/features.conf`).
-- `prompts.ini`: what the IVR says, as text. Edit a line and the next call speaks it. Its `[speech:menu]` section lists what callers can say for each key.
+- `prompts.ini`: what the IVR says, as text. Edit a line and the next call speaks it. Its `[speech:menu]` section lists what callers can say for each key, and `[speech]` what they may say that chooses nothing.
 - `ivr_agi/tts.py`: speaks a prompt through Piper at call time, caches the audio by its text, and hands the file to the dialplan.
 - `ivr_agi/listen.py`: plays the menu and takes a key or a spoken choice. It streams the caller's audio to Vosk with the menu's phrases as the only ones Vosk may hear ([ADR 0035](../../docs/adr/0035-hear-menu-choices-with-vosk.md)). A key works at any time; speech counts once the prompt has ended. Without Vosk, keys still work.
 - `agi-bin/`: the two scripts Asterisk starts, which only call `ivr_agi`.

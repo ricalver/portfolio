@@ -3,9 +3,9 @@
 Run by the dialplan as ``EAGI(listen.py,<menu>,<prompt file>,<seconds>)``. It plays the prompt,
 then waits for a key or a spoken choice. EAGI gives the script the caller's audio on file
 descriptor 3, as 16 kHz, 16-bit, mono samples (the dialplan sets ``EAGI_AUDIO_FORMAT``, since
-Vosk's model takes no less); the script streams it to the Vosk container, with
-the menu's phrases as the only ones Vosk may hear. The phrases, and the key each one stands for,
-are in prompts.ini, in the ``[speech:<menu>]`` section.
+Vosk's model takes no less); the script streams it to the Vosk container with a list of the only
+phrases Vosk may hear. The list is in prompts.ini: the menu's phrases and the key each one stands
+for in ``[speech:<menu>]``, and what callers may say that chooses nothing in ``[speech]``.
 
 It sets three channel variables: ``CHOICE``, the key pressed or the one the phrase stands for,
 empty when there was neither; ``CHOICE_BY``, ``dtmf`` or ``speech``; and ``CHOICE_HEARD``, the
@@ -52,9 +52,6 @@ FINAL_SECONDS = 2.0
 """How long to wait for Vosk's last result after the caller's time is up."""
 UNKNOWN = "[unk]"
 """What Vosk writes for sounds that match no phrase, when the phrase list includes it."""
-IGNORED = ("um", "uh", "hmm", UNKNOWN)
-"""Sounds Vosk may hear besides the menu's phrases, which choose nothing. Without the fillers in
-its list, Vosk takes "um" for "one"."""
 
 END_OF_AUDIO = '{"eof" : 1}'
 """Tells Vosk to send its last result. Its server compares the text, spaces included."""
@@ -79,11 +76,44 @@ class Choice:
     heard: str = ""
 
 
-def load_phrases(menu: str, path: Path = PROMPTS_FILE) -> dict[str, str]:
-    """Returns the phrases of ``menu``, each with the key it stands for.
+@dataclass(frozen=True)
+class Grammar:
+    """What Vosk may hear at a menu."""
+
+    phrases: Mapping[str, str]
+    """Each phrase that makes a choice, with the key it stands for."""
+    ignored: tuple[str, ...] = ()
+    """Phrases that choose nothing. Vosk picks the closest thing in its list, so without "um" here
+    it takes "um" for "one"."""
+
+    def vosk_list(self) -> list[str]:
+        """Returns the phrase list for Vosk."""
+        return [*self.phrases, *self.ignored, UNKNOWN]
+
+    def match(self, text: str) -> Choice | None:
+        """Returns the choice in Vosk's ``text``, or None if it isn't exactly one phrase.
+
+        Ignored phrases and unknown sounds around it don't matter, so "um, I'd like the echo test"
+        counts too.
+        """
+        # Longest first, so "repeat that" goes as a whole and not only its "repeat".
+        ignored = sorted((UNKNOWN, *self.ignored), key=len, reverse=True)
+        pattern = "|".join(map(re.escape, ignored))
+        heard = " ".join(re.sub(rf"(?<!\S)(?:{pattern})(?!\S)", " ", text).split())
+        key = self.phrases.get(heard)
+        return Choice(key, "speech", heard) if key else None
+
+
+def split_phrases(value: str) -> list[str]:
+    """Returns the phrases in a comma-separated line, in lower case and with single spaces."""
+    return [phrase for part in value.split(",") if (phrase := " ".join(part.lower().split()))]
+
+
+def load_grammar(menu: str, path: Path = PROMPTS_FILE) -> Grammar:
+    """Returns what callers may say at ``menu``, from prompts.ini.
 
     Raises:
-        ListenError: the menu has no phrases, or one phrase stands for two keys.
+        ListenError: the menu has no phrases, or one phrase has two meanings.
     """
     parser = configparser.ConfigParser(interpolation=None)
     parser.read(path, encoding="utf-8")
@@ -92,20 +122,13 @@ def load_phrases(menu: str, path: Path = PROMPTS_FILE) -> dict[str, str]:
         raise ListenError(f"no [{section}] section in {path}")
     phrases: dict[str, str] = {}
     for key, value in parser[section].items():
-        for phrase in filter(None, (" ".join(part.lower().split()) for part in value.split(","))):
+        for phrase in split_phrases(value):
             if phrases.setdefault(phrase, key) != key:
                 raise ListenError(f"{phrase!r} stands for both {phrases[phrase]} and {key}")
-    return phrases
-
-
-def match(text: str, phrases: Mapping[str, str]) -> Choice | None:
-    """Returns the choice in Vosk's ``text``, or None if it isn't exactly one phrase.
-
-    `IGNORED` sounds around the phrase don't matter, so "um, I'd like the echo test" counts too.
-    """
-    heard = " ".join(word for word in text.split() if word not in IGNORED)
-    key = phrases.get(heard)
-    return Choice(key, "speech", heard) if key else None
+    ignored = tuple(split_phrases(parser.get("speech", "ignored", fallback="")))
+    if both := phrases.keys() & set(ignored):
+        raise ListenError(f"both a choice and ignored: {', '.join(sorted(both))}")
+    return Grammar(phrases, ignored)
 
 
 class Agi:
@@ -145,10 +168,10 @@ async def discard(audio: asyncio.StreamReader) -> None:
         pass
 
 
-async def open_vosk(phrases: Mapping[str, str], url: str = VOSK_URL) -> ClientConnection:
-    """Connects to Vosk and limits it to ``phrases``."""
+async def open_vosk(grammar: Grammar, url: str = VOSK_URL) -> ClientConnection:
+    """Connects to Vosk and limits it to ``grammar``."""
     vosk = await connect(url, open_timeout=CONNECT_SECONDS, close_timeout=1, proxy=None)
-    config = {"sample_rate": SAMPLE_RATE, "phrase_list": [*phrases, *IGNORED]}
+    config = {"sample_rate": SAMPLE_RATE, "phrase_list": grammar.vosk_list()}
     await vosk.send(json.dumps({"config": config}))
     return vosk
 
@@ -159,10 +182,10 @@ async def stream(audio: asyncio.StreamReader, vosk: ClientConnection) -> None:
         await vosk.send(chunk)
 
 
-async def recognize(vosk: ClientConnection, phrases: Mapping[str, str]) -> Choice | None:
+async def recognize(vosk: ClientConnection, grammar: Grammar) -> Choice | None:
     """Returns the first choice Vosk hears, or None once it closes the connection."""
     async for message in vosk:
-        choice = match(json.loads(message).get("text", ""), phrases)
+        choice = grammar.match(json.loads(message).get("text", ""))
         if choice:
             return choice
     return None
@@ -172,7 +195,7 @@ async def hear(
     waiting: asyncio.Task[str],
     audio: asyncio.StreamReader,
     vosk: ClientConnection,
-    phrases: Mapping[str, str],
+    grammar: Grammar,
 ) -> Choice:
     """Returns what the caller says before ``waiting``, the wait for a key, ends.
 
@@ -180,7 +203,7 @@ async def hear(
     """
     async with asyncio.TaskGroup() as group:
         streaming = group.create_task(stream(audio, vosk))
-        hearing = group.create_task(recognize(vosk, phrases))
+        hearing = group.create_task(recognize(vosk, grammar))
         await asyncio.wait({waiting, hearing}, return_when=asyncio.FIRST_COMPLETED)
         streaming.cancel()
         if not hearing.done() and waiting.exception() is None and not waiting.result():
@@ -194,7 +217,7 @@ async def hear(
 async def ask(
     agi: Agi,
     audio: asyncio.StreamReader,
-    phrases: Mapping[str, str],
+    grammar: Grammar,
     prompt: str,
     seconds: float,
     url: str = VOSK_URL,
@@ -207,7 +230,7 @@ async def ask(
         Hangup: the caller hung up.
     """
     # Connecting while the prompt plays means Vosk is ready when it ends.
-    connecting = asyncio.create_task(open_vosk(phrases, url))
+    connecting = asyncio.create_task(open_vosk(grammar, url))
     discarding = asyncio.create_task(discard(audio))
     waiting: asyncio.Task[str] | None = None
     try:
@@ -220,7 +243,7 @@ async def ask(
             # Two readers can't share the audio, so the first must be gone before the next.
             discarding.cancel()
             await asyncio.wait({discarding})
-            choice = await hear(waiting, audio, vosk, phrases)
+            choice = await hear(waiting, audio, vosk, grammar)
             if choice.key and not waiting.done():
                 # Any new command ends the wait, which then reports 1.
                 agi.send("NOOP")
@@ -266,11 +289,11 @@ async def run_eagi(env: Mapping[str, str], out: TextIO = sys.stdout) -> int:
     audio = await open_pipe(AUDIO_FD)
     problem = ""
     try:
-        phrases = load_phrases(menu)
+        grammar = load_grammar(menu)
     except ListenError as error:
-        phrases, problem = {}, str(error)
+        grammar, problem = Grammar({}), str(error)
     try:
-        choice, unheard = await ask(agi, audio, phrases, prompt, float(seconds))
+        choice, unheard = await ask(agi, audio, grammar, prompt, float(seconds))
         commands = [
             f"SET VARIABLE CHOICE {agi_quote(choice.key)}",
             f"SET VARIABLE CHOICE_BY {agi_quote(choice.by)}",

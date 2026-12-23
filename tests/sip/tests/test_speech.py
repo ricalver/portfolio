@@ -32,7 +32,7 @@ pytestmark = pytest.mark.sip
 
 PROMPTS = Path(listen.__file__).resolve().parents[1] / "prompts.ini"
 """The IVR's prompts and phrases, in the checkout."""
-PHRASES = listen.load_phrases("menu", PROMPTS)
+GRAMMAR = listen.load_grammar("menu", PROMPTS)
 SIP_PORT = 5300
 """SIPp's SIP port for this call, apart from the other tests'."""
 RTP_PORT = 5302
@@ -50,19 +50,19 @@ async def heard(text: str) -> listen.Choice | None:
     audio = asyncio.StreamReader()
     audio.feed_data(as_eagi_audio(await asyncio.to_thread(say_ulaw, text)))
     audio.feed_eof()
-    vosk = await listen.open_vosk(PHRASES)
+    vosk = await listen.open_vosk(GRAMMAR)
     try:
         await listen.stream(audio, vosk)
         await vosk.send(listen.END_OF_AUDIO)
-        return await listen.recognize(vosk, PHRASES)
+        return await listen.recognize(vosk, GRAMMAR)
     finally:
         await vosk.close()
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("phrase", PHRASES)
+@pytest.mark.parametrize("phrase", GRAMMAR.phrases)
 async def test_vosk_hears_every_phrase_on_the_menu(phrase: str) -> None:
-    assert await heard(phrase) == listen.Choice(PHRASES[phrase], "speech", phrase)
+    assert await heard(phrase) == listen.Choice(GRAMMAR.phrases[phrase], "speech", phrase)
 
 
 @pytest.mark.asyncio
@@ -72,7 +72,13 @@ async def test_a_phrase_counts_inside_a_sentence() -> None:
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("text", ["um", "goodbye", "what is the weather like today", "one two"])
+@pytest.mark.parametrize("phrase", GRAMMAR.ignored)
+async def test_vosk_hears_no_choice_in_an_ignored_phrase(phrase: str) -> None:
+    assert await heard(phrase) is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("text", ["goodbye", "what is the weather like today", "one two"])
 async def test_anything_else_chooses_nothing(text: str) -> None:
     assert await heard(text) is None
 
