@@ -30,7 +30,7 @@ from sip_harness.ivr_stack import (
     wait_until_idle,
 )
 from sip_harness.rtp_events import RtpCaller
-from sip_harness.speech import as_eagi_audio, echo_of, noise, over, say_ulaw
+from sip_harness.speech import as_eagi_audio, echo_of, noise, over, say, say_ulaw
 
 pytestmark = pytest.mark.sip
 
@@ -110,7 +110,7 @@ async def test_anything_else_chooses_nothing(text: str) -> None:
 def menu(tmp_path_factory: pytest.TempPathFactory) -> Path:
     """The menu as Piper says it, in a WAV file."""
     path = tmp_path_factory.mktemp("prompt") / "menu.wav"
-    path.write_bytes(tts.synthesize(tts.load_prompts(PROMPTS)["menu"], tts.load_length(PROMPTS)))
+    path.write_bytes(say(tts.load_prompts(PROMPTS)["menu"], tts.load_length(PROMPTS)))
     return path
 
 

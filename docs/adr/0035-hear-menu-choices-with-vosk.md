@@ -23,6 +23,7 @@ Callers could only press keys, and keys can travel apart from the audio (SIP INF
 
 - Vosk takes about 155 MB of memory, and 175 MB with three callers speaking at once, the bridge's limit. Beside Piper (about 350 MB) and Asterisk (about 75 MB) that is some 600 MB, too tight for a 1 GB host once the system is counted, so M3 should plan for 2 GB.
 - `test_speech.py` says every phrase to Vosk with Piper's voice, talks over the menu in a real call, and in another sends the menu back as a loudspeaker would. The browser call test (M2f) can say a phrase through coturn and look for it in the IVR's log.
+- The tests' caller speaks the same way every time. With Piper's usual random variation, Vosk missed 5 of 200 "one"s and took 2 of 200 unrelated sentences for a choice, so those tests failed now and then.
 - A synthetic voice is an easy speaker. Real voices, accents and noise will do worse, and a word that sounds like a phrase can pass for it: "tooth" is heard as "two". More phrases that choose nothing, such as "five" and "okay", and the confidence limit cut such mistakes from 48 to 24 of 165 tries with varied synthetic voices, and 69 of 70 real phrases were still heard.
 - A caller who says a choice just as the menu says it (up to 0.7 seconds after) isn't heard and has to repeat it. On a loudspeaker with no echo cancellation, speech over the menu mixes with its echo and isn't heard until the menu ends. Browsers cancel echo by default.
 - Vosk's server script needs `websockets` 13, an old release. Only Asterisk can reach it.
