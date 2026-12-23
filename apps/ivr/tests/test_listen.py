@@ -5,9 +5,11 @@ from __future__ import annotations
 import asyncio
 import io
 import json
-from collections.abc import AsyncIterator, Callable
+import logging
+from collections.abc import AsyncIterator, Callable, Sequence
 from contextlib import asynccontextmanager
 from pathlib import Path
+from unittest.mock import AsyncMock
 
 import pytest
 from websockets.asyncio.server import ServerConnection, serve
@@ -108,9 +110,7 @@ async def vosk(
         yield f"ws://127.0.0.1:{server.sockets[0].getsockname()[1]}", configs
 
 
-async def ask(
-    asterisk: Asterisk, url: str, prompt: Prompt = PROMPT
-) -> tuple[listen.Choice, list[str]]:
+async def ask(asterisk: Asterisk, url: str, prompt: Prompt = PROMPT) -> listen.Choice:
     """Asks for a choice, with audio arriving throughout."""
     audio = asyncio.StreamReader()
     learning = asyncio.create_task(asyncio.sleep(0, prompt))
@@ -141,6 +141,8 @@ def words(text: str, confidence: float = 1.0) -> tuple[Word, ...]:
         ("[unk] echo test [unk]", "3", "echo test"),
         ("um one", "1", "one"),
         ("repeat that one", "1", "one"),
+        ("one one um one", "1", "one"),
+        ("sample prompt one", "1", "sample prompt"),
     ],
 )
 def test_match_finds_the_phrase_among_ignored_sounds(text: str, key: str, phrase: str) -> None:
@@ -160,11 +162,11 @@ def test_match_needs_vosk_to_be_sure_of_the_phrase_but_not_of_the_rest() -> None
 def test_load_grammar_reads_the_phrases_and_the_ignored_ones(tmp_path: Path) -> None:
     path = tmp_path / "prompts.ini"
     path.write_text(
-        "[speech]\nignored = um, Hold  on\nconfidence = 0.5\n"
+        "[speech]\nignored = um, Hold  on\nconfidence = 0.5\nquiet = -45\n"
         "[speech:menu]\n1 = One,  sample   prompt,\n2 = two\n"
     )
     assert listen.load_grammar("menu", path) == listen.Grammar(
-        {"one": "1", "sample prompt": "1", "two": "2"}, ("um", "hold on"), 0.5
+        {"one": "1", "sample prompt": "1", "two": "2"}, ("um", "hold on"), 0.5, -45
     )
 
 
@@ -192,7 +194,7 @@ def test_every_phrase_in_the_ivr_stands_for_a_key_on_its_menu() -> None:
 async def test_a_key_during_the_prompt_wins_at_once() -> None:
     asterisk = Asterisk(during_prompt="2")
     async with vosk() as (url, _):
-        assert await ask(asterisk, url) == (listen.Choice("2", "dtmf", "prompt"), [])
+        assert await ask(asterisk, url) == listen.Choice("2", "dtmf", "prompt")
     assert asterisk.commands == ['STREAM FILE "/cache/menu" "0123456789*#"']
 
 
@@ -200,8 +202,8 @@ async def test_a_key_during_the_prompt_wins_at_once() -> None:
 async def test_a_spoken_phrase_stops_the_prompt() -> None:
     asterisk = Asterisk(during_prompt=None)
     async with vosk(result("[unk]", 0.1), result("sample prompt", 1.0)) as (url, configs):
-        choice, notes = await ask(asterisk, url)
-    assert (choice, notes) == (listen.Choice("1", "speech", "prompt", "sample prompt", 1.0), [])
+        choice = await ask(asterisk, url)
+    assert choice == listen.Choice("1", "speech", "prompt", "sample prompt", 1.0)
     assert asterisk.commands[1:] == [f'GET FULL VARIABLE "{listen.INTERRUPTED}"']
     assert configs == [
         {"sample_rate": 16000, "phrase_list": [*GRAMMAR.phrases, *GRAMMAR.ignored, "[unk]"]}
@@ -212,7 +214,7 @@ async def test_a_spoken_phrase_stops_the_prompt() -> None:
 async def test_a_spoken_phrase_ends_the_wait_for_a_key() -> None:
     asterisk = Asterisk(during_wait=None)
     async with vosk(result("one")) as (url, _):
-        choice, _ = await ask(asterisk, url)
+        choice = await ask(asterisk, url)
     assert choice == listen.Choice("1", "speech", "wait", "one", 1.0)
     # Every reply was read, so the next command gets its own.
     asterisk.replies.feed_eof()
@@ -220,26 +222,61 @@ async def test_a_spoken_phrase_ends_the_wait_for_a_key() -> None:
 
 
 @pytest.mark.asyncio
-async def test_the_prompts_echo_chooses_nothing_and_the_caller_still_can() -> None:
+async def test_the_prompts_echo_chooses_nothing_and_the_caller_still_can(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.INFO)
     asterisk = Asterisk(during_prompt=None)
     async with vosk(result("echo test", 2.4), result("one", 3.5)) as (url, _):
-        choice, notes = await ask(asterisk, url)
+        choice = await ask(asterisk, url)
     assert choice == listen.Choice("1", "speech", "prompt", "one", 1.0)
-    assert notes == ["ignored 'echo test' at 2.4 s: maybe the prompt"]
+    assert [line for line in caplog.messages if line.startswith("heard")] == [
+        "heard echo@2.4/1.00 test@2.7/1.00: maybe the prompt's echo",
+        "heard one@3.5/1.00: choice 1",
+    ]
+
+
+@pytest.mark.asyncio
+async def test_words_that_choose_nothing_are_logged(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level(logging.INFO)
+    async with vosk(result("um echo", 6.5, 0.7)) as (url, _):
+        asterisk = Asterisk(during_wait=None)
+        asyncio.get_running_loop().call_later(0.2, asterisk.press, "\0")
+        choice = await ask(asterisk, url)
+    assert choice == listen.Choice()
+    assert "heard um@6.5/0.70 echo@6.8/0.70: no choice" in caplog.messages
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("seconds", "silenced"), [(5.0, True), (0.0, False)])
+async def test_faint_sounds_go_as_silence_only_while_the_prompt_plays(
+    seconds: float, silenced: bool
+) -> None:
+    faint = b"\x20\x00" * (listen.CHUNK // 2)
+    audio = asyncio.StreamReader()
+    audio.feed_data(faint * 20)
+    audio.feed_eof()
+    learning = asyncio.get_running_loop().create_future()
+    learning.set_result(Prompt(seconds=seconds))
+    sent = AsyncMock()
+    await listen.stream(audio, sent, learning, -40)
+    pieces = [call.args[0] for call in sent.send.await_args_list]
+    assert sum(map(len, pieces)) == len(faint) * 20
+    assert (faint not in pieces[:-1]) is silenced
 
 
 @pytest.mark.asyncio
 async def test_a_key_wins_over_a_phrase_heard_at_the_same_moment() -> None:
     asterisk = Asterisk(during_wait=None)
     async with vosk(result("one"), on_result=lambda: asterisk.press("2")) as (url, _):
-        choice, _ = await ask(asterisk, url)
+        choice = await ask(asterisk, url)
     assert choice == listen.Choice("2", "dtmf", "wait")
 
 
 @pytest.mark.asyncio
 async def test_a_key_after_the_prompt_works_beside_vosk() -> None:
     async with vosk() as (url, _):
-        choice, _ = await ask(Asterisk(during_wait="4"), url)
+        choice = await ask(Asterisk(during_wait="4"), url)
     assert choice == listen.Choice("4", "dtmf", "wait")
 
 
@@ -248,24 +285,26 @@ async def test_a_phrase_cut_off_by_the_time_limit_still_counts() -> None:
     asterisk = Asterisk(during_wait=None)
     asyncio.get_running_loop().call_later(0.2, asterisk.press, "\0")
     async with vosk(last=result("echo test")) as (url, _):
-        choice, _ = await ask(asterisk, url)
+        choice = await ask(asterisk, url)
     assert choice == listen.Choice("3", "speech", "wait", "echo test", 1.0)
 
 
 @pytest.mark.asyncio
 async def test_silence_chooses_nothing() -> None:
     async with vosk() as (url, _):
-        assert await ask(Asterisk(during_wait=""), url) == (listen.Choice(), [])
+        assert await ask(Asterisk(during_wait=""), url) == listen.Choice()
 
 
 @pytest.mark.asyncio
-async def test_keys_work_and_the_reason_is_given_when_vosk_is_down() -> None:
+async def test_keys_work_and_the_reason_is_given_when_vosk_is_down(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.INFO)
     asterisk = Asterisk(during_wait=None)
     asyncio.get_running_loop().call_later(0.2, asterisk.press, "3")
-    choice, notes = await ask(asterisk, "ws://127.0.0.1:9")
+    choice = await ask(asterisk, "ws://127.0.0.1:9")
     assert choice == listen.Choice("3", "dtmf", "wait")
-    assert len(notes) == 1
-    assert notes[0].startswith("no speech recognition from ws://127.0.0.1:9: ")
+    assert caplog.messages[0].startswith("no speech recognition from ws://127.0.0.1:9: ")
 
 
 @pytest.mark.asyncio
@@ -275,3 +314,23 @@ async def test_a_hangup_while_listening_stops_the_script() -> None:
     async with vosk() as (url, _):
         with pytest.raises(listen.Hangup):
             await ask(asterisk, url)
+
+
+@pytest.mark.asyncio
+async def test_learning_a_prompt_adds_what_the_menu_takes_its_words_for(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The "to" of "press one to ..." comes back as "two"."""
+    (tmp_path / "prompts.ini").write_text("[prompts]\nmenu = to hear\n")
+    (tmp_path / "menu.wav").touch()
+    monkeypatch.setattr(listen, "PROMPTS_FILE", tmp_path / "prompts.ini")
+    monkeypatch.setattr(listen, "read_audio", AsyncMock(return_value=bytes(32000)))
+
+    async def hear_file(_audio: bytes, phrases: Sequence[str], _url: str) -> tuple[Word, ...]:
+        return words("two") if "one" in phrases else words("to hear")
+
+    monkeypatch.setattr(listen, "hear_file", hear_file)
+    prompt = await listen.learn_prompt("menu", str(tmp_path / "menu"), GRAMMAR)
+    assert prompt.seconds == 1
+    assert prompt.may_echo(Word("to", 9.2))
+    assert prompt.may_echo(Word("two", 9.2))

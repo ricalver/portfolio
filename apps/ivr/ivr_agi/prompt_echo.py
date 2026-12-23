@@ -5,21 +5,28 @@ microphone can pick the prompt up again, and Vosk understands even a faint echo:
 main menu, "... the DTMF echo app", would choose 4. So before the prompt's echo can come back,
 Vosk is given the prompt itself, with the prompt's text as the only thing it may hear, and says
 when each word is spoken. Words heard from the caller just after the prompt said them are its echo.
+
+A phone that cancels echo still leaves a faint rest of it, which runs into the caller's words and
+hides them. So while the prompt plays, `Gate` silences all that is quieter than a voice.
 """
 
 from __future__ import annotations
 
 import asyncio
+import math
 import re
 import subprocess
+from array import array
 from collections.abc import AsyncIterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-ECHO_SECONDS = 1.0
+ECHO_SECONDS = 0.7
 """How long after the prompt says a word its echo may arrive: out to the caller and back."""
 EARLY_SECONDS = 0.3
 """How much earlier than the prompt's own word an echo may seem to start, as Vosk's times vary."""
+QUIET_AFTER = 2
+"""How many pieces of audio after a loud one `Gate` still lets through, for a word's soft end."""
 UNKNOWN = "[unk]"
 """What Vosk writes for sounds that match no phrase, when the phrase list includes it."""
 
@@ -43,22 +50,62 @@ class Prompt:
     seconds: float = 0.0
     """How long the prompt is."""
 
-    def may_echo(self, heard: Sequence[Word]) -> bool:
-        """Says whether ``heard``, from the caller, may be this prompt's echo.
-
-        True when the prompt had just said any of its words. While the prompt plays, a sound Vosk
-        doesn't know is enough too, since it may be the rest of the echo: only a phrase said alone
-        counts then.
-        """
+    def may_echo(self, word: Word) -> bool:
+        """Says whether the prompt had just said ``word`` when it came from the caller."""
         return any(
-            (word.text == UNKNOWN and heard[0].start < self.seconds)
-            or any(
-                said.text == word.text
-                and said.start - EARLY_SECONDS <= word.start <= said.start + ECHO_SECONDS
-                for said in self.words
-            )
-            for word in heard
+            said.text == word.text
+            and said.start - EARLY_SECONDS <= word.start <= said.start + ECHO_SECONDS
+            for said in self.words
         )
+
+    def without_echo(self, heard: Sequence[Word]) -> tuple[Word, ...]:
+        """Returns the words in ``heard``, from the caller, that can't be this prompt's echo.
+
+        Callers repeat a choice over the prompt, so one word that may be echo doesn't spoil the
+        rest. A sound Vosk doesn't know does while the prompt plays, since the rest may then be
+        echo that Vosk got wrong: nothing is returned.
+        """
+        own = tuple(word for word in heard if word.text == UNKNOWN or not self.may_echo(word))
+        if any(word.text == UNKNOWN and word.start < self.seconds for word in own):
+            return ()
+        return own
+
+
+def loudness(audio: bytes) -> float:
+    """Returns the level of 16-bit samples in dB below the loudest possible, so 0 or less."""
+    samples = array("h", audio[: len(audio) // 2 * 2])
+    if not samples or not (power := math.sumprod(samples, samples) / len(samples)):
+        return -math.inf
+    return 10 * math.log10(power) - 20 * math.log10(32768)
+
+
+class Gate:
+    """Silences pieces of audio that are quieter than ``level``, in dB below the loudest.
+
+    It holds each piece back until the next one comes, to let a word's soft start through too.
+    """
+
+    def __init__(self, level: float) -> None:
+        """Starts with nothing held back."""
+        self._level = level
+        self._held = b""
+        self._open = 0
+
+    def push(self, piece: bytes) -> bytes:
+        """Takes the next piece; returns the one before it, silenced or not."""
+        held, self._held = self._held, piece
+        if loudness(piece) >= self._level:
+            # The piece before it, itself and the ones after.
+            self._open = 2 + QUIET_AFTER
+        if not self._open:
+            return bytes(len(held))
+        self._open -= 1
+        return held
+
+    def flush(self) -> bytes:
+        """Returns the piece still held back, as it came."""
+        held, self._held = self._held, b""
+        return held
 
 
 def words_of(result: dict) -> tuple[Word, ...]:

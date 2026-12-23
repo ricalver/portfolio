@@ -8,6 +8,8 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
+import numpy as np
+
 from ivr_agi import tts
 
 ULAW = ("-t", "raw", "-r", "8000", "-c", "1", "-e", "mu-law")
@@ -40,3 +42,12 @@ def echo_of(prompt: Path, delay: float, volume: float) -> bytes:
 def noise(kind: str, seconds: float) -> bytes:
     """Returns ``seconds`` of ``kind``, one of sox's noises such as "pinknoise", as EAGI audio."""
     return _sox(b"", "-n", *SLIN16, "-", "synth", str(seconds), kind, "vol", "0.1")
+
+
+def over(background: bytes, voice: bytes, at: float) -> bytes:
+    """Returns ``background`` with ``voice`` over it from ``at`` seconds on, both EAGI audio."""
+    start = round(at * 16000)
+    mixed = np.frombuffer(background, dtype="<i2").astype(np.int32)
+    samples = np.frombuffer(voice, dtype="<i2")[: len(mixed) - start]
+    mixed[start : start + len(samples)] += samples
+    return mixed.clip(-32768, 32767).astype("<i2").tobytes()

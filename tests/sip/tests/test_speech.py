@@ -30,7 +30,7 @@ from sip_harness.ivr_stack import (
     wait_until_idle,
 )
 from sip_harness.rtp_events import RtpCaller
-from sip_harness.speech import as_eagi_audio, echo_of, noise, say_ulaw
+from sip_harness.speech import as_eagi_audio, echo_of, noise, over, say_ulaw
 
 pytestmark = pytest.mark.sip
 
@@ -69,8 +69,8 @@ async def choice_in(
     vosk = await listen.open_vosk(GRAMMAR.vosk_list())
     try:
         async with asyncio.TaskGroup() as group:
-            choice = group.create_task(listen.recognize(vosk, GRAMMAR, learning, []))
-            await listen.stream(audio, vosk)
+            choice = group.create_task(listen.recognize(vosk, GRAMMAR, learning))
+            await listen.stream(audio, vosk, learning, GRAMMAR.quiet)
             await vosk.send(listen.END_OF_AUDIO)
         return choice.result()
     finally:
@@ -116,11 +116,40 @@ def menu(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("volume", [1, 0.1, 0.02])
-@pytest.mark.parametrize("delay", [0, 0.3, 0.8])
+@pytest.mark.parametrize("delay", [0, 0.3, 0.6])
 async def test_the_menus_own_echo_chooses_nothing(menu: Path, delay: float, volume: float) -> None:
     """A caller on a loudspeaker: the menu comes back, later and quieter."""
-    learning = asyncio.create_task(listen.learn_prompt("menu", str(menu.with_suffix(""))))
+    learning = asyncio.create_task(listen.learn_prompt("menu", str(menu.with_suffix("")), GRAMMAR))
     assert await choice_in(echo_of(menu, delay, volume), learning) is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("volume", [0.003, 0.01])
+@pytest.mark.parametrize(("phrase", "at"), [("one", 1.0), ("two", 7.0), ("echo app", 4.0)])
+async def test_a_caller_is_heard_over_what_is_left_of_the_echo(
+    menu: Path, phrase: str, at: float, volume: float
+) -> None:
+    """A browser cancels most of the echo, and what is left must not hide the caller's words."""
+    learning = asyncio.create_task(listen.learn_prompt("menu", str(menu.with_suffix("")), GRAMMAR))
+    caller = over(echo_of(menu, 0.2, volume), as_eagi_audio(say_ulaw(phrase)), at)
+    choice = await choice_in(caller, learning)
+    assert choice is not None
+    assert (choice.key, choice.during) == (GRAMMAR.phrases[phrase], "prompt")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("phrase", ["one", "two", "four", "keypad"])
+async def test_a_caller_who_repeats_a_choice_over_the_menu_is_heard(
+    menu: Path, phrase: str
+) -> None:
+    """With so little time between that Vosk takes it all as one sentence."""
+    learning = asyncio.create_task(listen.learn_prompt("menu", str(menu.with_suffix("")), GRAMMAR))
+    caller, voice = echo_of(menu, 0.2, 0.01), as_eagi_audio(say_ulaw(phrase))
+    for at in range(1, 6):
+        caller = over(caller, voice, at)
+    choice = await choice_in(caller, learning)
+    assert choice is not None
+    assert (choice.key, choice.during) == (GRAMMAR.phrases[phrase], "prompt")
 
 
 @pytest.mark.asyncio
