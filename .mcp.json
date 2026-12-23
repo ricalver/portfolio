@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "shadcn": {
+      "command": "pnpm",
+      "args": ["--dir", "apps/web", "dlx", "shadcn@4.24.1", "mcp"]
+    }
+  }
+}
