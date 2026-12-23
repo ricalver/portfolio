@@ -6,6 +6,7 @@ The IVR's own Piper container speaks for the caller, so the tests need no record
 from __future__ import annotations
 
 import subprocess
+from pathlib import Path
 
 from ivr_agi import tts
 
@@ -28,3 +29,14 @@ def say_ulaw(text: str) -> bytes:
 def as_eagi_audio(ulaw: bytes) -> bytes:
     """Returns ``ulaw`` as Asterisk gives it to an EAGI script, with a pause at the end."""
     return _sox(ulaw, *ULAW, "-", *SLIN16, "-", "pad", "0.2", "1.5")
+
+
+def echo_of(prompt: Path, delay: float, volume: float) -> bytes:
+    """Returns the WAV file ``prompt`` as EAGI audio, ``delay`` seconds late and quieter."""
+    ulaw = _sox(b"", str(prompt), *ULAW, "-", "vol", str(volume))
+    return _sox(ulaw, *ULAW, "-", *SLIN16, "-", "pad", str(delay), "1.5")
+
+
+def noise(kind: str, seconds: float) -> bytes:
+    """Returns ``seconds`` of ``kind``, one of sox's noises such as "pinknoise", as EAGI audio."""
+    return _sox(b"", "-n", *SLIN16, "-", "synth", str(seconds), kind, "vol", "0.1")

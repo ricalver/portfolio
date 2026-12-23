@@ -102,12 +102,18 @@ class RtpCaller:
         *,
         ssrc: int = 0x5150_4D46,
         audio_during_presses: bool = False,
+        loudspeaker: bool = False,
     ) -> None:
-        """Sends from ``sock`` to ``destination``, the far end's RTP address."""
+        """Sends from ``sock`` to ``destination``, the far end's RTP address.
+
+        With ``loudspeaker`` set, the audio is all that ``sock`` receives, sent straight back as
+        if the phone's microphone heard it; `say` does nothing then.
+        """
         self._sock = sock
         self._destination = destination
         self._ssrc = ssrc
         self._audio_during_presses = audio_during_presses
+        self._loudspeaker = loudspeaker
         self._lock = threading.Lock()
         self._sequence = 0
         self._speech: Iterator[bytes] = iter(())
@@ -155,7 +161,17 @@ class RtpCaller:
                 self._send(0, frame == 0, frame * 160, self._next_frame())
             frame += 1
 
+    def _heard(self) -> bytes:
+        """Returns the audio of the next packet received, or silence if there is none."""
+        try:
+            packet = RTP(self._sock.recv(2048, socket.MSG_DONTWAIT))
+        except BlockingIOError:
+            return self.SILENCE
+        return bytes(packet.payload) if packet.payload_type == 0 else self.SILENCE
+
     def _next_frame(self) -> bytes:
+        if self._loudspeaker:
+            return self._heard()
         frame = next(self._speech, None)
         if frame is None:
             self._spoken.set()
