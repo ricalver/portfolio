@@ -13,6 +13,6 @@ tests/sip
 voice
 # Vendored upstream file, kept byte-for-byte
 docs/vendor
-.claude/skills/web-design-guidelines
+.claude/skills/shadcn
 skills-lock.json
 .venv
