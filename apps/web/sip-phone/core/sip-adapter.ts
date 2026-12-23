@@ -69,10 +69,11 @@ export type SipAdapterEvent =
 /** What a SIP library adapter must provide. Each adapter object carries at most one call. */
 export interface SipAdapter {
   /**
-   * Asks the browser for the microphone. Resolves once it is granted; rejects with a
-   * {@link PhoneError} (`microphone-blocked`, `no-microphone`) when it isn't.
+   * Asks the browser for the microphone. Resolves with its stream once it is granted, so the UI
+   * can show its level; rejects with a {@link PhoneError} (`microphone-blocked`,
+   * `no-microphone`) when it isn't.
    */
-  requestMicrophone(): Promise<void>;
+  requestMicrophone(): Promise<MediaStream>;
   /** Connects with `session` and places its call. Progress arrives as events. */
   start(session: PhoneSession): void;
   /** Sends one DTMF digit (`0`-`9`, `*`, `#`, `A`-`D`) on the call. */

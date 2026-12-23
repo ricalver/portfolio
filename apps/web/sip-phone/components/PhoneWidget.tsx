@@ -33,6 +33,7 @@ import { Toggle } from '@/components/ui/toggle';
 import { cn } from '@/lib/utils';
 import type { CallProblem, CallState } from '../core/call-state';
 import type { SipAdapter, WebPhoneConfig } from '../core/sip-adapter';
+import { useAudioLevel } from '../react/use-audio-level';
 import { useWebPhone } from '../react/use-web-phone';
 import { AddressField, type PhoneApp } from './AddressField';
 import { HintCard } from './HintCard';
@@ -65,6 +66,29 @@ export interface PhoneWidgetProps {
   readonly footer?: ReactNode;
   /** More help to show under the status after a call fails with a problem, such as links. */
   readonly problemHelp?: Partial<Readonly<Record<CallProblem, ReactNode>>>;
+}
+
+/**
+ * A small green bar beside the mute button that bounces with the microphone's level, so the
+ * visitor can see the browser hears them. A `meter` for assistive technology.
+ */
+function MicrophoneLevel({ level, label }: { readonly level: number; readonly label: string }) {
+  const percent = Math.round(level * 100);
+  return (
+    <div
+      role="meter"
+      aria-label={label}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={percent}
+      className="relative h-11 w-2 shrink-0 overflow-hidden rounded-full bg-muted"
+    >
+      <div
+        className="absolute inset-0 origin-bottom rounded-full bg-green-600 transition-transform duration-75 ease-out motion-reduce:transition-none dark:bg-green-400"
+        style={{ transform: `scaleY(${level})` }}
+      />
+    </div>
+  );
 }
 
 /** Which of the menu's dialogs is open. */
@@ -136,10 +160,9 @@ export function PhoneWidget({
   problemHelp,
 }: PhoneWidgetProps) {
   const labels: PhoneLabels = { ...defaultLabels, ...changes };
-  const { state, remoteStream, sentDigits, call, hangUp, toggleMute, sendDigit } = useWebPhone(
-    config,
-    createAdapter,
-  );
+  const { state, microphone, remoteStream, sentDigits, call, hangUp, toggleMute, sendDigit } =
+    useWebPhone(config, createAdapter);
+  const micLevel = useAudioLevel(microphone);
   const [open, setOpen] = useState(false);
   const failedHelp =
     state.status === 'idle' && state.last?.kind === 'failed'
@@ -352,6 +375,9 @@ export function PhoneWidget({
             >
               {inCall && state.muted ? <MicOff aria-hidden="true" /> : <Mic aria-hidden="true" />}
             </Toggle>
+            {microphone === undefined ? null : (
+              <MicrophoneLevel level={micLevel} label={labels.microphoneLevel} />
+            )}
           </div>
         </form>
 

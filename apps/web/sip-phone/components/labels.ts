@@ -64,6 +64,8 @@ export interface PhoneLabels {
   readonly volume: string;
   /** The label of the keys sent so far during a call. */
   readonly keysSent: string;
+  /** The microphone level meter's accessible name. */
+  readonly microphoneLevel: string;
   /** The microphone notice's accessible name. */
   readonly microphoneNeeded: string;
   /** The notice's short text, shown on hover or focus. */
@@ -97,6 +99,7 @@ export const defaultLabels: PhoneLabels = {
   noSuggestions: 'No demo app matches. You can still call this address.',
   volume: 'Volume',
   keysSent: 'Keys sent',
+  microphoneLevel: 'Microphone level',
   microphoneNeeded: 'Microphone permission needed',
   microphoneWhy: 'This phone needs your microphone. The call starts once your browser allows it.',
   microphoneHow: 'How do I allow it?',

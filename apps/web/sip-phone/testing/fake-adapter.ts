@@ -27,6 +27,8 @@ export class FakeAdapter implements SipAdapter {
   closed = false;
   /** How many times the phone asked for the microphone. */
   microphoneRequests = 0;
+  /** The stream every granted microphone request resolves with. */
+  readonly microphone = { getTracks: () => [] } as unknown as MediaStream;
   private readonly listeners = new Set<(event: SipAdapterEvent) => void>();
   private answerMicrophone: ((problem: CallProblem | undefined) => void) | undefined;
 
@@ -37,12 +39,12 @@ export class FakeAdapter implements SipAdapter {
   constructor(private readonly autoGrant = true) {}
 
   /** Asks for the microphone: granted at once, or when the test says. */
-  requestMicrophone(): Promise<void> {
+  requestMicrophone(): Promise<MediaStream> {
     this.microphoneRequests += 1;
-    if (this.autoGrant) return Promise.resolve();
+    if (this.autoGrant) return Promise.resolve(this.microphone);
     return new Promise((resolve, reject) => {
       this.answerMicrophone = (problem) =>
-        problem === undefined ? resolve() : reject(new PhoneError(problem));
+        problem === undefined ? resolve(this.microphone) : reject(new PhoneError(problem));
     });
   }
 

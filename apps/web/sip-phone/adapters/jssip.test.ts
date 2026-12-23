@@ -284,7 +284,7 @@ describe('problem mapping', () => {
     const mic = microphone();
     const getUserMedia = vi.fn(() => Promise.resolve(mic.stream));
     const { adapter, jssip } = setUp(getUserMedia);
-    await adapter.requestMicrophone();
+    await expect(adapter.requestMicrophone()).resolves.toBe(mic.stream);
     adapter.start(session);
     await settle();
     jssip.made[0]?.ua.on_.connected?.();

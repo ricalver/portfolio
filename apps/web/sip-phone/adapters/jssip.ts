@@ -102,8 +102,8 @@ export class JsSipAdapter implements SipAdapter {
   }
 
   /** Asks the browser for the microphone; rejects with a PhoneError when it isn't granted. */
-  async requestMicrophone(): Promise<void> {
-    if (this.microphone !== undefined) return;
+  async requestMicrophone(): Promise<MediaStream> {
+    if (this.microphone !== undefined) return this.microphone;
     let stream: MediaStream;
     try {
       stream = await this.getUserMedia({ audio: true, video: false });
@@ -111,10 +111,12 @@ export class JsSipAdapter implements SipAdapter {
       throw new PhoneError(microphoneProblem(error));
     }
     if (this.finished) {
+      // Closed while the browser asked: let go of the microphone at once.
       for (const track of stream.getTracks()) track.stop();
-      return;
+      return stream;
     }
     this.microphone = stream;
+    return stream;
   }
 
   /** Subscribes to the call's events; returns a function that unsubscribes. */

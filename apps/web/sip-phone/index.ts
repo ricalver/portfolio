@@ -9,6 +9,7 @@ export { JsSipAdapter } from './adapters/jssip';
 export type { JsSipAdapterOptions, JsSipModule } from './adapters/jssip';
 export { useWebPhone } from './react/use-web-phone';
 export type { WebPhone } from './react/use-web-phone';
+export { useAudioLevel, levelFromSamples } from './react/use-audio-level';
 export { PhoneWidget, dialKeys, microphoneNoticeDelayMs } from './components/PhoneWidget';
 export type { PhoneWidgetProps } from './components/PhoneWidget';
 export type { PhoneApp } from './components/AddressField';

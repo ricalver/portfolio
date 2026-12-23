@@ -8,6 +8,7 @@ import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { PhoneError, type PhoneSession, type WebPhoneConfig } from '../core/sip-adapter';
 import { FakeAdapter } from '../testing/fake-adapter';
+import { FakeAudioContext } from '../testing/fake-audio';
 import { PhoneWidget, dialKeys, microphoneNoticeDelayMs } from './PhoneWidget';
 
 const session: PhoneSession = {
@@ -145,6 +146,23 @@ describe('PhoneWidget', () => {
     expect(phone.sessions).toHaveBeenCalledWith('sip:ivr@example.com');
     expect(phone.latest().started).toEqual(session);
     expect(status()).toHaveTextContent('Connecting…');
+  });
+
+  it('shows the microphone level once the browser hands over the microphone, until the call ends', async () => {
+    FakeAudioContext.reset();
+    vi.stubGlobal('AudioContext', FakeAudioContext);
+    const meter = () => screen.queryByRole('meter', { name: 'Microphone level' });
+    const phone = await setUp({ holdMicrophone: true });
+    expect(meter()).toBeNull();
+    await phone.user.click(button('Call'));
+    expect(meter()).toBeNull();
+    await act(async () => phone.latest().grantMicrophone());
+    expect(meter()).toHaveAttribute('aria-valuenow', '0');
+    expect(FakeAudioContext.made[0]?.sources).toEqual([phone.latest().microphone]);
+    act(() => phone.latest().emit({ type: 'ended', by: 'them' }));
+    expect(meter()).toBeNull();
+    expect(FakeAudioContext.made[0]?.closed).toBe(true);
+    vi.unstubAllGlobals();
   });
 
   it('shows the microphone notice after two seconds without permission', async () => {

@@ -14,6 +14,8 @@ import { PhoneError, type SipAdapter, type WebPhoneConfig } from '../core/sip-ad
 export interface WebPhone {
   /** Where the call is. */
   readonly state: CallState;
+  /** The visitor's microphone, from the moment it is granted until the call ends. */
+  readonly microphone: MediaStream | undefined;
   /** The far end's audio once answered, for an `<audio>` element's `srcObject`. */
   readonly remoteStream: MediaStream | undefined;
   /** The keys sent during the current call, in order; cleared when the next call starts. */
@@ -48,6 +50,7 @@ function failure(error: unknown): CallAction {
  */
 export function useWebPhone(config: WebPhoneConfig, createAdapter: () => SipAdapter): WebPhone {
   const [state, dispatch] = useReducer(callReducer, initialCallState);
+  const [microphone, setMicrophone] = useState<MediaStream | undefined>();
   const [remoteStream, setRemoteStream] = useState<MediaStream | undefined>();
   const [sentDigits, setSentDigits] = useState('');
   const adapter = useRef<SipAdapter | undefined>(undefined);
@@ -77,6 +80,7 @@ export function useWebPhone(config: WebPhoneConfig, createAdapter: () => SipAdap
       if (!isCurrent()) return;
       adapter.current = undefined;
       current.close();
+      setMicrophone(undefined);
       dispatch(failure(error));
     };
     current.subscribe((event) => {
@@ -88,11 +92,13 @@ export function useWebPhone(config: WebPhoneConfig, createAdapter: () => SipAdap
       if (event.type === 'ended' || event.type === 'failed') {
         adapter.current = undefined;
         setRemoteStream(undefined);
+        setMicrophone(undefined);
       }
       dispatch(event);
     });
-    current.requestMicrophone().then(() => {
+    current.requestMicrophone().then((stream) => {
       if (!isCurrent()) return;
+      setMicrophone(stream);
       dispatch({ type: 'microphone-ready' });
       configRef.current.getSession(target).then((session) => {
         if (isCurrent()) current.start(session);
@@ -120,5 +126,5 @@ export function useWebPhone(config: WebPhoneConfig, createAdapter: () => SipAdap
     setSentDigits((digits) => digits + digit);
   }, []);
 
-  return { state, remoteStream, sentDigits, call, hangUp, toggleMute, sendDigit };
+  return { state, microphone, remoteStream, sentDigits, call, hangUp, toggleMute, sendDigit };
 }
