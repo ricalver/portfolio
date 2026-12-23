@@ -309,6 +309,8 @@ async def recognize(
     async for result in results(vosk):
         words = words_of(result)
         if not words:
+            if "text" in result:
+                _log.info("heard sounds but no words")
             continue
         prompt = await learning
         choice = grammar.match(prompt.without_echo(words))

@@ -239,11 +239,12 @@ async def test_the_prompts_echo_chooses_nothing_and_the_caller_still_can(
 @pytest.mark.asyncio
 async def test_words_that_choose_nothing_are_logged(caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level(logging.INFO)
-    async with vosk(result("um echo", 6.5, 0.7)) as (url, _):
+    async with vosk({"text": ""}, result("um echo", 6.5, 0.7)) as (url, _):
         asterisk = Asterisk(during_wait=None)
         asyncio.get_running_loop().call_later(0.2, asterisk.press, "\0")
         choice = await ask(asterisk, url)
     assert choice == listen.Choice()
+    assert "heard sounds but no words" in caplog.messages
     assert "heard um@6.5/0.70 echo@6.8/0.70: no choice" in caplog.messages
 
 
