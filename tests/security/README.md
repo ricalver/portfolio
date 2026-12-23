@@ -1,6 +1,6 @@
 # Security tests
 
-Tests that attack this project's own site: the contact endpoint, and the probes real scanners send to a Next.js site. They only ever target this project's own stack: the local production build, or another deployment of this site given as `BASE_URL`. ZAP rules, SIP scan scripts and header checks join them in M3.
+Tests that attack this project's own site: the contact endpoint, and the probes real scanners send to a Next.js site. They only ever target this project's own stack: the local production build, or another deployment of this site given as `BASE_URL`. ZAP rules and SIP scan scripts join them in M3.
 
 ## Run them
 
@@ -13,7 +13,7 @@ pnpm security
 
 Every request and response is logged to the console in full locally. In CI and against a deployed site the console log is off; the report attachments still carry it. `API_LOG_CONSOLE=summary` cuts it to one line per call anywhere, and `API_LOG_FILE=1` also writes rolling log files. See "API test logs" in [docs/local-testing.md](../../docs/local-testing.md).
 
-The rules themselves are also tested against the same list, much faster, in `apps/web/lib/contact/naughty-strings.test.ts`, which runs with the unit tests (`pnpm test`). That one can see the value the rules accept, and checks it by parsing it as HTML: anything accepted must come out as plain text.
+The rules themselves are also tested against the same list, much faster, in `apps/web/test/lib/contact/naughty-strings.test.ts`, which runs with the unit tests (`pnpm test`). That one can see the value the rules accept, and checks it by parsing it as HTML: anything accepted must come out as plain text.
 
 ## Scanner probes
 
@@ -37,6 +37,10 @@ Against the live site, with few workers:
 ```sh
 BASE_URL=https://rcalvert.dev pnpm security -- exposure next --workers 2
 ```
+
+## Security headers
+
+`next/security-headers.spec.ts` checks the headers from [ADR 0033](../../docs/adr/0033-set-security-headers-in-next-config.md) on pages, the 404 page, the API and other files, and that the static pages are still served from the cache. The browser side is in the e2e suite: every test there fails if the page does something the Content-Security-Policy would block.
 
 ## The naughty strings list
 

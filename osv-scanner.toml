@@ -1,0 +1,18 @@
+# Accepted osv-scanner findings. All three are in dev-only lint and docs tools, and the newest
+# release of each parent package still requires an affected version. Each entry expires so it
+# gets rechecked: if the parent has a fix by then, update it and delete the entry here.
+
+[[IgnoredVulns]]
+id = "GHSA-238p-pmpm-9mq7"
+effectiveUntil = 2027-03-22
+reason = "katex, dev only: markdownlint-cli2 > micromark-extension-math 3.1.0 requires ^0.16.0; fixed in 0.18.2."
+
+[[IgnoredVulns]]
+id = "GHSA-c859-jr93-m5j4"
+effectiveUntil = 2027-03-22
+reason = "minimatch, dev only: typedoc 0.28.20 and eslint-plugin-tsdoc 0.5.4 still resolve to 10.x; fixed in 11.0.8."
+
+[[IgnoredVulns]]
+id = "GHSA-g3hv-75wg-m249"
+effectiveUntil = 2027-03-22
+reason = "minimatch, dev only: typedoc 0.28.20 and eslint-plugin-tsdoc 0.5.4 still resolve to 10.x; fixed in 11.0.1."

@@ -5,7 +5,7 @@
  */
 
 import { LRUCache } from 'lru-cache';
-import { z } from 'zod';
+import { z } from '@/lib/zod';
 import {
   declaredWithin,
   isJson,
@@ -27,7 +27,7 @@ const bodySchema = z.object({
 });
 
 /**
- * Each visitor's last run, by IP address. Forgotten after twenty minutes: a run's job stops after
+ * Each visitor's last run, by `visitorOf`. Forgotten after twenty minutes: a run's job stops after
  * fifteen, and the wait is a minute.
  */
 const lastRuns = new LRUCache<string, string>({

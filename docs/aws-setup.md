@@ -51,6 +51,21 @@ cd portfolio
 
    The script asks for the contact inbox and sender address, stores all four values as SecureStrings under `/portfolio/`, and asks SES to verify the inbox. Click the link SES emails you.
 
+   Store the CA certificate for Authenticated Origin Pulls too (see Cloudflare below). Every deploy needs it:
+
+   ```bash
+   aws ssm put-parameter --region us-east-2 --overwrite --type SecureString \
+     --name /portfolio/aop-ca --value file://aop-ca.pem
+   ```
+
+   Use the file, not a paste into the console, which can damage it. Then check that the stored CA signed the client certificate. The last line must say `OK`:
+
+   ```bash
+   aws ssm get-parameter --region us-east-2 --with-decryption --name /portfolio/aop-ca \
+     --query Parameter.Value --output text > stored-ca.pem
+   openssl verify -purpose sslclient -CAfile stored-ca.pem client.pem
+   ```
+
 3. **Update Cloudflare** with the Elastic IP and the DKIM records.
 
 4. **Update GitHub** with the deploy role ARN.
@@ -153,6 +168,15 @@ Settings:
 - SSL/TLS → Overview: **Full (strict)**.
 - SSL/TLS → Edge Certificates: Always Use HTTPS on, minimum TLS 1.2. HSTS stays off until the site is stable.
 - SSL/TLS → Origin Server: Create Certificate (RSA, `rcalvert.dev` and `*.rcalvert.dev`, 15 years). It is shown once; store it with `put-parameters.sh` and keep no other copy.
+- Authenticated Origin Pulls ([ADR 0034](adr/0034-require-cloudflares-client-certificate-at-the-origin.md)): Caddy refuses any connection without a client certificate signed by our own CA. Set it up in this order, or the site goes down:
+  1. Upload the client certificate and its key (signed by the CA) as the **zone-level** certificate.
+  2. Turn on zone-level Authenticated Origin Pulls. Uploading the certificate does not turn it on.
+  3. Store the CA certificate as `/portfolio/aop-ca`, then deploy. Keep the CA's private key offline: never in AWS, on the host or in the repo.
+
+  If the site returns error 520 after a deploy, roll back by re-running the last good Deploy run on `main`. A run started on a tag is refused by the `production` environment.
+
+  To turn it off, deploy a Caddyfile without `client_auth` first, then turn it off in Cloudflare. To change the CA, put the old and new CA certificates together in `/portfolio/aop-ca` and deploy, replace the client certificate in Cloudflare, then remove the old CA and deploy again. Renew the client certificate before it expires.
+
 - Email → DMARC Management: optional, free reports.
 - Domain Registration: auto-renew on.
 

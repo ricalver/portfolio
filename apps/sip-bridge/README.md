@@ -58,7 +58,7 @@ Audio doesn't pass through the bridge. It goes through the TURN relay (`deploy/i
 | `BRIDGE_INVITE_WAIT_SECONDS`    | `10`                    | How long a new connection may go without an INVITE.                                        |
 | `BRIDGE_CALL_END_GRACE_SECONDS` | `5`                     | How long a connection stays open after its call ends, for the last ACK or 200.             |
 
-The site reads `VOICE_ENABLED` (`true` turns the token endpoint on), `VOICE_TOKEN_SECRET` (the same value), `VOICE_BRIDGE_URL` (the address it gives the browser, `ws://localhost:8081/sip` by default), `VOICE_TURN_SECRET` (shared with coturn, at least 32 bytes; without it the endpoint stays off) and `VOICE_TURN_URLS` (the relay's comma-separated `turn:` addresses, `turn:localhost:3478` over UDP and TCP by default).
+The site reads `VOICE_ENABLED` (`true` turns the token endpoint on), `VOICE_TOKEN_SECRET` (the same value), `VOICE_BRIDGE_URL` (the address it gives the browser, `ws://localhost:8081/sip` by default), `VOICE_TURN_SECRET` (shared with coturn, at least 32 bytes; without it the endpoint stays off) and `VOICE_TURN_URLS` (the relay's comma-separated `turn:` addresses, `turn:127.0.0.1:3478` over UDP and TCP by default).
 
 ## Run and test
 

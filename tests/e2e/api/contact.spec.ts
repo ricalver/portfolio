@@ -12,6 +12,7 @@
  */
 
 import { expect, test } from '../fixtures/api-logging';
+import { newVisitor } from '../fixtures/visitor';
 
 const valid = {
   name: 'Jane Smith',
@@ -27,10 +28,32 @@ test.describe('contact endpoint', () => {
    * 2. Check 200, `{ status: 'sent' }`, and that the answer must not be cached.
    */
   test('accepts a valid message', async ({ request }) => {
-    const response = await request.post('/api/contact', { data: valid });
+    const response = await request.post('/api/contact', {
+      data: valid,
+      headers: newVisitor(),
+    });
     expect(response.status()).toBe(200);
     expect(await response.json()).toEqual({ status: 'sent' });
     expect(response.headers()['cache-control']).toBe('no-store');
+  });
+
+  /**
+   * Steps:
+   * 1. POST valid messages as one visitor until one is refused, at most ten.
+   * 2. Check the refusal is a 429 that says how long to wait.
+   * 3. POST as another visitor and check 200: only the first visitor is held up.
+   */
+  test('limits how many messages one visitor can send', async ({ request }) => {
+    const headers = newVisitor();
+    let response = await request.post('/api/contact', { data: valid, headers });
+    for (let sent = 1; sent < 10 && response.ok(); sent += 1) {
+      response = await request.post('/api/contact', { data: valid, headers });
+    }
+    expect(response.status()).toBe(429);
+    expect(Number(response.headers()['retry-after'])).toBeGreaterThan(60 * 60);
+
+    const other = await request.post('/api/contact', { data: valid, headers: newVisitor() });
+    expect(other.status()).toBe(200);
   });
 
   /**

@@ -14,13 +14,14 @@
  * `tests/e2e/fixtures/api-logging.ts`; with 6,000 calls, `API_LOG_CONSOLE=summary` keeps the
  * console readable.
  *
- * What an accepted value may contain is checked in `apps/web/lib/contact/naughty-strings.test.ts`,
+ * What an accepted value may contain is checked in `apps/web/test/lib/contact/naughty-strings.test.ts`,
  * which can see the cleaned value; this suite checks the server as a black box.
  *
  * @packageDocumentation
  */
 
 import { expect, test } from '../../e2e/fixtures/api-logging';
+import { newVisitor } from '../../e2e/fixtures/visitor';
 import type { APIRequestContext } from '@playwright/test';
 import naughtyStrings from '../data/naughty-strings.json' with { type: 'json' };
 
@@ -34,9 +35,15 @@ const valid = {
 type Field = keyof typeof valid;
 const fields = Object.keys(valid) as Field[];
 
-/** Sends one string in one field and returns what the endpoint answered. */
+/**
+ * Sends one string in one field and returns what the endpoint answered. Each is a new visitor, so
+ * the limit on accepted messages per visitor never hides an answer.
+ */
 async function send(request: APIRequestContext, field: Field, naughty: string) {
-  const response = await request.post('/api/contact', { data: { ...valid, [field]: naughty } });
+  const response = await request.post('/api/contact', {
+    data: { ...valid, [field]: naughty },
+    headers: newVisitor(),
+  });
   return {
     status: response.status(),
     headers: response.headers(),

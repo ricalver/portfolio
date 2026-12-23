@@ -6,7 +6,7 @@
 
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { BrokenLinkReport } from '@/components/BrokenLinkReport';
+import { BrokenLinkReport } from '@/components/features/broken-link/BrokenLinkReport';
 
 /** Title for the 404 page. */
 export const metadata: Metadata = {

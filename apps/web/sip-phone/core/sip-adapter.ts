@@ -5,47 +5,85 @@
  * @packageDocumentation
  */
 
-/** Short-lived SIP credentials, fetched from the host app just before connecting. */
-export interface SipCredentials {
-  /** SIP URI to register or call as, such as `sip:visitor-1234@example.com`. */
-  readonly uri: string;
-  /** Password for digest auth. Expires within minutes. */
-  readonly password: string;
-}
+import type { CallProblem } from './call-state';
 
-/** Where and how the phone connects. The host app supplies all of it. */
-export interface WebPhoneConfig {
-  /** Secure WebSocket URL of the SIP server or bridge, such as `wss://example.com/sip`. */
+/** Everything one call needs. The host app makes a fresh one for every call. */
+export interface PhoneSession {
+  /** WebSocket URL of the SIP server or bridge, credentials included, such as `wss://…?token=…`. */
   readonly webSocketUrl: string;
   /** STUN and TURN servers handed to the browser's `RTCPeerConnection`. */
   readonly iceServers: readonly RTCIceServer[];
-  /** Fetches fresh credentials for each connection. */
-  readonly getCredentials: () => Promise<SipCredentials>;
+  /** Only relay candidates when true, so the audio never tries a direct path. */
+  readonly relayOnly: boolean;
+  /**
+   * True when the browser connects straight to the far end's own server rather than the host
+   * app's bridge. A WebSocket that never opens then means the far end takes no WebRTC calls.
+   */
+  readonly direct?: boolean;
+  /** SIP URI to call, such as `sip:ivr@example.com`. */
+  readonly target: string;
+}
+
+/** Where the phone gets its sessions. The host app supplies it. */
+export interface WebPhoneConfig {
+  /**
+   * Makes the session for a call to `target`, such as by fetching a call token. Throws a
+   * {@link PhoneError} to say why there can't be one, such as `bad-address` for text that
+   * isn't a SIP address.
+   */
+  readonly getSession: (target: string) => Promise<PhoneSession>;
+}
+
+/** A failure the phone can explain to the visitor, thrown by `getSession` or an adapter. */
+export class PhoneError extends Error {
+  /** What went wrong, in the phone's terms. */
+  readonly problem: CallProblem;
+  /** Seconds until another call may work, when known. */
+  readonly retryAfterSeconds: number | undefined;
+
+  /**
+   * @param problem - What went wrong.
+   * @param retryAfterSeconds - Seconds until another call may work, when known.
+   */
+  constructor(problem: CallProblem, retryAfterSeconds?: number) {
+    super(`call failed: ${problem}`);
+    this.name = 'PhoneError';
+    this.problem = problem;
+    this.retryAfterSeconds = retryAfterSeconds;
+  }
 }
 
 /** Events an adapter reports back to the phone. */
 export type SipAdapterEvent =
+  /** Connected, and the call is placed. */
   | { readonly type: 'connected' }
-  | { readonly type: 'disconnected'; readonly reason: string }
+  /** The far end is ringing or otherwise making progress. */
   | { readonly type: 'progress' }
+  /** Answered: `remoteStream` carries the far end's audio. */
   | { readonly type: 'answered'; readonly remoteStream: MediaStream }
-  | { readonly type: 'ended'; readonly reason: string }
-  | { readonly type: 'failed'; readonly reason: string };
+  /** The call is over, hung up by `by`. */
+  | { readonly type: 'ended'; readonly by: 'you' | 'them' }
+  /** The call could not be placed, or was cut off. */
+  | { readonly type: 'failed'; readonly problem: CallProblem };
 
-/** What a SIP library adapter must provide. */
+/** What a SIP library adapter must provide. Each adapter object carries at most one call. */
 export interface SipAdapter {
-  /** Opens the WebSocket and authenticates. Resolves once the server accepts. */
-  connect(config: WebPhoneConfig): Promise<void>;
-  /** Places an audio call to `target`, such as `sip:ivr@example.com`. */
-  call(target: string): void;
-  /** Sends one DTMF digit (`0`-`9`, `*`, `#`) on the active call. */
+  /**
+   * Asks the browser for the microphone. Resolves with its stream once it is granted, so the UI
+   * can show its level; rejects with a {@link PhoneError} (`microphone-blocked`,
+   * `no-microphone`) when it isn't.
+   */
+  requestMicrophone(): Promise<MediaStream>;
+  /** Connects with `session` and places its call. Progress arrives as events. */
+  start(session: PhoneSession): void;
+  /** Sends one DTMF digit (`0`-`9`, `*`, `#`, `A`-`D`) on the call. */
   sendDtmf(digit: string): void;
-  /** Mutes or unmutes the microphone on the active call. */
+  /** Mutes or unmutes the microphone on the call. */
   setMuted(muted: boolean): void;
-  /** Ends the active call, if there is one. */
+  /** Ends the call, or stops it being placed. An `ended` event follows. */
   hangUp(): void;
-  /** Closes the connection and releases the microphone. */
-  disconnect(): void;
+  /** Drops the connection and releases the microphone, without any more events. */
+  close(): void;
   /** Subscribes to adapter events. Returns a function that unsubscribes. */
   subscribe(listener: (event: SipAdapterEvent) => void): () => void;
 }

@@ -5,7 +5,7 @@
  */
 
 import type { Metadata } from 'next';
-import { TestLab } from '@/components/TestLab';
+import { TestLab } from '@/components/features/test-lab/TestLab';
 import { testRunsBackend } from '@/lib/test-runs/backend';
 import { withoutCode } from '@/lib/test-runs/model';
 import { runnableTests } from '@/lib/test-runs/selection';

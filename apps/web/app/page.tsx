@@ -7,11 +7,11 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { FileDown } from 'lucide-react';
-import { CallFlow } from '@/components/CallFlow';
-import { ExperienceSection } from '@/components/ExperienceSection';
-import { ProfileLinks } from '@/components/ProfileLinks';
-import { ProjectsSection } from '@/components/ProjectsSection';
-import { ShareMenu } from '@/components/ShareMenu';
+import { CallFlow } from '@/components/features/home/CallFlow';
+import { ExperienceSection } from '@/components/features/home/ExperienceSection';
+import { ProfileLinks } from '@/components/shared/ProfileLinks';
+import { ProjectsSection } from '@/components/features/home/ProjectsSection';
+import { ShareMenu } from '@/components/features/home/ShareMenu';
 import { Button } from '@/components/ui/button';
 import { site } from '@/lib/site';
 

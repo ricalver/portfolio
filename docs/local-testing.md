@@ -121,17 +121,17 @@ Change a field to see a 422 with its error, for example `"name":"<b>Jane</b>"` o
 
 ## 3. Unit tests (Vitest and Testing Library)
 
-Unit tests sit next to the code they test, as `*.test.ts` or `*.test.tsx` in `apps/web`.
+Unit tests live in `apps/web/test/`, as `*.test.ts` or `*.test.tsx`. Its folders mirror the code they test, so the tests for `apps/web/lib/http.ts` are in `apps/web/test/lib/http.test.ts`.
 
 | Command                                                           | What it does                                                        |
 | ----------------------------------------------------------------- | ------------------------------------------------------------------- |
 | `pnpm test`                                                       | Runs every unit test once                                           |
 | `pnpm --filter @portfolio/web exec vitest`                        | Watch mode: reruns tests as you save files                          |
-| `pnpm --filter @portfolio/web exec vitest components/ContactForm` | Only files whose path matches                                       |
+| `pnpm --filter @portfolio/web exec vitest ContactForm`            | Only files whose path matches                                       |
 | `pnpm --filter @portfolio/web exec vitest -t "focuses the first"` | Only tests whose name matches                                       |
 | `pnpm test:coverage`                                              | Runs with coverage; open `apps/web/coverage/lcov-report/index.html` |
 
-Good files to read first: `lib/contact/schema.test.ts` (pure logic, table-driven with `it.each`) and `components/ContactForm.test.tsx` (rendering a component and driving it like a user with `userEvent`).
+Good files to read first: `test/lib/contact/schema.test.ts` (pure logic, table-driven with `it.each`) and `test/components/features/contact/ContactForm.test.tsx` (rendering a component and driving it like a user with `userEvent`).
 
 ## 4. End-to-end tests (Playwright)
 
@@ -152,6 +152,19 @@ pnpm build
 | `pnpm e2e --grep "empty submit"`       | Only tests whose title matches                                      |
 | `pnpm e2e --project=chromium --headed` | Watch the browser do it                                             |
 
+### Calls from the browser phone
+
+These place real calls to the IVR, so they need Docker and have a config of their own:
+
+```powershell
+pnpm call:up      # the site with the phone on (http://127.0.0.1:8080), and the whole IVR stack
+pnpm e2e:call     # Chromium, then Firefox, one call at a time; about two and a half minutes
+pnpm e2e:call --project=chromium --headed --grep "spoken choice"
+pnpm ivr:down
+```
+
+You will hear the IVR and the test tones if your sound is on. `pnpm e2e:call` needs no microphone: the browser uses a made-up one, and the test decides what it hears. It asks Piper to say "echo test", then checks both ends. The IVR's log must show those words, and the FFT of what the browser receives must show each test tone. On a Linux machine without a sound card, start a virtual one first (`pulseaudio --start`), or Firefox's audio never runs.
+
 ### Learn and debug
 
 | Command                                                                       | What it does                                                                   |
@@ -171,12 +184,13 @@ Codegen is good for finding locators, but rewrite what it records in the house s
 | `tests/e2e/playwright.config.ts`           | Browser projects, web server, traces and screenshot settings   |
 | `tests/e2e/fixtures/`                      | The extended `test`, the page list and the contact page object |
 | `tests/e2e/site/`, `contact/`              | Functional specs                                               |
+| `tests/e2e/call/`                          | Browser phone calls, run by `playwright.call.config.ts`        |
 | `tests/e2e/a11y/axe.spec.ts`               | axe accessibility scans, light and dark                        |
 | `tests/e2e/visual/` and `__screenshots__/` | Visual specs and their baseline images                         |
 
 Some exercises to try:
 
-1. Break something on purpose, for example change "Send message" to "Submit" in `apps/web/components/ContactForm.tsx`. Rebuild, run `pnpm e2e contact`, read the failure, then open its trace.
+1. Break something on purpose, for example change "Send message" to "Submit" in `apps/web/components/features/contact/ContactForm.tsx`. Rebuild, run `pnpm e2e contact`, read the failure, then open its trace.
 2. In UI mode, pick "an empty submit shows each error beside its field" and step through it with the DOM snapshot open.
 3. Open `tests/e2e/site/reveal.spec.ts` in UI mode, run "a block rises in step with the scroll", and click through its steps. The DOM snapshots show the StackPath role a quarter, then half way up.
 4. Run `pnpm e2e contact --grep "live checking"` to watch the form flag errors as the test types.

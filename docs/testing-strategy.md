@@ -12,7 +12,7 @@ The test suite is the centerpiece of this repo. Each layer exists to catch a cla
 | UI end to end   | Playwright (Chromium, Firefox, WebKit) | Navigation, links, contact form paths, mobile viewports    | M1        |
 | Accessibility   | `@axe-core/playwright`                 | Zero serious violations on every page                      | M1        |
 | Visual          | Playwright screenshots                 | Layout regressions on key pages                            | M1        |
-| WebRTC call     | Playwright, Chromium fake media        | Place a call, hear the IVR, send DTMF, hang up             | M2        |
+| WebRTC call     | Playwright, Chromium and Firefox       | Speak and press menu choices, FFT of the audio, hang up    | M2        |
 | SIP             | SIPp driven by pytest                  | REGISTER, OPTIONS, INVITE per branch, bad auth, CANCEL     | M2        |
 | Asterisk config | `asterisk -rx` checks                  | Dialplan loads, endpoints present, no warnings             | M2        |
 | Security (web)  | OWASP ZAP baseline, header tests       | CSP, HSTS, cookies, open redirects, rate limits            | M3        |
@@ -24,9 +24,10 @@ The test suite is the centerpiece of this repo. Each layer exists to catch a cla
 
 | Layer         | Where                                 | What it checks                                                                                                                                     |
 | ------------- | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Unit          | `apps/web/**/*.test.ts(x)`            | Contact schema limits and trimming, server action paths, form focus and errors, resume data and PDF, test-run browsing                             |
+| Unit          | `apps/web/test/**/*.test.ts(x)`       | Contact schema limits and trimming, server action paths, form focus and errors, resume data and PDF, test-run browsing                             |
 | API           | `tests/e2e/api`                       | Contact, broken-link and test-run endpoints, crawler files, static assets                                                                          |
 | UI end to end | `tests/e2e/site`, `tests/e2e/contact` | Titles, one h1, the repo link in the footer, navigation, 404, skip link, form with and without JavaScript                                          |
+| Browser calls | `tests/e2e/call`                      | Real calls to Asterisk through the bridge and relay: a spoken choice, echoed tones by FFT, keypad digits, hang-up, no relay                        |
 | Security      | `tests/security`                      | Contact endpoint fed the naughty strings list; scanner probes for `.env`, git and credential files, server actions, `/_next/image` and source maps |
 | Privacy       | `tests/e2e/site/privacy.spec.ts`      | No email address, phone number, `mailto:` or `tel:` link on any page                                                                               |
 | Accessibility | `tests/e2e/a11y`                      | axe, WCAG 2.2 AA tags, zero serious or critical violations, light and dark, form error state                                                       |

@@ -2,17 +2,57 @@
  * The phone's call state machine: a pure reducer with no SIP library, React or DOM in it.
  * Adapters turn SIP events into {@link CallAction}s, and UIs render the {@link CallState}.
  *
+ * Each call gets its own connection: the phone connects, places one call, and is idle again
+ * once it ends. (The SIP bridge admits a connection once and carries one call on it.)
+ *
  * @packageDocumentation
  */
 
+/** Why a call could not be placed or was cut off. */
+export type CallProblem =
+  /** The visitor, or the browser's settings, refused the microphone. */
+  | 'microphone-blocked'
+  /** The browser found no microphone. */
+  | 'no-microphone'
+  /** The site or the server is taking no more calls for now; try again later. */
+  | 'busy'
+  /** The phone is switched off, or the server could not be reached. */
+  | 'unavailable'
+  /** The connection dropped. */
+  | 'connection'
+  /** The audio relay gave the call no address, so it could carry no sound. */
+  | 'relay'
+  /** The call was answered, but its audio could not get through. */
+  | 'audio'
+  /**
+   * The far end's own server never opened a SIP WebSocket, so it takes no calls from browsers
+   * (WebRTC). Only reported for sessions marked `direct`.
+   */
+  | 'no-webrtc'
+  /** The address typed is not a SIP address the phone can call. */
+  | 'bad-address'
+  /** Anything else: the call was refused, or the audio could not be set up. */
+  | 'failed';
+
+/** How the last call finished, shown while the phone is idle again. */
+export type CallOutcome =
+  | { readonly kind: 'ended'; readonly by: 'you' | 'them' }
+  | {
+      readonly kind: 'failed';
+      readonly problem: CallProblem;
+      /** Seconds until another call may work, when the server said. */
+      readonly retryAfterSeconds?: number;
+    };
+
 /** Every state the phone can be in. */
 export type CallState =
-  /** Not connected. `error` says why, after a failed or dropped connection. */
-  | { readonly status: 'idle'; readonly error?: string }
-  /** Fetching credentials and opening the WebSocket. */
-  | { readonly status: 'connecting' }
-  /** Connected and able to call. `lastEndReason` says how the previous call ended. */
-  | { readonly status: 'ready'; readonly lastEndReason?: string }
+  /** No call. `last` says how the previous one finished, if there was one. */
+  | { readonly status: 'idle'; readonly last?: CallOutcome }
+  /**
+   * Getting ready to call: first waiting for the microphone (`microphone`), then getting a call
+   * token and opening the connection (`network`). No call is placed before the microphone.
+   */
+  | { readonly status: 'connecting'; readonly phase: 'microphone' | 'network' }
   /** Call placed; `ringing` turns true once the far end reports progress. */
   | { readonly status: 'calling'; readonly ringing: boolean }
   /** Call answered at `answeredAt` (milliseconds since the epoch). */
@@ -20,43 +60,60 @@ export type CallState =
   /** Hang-up sent, waiting for the call to end. */
   | { readonly status: 'ending' };
 
-/** Every input to the state machine, from the user or from the SIP adapter. */
+/** Every input to the state machine, from the visitor or from the SIP adapter. */
 export type CallAction =
-  | { readonly type: 'connect' }
+  | { readonly type: 'start' }
+  | { readonly type: 'microphone-ready' }
   | { readonly type: 'connected' }
-  | { readonly type: 'disconnected'; readonly reason: string }
-  | { readonly type: 'call' }
   | { readonly type: 'progress' }
   | { readonly type: 'answered'; readonly at: number }
   | { readonly type: 'toggle-mute' }
   | { readonly type: 'hang-up' }
-  | { readonly type: 'ended'; readonly reason: string }
-  | { readonly type: 'failed'; readonly reason: string };
+  | { readonly type: 'ended'; readonly by: 'you' | 'them' }
+  | {
+      readonly type: 'failed';
+      readonly problem: CallProblem;
+      readonly retryAfterSeconds?: number;
+    };
 
 /** The state before anything happens. */
 export const initialCallState: CallState = { status: 'idle' };
 
+/** The idle state after a failure. */
+function failedWith(action: Extract<CallAction, { type: 'failed' }>): CallState {
+  const last: CallOutcome =
+    action.retryAfterSeconds === undefined
+      ? { kind: 'failed', problem: action.problem }
+      : { kind: 'failed', problem: action.problem, retryAfterSeconds: action.retryAfterSeconds };
+  return { status: 'idle', last };
+}
+
 /**
  * Returns the state after `action`. An action that makes no sense in the current state,
- * such as `call` while already in a call, returns `state` unchanged.
+ * such as `start` during a call, returns `state` unchanged.
+ *
+ * @param state - The current state.
+ * @param action - What happened.
+ * @returns The next state.
  */
 export function callReducer(state: CallState, action: CallAction): CallState {
-  // A dropped connection ends everything, whatever the state.
-  if (action.type === 'disconnected') {
-    return { status: 'idle', error: action.reason };
+  if (state.status === 'idle') {
+    return action.type === 'start' ? { status: 'connecting', phase: 'microphone' } : state;
   }
+  // Once a call is under way, an end or a failure always returns the phone to idle.
+  if (action.type === 'ended') return { status: 'idle', last: { kind: 'ended', by: action.by } };
+  if (action.type === 'failed') return failedWith(action);
 
   switch (state.status) {
-    case 'idle':
-      return action.type === 'connect' ? { status: 'connecting' } : state;
-
     case 'connecting':
-      if (action.type === 'connected') return { status: 'ready' };
-      if (action.type === 'failed') return { status: 'idle', error: action.reason };
+      if (action.type === 'microphone-ready' && state.phase === 'microphone') {
+        return { status: 'connecting', phase: 'network' };
+      }
+      if (action.type === 'connected' && state.phase === 'network') {
+        return { status: 'calling', ringing: false };
+      }
+      if (action.type === 'hang-up') return { status: 'ending' };
       return state;
-
-    case 'ready':
-      return action.type === 'call' ? { status: 'calling', ringing: false } : state;
 
     case 'calling':
       if (action.type === 'progress') return { status: 'calling', ringing: true };
@@ -64,23 +121,14 @@ export function callReducer(state: CallState, action: CallAction): CallState {
         return { status: 'in-call', muted: false, answeredAt: action.at };
       }
       if (action.type === 'hang-up') return { status: 'ending' };
-      if (action.type === 'ended' || action.type === 'failed') {
-        return { status: 'ready', lastEndReason: action.reason };
-      }
       return state;
 
     case 'in-call':
       if (action.type === 'toggle-mute') return { ...state, muted: !state.muted };
       if (action.type === 'hang-up') return { status: 'ending' };
-      if (action.type === 'ended' || action.type === 'failed') {
-        return { status: 'ready', lastEndReason: action.reason };
-      }
       return state;
 
     case 'ending':
-      if (action.type === 'ended' || action.type === 'failed') {
-        return { status: 'ready', lastEndReason: action.reason };
-      }
       return state;
   }
 }

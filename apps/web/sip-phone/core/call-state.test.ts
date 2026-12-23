@@ -5,101 +5,98 @@ function run(...actions: CallAction[]): CallState {
   return actions.reduce(callReducer, initialCallState);
 }
 
+const ready: CallAction[] = [{ type: 'start' }, { type: 'microphone-ready' }];
+const answered: CallAction[] = [...ready, { type: 'connected' }, { type: 'answered', at: 1_000 }];
+
 describe('callReducer', () => {
   it('starts idle', () => {
     expect(initialCallState).toEqual({ status: 'idle' });
   });
 
   it('connects, calls, rings, answers and hangs up', () => {
-    expect(run({ type: 'connect' })).toEqual({ status: 'connecting' });
-    expect(run({ type: 'connect' }, { type: 'connected' })).toEqual({ status: 'ready' });
-
-    const calling = run({ type: 'connect' }, { type: 'connected' }, { type: 'call' });
+    expect(run({ type: 'start' })).toEqual({ status: 'connecting', phase: 'microphone' });
+    expect(run(...ready)).toEqual({ status: 'connecting', phase: 'network' });
+    const calling = run(...ready, { type: 'connected' });
     expect(calling).toEqual({ status: 'calling', ringing: false });
     expect(callReducer(calling, { type: 'progress' })).toEqual({
       status: 'calling',
       ringing: true,
     });
 
-    const inCall = callReducer(calling, { type: 'answered', at: 1_000 });
+    const inCall = run(...answered);
     expect(inCall).toEqual({ status: 'in-call', muted: false, answeredAt: 1_000 });
 
     const ending = callReducer(inCall, { type: 'hang-up' });
     expect(ending).toEqual({ status: 'ending' });
-    expect(callReducer(ending, { type: 'ended', reason: 'Terminated' })).toEqual({
-      status: 'ready',
-      lastEndReason: 'Terminated',
+    expect(callReducer(ending, { type: 'ended', by: 'you' })).toEqual({
+      status: 'idle',
+      last: { kind: 'ended', by: 'you' },
+    });
+  });
+
+  it('goes idle when the far end hangs up', () => {
+    expect(run(...answered, { type: 'ended', by: 'them' })).toEqual({
+      status: 'idle',
+      last: { kind: 'ended', by: 'them' },
+    });
+  });
+
+  it('can start another call after one ends', () => {
+    expect(run(...answered, { type: 'ended', by: 'them' }, { type: 'start' })).toEqual({
+      status: 'connecting',
+      phase: 'microphone',
     });
   });
 
   it('toggles mute only during a call', () => {
-    const inCall = run(
-      { type: 'connect' },
-      { type: 'connected' },
-      { type: 'call' },
-      { type: 'answered', at: 0 },
-    );
+    const inCall = run(...answered);
     const muted = callReducer(inCall, { type: 'toggle-mute' });
-    expect(muted).toMatchObject({ status: 'in-call', muted: true });
-    expect(callReducer(muted, { type: 'toggle-mute' })).toMatchObject({ muted: false });
+    expect(muted).toEqual({ status: 'in-call', muted: true, answeredAt: 1_000 });
+    expect(callReducer(muted, { type: 'toggle-mute' })).toEqual(inCall);
 
-    const ready = run({ type: 'connect' }, { type: 'connected' });
-    expect(callReducer(ready, { type: 'toggle-mute' })).toBe(ready);
+    const calling = run(...ready, { type: 'connected' });
+    expect(callReducer(calling, { type: 'toggle-mute' })).toBe(calling);
   });
 
-  it('goes back to idle with the reason when connecting fails', () => {
-    expect(run({ type: 'connect' }, { type: 'failed', reason: 'Forbidden' })).toEqual({
+  it.each<[string, CallAction[]]>([
+    ['connecting', [{ type: 'start' }]],
+    ['waiting for the network', ready],
+    ['calling', [...ready, { type: 'connected' }]],
+    ['in a call', answered],
+    ['ending', [...answered, { type: 'hang-up' }]],
+  ])('reports a failure while %s and goes idle', (_name, actions) => {
+    expect(run(...actions, { type: 'failed', problem: 'connection' })).toEqual({
       status: 'idle',
-      error: 'Forbidden',
+      last: { kind: 'failed', problem: 'connection' },
     });
   });
 
-  it.each<CallAction>([
-    { type: 'ended', reason: 'Busy Here' },
-    { type: 'failed', reason: 'Busy Here' },
-  ])('returns to ready when a call that was not answered gets $type', (action) => {
-    const calling = run({ type: 'connect' }, { type: 'connected' }, { type: 'call' });
-    expect(callReducer(calling, action)).toEqual({ status: 'ready', lastEndReason: 'Busy Here' });
+  it('keeps how long to wait when the server is busy', () => {
+    expect(
+      run({ type: 'start' }, { type: 'failed', problem: 'busy', retryAfterSeconds: 12 }),
+    ).toEqual({ status: 'idle', last: { kind: 'failed', problem: 'busy', retryAfterSeconds: 12 } });
   });
 
-  it('returns to ready with the reason when the far end ends an answered call', () => {
-    const inCall: CallState = { status: 'in-call', muted: false, answeredAt: 0 };
-    expect(callReducer(inCall, { type: 'ended', reason: 'Normal Clearing' })).toEqual({
-      status: 'ready',
-      lastEndReason: 'Normal Clearing',
-    });
-  });
-
-  it('can cancel a call before it is answered', () => {
-    const calling = run({ type: 'connect' }, { type: 'connected' }, { type: 'call' });
-    expect(callReducer(calling, { type: 'hang-up' })).toEqual({ status: 'ending' });
-  });
-
-  it.each<CallState>([
-    { status: 'connecting' },
-    { status: 'ready' },
-    { status: 'calling', ringing: true },
-    { status: 'in-call', muted: true, answeredAt: 0 },
-    { status: 'ending' },
-  ])('drops to idle from $status when the connection drops', (state) => {
-    expect(callReducer(state, { type: 'disconnected', reason: 'WebSocket closed' })).toEqual({
+  it('can hang up while still connecting', () => {
+    const ending = run({ type: 'start' }, { type: 'hang-up' });
+    expect(ending).toEqual({ status: 'ending' });
+    expect(callReducer(ending, { type: 'ended', by: 'you' })).toEqual({
       status: 'idle',
-      error: 'WebSocket closed',
+      last: { kind: 'ended', by: 'you' },
     });
   });
 
-  it.each<[CallState, CallAction]>([
-    [{ status: 'idle' }, { type: 'call' }],
-    [{ status: 'connecting' }, { type: 'call' }],
-    [{ status: 'ready' }, { type: 'connect' }],
-    [{ status: 'ready' }, { type: 'hang-up' }],
-    [{ status: 'calling', ringing: false }, { type: 'call' }],
-    [
-      { status: 'in-call', muted: false, answeredAt: 0 },
-      { type: 'answered', at: 5 },
-    ],
-    [{ status: 'ending' }, { type: 'call' }],
-  ])('ignores an action that does not fit the state (%o, %o)', (state, action) => {
+  it.each<[string, CallAction[], CallAction]>([
+    ['start during a call', answered, { type: 'start' }],
+    ['an answer before the call is placed', [{ type: 'start' }], { type: 'answered', at: 5 }],
+    ['progress during a call', answered, { type: 'progress' }],
+    ['a connection before the microphone is ready', [{ type: 'start' }], { type: 'connected' }],
+    ['the microphone twice', ready, { type: 'microphone-ready' }],
+    ['an end while idle', [], { type: 'ended', by: 'them' }],
+    ['a failure while idle', [], { type: 'failed', problem: 'failed' }],
+    ['a second hang-up', [...answered, { type: 'hang-up' }], { type: 'hang-up' }],
+  ])('ignores %s', (_name, before, action) => {
+    const state = run(...before);
     expect(callReducer(state, action)).toBe(state);
   });
 });
