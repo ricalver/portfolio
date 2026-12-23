@@ -1,14 +1,17 @@
 # Full local stack for the voice demo (M2): the site, the SIP bridge, the coturn relay, and
 # Asterisk with its Piper voice and Vosk speech recognition. Two networks mirror the AWS subnets
-# (ADR 0002, ADR 0004), and a third keeps the speech services to Asterisk alone (ADR 0035):
+# (ADR 0002, ADR 0004), a third keeps the speech services to Asterisk alone (ADR 0035), and a
+# fourth is for the call mailer (ADR 0037):
 #
 # - dmz: what the internet reaches in production. The site, the SIP bridge and coturn.
 # - private: Asterisk's network. `internal: true` gives it no route out, and only the bridge
 #   and coturn join it, so the browser can never reach Asterisk directly.
 # - speech: Asterisk, Piper and Vosk, so nothing else can reach Piper or Vosk. No route out.
+# - mail: the call mailer and Mailpit, the local test inbox. Asterisk isn't on it.
 #
 #   docker compose up -d --build     then open http://localhost:8080
 #   docker compose logs -f asterisk  the IVR's log
+#   http://localhost:8025            the test inbox, with a recording of each browser call
 #   docker compose down
 #
 # For design work with hot reload, use compose.dev.yaml instead.
@@ -65,10 +68,17 @@ services:
       # Both are on the speech network, which only Asterisk joins besides them.
       PIPER_URL: http://piper:5000
       VOSK_URL: ws://vosk:2700
+      # Browser calls are recorded here, for the call mailer to send.
+      IVR_CALL_RECORDINGS: /var/spool/calls
     networks:
       - private
       - speech
+    volumes:
+      - call-recordings:/var/spool/calls
     depends_on:
+      # Started with Asterisk, so recordings never pile up unsent. Calls don't need it running.
+      call-mailer:
+        condition: service_started
       piper:
         condition: service_healthy
       vosk:
@@ -138,9 +148,64 @@ services:
     cap_drop:
       - ALL
 
+  # Emails each browser call's recording to the owner when the call ends, then deletes it
+  # (ADR 0037). It shares only a folder with Asterisk, not a network. With no settings in .env
+  # the emails go to Mailpit below; .env.example has the settings for a real mail server.
+  call-mailer:
+    build:
+      context: deploy/ivr/call-mailer
+      additional_contexts:
+        call-mailer: apps/call-mailer
+    environment:
+      CALL_MAIL_FOLDER: /var/spool/calls
+      CALL_MAIL_TO: ${CALL_MAIL_TO:-owner@portfolio.test}
+      CALL_MAIL_FROM: ${CALL_MAIL_FROM:-ivr@portfolio.test}
+      CALL_MAIL_SMTP_HOST: ${CALL_MAIL_SMTP_HOST:-mailpit}
+      CALL_MAIL_SMTP_PORT: ${CALL_MAIL_SMTP_PORT:-1025}
+      CALL_MAIL_SMTP_USER: ${CALL_MAIL_SMTP_USER:-}
+      CALL_MAIL_SMTP_PASSWORD: ${CALL_MAIL_SMTP_PASSWORD:-}
+      CALL_MAIL_DAILY_LIMIT: ${CALL_MAIL_DAILY_LIMIT:-50}
+    networks:
+      - mail
+    volumes:
+      - call-recordings:/var/spool/calls
+    depends_on:
+      mailpit:
+        condition: service_healthy
+    # An init process, so the container stops at once when asked to.
+    init: true
+    restart: unless-stopped
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+  # A test inbox that keeps emails to itself: http://localhost:8025. Bound to this machine only.
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    environment:
+      MP_DISABLE_VERSION_CHECK: 'true'
+    ports:
+      - '127.0.0.1:8025:8025'
+    networks:
+      - mail
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+volumes:
+  call-recordings:
+
 networks:
   dmz:
   private:
     internal: true
   speech:
     internal: true
+  # The call mailer and the test inbox. Not internal, so the mailer can reach a real mail server.
+  mail:
