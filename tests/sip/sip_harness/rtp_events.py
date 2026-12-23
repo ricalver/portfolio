@@ -84,10 +84,10 @@ def event_payload(key: str, duration: int, end: bool, volume: int = 10) -> bytes
 class RtpCaller:
     """Sends RTP as a phone does: G.711 audio every 20 ms, and key presses as RFC 4733 events.
 
-    Use it as a context manager: the audio, digital silence, runs in a thread from the start
-    until the end of the ``with`` block, and `press` sends events on the same stream (one
-    SSRC, one run of sequence numbers, one clock). While a key is down the audio pauses, as
-    phones do, unless ``audio_during_presses`` is set.
+    Use it as a context manager: the audio, digital silence unless `say` gives it speech, runs in
+    a thread from the start until the end of the ``with`` block, and `press` sends events on the
+    same stream (one SSRC, one run of sequence numbers, one clock). While a key is down the audio
+    pauses, as phones do, unless ``audio_during_presses`` is set.
     """
 
     FRAME = 0.02
@@ -110,6 +110,8 @@ class RtpCaller:
         self._audio_during_presses = audio_during_presses
         self._lock = threading.Lock()
         self._sequence = 0
+        self._speech: Iterator[bytes] = iter(())
+        self._spoken = threading.Event()
         self._pressing = threading.Event()
         self._stop = threading.Event()
         self._started = time.monotonic()
@@ -150,8 +152,22 @@ class RtpCaller:
             if delay > 0:
                 time.sleep(delay)
             if self._audio_during_presses or not self._pressing.is_set():
-                self._send(0, frame == 0, frame * 160, self.SILENCE)
+                self._send(0, frame == 0, frame * 160, self._next_frame())
             frame += 1
+
+    def _next_frame(self) -> bytes:
+        frame = next(self._speech, None)
+        if frame is None:
+            self._spoken.set()
+            return self.SILENCE
+        return frame.ljust(len(self.SILENCE), self.SILENCE[:1])
+
+    def say(self, audio: bytes) -> None:
+        """Sends ``audio``, G.711 mu-law, in place of the silence; returns once it's all sent."""
+        size = len(self.SILENCE)
+        self._spoken.clear()
+        self._speech = iter([audio[at : at + size] for at in range(0, len(audio), size)])
+        self._spoken.wait(timeout=len(audio) / CLOCK_RATE + 1)
 
     def press(
         self, keys: Iterable[str], duration: float, gap: float, interval: float = INTERVAL

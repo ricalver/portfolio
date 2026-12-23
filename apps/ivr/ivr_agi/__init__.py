@@ -1,1 +1,1 @@
-"""Steps the sample IVR runs through AGI, such as speaking prompts with Piper (`tts`)."""
+"""Steps the sample IVR runs through AGI: `tts` speaks prompts, `listen` takes menu choices."""

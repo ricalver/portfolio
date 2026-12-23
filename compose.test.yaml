@@ -56,11 +56,13 @@ services:
       IVR_RECORDINGS: /recordings
       # Recordings kept per test; each call deletes that test's older ones.
       IVR_RECORDINGS_KEEP: ${IVR_RECORDINGS_KEEP:-3}
-    # private for the bridge and Asterisk's media, sip-test for SIPp, dmz for the relay.
+    # private for the bridge and Asterisk's media, sip-test for SIPp, dmz for the relay, and
+    # speech to talk to Piper and Vosk, which in production only Asterisk can reach.
     networks:
       - private
       - sip-test
       - dmz
+      - speech
     volumes:
       - .:/repo:ro
       - ivr-log:/var/log/ivr:ro

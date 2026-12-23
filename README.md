@@ -90,7 +90,7 @@ The sample Asterisk IVR and its tests run in Docker, in the same image that gets
 
 | Command             | Runs                                                                              |
 | ------------------- | --------------------------------------------------------------------------------- |
-| `pnpm ivr:up`       | Starts Asterisk and the Piper voice with the test settings                        |
+| `pnpm ivr:up`       | Starts Asterisk, the Piper voice and Vosk, test settings                          |
 | `pnpm ivr:logs`     | Follows the Asterisk log                                                          |
 | `pnpm ivr:test`     | pytest unit tests for the IVR and SIP harness; no stack                           |
 | `pnpm ivr:test:sip` | The SIPp test calls, with tcpdump only while they run (needs `pnpm ivr:up` first) |
@@ -113,9 +113,9 @@ Five files worth reading first:
 ```text
 apps/web/          Next.js site, API routes, SIP client UI
 apps/sip-bridge/   WebSocket bridge to Asterisk (M2)
-apps/ivr/          Sample IVR: dialplan, prompts, text to speech script (M2)
+apps/ivr/          Sample IVR: dialplan, prompts, speech scripts (M2)
 deploy/            CloudFormation stack, per-host compose files, Caddyfile
-deploy/ivr/        Asterisk, Piper and coturn containers (M2)
+deploy/ivr/        Asterisk, Piper, Vosk and coturn containers (M2)
 tests/             e2e (Playwright), sip (SIPp + pytest), security
 docs/              Architecture, AWS setup, testing strategy, ADRs
 .claude/           Commands, skills, agents and settings for Claude Code

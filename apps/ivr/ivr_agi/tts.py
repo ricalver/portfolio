@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Speak an IVR prompt through Piper and hand Asterisk the audio file.
 
 Run by the dialplan as ``AGI(tts.py,<prompt name>)``. It looks the name up in prompts.ini,
@@ -7,7 +6,7 @@ caches it under a hash of the voice and text. The dialplan then plays ``${TTS_FI
 
 ``tts.py --warm`` speaks every prompt once, so the first call doesn't wait for Piper.
 
-Only the Python standard library and sox are used, so the Asterisk image needs no pip.
+Asterisk starts it through ``agi-bin/tts.py``. It uses only the Python standard library and sox.
 """
 
 from __future__ import annotations
@@ -24,6 +23,8 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 from typing import TextIO
+
+from ivr_agi.agi import agi_command, agi_quote, read_agi_env
 
 PROMPTS_FILE = Path(os.environ.get("TTS_PROMPTS", "/etc/asterisk/prompts.ini"))
 CACHE_DIR = Path(os.environ.get("TTS_CACHE", "/var/cache/asterisk/tts"))
@@ -131,30 +132,6 @@ def speak(text: str, cache_dir: Path = CACHE_DIR) -> Path:
     return target
 
 
-def read_agi_env(stream: TextIO) -> dict[str, str]:
-    """Reads the ``agi_*`` lines Asterisk sends before the first command."""
-    env: dict[str, str] = {}
-    for line in stream:
-        line = line.strip()
-        if not line:
-            break
-        key, _, value = line.partition(":")
-        env[key.strip()] = value.strip()
-    return env
-
-
-def agi_command(command: str, out: TextIO, inp: TextIO) -> str:
-    """Sends one AGI command and returns Asterisk's reply line."""
-    out.write(command + "\n")
-    out.flush()
-    return inp.readline().strip()
-
-
-def agi_quote(value: str) -> str:
-    """Quotes a value for an AGI command."""
-    return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
-
-
 def run_agi(inp: TextIO = sys.stdin, out: TextIO = sys.stdout) -> int:
     """Speaks the prompt named in the AGI request and sets ``TTS_FILE`` to the file to play.
 
@@ -202,5 +179,6 @@ def warm(attempts: int = 30, delay: float = 2) -> int:
     return 1
 
 
-if __name__ == "__main__":
-    sys.exit(warm() if sys.argv[1:] == ["--warm"] else run_agi())
+def main() -> int:
+    """Speaks every prompt with ``--warm``, or else the one Asterisk asks for."""
+    return warm() if sys.argv[1:] == ["--warm"] else run_agi()
