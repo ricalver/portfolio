@@ -112,7 +112,7 @@ describe('home page sections', () => {
     expect(screen.getByRole('button', { name: 'Call the test IVR' })).toBeVisible();
     expect(screen.getByRole('link', { name: 'See the tests that run against it' })).toHaveAttribute(
       'href',
-      `${site.repoUrl}/tree/main/tests/telephony`,
+      '/tests',
     );
     vi.unstubAllEnvs();
   });

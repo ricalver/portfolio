@@ -7,13 +7,10 @@
  * @packageDocumentation
  */
 
+import Link from 'next/link';
 import { Phone } from 'lucide-react';
 import { requestPhoneOpen } from '@/apps/sip-phone/core/open-request';
 import { Button } from '@/components/ui/button';
-import { site } from '@/lib/site';
-
-/** The IVR's tests on GitHub: the folder whose README lists what each suite calls and checks. */
-export const ivrTestsUrl = `${site.repoUrl}/tree/main/tests/telephony`;
 
 /**
  * "Call the test IVR" and the link to its tests. The button only opens the phone: the visitor
@@ -26,7 +23,7 @@ export function CallIvr() {
         <Phone className="size-5" aria-hidden="true" />
         Call the test IVR
       </Button>
-      <a href={ivrTestsUrl}>See the tests that run against it</a>
+      <Link href="/tests">See the tests that run against it</Link>
     </div>
   );
 }
