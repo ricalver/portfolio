@@ -235,19 +235,21 @@ describe('PhoneWidget', () => {
     expect(button('Open the phone')).toHaveFocus();
   });
 
-  it('slides the hint out once a visit, after a wait, and back in', () => {
+  it('slides the hint out after each page load, after a wait, and back in', () => {
     vi.useFakeTimers();
     const hint = () => screen.getByText('Try my IVR from your browser');
-    const view = render(
-      <PhoneWidget
-        config={{ getSession: () => Promise.resolve(session) }}
-        createAdapter={() => new FakeAdapter()}
-        apps={apps}
-        title="IVR Demo"
-        about={null}
-        help={null}
-      />,
-    );
+    const page = () =>
+      render(
+        <PhoneWidget
+          config={{ getSession: () => Promise.resolve(session) }}
+          createAdapter={() => new FakeAdapter()}
+          apps={apps}
+          title="IVR Demo"
+          about={null}
+          help={null}
+        />,
+      );
+    const view = page();
     expect(hint()).toHaveAttribute('data-shown', 'false');
     act(() => vi.advanceTimersByTime(hintDelayMs));
     expect(hint()).toHaveAttribute('data-shown', 'true');
@@ -255,8 +257,14 @@ describe('PhoneWidget', () => {
     act(() => vi.advanceTimersByTime(hintShownMs));
     expect(hint()).toHaveAttribute('data-shown', 'false');
 
-    // The next page of the same visit leaves it in.
+    // A reload runs it again.
     view.unmount();
+    page();
+    act(() => vi.advanceTimersByTime(hintDelayMs));
+    expect(hint()).toHaveAttribute('data-shown', 'true');
+  });
+
+  it('slides the hint out while the pointer is on the corner button or the hint', () => {
     render(
       <PhoneWidget
         config={{ getSession: () => Promise.resolve(session) }}
@@ -267,8 +275,13 @@ describe('PhoneWidget', () => {
         help={null}
       />,
     );
-    act(() => vi.advanceTimersByTime(hintDelayMs));
-    expect(hint()).toHaveAttribute('data-shown', 'false');
+    const hint = screen.getByText('Try my IVR from your browser');
+    const pill = hint.parentElement;
+    if (pill === null) throw new Error('no hint pill');
+    fireEvent.pointerEnter(button('Open the phone'));
+    expect(hint).toHaveAttribute('data-shown', 'true');
+    fireEvent.pointerLeave(pill);
+    expect(hint).toHaveAttribute('data-shown', 'false');
   });
 
   it('is ready to call the first app, with sip: before the field and no dial pad yet', async () => {
@@ -383,44 +396,40 @@ describe('PhoneWidget', () => {
     expect(within(alert).queryByRole('button')).toBeNull();
   });
 
-  it('after a refusal, brings up the prompt, then lists the devices until Done', async () => {
-    const { devices, stop } = fakeMediaDevices();
+  it('goes on with silence when the visitor refuses the microphone as a call starts', async () => {
     const phone = await setUp({ holdMicrophone: true });
     await phone.user.click(button('Call'));
     await act(async () => phone.latest().denyMicrophone());
-    expect(status()).toHaveTextContent('Call failed.');
-    expect(phone.sessions).not.toHaveBeenCalled();
-    expect(address()).toBeEnabled();
-    const alert = screen.getByRole('group', { name: 'Microphone' });
-    expect(alert).toHaveTextContent('The phone needs your microphone');
-
-    await phone.user.click(
-      within(alert).getByRole('button', { name: 'Allow mic to list devices' }),
-    );
-    expect(devices.getUserMedia).toHaveBeenCalled();
-    expect(stop).toHaveBeenCalled();
-    const microphones = within(alert).getByRole('combobox', { name: 'Microphone' });
-    expect(
-      within(microphones)
-        .getAllByRole('option')
-        .map((option) => option.textContent),
-    ).toEqual(['Default', 'USB headset']);
-    await phone.user.click(within(alert).getByRole('button', { name: 'Done' }));
+    // It asks once more, for silence, which needs no answer from the visitor.
+    expect(phone.latest().microphoneChoices).toEqual([{ orSilence: true }, { none: true }]);
+    await act(async () => phone.latest().grantMicrophone());
+    expect(phone.sessions).toHaveBeenCalledOnce();
+    act(() => phone.latest().emit({ type: 'connected' }));
+    act(() => phone.latest().emit({ type: 'answered', remoteStream: {} as MediaStream }));
+    expect(status()).toHaveTextContent('Connected');
+    expect(button('Microphone off')).toBeDisabled();
     expect(screen.queryByRole('group', { name: 'Microphone' })).toBeNull();
   });
 
   it('shows the steps to unblock the microphone when the browser refuses without asking', async () => {
     const blocked = Object.assign(new Error('blocked'), { name: 'NotAllowedError' });
-    fakeMediaDevices(() => Promise.reject(blocked));
+    const { devices } = fakeMediaDevices(() => Promise.reject(blocked));
+    // A refusal on a call's own prompt leaves Chrome at "prompt".
+    const permission = { state: 'prompt', addEventListener: vi.fn(), removeEventListener: vi.fn() };
+    Object.defineProperty(navigator, 'permissions', {
+      value: { query: vi.fn(() => Promise.resolve(permission)) },
+      configurable: true,
+    });
     const phone = await setUp({ holdMicrophone: true });
     await phone.user.click(button('Call'));
     await act(async () => phone.latest().denyMicrophone());
+    await act(async () => phone.latest().grantMicrophone());
+    act(() => phone.latest().emit({ type: 'ended', by: 'you' }));
+    await phone.user.click(button('Turn on the microphone'));
+    expect(devices.getUserMedia).toHaveBeenCalledOnce();
     const alert = screen.getByRole('group', { name: 'Microphone' });
-    expect(within(alert).queryByText(/Chrome or Edge:/)).toBeNull();
-    await phone.user.click(
-      within(alert).getByRole('button', { name: 'Allow mic to list devices' }),
-    );
     expect(within(alert).getByText(/Chrome or Edge:/)).toBeInTheDocument();
+    Reflect.deleteProperty(navigator, 'permissions');
   });
 
   it('says the browser uses the system output where it cannot pick a speaker', async () => {
@@ -586,23 +595,27 @@ describe('PhoneWidget', () => {
     expect(slider).toHaveAttribute('aria-valuenow', '35');
   });
 
-  it('opens About, Help and Settings from its menu, and Settings turns the hint off', async () => {
+  it('opens About with the footer’s links, and Help with the microphone’s steps', async () => {
     const { user } = await setUp();
-    for (const [item, text] of [
-      ['About', 'About this phone'],
-      ['Help', 'How to call'],
-    ] as const) {
-      await user.click(button('Phone menu'));
-      await user.click(screen.getByRole('menuitem', { name: item }));
-      expect(within(screen.getByRole('dialog', { name: item })).getByText(text)).toBeVisible();
-      await user.keyboard('{Escape}');
-    }
     await user.click(button('Phone menu'));
-    await user.click(screen.getByRole('menuitem', { name: 'Settings' }));
-    const hints = screen.getByRole('checkbox', { name: /Show the “Try my IVR” tip/ });
-    expect(hints).toBeChecked();
-    await user.click(hints);
-    expect(window.localStorage.getItem('sip-phone:hints')).toBe('off');
+    await user.click(screen.getByRole('menuitem', { name: 'About' }));
+    const about = screen.getByRole('dialog', { name: 'About' });
+    expect(within(about).getByText('About this phone')).toBeVisible();
+    expect(within(about).getByRole('link', { name: 'Privacy notice' })).toBeVisible();
+    await user.keyboard('{Escape}');
+
+    await user.click(button('Phone menu'));
+    await user.click(screen.getByRole('menuitem', { name: 'Help' }));
+    const help = screen.getByRole('dialog', { name: 'Help' });
+    expect(within(help).getByText('How to call')).toBeVisible();
+    expect(within(help).getByText(/Chrome or Edge:/)).toBeVisible();
+    // Its link goes to the microphone setting.
+    await user.click(within(help).getByRole('button', { name: 'Settings' }));
+    expect(
+      within(screen.getByRole('dialog', { name: 'Settings' })).getByRole('checkbox', {
+        name: 'Use the microphone in calls',
+      }),
+    ).toBeChecked();
   });
 
   it('moves with the arrow keys once Settings makes it movable, and keeps its place when minimized', async () => {
@@ -725,6 +738,50 @@ describe('PhoneWidget', () => {
     expect(button('Open the phone')).toHaveFocus();
   });
 
+  it('grows out of the corner button when it opens again, the reverse of minimizing', async () => {
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })),
+    );
+    const phone = await setUp();
+    const animation: { onfinish?: () => void } = {};
+    const animate = vi.fn(() => animation);
+    Object.defineProperty(panel(), 'animate', { value: animate, configurable: true });
+    vi.spyOn(panel(), 'getBoundingClientRect').mockReturnValue(
+      DOMRect.fromRect({ x: 100, y: 100, width: 360, height: 400 }),
+    );
+    const corner = button('Open the phone', true).parentElement?.parentElement;
+    if (!corner) throw new Error('no corner');
+    vi.spyOn(corner, 'getBoundingClientRect').mockReturnValue(
+      DOMRect.fromRect({ x: 1008, y: 752, width: 0, height: 0 }),
+    );
+    await phone.user.click(button('Minimize the phone'));
+    act(() => animation.onfinish?.());
+    animate.mockClear();
+    await phone.user.click(button('Open the phone'));
+    expect(animate).toHaveBeenCalledWith(
+      [
+        { transform: 'translate(698px, 422px) scale(0.15)', opacity: 0.2 },
+        { transform: 'none', opacity: 1 },
+      ],
+      expect.objectContaining({ duration: 320 }),
+    );
+  });
+
+  it('folds the recent calls away and back', async () => {
+    const phone = await setUp();
+    await phone.user.click(button('Call'));
+    act(() => phone.latest().emit({ type: 'ended', by: 'you' }));
+    const toggle = button('Recent calls');
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('list')).toBeInTheDocument();
+    await phone.user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('list')).toBeNull();
+    await phone.user.click(toggle);
+    expect(screen.getByRole('list')).toBeInTheDocument();
+  });
+
   it('keeps the keys working after Call is clicked, though the button it was is gone', async () => {
     const phone = await setUp();
     await phone.user.click(button('Call'));
@@ -754,24 +811,66 @@ describe('PhoneWidget', () => {
     expect(screen.getByRole('heading', { name: 'IVR Demo', hidden: true })).not.toBeVisible();
   });
 
-  it('warns in red that the microphone is off, with a way to turn it on', async () => {
-    fakeMediaDevices();
-    const permission = { state: 'prompt', addEventListener: vi.fn(), removeEventListener: vi.fn() };
+  it('offers to turn the microphone on, which asks the browser at once', async () => {
+    const { devices } = fakeMediaDevices();
+    const permission = {
+      state: 'prompt',
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    };
     Object.defineProperty(navigator, 'permissions', {
       value: { query: vi.fn(() => Promise.resolve(permission)) },
       configurable: true,
     });
     const phone = await setUp();
-    expect(status()).toHaveTextContent('The microphone is off');
-    expect(status()).not.toHaveTextContent('Ready to call.');
-    await phone.user.click(button('Turn on the microphone'));
-    const alert = screen.getByRole('group', { name: 'Microphone' });
-    await phone.user.click(
-      within(alert).getByRole('button', { name: 'Allow mic to list devices' }),
-    );
-    await phone.user.click(within(alert).getByRole('button', { name: 'Done' }));
     expect(status()).toHaveTextContent('Ready to call.');
+    expect(button('Microphone off')).toBeDisabled();
+
+    // Until the browser has been asked, a call asks as it starts, and goes on silent on a no.
+    await phone.user.click(button('Call'));
+    expect(phone.latest().microphoneChoices).toEqual([{ orSilence: true }]);
+    act(() => phone.latest().emit({ type: 'ended', by: 'you' }));
+
+    // The link asks the browser itself; no other dialog comes up first.
+    await phone.user.click(button('Turn on the microphone'));
+    expect(devices.getUserMedia).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('group', { name: 'Microphone' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Turn on the microphone' })).toBeNull();
+    expect(button('Mute')).toBeDisabled();
+    await phone.user.click(button('Call'));
+    expect(phone.latest().microphoneChoices).toEqual([{}]);
     Reflect.deleteProperty(navigator, 'permissions');
+  });
+
+  it('shows how to unblock the microphone when the browser refuses to turn it on', async () => {
+    const { devices } = fakeMediaDevices(() =>
+      Promise.reject(new DOMException('no', 'NotAllowedError')),
+    );
+    const permission = { state: 'denied', addEventListener: vi.fn(), removeEventListener: vi.fn() };
+    Object.defineProperty(navigator, 'permissions', {
+      value: { query: vi.fn(() => Promise.resolve(permission)) },
+      configurable: true,
+    });
+    const phone = await setUp();
+    await phone.user.click(button('Turn on the microphone'));
+    expect(devices.getUserMedia).toHaveBeenCalledOnce();
+    const alert = screen.getByRole('group', { name: 'Microphone' });
+    expect(within(alert).getByText(/Chrome or Edge:/)).toBeInTheDocument();
+    Reflect.deleteProperty(navigator, 'permissions');
+  });
+
+  it('turns the microphone off and on from Settings', async () => {
+    fakeMediaDevices();
+    const phone = await setUp();
+    await phone.user.click(button('Phone menu'));
+    await phone.user.click(screen.getByRole('menuitem', { name: 'Settings' }));
+    const use = screen.getByRole('checkbox', { name: 'Use the microphone in calls' });
+    await phone.user.click(use);
+    expect(use).not.toBeChecked();
+    expect(window.localStorage.getItem('sip-phone:microphone')).toBe('off');
+    await phone.user.keyboard('{Escape}');
+    await phone.user.click(button('Call'));
+    expect(phone.latest().microphoneChoices).toEqual([{ none: true }]);
   });
 
   it('stays docked on phone screens, with the setting greyed out', async () => {

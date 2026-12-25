@@ -57,6 +57,16 @@ export class PhoneError extends Error {
 export interface MicrophoneChoice {
   /** A `deviceId` from `navigator.mediaDevices.enumerateDevices()`; the default when left out. */
   readonly deviceId?: string;
+  /**
+   * True to call without a microphone: the browser isn't asked, and the call sends silence, so
+   * the far end still gets an audio stream and the dial pad's keys.
+   */
+  readonly none?: boolean;
+  /**
+   * True to call with silence if the browser refuses the microphone, instead of failing. The
+   * phone's hook does this, by asking again with `none`; adapters can ignore it.
+   */
+  readonly orSilence?: boolean;
 }
 
 /** Events an adapter reports back to the phone. */

@@ -461,6 +461,23 @@ function innerSocket() {
   return { socket, sent };
 }
 
+describe('a call without a microphone', () => {
+  it('sends silence, asks the browser for nothing, and stops the silence when it ends', async () => {
+    const getUserMedia = vi.fn();
+    const stopped = vi.fn();
+    const silent = { getTracks: () => [] } as unknown as MediaStream;
+    const adapter = new JsSipAdapter({
+      loadJsSip: () => Promise.resolve(fakeJsSip().jsSip),
+      getUserMedia,
+      makeSilence: () => ({ stream: silent, stop: stopped }),
+    });
+    await expect(adapter.requestMicrophone({ none: true })).resolves.toBe(silent);
+    expect(getUserMedia).not.toHaveBeenCalled();
+    adapter.close();
+    expect(stopped).toHaveBeenCalledOnce();
+  });
+});
+
 describe('TrafficSocket', () => {
   it('reports each message sent and received, and passes everything through', () => {
     const { socket, sent } = innerSocket();
