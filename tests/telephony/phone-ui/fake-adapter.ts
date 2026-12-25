@@ -12,6 +12,7 @@ import {
   type PhoneSession,
   type SipAdapter,
   type SipAdapterEvent,
+  type SipTraffic,
 } from '@/apps/sip-phone/core/sip-adapter';
 
 /** A SIP adapter that does nothing until the test tells it what happened. */
@@ -33,6 +34,7 @@ export class FakeAdapter implements SipAdapter {
   /** The stream every granted microphone request resolves with. */
   readonly microphone = { getTracks: () => [] } as unknown as MediaStream;
   private readonly listeners = new Set<(event: SipAdapterEvent) => void>();
+  private readonly trafficListeners = new Set<(traffic: SipTraffic) => void>();
   private answerMicrophone: ((problem: CallProblem | undefined) => void) | undefined;
 
   /**
@@ -90,6 +92,7 @@ export class FakeAdapter implements SipAdapter {
   close(): void {
     this.closed = true;
     this.listeners.clear();
+    this.trafficListeners.clear();
   }
 
   /** Subscribes to the call's events; returns a function that unsubscribes. */
@@ -105,5 +108,20 @@ export class FakeAdapter implements SipAdapter {
    */
   emit(event: SipAdapterEvent): void {
     for (const listener of this.listeners) listener(event);
+  }
+
+  /** Subscribes to the call's SIP messages; returns a function that unsubscribes. */
+  subscribeTraffic(listener: (traffic: SipTraffic) => void): () => void {
+    this.trafficListeners.add(listener);
+    return () => this.trafficListeners.delete(listener);
+  }
+
+  /**
+   * Reports a SIP message to the phone, as a real adapter would.
+   *
+   * @param traffic - The message and which way it went.
+   */
+  sip(traffic: SipTraffic): void {
+    for (const listener of this.trafficListeners) listener(traffic);
   }
 }

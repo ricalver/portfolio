@@ -72,6 +72,14 @@ export type SipAdapterEvent =
   /** The call could not be placed, or was cut off. */
   | { readonly type: 'failed'; readonly problem: CallProblem };
 
+/** One SIP message the adapter sent or received over its WebSocket, as text. */
+export interface SipTraffic {
+  /** Which way it went: `sent` by the browser, or `received` from the server. */
+  readonly direction: 'sent' | 'received';
+  /** The whole message, start line, headers and body. */
+  readonly text: string;
+}
+
 /** What a SIP library adapter must provide. Each adapter object carries at most one call. */
 export interface SipAdapter {
   /**
@@ -92,4 +100,9 @@ export interface SipAdapter {
   close(): void;
   /** Subscribes to adapter events. Returns a function that unsubscribes. */
   subscribe(listener: (event: SipAdapterEvent) => void): () => void;
+  /**
+   * Subscribes to the SIP messages of the call, for its log. Optional: without it, calls get
+   * no log. Returns a function that unsubscribes.
+   */
+  subscribeTraffic?(listener: (traffic: SipTraffic) => void): () => void;
 }

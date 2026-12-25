@@ -6,9 +6,11 @@
  */
 
 import { C } from 'jssip';
-import type { PhoneSession, SipAdapterEvent } from '@/apps/sip-phone/core/sip-adapter';
+import type { Socket } from 'jssip/lib/Socket';
+import type { PhoneSession, SipAdapterEvent, SipTraffic } from '@/apps/sip-phone/core/sip-adapter';
 import {
   JsSipAdapter,
+  TrafficSocket,
   causeProblem,
   microphoneProblem,
   type JsSipModule,
@@ -77,13 +79,16 @@ function fakeJsSip() {
       return fake;
     }
   }
+  const socketObjects: { ondata?: (data: string) => void }[] = [];
   class FakeSocket {
+    ondata?: (data: string) => void;
     constructor(url: string) {
       sockets.push(url);
+      socketObjects.push(this);
     }
   }
   const jsSip = { UA: FakeUa, WebSocketInterface: FakeSocket, C } as unknown as JsSipModule;
-  return { jsSip, made, sockets, calls };
+  return { jsSip, made, sockets, socketObjects, calls };
 }
 
 /** A microphone stream whose tracks remember being stopped. */
@@ -431,5 +436,85 @@ describe('problem mapping', () => {
       vi.advanceTimersByTime(5000);
       expect(events.some((event) => event.type === 'failed')).toBe(false);
     });
+  });
+});
+
+/** A JsSIP socket that remembers what it was asked to send. */
+function innerSocket() {
+  const sent: unknown[] = [];
+  const socket = {
+    url: 'wss://phone.example.com/sip',
+    sip_uri: 'sip:phone.example.com;transport=ws',
+    via_transport: 'WSS',
+    connect: vi.fn(),
+    disconnect: vi.fn(),
+    send: (message: unknown) => {
+      sent.push(message);
+      return true;
+    },
+    isConnected: () => true,
+    isConnecting: () => false,
+    onconnect: () => undefined,
+    ondisconnect: () => undefined,
+    ondata: () => undefined,
+  } as Socket;
+  return { socket, sent };
+}
+
+describe('TrafficSocket', () => {
+  it('reports each message sent and received, and passes everything through', () => {
+    const { socket, sent } = innerSocket();
+    const traffic: SipTraffic[] = [];
+    const wrapped = new TrafficSocket(socket, (message) => traffic.push(message));
+    const received = vi.fn();
+    const connected = vi.fn();
+    const disconnected = vi.fn();
+    // JsSIP sets these after it is given the socket.
+    wrapped.ondata = received;
+    wrapped.onconnect = connected;
+    wrapped.ondisconnect = disconnected;
+
+    wrapped.connect();
+    socket.onconnect();
+    expect(wrapped.send('INVITE sip:ivr@phone.example.com SIP/2.0')).toBe(true);
+    socket.ondata('SIP/2.0 100 Trying');
+    socket.ondisconnect(false, 1000, 'bye');
+
+    expect(socket.connect).toHaveBeenCalledOnce();
+    expect(connected).toHaveBeenCalledOnce();
+    expect(sent).toEqual(['INVITE sip:ivr@phone.example.com SIP/2.0']);
+    expect(received).toHaveBeenCalledWith('SIP/2.0 100 Trying');
+    expect(disconnected).toHaveBeenCalledWith(false, 1000, 'bye');
+    expect(traffic).toEqual([
+      { direction: 'sent', text: 'INVITE sip:ivr@phone.example.com SIP/2.0' },
+      { direction: 'received', text: 'SIP/2.0 100 Trying' },
+    ]);
+    expect([wrapped.url, wrapped.sip_uri, wrapped.via_transport]).toEqual([
+      socket.url,
+      socket.sip_uri,
+      'WSS',
+    ]);
+  });
+
+  it('reports nothing that could not be sent', () => {
+    const { socket } = innerSocket();
+    socket.send = () => false;
+    const report = vi.fn();
+    expect(new TrafficSocket(socket, report).send('BYE')).toBe(false);
+    expect(report).not.toHaveBeenCalled();
+  });
+
+  it('carries the adapter’s call, whose messages reach its traffic subscribers', async () => {
+    const { adapter, jssip } = setUp();
+    const traffic: SipTraffic[] = [];
+    adapter.subscribeTraffic((message) => traffic.push(message));
+    adapter.start(session);
+    await settle();
+    const [wrapped] = jssip.made[0]?.config.sockets as TrafficSocket[];
+    expect(wrapped).toBeInstanceOf(TrafficSocket);
+    // The WebSocket underneath gets a message.
+    jssip.socketObjects[0]?.ondata?.('SIP/2.0 180 Ringing');
+    expect(traffic).toEqual([{ direction: 'received', text: 'SIP/2.0 180 Ringing' }]);
+    adapter.close();
   });
 });

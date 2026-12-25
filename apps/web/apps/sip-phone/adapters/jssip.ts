@@ -10,6 +10,7 @@
 
 import type * as JsSip from 'jssip';
 import type { RTCSession } from 'jssip/lib/RTCSession';
+import type { Socket } from 'jssip/lib/Socket';
 import type { UA } from 'jssip/lib/UA';
 import type { CallProblem } from '@/apps/sip-phone/core/call-state';
 import {
@@ -18,6 +19,7 @@ import {
   type PhoneSession,
   type SipAdapter,
   type SipAdapterEvent,
+  type SipTraffic,
 } from '@/apps/sip-phone/core/sip-adapter';
 
 /** The parts of JsSIP the adapter uses; tests pass a fake. */
@@ -75,9 +77,86 @@ export function causeProblem(cause: string, causes: JsSipModule['C']['causes']):
   }
 }
 
+/**
+ * A JsSIP socket that reports every message it sends or receives, around JsSIP's own
+ * `WebSocketInterface`. JsSIP sets `ondata` and the other callbacks on the socket it is given
+ * after it is made, so a subclass can't catch them; this passes each one through instead.
+ */
+export class TrafficSocket implements Socket {
+  /** Set by JsSIP: called once the WebSocket is open. */
+  onconnect: () => void = () => undefined;
+  /** Set by JsSIP: called when the WebSocket closes or fails. */
+  ondisconnect: (error: boolean, code?: number, reason?: string) => void = () => undefined;
+  /** Set by JsSIP: called with each message received. */
+  ondata: (data: string | ArrayBuffer) => void = () => undefined;
+
+  /**
+   * @param inner - JsSIP's WebSocket socket, which does the work.
+   * @param report - Called with each message, before JsSIP sees it or after it is sent.
+   */
+  constructor(
+    private readonly inner: Socket,
+    private readonly report: (traffic: SipTraffic) => void,
+  ) {
+    inner.onconnect = () => this.onconnect();
+    inner.ondisconnect = (error, code, reason) => this.ondisconnect(error, code, reason);
+    inner.ondata = (data) => {
+      if (typeof data === 'string') this.report({ direction: 'received', text: data });
+      this.ondata(data);
+    };
+  }
+
+  /** The WebSocket's URL. */
+  get url(): string {
+    return this.inner.url;
+  }
+
+  /** The socket's SIP URI. */
+  get sip_uri(): string {
+    return this.inner.sip_uri;
+  }
+
+  /** The transport named in Via headers, such as `WSS`. */
+  get via_transport(): string {
+    return this.inner.via_transport;
+  }
+
+  set via_transport(value: string) {
+    this.inner.via_transport = value;
+  }
+
+  /** Opens the WebSocket. */
+  connect(): void {
+    this.inner.connect();
+  }
+
+  /** Closes the WebSocket. */
+  disconnect(): void {
+    this.inner.disconnect();
+  }
+
+  /** Sends one message and reports it. */
+  send(message: string | BufferSource | Blob): boolean {
+    const sent = this.inner.send(message);
+    if (sent && typeof message === 'string') this.report({ direction: 'sent', text: message });
+    return sent;
+  }
+
+  /** Whether the WebSocket is open. */
+  isConnected(): boolean {
+    return this.inner.isConnected();
+  }
+
+  /** Whether the WebSocket is opening. */
+  isConnecting(): boolean {
+    return this.inner.isConnecting();
+  }
+}
+
 /** One call on JsSIP. Make a new adapter for each call. */
 export class JsSipAdapter implements SipAdapter {
   private readonly listeners = new Set<(event: SipAdapterEvent) => void>();
+  private readonly trafficListeners = new Set<(traffic: SipTraffic) => void>();
   private readonly loadJsSip: () => Promise<JsSipModule>;
   private readonly getUserMedia: (constraints: MediaStreamConstraints) => Promise<MediaStream>;
   private readonly audioTimeoutMs: number;
@@ -130,6 +209,12 @@ export class JsSipAdapter implements SipAdapter {
     return () => this.listeners.delete(listener);
   }
 
+  /** Subscribes to the call's SIP messages; returns a function that unsubscribes. */
+  subscribeTraffic(listener: (traffic: SipTraffic) => void): () => void {
+    this.trafficListeners.add(listener);
+    return () => this.trafficListeners.delete(listener);
+  }
+
   /** Connects with the session and places its call. */
   start(session: PhoneSession): void {
     void this.place(session);
@@ -168,6 +253,7 @@ export class JsSipAdapter implements SipAdapter {
   close(): void {
     this.finished = true;
     this.listeners.clear();
+    this.trafficListeners.clear();
     this.release();
   }
 
@@ -190,7 +276,11 @@ export class JsSipAdapter implements SipAdapter {
 
     const host = new URL(session.webSocketUrl).hostname;
     const ua = new jssip.UA({
-      sockets: [new jssip.WebSocketInterface(session.webSocketUrl)],
+      sockets: [
+        new TrafficSocket(new jssip.WebSocketInterface(session.webSocketUrl), (traffic) => {
+          for (const listener of this.trafficListeners) listener(traffic);
+        }),
+      ],
       uri: `sip:${fromUser}@${host}`,
       register: false,
       // The bridge carries one INVITE per call, so no session refreshes.
