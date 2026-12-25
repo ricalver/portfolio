@@ -11,13 +11,13 @@
 import type * as JsSip from 'jssip';
 import type { RTCSession } from 'jssip/lib/RTCSession';
 import type { UA } from 'jssip/lib/UA';
-import type { CallProblem } from '../core/call-state';
+import type { CallProblem } from '@/apps/sip-phone/core/call-state';
 import {
   PhoneError,
   type PhoneSession,
   type SipAdapter,
   type SipAdapterEvent,
-} from '../core/sip-adapter';
+} from '@/apps/sip-phone/core/sip-adapter';
 
 /** The parts of JsSIP the adapter uses; tests pass a fake. */
 export type JsSipModule = Pick<typeof JsSip, 'UA' | 'WebSocketInterface' | 'C'>;

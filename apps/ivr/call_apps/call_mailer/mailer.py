@@ -20,15 +20,12 @@ from email.message import EmailMessage
 from email.utils import formatdate, make_msgid
 from pathlib import Path
 
+from ivr_agi.config import CONFIG
+
 log = logging.getLogger(__name__)
 
-POLL_SECONDS = 2.0
-"""Wait between two looks at the folder."""
-RETRY_SECONDS = 60.0
-"""Wait after a pass in which a send failed."""
-SMTP_TIMEOUT = 30.0
-"""Seconds the mail server gets to answer each step."""
-KEEP = timedelta(days=7)
+_LIMITS = CONFIG["call-mailer"]
+KEEP = timedelta(days=_LIMITS.getfloat("keep_days"))
 """How long a recording that can't be sent is kept before it is deleted."""
 
 
@@ -47,7 +44,7 @@ class Settings:
     port: int
     user: str = ""
     password: str = field(default="", repr=False)
-    daily_limit: int = 50
+    daily_limit: int = _LIMITS.getint("daily_limit")
 
     @classmethod
     def from_env(cls, env: Mapping[str, str]) -> Settings:
@@ -76,7 +73,7 @@ class Settings:
             port=number("CALL_MAIL_SMTP_PORT", 587),
             user=user,
             password=password,
-            daily_limit=number("CALL_MAIL_DAILY_LIMIT", 50),
+            daily_limit=number("CALL_MAIL_DAILY_LIMIT", _LIMITS.getint("daily_limit")),
         )
 
 
@@ -133,7 +130,9 @@ def send(message: EmailMessage, settings: Settings) -> None:
     With a user name it signs in, and only over TLS. Without one it sends in the clear, which is
     for the local test inbox.
     """
-    with smtplib.SMTP(settings.host, settings.port, timeout=SMTP_TIMEOUT) as server:
+    with smtplib.SMTP(
+        settings.host, settings.port, timeout=_LIMITS.getfloat("smtp_seconds")
+    ) as server:
         if settings.user:
             server.starttls(context=ssl.create_default_context())
             server.login(settings.user, settings.password)
@@ -153,7 +152,7 @@ class Mailer:
         """Sends recordings as they finish, forever."""
         log.info("watching %s", self.settings.folder)
         while True:
-            time.sleep(POLL_SECONDS if self.run_once() else RETRY_SECONDS)
+            time.sleep(_LIMITS.getfloat("poll_seconds" if self.run_once() else "retry_seconds"))
 
     def run_once(self) -> bool:
         """Sends every finished recording once; returns False if any send failed."""

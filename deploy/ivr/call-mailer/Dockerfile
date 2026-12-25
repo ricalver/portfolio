@@ -12,6 +12,8 @@ RUN groupadd --gid 2000 call-recordings \
 
 # hadolint ignore=DL3022
 COPY --from=ivr-app call_apps/ /opt/call-mailer/call_apps/
+# hadolint ignore=DL3022
+COPY --from=ivr-app ivr_agi/ /opt/call-mailer/ivr_agi/
 
 USER 2000:2000
 WORKDIR /opt/call-mailer

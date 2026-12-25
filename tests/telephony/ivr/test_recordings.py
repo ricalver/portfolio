@@ -15,6 +15,7 @@ from pathlib import Path
 import pytest
 
 from telephony_harness.audio import compare, fingerprint_file
+from telephony_harness.config import TESTS
 from telephony_harness.ivr_stack import RECORDINGS as RECORDING_FOLDER
 from telephony_harness.ivr_stack import REFERENCE, newest_recordings, reference_path
 
@@ -23,11 +24,12 @@ pytestmark = pytest.mark.sip
 RECORDINGS = RECORDING_FOLDER or Path(__file__).resolve().parents[1] / "recordings"
 """``IVR_RECORDINGS``, or else ``tests/telephony/recordings`` in the checkout: where the references
 are committed and the calls are recorded."""
-MAX_DURATION = 3.0
+_LIMITS = TESTS["recordings"]
+MAX_DURATION = _LIMITS.getfloat("max_duration")
 """Seconds a recording's length may differ from its reference's, as prompts start early or late."""
-MAX_LEVEL = 6.0
+MAX_LEVEL = _LIMITS.getfloat("max_level")
 """Decibels the loudness may differ."""
-CORRELATION = (0.7, 1.0)
+CORRELATION = (_LIMITS.getfloat("min_correlation"), _LIMITS.getfloat("max_correlation"))
 """The range the spectra's correlation must fall in. To be tuned once there are runs to review."""
 
 

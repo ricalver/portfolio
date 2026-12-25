@@ -26,6 +26,21 @@ export default defineConfig([
     },
     rules: {
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
+      // Only a file in the same folder or below is imported by a relative path. What is in another
+      // package goes by the package's name, and so does another folder of the same package. (This
+      // is the TypeScript version of the rule because the ones below use no-restricted-imports.)
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex: '^\\.\\.(/|$)',
+              message:
+                "Import by the package's name (or by @/ in the site), not by a relative path.",
+            },
+          ],
+        },
+      ],
       '@typescript-eslint/consistent-type-imports': 'error',
       'no-console': ['warn', { allow: ['warn', 'error'] }],
     },
@@ -74,13 +89,9 @@ export default defineConfig([
               message: 'The SIP phone takes no zod: it must not depend on the site.',
             },
             {
-              regex: '^@/(?!components/ui/|lib/utils$)',
+              regex: '^@/(?!apps/sip-phone/|components/ui/|lib/utils$)',
               message:
-                'The SIP phone may import only @/components/ui/* and @/lib/utils from the site.',
-            },
-            {
-              group: ['../../*', '../../../*'],
-              message: 'The SIP phone must not reach outside apps/web/apps/sip-phone.',
+                'The SIP phone may import only itself, @/components/ui/* and @/lib/utils from the site.',
             },
           ],
         },

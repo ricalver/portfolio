@@ -30,6 +30,7 @@ testpaths = ["tests/telephony"]
 addopts = "-ra --strict-markers --import-mode=importlib -m 'not sip'"
 markers = [
     "sip: needs the compose IVR stack running; `pytest -m sip` runs only these",
+    "slow: a SIP test that waits minutes for a limit; it runs before a release (ADR 0017)",
 ]
 
 [tool.ruff]

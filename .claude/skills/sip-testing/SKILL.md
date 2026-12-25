@@ -36,6 +36,7 @@ pnpm ivr:test:sip             # only the calls, in the Asterisk test image
 
 - Build the command with `telephony_harness.ivr_stack.sipp_run(...)`, which gives each run its own port and Call-ID; assert on SIPp's exit code (0 means all calls succeeded) and on `ivr_events(test_id)`.
 - Parametrize over IVR branches rather than copying tests.
+- Mark a test that waits minutes for a limit with `@pytest.mark.slow` too: it runs with `pnpm ivr:test:sip --slow` and in the full CI tier, before a release.
 - Mark anything that needs the running stack with `@pytest.mark.sip`, and place calls through the `call` fixture in `test_ivr.py`: it names the call, and so its recording, after the test, and rotates that test's recordings.
 - Never listen to, read or parse `tests/telephony/recordings/` yourself. Check a call through `ivr_events(test_id)`; `test_recordings.py` compares the recordings and reports only pass or fail.
 - Keys SIPp can't send (A to D, long presses) go as RFC 4733 events from the test itself: see `telephony_harness.rtp_events` and `test_dtmf_echo.py`.

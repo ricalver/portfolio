@@ -1,18 +1,19 @@
-import { connect as tcpConnect } from 'node:net';
+import { connect as tcpConnect, createServer } from 'node:net';
 import type { AddressInfo } from 'node:net';
 import { SignJWT } from 'jose';
 import { afterEach, describe, expect, it } from 'vitest';
 import { WebSocket, WebSocketServer } from 'ws';
+import { startBridge } from '@portfolio/sip-bridge/bridge';
+import { parseFrame } from '@portfolio/sip-bridge/sip';
+import type { Bridge, BridgeEvent } from '@portfolio/sip-bridge/bridge';
+import { bridgeSettings, tokenSettings } from '@portfolio/config/voice';
 import {
-  maxFramesPerWindow,
-  maxRefusedFrames,
-  startBridge,
-} from '../../../apps/sip-bridge/src/bridge.ts';
-import { parseFrame } from '../../../apps/sip-bridge/src/sip.ts';
-import type { Bridge, BridgeEvent } from '../../../apps/sip-bridge/src/bridge.ts';
-import { tokenAudience, tokenIssuer } from '../../../apps/sip-bridge/src/token.ts';
-import { disguisedInvites, sipRequest, sipResponse } from '../sip/sip-messages.ts';
+  disguisedInvites,
+  sipRequest,
+  sipResponse,
+} from '@portfolio/telephony-tests/sip/sip-messages';
 
+const { asteriskConnectSeconds, maxFramesPerWindow, maxRefusedFrames } = bridgeSettings;
 const secret = new TextEncoder().encode('a-test-secret-that-is-long-enough-1234');
 let ids = 0;
 
@@ -22,8 +23,8 @@ function token(visitor?: string): Promise<string> {
   if (visitor) jwt.setSubject(visitor);
   return jwt
     .setProtectedHeader({ alg: 'HS256' })
-    .setIssuer(tokenIssuer)
-    .setAudience(tokenAudience)
+    .setIssuer(tokenSettings.issuer)
+    .setAudience(tokenSettings.audience)
     .setIssuedAt()
     .setExpirationTime('1m')
     .setJti(`call-${ids}`)
@@ -67,6 +68,7 @@ async function setUp(
     maxCallSeconds?: number;
     inviteWaitSeconds?: number;
     callEndGraceSeconds?: number;
+    asteriskUrl?: string;
   } = {},
 ) {
   const asterisk = await fakeAsterisk();
@@ -75,7 +77,7 @@ async function setUp(
   const bridge: Bridge = await startBridge(
     {
       port: 0,
-      asteriskUrl: asterisk.url,
+      asteriskUrl: limits.asteriskUrl ?? asterisk.url,
       tokenSecret: secret,
       extension: 'ivr',
       maxCalls: limits.maxCalls ?? 3,
@@ -262,6 +264,22 @@ describe('the bridge', () => {
     asterisk.sockets[0]?.terminate();
     await closed;
   });
+
+  it('gives up on an Asterisk that never answers', async () => {
+    const silent = createServer();
+    await new Promise<void>((resolve) => silent.listen(0, '127.0.0.1', resolve));
+    const { port: silentPort } = silent.address() as AddressInfo;
+    running.push({ close: async () => void silent.close() });
+    const { open } = await setUp({ asteriskUrl: `ws://127.0.0.1:${silentPort}/ws` });
+    const browser = open(`?token=${await token()}`);
+    expect(await opened(browser)).toBe('open');
+    const started = Date.now();
+    const code = await new Promise((resolve) => browser.once('close', resolve));
+    expect(code).toBe(1011);
+    const seconds = (Date.now() - started) / 1000;
+    expect(seconds).toBeGreaterThan(asteriskConnectSeconds - 1);
+    expect(seconds).toBeLessThan(asteriskConnectSeconds + 3);
+  }, 30_000);
 
   it('answers the health check', async () => {
     const { port } = await setUp();

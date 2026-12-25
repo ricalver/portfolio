@@ -26,11 +26,16 @@ Every test runs in the deployed Asterisk image itself: `ivr-tests` in `compose.t
 pnpm ivr:test       # Python unit tests, no stack needed
 pnpm --filter @portfolio/telephony-tests test   # TypeScript unit tests, no stack needed
 pnpm ivr:up         # start the SIP bridge, Asterisk, Piper, coturn and tcpdump
-pnpm ivr:test:sip   # the SIP calls and the recording checks, about four minutes
+pnpm ivr:test:sip   # the SIP calls and the recording checks
+pnpm ivr:test:sip --slow   # those, and the ones that wait minutes for a limit, as before a release
 pnpm ivr:down
 ```
 
 The test container sits on the private network next to the running Asterisk. It runs SIPp directly and reads the IVR's notices from a log file Asterisk writes to a shared volume (`IVR_NOTICE_LOG`). To run anything else in it, such as one test, use `docker compose -f compose.yaml -f compose.test.yaml run --rm ivr-tests uv run pytest -k keypad -m sip`.
+
+## Settings
+
+A test never repeats a value that belongs to what it tests. `telephony_harness/config.py` reads them from the files the apps read: `config/voice.json` (tokens, bridge, TURN), the dialplan's `[globals]`, and Asterisk's and coturn's own config files (ports and limits). The IVR's scripts have theirs in `ivr_agi.config`. The tests' own values, such as SIPp's ports, waits and how far a recording may be from its reference, are in `telephony_harness/tests.ini`. `ivr/test_config.py` checks the settings themselves (they agree with each other, each number is in a sensible range, each is used), and the two `test_limits.py` files check that the running bridge and IVR hold to them.
 
 ## DTMF through the bridge
 

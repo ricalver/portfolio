@@ -22,7 +22,7 @@ import {
   repoUrl,
   sitePages,
   test,
-} from '../fixtures';
+} from '@portfolio/e2e/fixtures';
 
 test.describe('site navigation @smoke', () => {
   for (const sitePage of sitePages) {

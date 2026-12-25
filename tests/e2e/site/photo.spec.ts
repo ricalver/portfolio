@@ -11,7 +11,7 @@
  * @packageDocumentation
  */
 
-import { expect, test } from '../fixtures';
+import { expect, test } from '@portfolio/e2e/fixtures';
 
 /** The GitHub avatar address the site is configured with, by account id. */
 const githubAvatar = 'https://avatars.githubusercontent.com/u/26770808';

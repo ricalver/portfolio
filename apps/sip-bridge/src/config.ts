@@ -1,11 +1,12 @@
 /**
- * The bridge's settings, read once from the environment at startup. Every variable is listed
- * in the README.
+ * The bridge's settings, read once at startup: `config/voice.json`, which the environment can
+ * override. Every variable is listed in the README.
  *
  * @packageDocumentation
  */
 
 import { randomBytes } from 'node:crypto';
+import { bridgeSettings, tokenSettings } from '@portfolio/config/voice';
 
 /** Environment variables, such as `process.env`. */
 export type Env = Readonly<Record<string, string | undefined>>;
@@ -30,8 +31,7 @@ export interface BridgeConfig {
   readonly callEndGraceSeconds: number;
 }
 
-/** The shortest token secret accepted, in bytes: HS256 wants at least 256 bits. */
-export const minSecretBytes = 32;
+const { minSecretBytes } = tokenSettings;
 
 /**
  * Reads the configuration from `env`. An unset secret becomes a random one, so a bridge started
@@ -48,14 +48,22 @@ export function readConfig(env: Env = process.env): BridgeConfig {
     throw new Error(`VOICE_TOKEN_SECRET must be at least ${minSecretBytes} bytes.`);
   }
   return {
-    port: positiveInt(env, 'BRIDGE_PORT', 8080),
-    asteriskUrl: env.ASTERISK_WS_URL || 'ws://asterisk:8088/ws',
+    port: positiveInt(env, 'BRIDGE_PORT', bridgeSettings.port),
+    asteriskUrl: env.ASTERISK_WS_URL || bridgeSettings.asteriskUrl,
     tokenSecret,
-    extension: env.IVR_EXTENSION || 'ivr',
-    maxCalls: positiveInt(env, 'BRIDGE_MAX_CALLS', 3),
-    maxCallSeconds: positiveInt(env, 'BRIDGE_MAX_CALL_SECONDS', 190),
-    inviteWaitSeconds: positiveInt(env, 'BRIDGE_INVITE_WAIT_SECONDS', 10),
-    callEndGraceSeconds: positiveInt(env, 'BRIDGE_CALL_END_GRACE_SECONDS', 5),
+    extension: env.IVR_EXTENSION || bridgeSettings.extension,
+    maxCalls: positiveInt(env, 'BRIDGE_MAX_CALLS', bridgeSettings.maxCalls),
+    maxCallSeconds: positiveInt(env, 'BRIDGE_MAX_CALL_SECONDS', bridgeSettings.maxCallSeconds),
+    inviteWaitSeconds: positiveInt(
+      env,
+      'BRIDGE_INVITE_WAIT_SECONDS',
+      bridgeSettings.inviteWaitSeconds,
+    ),
+    callEndGraceSeconds: positiveInt(
+      env,
+      'BRIDGE_CALL_END_GRACE_SECONDS',
+      bridgeSettings.callEndGraceSeconds,
+    ),
   };
 }
 

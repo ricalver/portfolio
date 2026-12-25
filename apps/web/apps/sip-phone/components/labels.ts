@@ -4,7 +4,7 @@
  * @packageDocumentation
  */
 
-import type { CallOutcome, CallProblem, CallState } from '../core/call-state';
+import type { CallOutcome, CallProblem, CallState } from '@/apps/sip-phone/core/call-state';
 
 /** Every string the phone shows or announces. */
 export interface PhoneLabels {

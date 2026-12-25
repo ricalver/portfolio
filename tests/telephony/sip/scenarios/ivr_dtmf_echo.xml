@@ -5,7 +5,7 @@
      test's own media port (the rtp_port key), and once the call is up SIPp logs where the IVR
      wants its RTP (an "answered" line with its c= and m= lines, -log_file), so the test knows where to send. The
      test presses 4, then every key once the IVR has joined the call to the DTMF echo app.
-     The pause before the hang-up is HOLD_SECONDS in that test: keep the two the same.
+     The pause before the hang-up lasts as long as SIPp's -d says.
      Run through tests/telephony/ivr/test_dtmf_echo.py. -->
 <scenario name="ivr_dtmf_echo">
   <send retrans="500">
@@ -101,7 +101,7 @@
       <log message="answered [$media_host] [$media_port]"/>
     </action>
   </nop>
-  <pause milliseconds="100000"/>
+  <pause/>
   <send retrans="500">
     <![CDATA[
       BYE [next_url] SIP/2.0

@@ -1,6 +1,7 @@
 import { SignJWT } from 'jose';
 import { describe, expect, it } from 'vitest';
-import { TokenGate, tokenAudience, tokenIssuer } from '../../../apps/sip-bridge/src/token.ts';
+import { TokenGate } from '@portfolio/sip-bridge/token';
+import { tokenSettings } from '@portfolio/config/voice';
 
 const secret = new TextEncoder().encode('a-test-secret-that-is-long-enough-1234');
 const now = new Date('2026-12-21T12:00:00Z');
@@ -16,7 +17,12 @@ function token(overrides: {
   jti?: string;
   sub?: string;
 }) {
-  const { iss = tokenIssuer, aud = tokenAudience, iat = seconds, exp = seconds + 60 } = overrides;
+  const {
+    iss = tokenSettings.issuer,
+    aud = tokenSettings.audience,
+    iat = seconds,
+    exp = seconds + 60,
+  } = overrides;
   const jwt = new SignJWT({}).setProtectedHeader({ alg: 'HS256' });
   jwt.setIssuer(iss).setAudience(aud).setIssuedAt(iat).setExpirationTime(exp);
   if (overrides.jti !== '') jwt.setJti(overrides.jti ?? 'call-1');

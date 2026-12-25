@@ -12,8 +12,7 @@ from collections.abc import Iterator
 from contextlib import ExitStack
 
 import pytest
-from websockets.exceptions import ConnectionClosed, InvalidStatus
-from websockets.sync.client import ClientConnection
+from websockets.exceptions import ConnectionClosed
 
 from telephony_harness.bridge_client import (
     body,
@@ -24,9 +23,12 @@ from telephony_harness.bridge_client import (
     invite,
     next_sip,
     raw_handshake,
+    read_until_closed,
+    refusal,
     request,
     sdp_answer,
 )
+from telephony_harness.config import TESTS, VOICE
 from telephony_harness.ivr_stack import (
     file_recording,
     ivr_events,
@@ -37,8 +39,8 @@ from telephony_harness.ivr_stack import (
 
 pytestmark = pytest.mark.sip
 
-MAX_CALLS = 3
-"""The bridge's ``BRIDGE_MAX_CALLS`` default."""
+MAX_CALLS = VOICE["bridge"]["maxCalls"]
+"""How many calls the bridge takes at once."""
 
 
 @pytest.fixture
@@ -53,19 +55,6 @@ def test_id(request: pytest.FixtureRequest) -> Iterator[str]:
     yield test_id
     file_recording(request.node.name, test_id)
     rotate_recordings(request.node.name)
-
-
-def refusal(token: str | None) -> int:
-    """Opens the bridge with ``token`` and returns the HTTP status it refused with."""
-    with pytest.raises(InvalidStatus) as refused, bridge(token):
-        pass
-    return refused.value.response.status_code
-
-
-def read_until_closed(socket: ClientConnection) -> None:
-    """Reads and drops messages until the bridge closes ``socket``, which raises."""
-    while True:
-        socket.recv(timeout=15)
 
 
 def test_a_call_through_the_bridge_reaches_the_ivr(test_id: str) -> None:
@@ -109,6 +98,7 @@ def test_the_bridge_refuses_a_register(test_id: str) -> None:
         ("unsigned", "not-a-token"),
         ("wrong secret", call_token(secret="another-secret-that-is-long-enough-0000")),
         ("wrong audience", call_token(aud="asterisk")),
+        ("wrong issuer", call_token(iss="someone-else")),
     ],
 )
 def test_the_bridge_refuses_a_bad_token(name: str, token: str | None) -> None:
@@ -217,6 +207,8 @@ def test_the_bridge_refuses_a_new_call_after_bye(test_id: str) -> None:
         socket.send(request("BYE", test_id, "ivr", call_id, cseq=2, to_tag=to_tag[1]))
         assert final_response(socket).startswith("SIP/2.0 200 ")
 
+        ended = time.monotonic()
+
         # The same Call-ID again: the bridge answers itself, and Asterisk never sees it.
         socket.send(invite(test_id, call_id=call_id))
         refused = final_response(socket)
@@ -227,6 +219,8 @@ def test_the_bridge_refuses_a_new_call_after_bye(test_id: str) -> None:
             read_until_closed(socket)
         assert closed.value.rcvd is not None
         assert closed.value.rcvd.reason == "call ended"
+        grace = VOICE["bridge"]["callEndGraceSeconds"]
+        assert grace - 1 <= time.monotonic() - ended <= grace + TESTS.getfloat("limits", "slack")
     events = [event["event"] for event in ivr_events(test_id)]
     assert events.count("answer") == 1, events
 

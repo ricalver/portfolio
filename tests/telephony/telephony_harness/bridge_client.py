@@ -18,26 +18,30 @@ from contextlib import contextmanager
 from urllib.parse import urlsplit
 
 import jwt
+from websockets.exceptions import InvalidStatus
 from websockets.sync.client import ClientConnection, connect
 
-BRIDGE_URL = os.environ.get("BRIDGE_URL", "ws://sip-bridge:8080/sip")
-"""The bridge's WebSocket for browsers; ``compose.test.yaml`` sets it."""
+from telephony_harness.config import VOICE
+
+BRIDGE_URL = os.environ.get(
+    "BRIDGE_URL", f"ws://sip-bridge:{VOICE['bridge']['port']}{VOICE['bridge']['path']}"
+)
+"""The bridge's WebSocket for browsers: its place on the compose network, unless set."""
 TOKEN_SECRET = os.environ.get("VOICE_TOKEN_SECRET", "voice-token-secret-for-tests-only-0000")
 """The secret shared by the site and the bridge; ``compose.test.yaml`` passes the same value."""
-TOKEN_ISSUER = "portfolio-web"
-"""The ``iss`` the bridge expects: the site."""
-TOKEN_AUDIENCE = "sip-bridge"
-"""The ``aud`` the bridge expects: itself."""
 
 
 def call_token(
-    secret: str = TOKEN_SECRET, issued: float | None = None, lifetime: int = 60, **claims: str
+    secret: str = TOKEN_SECRET,
+    issued: float | None = None,
+    lifetime: int = VOICE["token"]["lifetimeSeconds"],
+    **claims: str,
 ) -> str:
     """Signs a call token as the site does; ``claims`` override the standard ones."""
     now = int(time.time() if issued is None else issued)
     payload: dict[str, str | int] = {
-        "iss": TOKEN_ISSUER,
-        "aud": TOKEN_AUDIENCE,
+        "iss": VOICE["token"]["issuer"],
+        "aud": VOICE["token"]["audience"],
         "iat": now,
         "exp": now + lifetime,
         "jti": uuid.uuid4().hex,
@@ -58,19 +62,47 @@ def bridge(token: str | None) -> Iterator[ClientConnection]:
         yield socket
 
 
-def raw_handshake(token: str, key: str = "dGhlIHNhbXBsZSBub25jZQ==") -> str:
+def refusal(token: str | None) -> int | None:
+    """Opens the bridge with ``token``; returns the HTTP status it refused with, or None."""
+    try:
+        with bridge(token):
+            return None
+    except InvalidStatus as refused:
+        return refused.response.status_code
+
+
+def read_until_closed(socket: ClientConnection, wait: float = 15) -> None:
+    """Reads and drops messages until the bridge closes ``socket``, which raises.
+
+    ``ConnectionClosed`` when it does, or ``TimeoutError`` after ``wait`` seconds.
+    """
+    deadline = time.monotonic() + wait
+    while True:
+        socket.recv(timeout=max(0.0, deadline - time.monotonic()))
+
+
+def raw_handshake(
+    token: str, key: str = "dGhlIHNhbXBsZSBub25jZQ==", path: str | None = None, padding: int = 0
+) -> str:
     """Sends a WebSocket handshake by hand, with ``key`` as its ``Sec-WebSocket-Key``.
+
+    ``path`` replaces the bridge's own, and ``padding`` makes the head that many bytes, with a
+    header of its own.
 
     Returns the status line the bridge answers with, such as ``HTTP/1.1 400 Bad Request``,
     once it closes the connection. Lets a test send a handshake no client library would.
     """
     url = urlsplit(BRIDGE_URL)
     head = (
-        f"GET {url.path}?token={token} HTTP/1.1\r\nHost: {url.hostname}\r\n"
+        f"GET {path or url.path}?token={token} HTTP/1.1\r\nHost: {url.hostname}\r\n"
         "Upgrade: websocket\r\nConnection: Upgrade\r\n"
         f"Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n"
-        "Sec-WebSocket-Protocol: sip\r\n\r\n"
+        "Sec-WebSocket-Protocol: sip\r\n"
     )
+    if padding:
+        head += "X-Padding: "
+        head += "x" * (padding - len(head) - len("\r\n\r\n")) + "\r\n"
+    head += "\r\n"
     with socket.create_connection((url.hostname or "", url.port or 80), timeout=10) as raw:
         raw.sendall(head.encode())
         answer = b""
@@ -112,6 +144,12 @@ def request(
         f"Content-Length: {len(sdp.encode())}",
     ]
     return "\r\n".join(lines) + "\r\n\r\n" + sdp
+
+
+def new_register() -> str:
+    """Builds a REGISTER of its own, which the bridge answers itself, with a 405."""
+    test_id = uuid.uuid4().hex
+    return request("REGISTER", test_id, "browser", f"{test_id}@bridge-test")
 
 
 def sdp_answer(offer: str) -> str:

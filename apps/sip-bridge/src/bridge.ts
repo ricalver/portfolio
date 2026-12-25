@@ -7,13 +7,13 @@
  * handshake never uses one up), a missing `sip` subprotocol, a full bridge, or a token that is
  * missing, bad, expired, used, from before a restart, or from a visitor who already has a call
  * up. Refusals write a short HTTP status and destroy the socket at once. Slow or oversized
- * handshakes hit Node's header limits ({@link handshakeLimits}). A connection holds its call
+ * handshakes hit Node's header limits. A connection holds its call
  * slot from the moment its token check starts until its socket closes, however it closes, so
  * no failed handshake can leave a slot taken.
  *
  * An open connection is closed when it sends no INVITE within `inviteWaitSeconds`, sends
- * more than {@link maxFramesPerWindow} frames in {@link frameWindowSeconds}, has
- * {@link maxRefusedFrames} frames refused, sends a binary or oversized frame, or reaches
+ * more than `maxFramesPerWindow` frames in `frameWindowSeconds`, has
+ * `maxRefusedFrames` frames refused, sends a binary or oversized frame, or reaches
  * `maxCallSeconds`. It is also closed `callEndGraceSeconds` after its call ends, since a
  * connection carries one call only. Audio does not pass here; it goes through the TURN relay (M2c).
  *
@@ -28,36 +28,27 @@ import type { IncomingMessage, Server } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { WebSocket, WebSocketServer } from 'ws';
 import type { RawData } from 'ws';
+import { bridgeSettings } from '@portfolio/config/voice';
 import type { BridgeConfig } from './config.ts';
 import { CallPolicy } from './policy.ts';
 import { isKeepalive } from './sip.ts';
 import { TokenGate } from './token.ts';
 
-/** The path browsers connect to. */
-export const bridgePath = '/sip';
 /** The WebSocket subprotocol for SIP (RFC 7118). */
 export const sipProtocol = 'sip';
-/** The largest frame accepted from either side, in bytes. A WebRTC offer is under 10 KB. */
-export const maxFrameBytes = 64 * 1024;
-/** The most frames a browser may send per {@link frameWindowSeconds}. A call needs about 5. */
-export const maxFramesPerWindow = 50;
-/** The window for {@link maxFramesPerWindow}, in seconds. */
-export const frameWindowSeconds = 10;
-/** Refused frames after which the bridge gives up on a connection. */
-export const maxRefusedFrames = 5;
-/** Limits on the HTTP request that opens a WebSocket. */
-export const handshakeLimits = {
-  /** Time to send the whole request head, in milliseconds. */
-  headersTimeout: 5_000,
-  /** Time for the whole request, in milliseconds. */
-  requestTimeout: 5_000,
-  /** The most request headers read. */
-  maxHeadersCount: 40,
-  /** The largest request head, in bytes. */
-  maxHeaderSize: 8 * 1024,
-} as const;
-/** How long the bridge waits for Asterisk's WebSocket to open, in milliseconds. */
-export const asteriskTimeoutMs = 5_000;
+/** The most request headers read. */
+const maxHeadersCount = 40;
+// config/README.md says what each of these limits is for.
+const {
+  asteriskConnectSeconds,
+  frameWindowSeconds,
+  handshakeSeconds,
+  maxFrameBytes,
+  maxFramesPerWindow,
+  maxHandshakeHeaderBytes,
+  maxRefusedFrames,
+  path: bridgePath,
+} = bridgeSettings;
 
 /** One line of the bridge's log. Never holds a token or a SIP message. */
 export interface BridgeEvent {
@@ -114,7 +105,7 @@ export async function startBridge(
 
   const server = createServer(
     {
-      maxHeaderSize: handshakeLimits.maxHeaderSize,
+      maxHeaderSize: maxHandshakeHeaderBytes,
       // Check for slow handshakes every second, not Node's default 30.
       connectionsCheckingInterval: 1_000,
     },
@@ -124,9 +115,9 @@ export async function startBridge(
       response.writeHead(ok ? 200 : 404, { 'Content-Type': 'text/plain' }).end(ok ? 'ok' : '');
     },
   );
-  server.headersTimeout = handshakeLimits.headersTimeout;
-  server.requestTimeout = handshakeLimits.requestTimeout;
-  server.maxHeadersCount = handshakeLimits.maxHeadersCount;
+  server.headersTimeout = handshakeSeconds * 1000;
+  server.requestTimeout = handshakeSeconds * 1000;
+  server.maxHeadersCount = maxHeadersCount;
 
   server.on('upgrade', (request: IncomingMessage, socket: Duplex, head: Buffer) => {
     // A client that resets the connection mid-handshake must not crash the bridge.
@@ -212,7 +203,7 @@ function connect(browser: WebSocket, config: BridgeConfig, log: BridgeLog): void
   const policy = new CallPolicy(config.extension);
   const asterisk = new WebSocket(config.asteriskUrl, sipProtocol, {
     maxPayload: maxFrameBytes,
-    handshakeTimeout: asteriskTimeoutMs,
+    handshakeTimeout: asteriskConnectSeconds * 1000,
   });
   const waiting: string[] = [];
   let refused = 0;

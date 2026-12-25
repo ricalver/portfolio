@@ -20,7 +20,7 @@ export default defineConfig({
           include: ['phone-ui/**/*.test.{ts,tsx}'],
           environment: 'jsdom',
           globals: true,
-          setupFiles: ['../web/setup.ts'],
+          setupFiles: ['@portfolio/web-tests/setup'],
         },
       },
       {

@@ -1,19 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { minSecretBytes, readConfig } from '../../../apps/sip-bridge/src/config.ts';
+import { readConfig } from '@portfolio/sip-bridge/config';
+import { bridgeSettings, tokenSettings } from '@portfolio/config/voice';
 
+const { minSecretBytes } = tokenSettings;
 const secret = 'x'.repeat(minSecretBytes);
 
 describe('readConfig', () => {
-  it('has defaults for the local stack', () => {
+  it('takes its defaults from config/voice.json', () => {
     const config = readConfig({ VOICE_TOKEN_SECRET: secret });
     expect(config).toMatchObject({
-      port: 8080,
-      asteriskUrl: 'ws://asterisk:8088/ws',
-      extension: 'ivr',
-      maxCalls: 3,
-      maxCallSeconds: 190,
-      inviteWaitSeconds: 10,
-      callEndGraceSeconds: 5,
+      port: bridgeSettings.port,
+      asteriskUrl: bridgeSettings.asteriskUrl,
+      extension: bridgeSettings.extension,
+      maxCalls: bridgeSettings.maxCalls,
+      maxCallSeconds: bridgeSettings.maxCallSeconds,
+      inviteWaitSeconds: bridgeSettings.inviteWaitSeconds,
+      callEndGraceSeconds: bridgeSettings.callEndGraceSeconds,
     });
     expect(new TextDecoder().decode(config.tokenSecret)).toBe(secret);
   });

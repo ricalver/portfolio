@@ -3,6 +3,9 @@
   "version": "1.2.3",
   "private": true,
   "type": "module",
+  "exports": {
+    "./setup": "./setup.ts"
+  },
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
@@ -10,6 +13,7 @@
   },
   "devDependencies": {
     "@aws-sdk/client-sesv2": "^3.1194.0",
+    "@portfolio/security": "workspace:*",
     "@testing-library/dom": "^10.4.1",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",

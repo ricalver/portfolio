@@ -4,6 +4,9 @@
   "private": true,
   "description": "WebSocket bridge from the browser phone to Asterisk: checks the call token and lets only IVR calls through.",
   "type": "module",
+  "exports": {
+    "./*": "./src/*.ts"
+  },
   "engines": {
     "node": ">=24"
   },
@@ -12,8 +15,8 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@portfolio/config": "workspace:*",
     "jose": "^6.3.1",
-    "lru-cache": "^11.6.2",
     "ws": "^8.23.4",
     "zod": "^4.6.7"
   },

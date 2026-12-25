@@ -24,7 +24,7 @@ COPY --chown=asterisk:asterisk config/ /etc/asterisk/
 # Asterisk runs the scripts in agi-bin; Python finds the ivr_agi and
 # call_apps packages beside them.
 # hadolint ignore=DL3022
-COPY --from=ivr-app --chown=asterisk:asterisk extensions.conf call_apps/dtmf-echo.conf prompts.ini /etc/asterisk/
+COPY --from=ivr-app --chown=asterisk:asterisk extensions.conf call_apps/dtmf-echo.conf /etc/asterisk/
 # hadolint ignore=DL3022
 COPY --from=ivr-app --chmod=755 agi-bin/ /usr/share/asterisk/agi-bin/
 # hadolint ignore=DL3022

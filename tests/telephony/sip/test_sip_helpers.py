@@ -18,3 +18,8 @@ def test_argv_puts_target_last() -> None:
 def test_rejects_zero_calls() -> None:
     with pytest.raises(ValueError, match="at least 1"):
         SippRun(scenario=Path("x.xml"), target="asterisk", calls=0).argv()
+
+
+def test_command_can_be_pasted_in_a_shell_and_hides_the_password() -> None:
+    run = SippRun(Path("a b.xml"), "asterisk", extra=("-ap", "secret", "-p", "5100"))
+    assert run.command() == "sipp -sf 'a b.xml' -m 1 -trace_err -ap '***' -p 5100 asterisk"

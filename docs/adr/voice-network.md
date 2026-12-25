@@ -39,3 +39,14 @@ coturn can limit a peer's address but not its ports, so a caller with credential
 Asterisk's own UDP SIP is on loopback. The SIPp tester's endpoint exists only when `SIP_TEST_HOST` is set, on a network the relay isn't on. Visitors may run those tests from the site later, after a separate review.
 
 **For M3:** a DNS-only name, TLS on 5349, `external-ip`, security groups that admit only RTP and the WebSocket from the DMZ host, and checks from outside.
+
+## 0041 One definition for each voice setting
+
+The issuer, limits and timeouts were written down again in the site, the bridge and the tests, and could drift apart.
+
+- **Shared by several apps:** `config/voice.json`, a workspace package (`@portfolio/config`) read by the site's build, the bridge and the Python tests.
+- **Token issuer and audience:** written out in `config/voice.json`. They are a security contract, so nothing else, such as a package's name, may change them.
+- **Used by one service:** its own config. The IVR's scripts have one settings file and the dialplan has its `[globals]`; Asterisk and coturn keep their ports.
+- **Tests read those same files.** Unit tests check that values which depend on each other agree, that every number is in a sensible range and that every setting is used. The SIP tests go up to each limit on the running stack, and then past it.
+
+Environment variables are for secrets and what differs between hosts.

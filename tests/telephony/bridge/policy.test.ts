@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { CallPolicy } from '../../../apps/sip-bridge/src/policy.ts';
-import type { Verdict } from '../../../apps/sip-bridge/src/policy.ts';
-import { disguisedInvites, sipRequest, sipResponse } from '../sip/sip-messages.ts';
+import { CallPolicy } from '@portfolio/sip-bridge/policy';
+import type { Verdict } from '@portfolio/sip-bridge/policy';
+import {
+  disguisedInvites,
+  sipRequest,
+  sipResponse,
+} from '@portfolio/telephony-tests/sip/sip-messages';
 
 /** The status line of the bridge's answer, `forward`, or `silent` when it drops the frame. */
 function status(verdict: Verdict): string {

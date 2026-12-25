@@ -117,6 +117,7 @@ apps/web/          Next.js site, API routes, SIP client UI
 apps/sip-bridge/   WebSocket bridge to Asterisk (M2)
 apps/ivr/          Sample IVR: dialplan, prompts, speech scripts, call mailer (M2)
 deploy/            CloudFormation stack, per-host compose files, Caddyfile
+config/            Voice settings shared by the site, the bridge and the tests
 deploy/ivr/        Asterisk, Piper, Vosk, coturn and call mailer containers (M2)
 tests/             e2e and security (Playwright), telephony (SIPp, pytest, Vitest), web (Vitest)
 docs/              Architecture, AWS setup, testing strategy, ADRs

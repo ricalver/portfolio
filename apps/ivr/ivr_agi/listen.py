@@ -22,7 +22,6 @@ doesn't count (`call_apps.prompt_echo`). If Vosk can't be reached, keys still wo
 from __future__ import annotations
 
 import asyncio
-import configparser
 import contextlib
 import json
 import logging
@@ -41,7 +40,7 @@ from websockets.asyncio.client import ClientConnection, connect
 from websockets.exceptions import ConnectionClosed, InvalidHandshake
 
 from call_apps.prompt_echo import (
-    ECHO_SECONDS,
+    LATE_SECONDS,
     UNKNOWN,
     Gate,
     Prompt,
@@ -52,39 +51,30 @@ from call_apps.prompt_echo import (
     spoken_phrases,
     words_of,
 )
-from ivr_agi.agi import agi_quote, read_agi_env
-from ivr_agi.tts import load_prompts
+from ivr_agi.agi import Agi, Hangup, agi_quote, read_agi_env
+from ivr_agi.config import CONFIG
 
-PROMPTS_FILE = Path(os.environ.get("TTS_PROMPTS", "/etc/asterisk/prompts.ini"))
-VOSK_URL = os.environ.get("VOSK_URL", "ws://vosk:2700")
 KEYS = "0123456789*#"
 """The keys that end the prompt or the wait."""
 AUDIO_FD = 3
 """Where EAGI puts the caller's audio."""
-SAMPLE_RATE = 16000
-"""Samples a second in EAGI's audio."""
-CHUNK = 3200
-"""Bytes of audio per message to Vosk: a tenth of a second."""
-CONNECT_SECONDS = 3.0
-"""How long to wait for Vosk to accept the connection."""
-FINAL_SECONDS = 2.0
-"""How long to wait for Vosk's last result after the caller's time is up."""
-INTERRUPTED = "interrupted"
-"""A word Asterisk is asked to repeat, to know that the command before it has ended."""
+_ASR = CONFIG["asr"]
+VOSK_URL = _ASR["url"]
+SAMPLE_RATE = _ASR.getint("sample_rate")
+"""Samples a second in EAGI's audio, 16 bits each."""
+PIECE_BYTES = 2 * round(SAMPLE_RATE * _ASR.getfloat("piece_seconds"))
+"""Bytes of audio per message to Vosk."""
+CONNECT_SECONDS = _ASR.getfloat("connect_seconds")
+FINAL_SECONDS = _ASR.getfloat("final_seconds")
 
 END_OF_AUDIO = '{"eof" : 1}'
 """Tells Vosk to send its last result. Its server compares the text, spaces included."""
 
 _log = logging.getLogger(__name__)
-_RESULT = re.compile(r"^200 result=(-?\d+)")
 
 
 class ListenError(Exception):
     """The menu's phrases can't be used. The message says why. Keys still work."""
-
-
-class Hangup(Exception):
-    """The caller hung up."""
 
 
 @dataclass(frozen=True)
@@ -145,77 +135,29 @@ def split_phrases(value: str) -> list[str]:
     return [phrase for part in value.split(",") if (phrase := " ".join(part.lower().split()))]
 
 
-def load_grammar(menu: str, path: Path = PROMPTS_FILE) -> Grammar:
-    """Returns what callers may say at ``menu``, from prompts.ini.
+def load_grammar(menu: str) -> Grammar:
+    """Returns what callers may say at ``menu``.
 
     Raises:
         ListenError: the menu has no phrases, or one phrase has two meanings.
     """
-    parser = configparser.ConfigParser(interpolation=None)
-    parser.read(path, encoding="utf-8")
     section = f"speech:{menu}"
-    if not parser.has_section(section):
-        raise ListenError(f"no [{section}] section in {path}")
+    if not CONFIG.has_section(section):
+        raise ListenError(f"no [{section}] section in the settings")
     phrases: dict[str, str] = {}
-    for key, value in parser[section].items():
+    for key, value in CONFIG[section].items():
         for phrase in split_phrases(value):
             if phrases.setdefault(phrase, key) != key:
                 raise ListenError(f"{phrase!r} stands for both {phrases[phrase]} and {key}")
-    ignored = tuple(split_phrases(parser.get("speech", "ignored", fallback="")))
+    ignored = tuple(split_phrases(CONFIG.get("speech", "ignored", fallback="")))
     if both := phrases.keys() & set(ignored):
         raise ListenError(f"both a choice and ignored: {', '.join(sorted(both))}")
     return Grammar(
         phrases,
         ignored,
-        parser.getfloat("speech", "confidence", fallback=0.0),
-        parser.getfloat("speech", "quiet", fallback=-math.inf),
+        CONFIG.getfloat("asr", "confidence"),
+        CONFIG.getfloat("prompt-echo", "quiet"),
     )
-
-
-class Agi:
-    """Sends AGI commands and reads their results while other tasks run."""
-
-    def __init__(self, replies: asyncio.StreamReader, out: TextIO) -> None:
-        """Reads Asterisk's replies from ``replies`` and writes commands to ``out``."""
-        self._replies = replies
-        self._out = out
-
-    def send(self, command: str) -> None:
-        """Sends ``command`` without waiting for its reply."""
-        self._out.write(command + "\n")
-        self._out.flush()
-
-    async def result(self) -> int:
-        """Returns the number in Asterisk's next reply.
-
-        Raises:
-            Hangup: the call is over.
-        """
-        reply = _RESULT.match((await self._replies.readline()).decode())
-        if reply is None or int(reply[1]) < 0:
-            raise Hangup
-        return int(reply[1])
-
-    async def key(self, command: str) -> str:
-        """Runs a command that a key can end; returns the key, or an empty string if none."""
-        self.send(command)
-        code = await self.result()
-        return chr(code) if code else ""
-
-    async def interrupt(self) -> None:
-        """Ends the running command, whose result no one waits for any more.
-
-        Any new command does that. An interrupted ``WAIT FOR DIGIT`` still sends its result and
-        ``STREAM FILE`` doesn't, so this reads on until the new command's own reply.
-
-        Raises:
-            Hangup: the call is over.
-        """
-        self.send(f"GET FULL VARIABLE {agi_quote(INTERRUPTED)}")
-        while f"({INTERRUPTED})" not in (reply := (await self._replies.readline()).decode()):
-            result = _RESULT.match(reply)
-            if result is None or int(result[1]) < 0:
-                raise Hangup
 
 
 async def wait_for_key(agi: Agi, prompt: str, seconds: float) -> Choice:
@@ -247,8 +189,8 @@ async def hear_file(audio: bytes, phrases: Sequence[str], url: str) -> tuple[Wor
     async with await open_vosk(phrases, url) as vosk, asyncio.TaskGroup() as group:
         words = group.create_task(collect_words(results(vosk)))
         # Pieces as small as the caller's: Vosk can miss words after a pause inside a big one.
-        for at in range(0, len(audio), CHUNK):
-            await vosk.send(audio[at : at + CHUNK])
+        for at in range(0, len(audio), PIECE_BYTES):
+            await vosk.send(audio[at : at + PIECE_BYTES])
         await vosk.send(END_OF_AUDIO)
     return words.result()
 
@@ -261,7 +203,7 @@ async def learn_prompt(menu: str, prompt: str, grammar: Grammar, url: str = VOSK
     prompt plays. The fallback beep has no words.
     """
     path = Path(f"{prompt}.wav")
-    phrases = spoken_phrases(load_prompts(PROMPTS_FILE).get(menu, ""))
+    phrases = spoken_phrases(CONFIG.get("prompts", menu, fallback=""))
     if not phrases or not path.is_file():
         return Prompt()
     audio = await read_audio(path, SAMPLE_RATE)
@@ -284,11 +226,11 @@ async def stream(
     gate = Gate(quiet)
     seconds = 0.0
     loudest = -math.inf
-    while chunk := await audio.read(CHUNK):
+    while chunk := await audio.read(PIECE_BYTES):
         if (level := loudness(chunk)) > loudest + 6:
             loudest = level
             _log.info("caller's audio reaches %.0f dB at %.1f s", level, seconds)
-        if not learning.done() or seconds < learning.result().seconds + ECHO_SECONDS:
+        if not learning.done() or seconds < learning.result().seconds + LATE_SECONDS:
             chunk = gate.push(chunk)
         else:
             chunk = gate.flush() + chunk

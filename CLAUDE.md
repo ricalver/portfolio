@@ -11,6 +11,7 @@ pnpm monorepo. The repo itself is the portfolio piece, so code, tests and histor
 - `apps/web/apps/`: apps inside the site that could stand alone, such as `sip-phone/`, the browser phone.
 - `apps/web/lib/`: site data (`site.ts`, `resume.ts`, `legal.ts`), `contact/`, `broken-link/`, `test-runs/` (GitHub Actions client), color helpers.
 - `apps/sip-bridge/`: the browsers' SIP WebSocket into Asterisk; checks call tokens from `api/voice/token/`. `apps/ivr/`: the sample IVR's dialplan, prompts and speech scripts (Piper speaks, Vosk listens). Its own small apps are in `call_apps/`, such as `call_mailer/`, which emails browser call recordings to the owner (Mailpit locally, <http://localhost:8025>).
+- `config/`: the package `@portfolio/config`, with the voice settings that several apps and the tests share.
 - `deploy/ivr/`: the Asterisk, Piper and Vosk containers that run the IVR (`pnpm ivr:up`).
 - `tests/e2e/`: Playwright `site/`, `contact/`, `call/`, `a11y/`, `api/`, `visual/`, shared `fixtures/`.
 - `tests/web/`: Vitest unit tests of the site, in folders that mirror `apps/web/`.
@@ -45,7 +46,7 @@ On the owner's laptop, run Playwright with few workers (`--workers=2`): a full p
 - **PR text:** don't name the owner (say "the owner"), no "Requested by" line, no chat or session links.
 - **Language:** American English everywhere: copy, code, branches, commits, docs, PRs.
 - **Privacy:** never add the owner's email or phone. The site links GitHub and LinkedIn only.
-- **TypeScript:** strict, including `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes`. `@/` maps to `apps/web/`. Every export has TSDoc; `pnpm docs:api` fails on gaps.
+- **TypeScript:** strict, including `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes`. `@/` maps to `apps/web/`. No import starts with `..`: import by `@/` in the site and by the package's name elsewhere (`@portfolio/config/voice`, `@portfolio/e2e/fixtures`); ESLint checks it. Every export has TSDoc; `pnpm docs:api` fails on gaps.
 - **Formatting:** Prettier (100 cols, single quotes), Ruff for Python, LF line endings only.
 - **Tests:** all of them live in `tests/`, never beside the code. Never skip, delete or weaken a failing test. Every bug fix gets a test that fails first. Playwright uses role locators, no fixed sleeps, tags `@smoke` and `@sip`.
 - **Libraries over homemade code:** build UI from shadcn/ui (`apps/web/components/ui/`, add more with `pnpm dlx shadcn@latest add <name>` in `apps/web`) wherever a component fits. For anything else, reach for a popular, maintained library before writing your own, and name it to the owner when you propose it. Hand-written code needs a reason.

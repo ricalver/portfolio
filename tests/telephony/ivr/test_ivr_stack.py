@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import os
+import subprocess
 import uuid
 from pathlib import Path
+
+import pytest
 
 from telephony_harness.ivr_stack import (
     ASTERISK,
@@ -19,6 +22,7 @@ from telephony_harness.ivr_stack import (
     recording_prefix,
     reference_path,
     rotate_recordings,
+    run_sipp,
     sipp_run,
 )
 
@@ -152,3 +156,15 @@ def test_rotate_recordings_does_nothing_when_recording_is_off(tmp_path: Path) ->
     assert rotate_recordings("test_a", keep=3, folder=None) == []
     assert rotate_recordings("test_a", keep=0, folder=tmp_path) == []
     assert (tmp_path / "test_a--1.wav").exists()
+
+
+@pytest.mark.parametrize(("code", "logged"), [(0, False), (1, True)])
+def test_run_sipp_logs_the_command_line_only_when_the_call_fails(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, code: int, logged: bool
+) -> None:
+    done = subprocess.CompletedProcess([], code, stdout="", stderr="")
+    monkeypatch.setattr(subprocess, "run", lambda *_, **__: done)
+    run = sipp_run("ivr_sample.xml", "t-1", 5123, password="pw")
+    assert run_sipp(run).returncode == code
+    assert (run.command() in caplog.text) is logged
+    assert "pw" not in run.command()
