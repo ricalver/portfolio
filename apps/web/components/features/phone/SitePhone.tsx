@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * The site's browser phone: the phone widget (`sip-phone/`) given this site's demo apps, call
+ * The site's browser phone: the phone widget (`apps/sip-phone/`) given this site's demo apps, call
  * tokens and words, floating on every page but the legal ones.
  *
  * Calls to a demo app get a one-time token and go through the site's SIP bridge, with their
@@ -20,7 +20,7 @@ import {
   PhoneWidget,
   type PhoneApp,
   type PhoneSession,
-} from '@/sip-phone';
+} from '@/apps/sip-phone';
 import { z } from '@/lib/zod';
 
 /** The parts of a `POST /api/voice/token` answer the phone uses. */

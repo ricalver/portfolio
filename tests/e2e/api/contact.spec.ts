@@ -11,8 +11,8 @@
  * @packageDocumentation
  */
 
-import { expect, test } from '../fixtures/api-logging';
-import { newVisitor } from '../fixtures/visitor';
+import { expect, test } from '@portfolio/e2e/fixtures/api-logging';
+import { newVisitor } from '@portfolio/e2e/fixtures/visitor';
 
 const valid = {
   name: 'Jane Smith',

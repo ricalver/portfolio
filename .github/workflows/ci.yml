@@ -6,7 +6,7 @@ name: CI
 #   build, Python, the image build, Playwright `@smoke` on Chromium, and only the Playwright
 #   specs the PR changed. On PRs, jobs whose files didn't change are skipped (ADR 0016).
 # - Full: manual runs ("Run workflow" in Actions, or `gh workflow run ci.yml --ref develop`).
-#   Every browser and device, visual and security tests. `/release` runs it on develop's HEAD
+#   Every browser and device, visual and security tests, and the slow SIP tests. `/release` runs it on develop's HEAD
 #   and cuts the release only after it passes.
 # - Lint only: release PRs (release/* into main). The full suite already passed on the develop
 #   commit the release was cut from, and the release branch only adds the version bump.
@@ -76,8 +76,11 @@ jobs:
             web:
               - 'apps/web/**'
               - 'apps/sip-bridge/**'
+              - 'config/**'
               - 'tests/e2e/**'
               - 'tests/security/**'
+              - 'tests/telephony/**'
+              - 'tests/web/**'
               - 'deploy/aws/**'
               - 'deploy/dmz/**'
               - 'scripts/**'
@@ -91,26 +94,27 @@ jobs:
             python:
               - 'pyproject.toml'
               - 'uv.lock'
-              - 'tests/sip/**'
+              - 'tests/telephony/**'
               - 'apps/sip-bridge/**'
-              - 'apps/call-mailer/**'
               - 'apps/ivr/**'
+              - 'config/**'
               - '.github/workflows/ci.yml'
             ivr:
               - 'pyproject.toml'
               - 'uv.lock'
-              - 'apps/call-mailer/**'
               - 'apps/ivr/**'
               - 'apps/sip-bridge/**'
+              - 'config/**'
               - 'deploy/ivr/**'
-              - 'tests/sip/**'
+              - 'tests/telephony/**'
               - 'compose.yaml'
               - 'compose.test.yaml'
               - '.github/workflows/ci.yml'
             calls:
               - 'apps/ivr/**'
               - 'apps/sip-bridge/**'
-              - 'apps/web/sip-phone/**'
+              - 'config/**'
+              - 'apps/web/apps/sip-phone/**'
               - 'apps/web/components/features/phone/**'
               - 'apps/web/lib/voice/**'
               - 'apps/web/app/api/voice/**'
@@ -178,8 +182,10 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: coverage-web
-          path: apps/web/coverage
+          name: coverage
+          path: |
+            tests/web/coverage
+            tests/telephony/coverage
           if-no-files-found: ignore
           retention-days: 14
 
@@ -278,7 +284,7 @@ jobs:
       - name: pytest
         run: uv run --locked pytest
       - name: API docs (pdoc)
-        run: uv run --locked pdoc -o docs/api-python sip_harness ivr_agi call_mailer tests/sip/tests/test_ivr.py
+        run: uv run --locked pdoc -o docs/api-python telephony_harness ivr_agi call_apps tests/telephony/ivr/test_ivr.py
 
   ivr:
     name: IVR (Asterisk, Piper, Vosk, SIPp calls)
@@ -292,7 +298,7 @@ jobs:
       - uses: actions/checkout@v7
       # Asterisk's uid inside the image isn't the runner's, so let it write the recordings.
       - name: Make the recordings folder writable
-        run: chmod 0777 tests/sip/recordings
+        run: chmod 0777 tests/telephony/recordings
       # Asterisk brings the SIP bridge, Piper, Vosk, the call mailer and its test inbox; ivr-listeners lists Asterisk's sockets.
       # tcpdump (ivr-capture) runs only during the SIP calls, started and stopped by `pnpm ivr:test:sip`.
       - name: Start the SIP bridge, Asterisk, Piper, Vosk, coturn and the listener list
@@ -313,9 +319,10 @@ jobs:
           docker compose restart coturn && docker compose up -d --wait coturn
           docker compose --profile test restart ivr-listeners
           docker compose --profile test up -d --wait ivr-listeners
+      # The slow ones, which wait minutes for a limit, run only in the full tier.
       # The same command as locally: it starts tcpdump, runs the calls, and stops tcpdump.
       - name: SIP calls to every IVR branch and through the bridge, and the TURN relay
-        run: node scripts/ivr-test-sip.mjs
+        run: node scripts/ivr-test-sip.mjs ${{ needs.changes.outputs.full == 'true' && '--slow' || '' }}
       - name: IVR logs (on failure only)
         if: failure()
         run: docker compose logs --no-color --tail 300 sip-bridge asterisk piper vosk coturn call-mailer

@@ -13,17 +13,17 @@
  * @packageDocumentation
  */
 
-import { expect, test as base } from '../fixtures';
+import { expect, test as base } from '@portfolio/e2e/fixtures';
 import {
   audioPaths,
   CallListener,
   installCallAudio,
   playToCall,
   whileToneToCall,
-} from '../fixtures/call-audio';
-import { IvrLog, speak } from '../fixtures/ivr-stack';
-import { PhoneWidget } from '../fixtures/phone-widget';
-import { newVisitor } from '../fixtures/visitor';
+} from '@portfolio/e2e/fixtures/call-audio';
+import { IvrLog, speak } from '@portfolio/e2e/fixtures/ivr-stack';
+import { PhoneWidget } from '@portfolio/e2e/fixtures/phone-widget';
+import { newVisitor } from '@portfolio/e2e/fixtures/visitor';
 
 const test = base.extend<{ phone: PhoneWidget; ivrLog: IvrLog }>({
   // The site limits calls per visitor, so each test is a visitor of its own.

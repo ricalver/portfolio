@@ -14,7 +14,7 @@
  */
 
 import type { Page } from '@playwright/test';
-import { expect, sitePages, test } from '../fixtures';
+import { expect, sitePages, test } from '@portfolio/e2e/fixtures';
 import type AxeBuilder from '@axe-core/playwright';
 
 const blocking = new Set(['serious', 'critical']);

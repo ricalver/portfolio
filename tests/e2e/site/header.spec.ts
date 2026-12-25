@@ -13,7 +13,7 @@
  */
 
 import type { Page } from '@playwright/test';
-import { expect, test } from '../fixtures';
+import { expect, test } from '@portfolio/e2e/fixtures';
 
 /** The resolved value of a CSS variable on <html>. */
 function rootVariable(page: Page, name: string) {

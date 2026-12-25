@@ -11,10 +11,8 @@ Asterisk starts it through ``agi-bin/tts.py``. It uses only the Python standard 
 
 from __future__ import annotations
 
-import configparser
 import hashlib
 import json
-import os
 import subprocess
 import sys
 import tempfile
@@ -25,14 +23,17 @@ from pathlib import Path
 from typing import TextIO
 
 from ivr_agi.agi import agi_command, agi_quote, read_agi_env
+from ivr_agi.config import CONFIG
 
-PROMPTS_FILE = Path(os.environ.get("TTS_PROMPTS", "/etc/asterisk/prompts.ini"))
-CACHE_DIR = Path(os.environ.get("TTS_CACHE", "/var/cache/asterisk/tts"))
-PIPER_URL = os.environ.get("PIPER_URL", "http://piper:5000")
-PIPER_VOICE = os.environ.get("PIPER_VOICE", "en_US-lessac-medium")
-# Played when a prompt can't be spoken, so a caller still hears something. The dialplan also
-# sets it before running this script, in case the script itself fails.
-FALLBACK_SOUND = "beep"
+_TTS = CONFIG["tts"]
+PIPER_URL = _TTS["url"]
+CACHE_DIR = Path(_TTS["cache"])
+LENGTH = _TTS.getfloat("length")
+"""How long the voice takes to say things; 1 is Piper's own pace."""
+SYNTHESIZE_SECONDS = _TTS.getfloat("synthesize_seconds")
+CONVERT_SECONDS = _TTS.getfloat("convert_seconds")
+# The dialplan also sets this sound before it runs this script, in case the script itself fails.
+FALLBACK_SOUND = _TTS["fallback_sound"]
 
 
 class TtsError(Exception):
@@ -51,26 +52,12 @@ class CacheError(TtsError):
     """The prompt cache couldn't be written, such as a full disk or a missing permission."""
 
 
-def load_prompts(path: Path = PROMPTS_FILE) -> dict[str, str]:
-    """Returns the prompt names and texts from prompts.ini."""
-    parser = configparser.ConfigParser(interpolation=None)
-    parser.read(path, encoding="utf-8")
-    return dict(parser["prompts"]) if parser.has_section("prompts") else {}
-
-
-def load_length(path: Path = PROMPTS_FILE) -> float:
-    """Returns how long the voice takes to say things, from prompts.ini; 1 is Piper's own pace."""
-    parser = configparser.ConfigParser(interpolation=None)
-    parser.read(path, encoding="utf-8")
-    return parser.getfloat("voice", "length", fallback=1.0)
-
-
-def cache_key(text: str, length: float = 1.0, voice: str = PIPER_VOICE) -> str:
+def cache_key(text: str, length: float = LENGTH, voice: str = _TTS["voice"]) -> str:
     """Names the cached file after the voice, its pace and the text, so an edit gets a new file."""
     return hashlib.sha256(f"{voice}\n{length}\n{text}".encode()).hexdigest()[:32]
 
 
-def synthesize(text: str, length: float = 1.0, url: str = PIPER_URL, timeout: float = 15) -> bytes:
+def synthesize(text: str, length: float = LENGTH, url: str = PIPER_URL) -> bytes:
     """Asks Piper's HTTP server for a WAV of ``text``, ``length`` times as long as usual.
 
     Raises:
@@ -83,7 +70,7 @@ def synthesize(text: str, length: float = 1.0, url: str = PIPER_URL, timeout: fl
         method="POST",
     )
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
+        with urllib.request.urlopen(request, timeout=SYNTHESIZE_SECONDS) as response:
             return response.read()
     except urllib.error.HTTPError as error:
         body = error.read().decode(errors="replace").strip()
@@ -99,20 +86,20 @@ def convert(raw: Path, converted: Path) -> None:
     Raises:
         ConversionError: sox is missing or failed; the message carries its error output.
     """
-    command = ["sox", str(raw), "-r", "8000", "-c", "1", "-b", "16", str(converted)]
+    command = ["sox", str(raw), "-r", _TTS["sample_rate"], "-c", "1", "-b", "16", str(converted)]
     try:
         # Output is captured so it can go into the error below, not to hide it.
-        subprocess.run(command, check=True, capture_output=True, text=True, timeout=30)
+        subprocess.run(command, check=True, capture_output=True, text=True, timeout=CONVERT_SECONDS)
     except FileNotFoundError as error:
         raise ConversionError("sox is not installed") from error
     except subprocess.CalledProcessError as error:
         output = (error.stderr or error.stdout or "").strip() or "no output"
         raise ConversionError(f"sox exited with {error.returncode}: {output}") from error
     except subprocess.TimeoutExpired as error:
-        raise ConversionError("sox took longer than 30 seconds") from error
+        raise ConversionError(f"sox took longer than {CONVERT_SECONDS:g} seconds") from error
 
 
-def speak(text: str, length: float = 1.0, cache_dir: Path = CACHE_DIR) -> Path:
+def speak(text: str, length: float = LENGTH, cache_dir: Path = CACHE_DIR) -> Path:
     """Returns the cached prompt's path without its extension, making it first if needed.
 
     Raises:
@@ -149,11 +136,11 @@ def run_agi(inp: TextIO = sys.stdin, out: TextIO = sys.stdout) -> int:
     """
     env = read_agi_env(inp)
     name = env.get("agi_arg_1", "")
-    prompts = load_prompts()
+    prompts = CONFIG["prompts"]
     try:
         if name not in prompts:
-            raise TtsError(f"no prompt named {name!r} in {PROMPTS_FILE}")
-        path = str(speak(prompts[name], load_length()))
+            raise TtsError(f"no prompt named {name!r} in prompts.ini")
+        path = str(speak(prompts[name]))
     except TtsError as error:
         agi_command(f"VERBOSE {agi_quote(f'tts: {name}: {error}')} 1", out, inp)
         path = FALLBACK_SOUND
@@ -161,17 +148,20 @@ def run_agi(inp: TextIO = sys.stdin, out: TextIO = sys.stdout) -> int:
     return 0
 
 
-def warm(attempts: int = 30, delay: float = 2) -> int:
+def warm(
+    attempts: int = _TTS.getint("warm_attempts"),
+    delay: float = _TTS.getfloat("warm_delay_seconds"),
+) -> int:
     """Speaks every prompt once, so the first call doesn't wait for Piper.
 
     Only `PiperError` is retried, since Piper may still be starting. A conversion or cache
     error won't fix itself, so it stops at once. Either way the reason is printed.
     """
-    prompts, length = load_prompts(), load_length()
+    prompts = CONFIG["prompts"]
     for attempt in range(attempts):
         try:
             for text in prompts.values():
-                speak(text, length)
+                speak(text)
         except PiperError as error:
             if attempt == attempts - 1:
                 print(f"tts: gave up after {attempts} tries: {error}", file=sys.stderr)

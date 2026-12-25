@@ -1,0 +1,16 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "types": ["node", "vitest/globals", "@testing-library/jest-dom/vitest"],
+    "allowImportingTsExtensions": true,
+    "paths": { "@/*": ["../../apps/web/*"] }
+  },
+  "include": [
+    "**/*.ts",
+    "**/*.tsx",
+    "../../apps/web/next-env.d.ts",
+    "../../apps/web/types/**/*.d.ts"
+  ],
+  "exclude": ["node_modules", "coverage"]
+}

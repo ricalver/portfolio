@@ -98,7 +98,7 @@ The sample Asterisk IVR and its tests run in Docker, in the same image that gets
 | `pnpm e2e:call`     | Real browser calls to the IVR in Chromium and Firefox (needs `pnpm call:up`)      |
 | `pnpm ivr:down`     | Stops the IVR stack                                                               |
 
-More in [tests/sip/README.md](tests/sip/README.md).
+More in [tests/telephony/README.md](tests/telephony/README.md).
 
 ## For reviewers
 
@@ -115,11 +115,11 @@ Five files worth reading first:
 ```text
 apps/web/          Next.js site, API routes, SIP client UI
 apps/sip-bridge/   WebSocket bridge to Asterisk (M2)
-apps/ivr/          Sample IVR: dialplan, prompts, speech scripts (M2)
-apps/call-mailer/  Emails recordings of browser calls to the owner (M2)
+apps/ivr/          Sample IVR: dialplan, prompts, speech scripts, call mailer (M2)
 deploy/            CloudFormation stack, per-host compose files, Caddyfile
+config/            Voice settings shared by the site, the bridge and the tests
 deploy/ivr/        Asterisk, Piper, Vosk, coturn and call mailer containers (M2)
-tests/             e2e (Playwright), sip (SIPp + pytest), security
+tests/             e2e and security (Playwright), telephony (SIPp, pytest, Vitest), web (Vitest)
 docs/              Architecture, AWS setup, testing strategy, ADRs
 .claude/           Commands, skills, agents and settings for Claude Code
 ```

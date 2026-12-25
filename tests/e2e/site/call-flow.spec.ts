@@ -10,7 +10,7 @@
  * @packageDocumentation
  */
 
-import { expect, test } from '../fixtures';
+import { expect, test } from '@portfolio/e2e/fixtures';
 
 /** The diagram, by the accessible name its SVG title gives it. */
 const diagramName = 'A SIP call between a caller and an IVR';

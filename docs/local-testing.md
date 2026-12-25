@@ -121,15 +121,15 @@ Change a field to see a 422 with its error, for example `"name":"<b>Jane</b>"` o
 
 ## 3. Unit tests (Vitest and Testing Library)
 
-Unit tests live in `apps/web/test/`, as `*.test.ts` or `*.test.tsx`. Its folders mirror the code they test, so the tests for `apps/web/lib/http.ts` are in `apps/web/test/lib/http.test.ts`.
+Unit tests live in `tests/web/`, as `*.test.ts` or `*.test.tsx`. Its folders mirror the code they test, so the tests for `apps/web/lib/http.ts` are in `tests/web/lib/http.test.ts`. The voice code has its tests in `tests/telephony/`, by topic.
 
-| Command                                                           | What it does                                                        |
-| ----------------------------------------------------------------- | ------------------------------------------------------------------- |
-| `pnpm test`                                                       | Runs every unit test once                                           |
-| `pnpm --filter @portfolio/web exec vitest`                        | Watch mode: reruns tests as you save files                          |
-| `pnpm --filter @portfolio/web exec vitest ContactForm`            | Only files whose path matches                                       |
-| `pnpm --filter @portfolio/web exec vitest -t "focuses the first"` | Only tests whose name matches                                       |
-| `pnpm test:coverage`                                              | Runs with coverage; open `apps/web/coverage/lcov-report/index.html` |
+| Command                                                                 | What it does                                                         |
+| ----------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `pnpm test`                                                             | Runs every unit test once                                            |
+| `pnpm --filter @portfolio/web-tests exec vitest`                        | Watch mode: reruns tests as you save files                           |
+| `pnpm --filter @portfolio/web-tests exec vitest ContactForm`            | Only files whose path matches                                        |
+| `pnpm --filter @portfolio/web-tests exec vitest -t "focuses the first"` | Only tests whose name matches                                        |
+| `pnpm test:coverage`                                                    | Runs with coverage; open `tests/web/coverage/lcov-report/index.html` |
 
 Good files to read first: `test/lib/contact/schema.test.ts` (pure logic, table-driven with `it.each`) and `test/components/features/contact/ContactForm.test.tsx` (rendering a component and driving it like a user with `userEvent`).
 

@@ -12,7 +12,7 @@
  */
 
 import { fileURLToPath } from 'node:url';
-import { expect, sitePages, test } from '../fixtures';
+import { expect, sitePages, test } from '@portfolio/e2e/fixtures';
 
 /** Steadies the fixed backdrop for full-page screenshots (see the file's comment). */
 const screenshotStyle = fileURLToPath(new URL('./screenshot.css', import.meta.url));
