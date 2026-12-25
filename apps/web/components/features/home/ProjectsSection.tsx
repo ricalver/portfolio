@@ -111,10 +111,19 @@ export const moreProjects: readonly Project[] = [
   },
 ];
 
-/** One project's tile. */
-function ProjectTile({ project }: { readonly project: Project }) {
+/** One project's tile; `reveal` tilts it up as it scrolls into view. */
+function ProjectTile({
+  project,
+  reveal = false,
+}: {
+  readonly project: Project;
+  readonly reveal?: boolean;
+}) {
   return (
-    <li className={project.status ? 'project project-featured' : 'project'} data-reveal>
+    <li
+      className={project.status ? 'project project-featured' : 'project'}
+      data-reveal={reveal ? '' : undefined}
+    >
       <div className="project-head">
         <h3 id={`${project.id}-title`}>{project.name}</h3>
         {project.status ? (
@@ -150,7 +159,7 @@ export function ProjectsSection() {
 
       <ul className="project-list">
         {projects.map((project) => (
-          <ProjectTile key={project.id} project={project} />
+          <ProjectTile key={project.id} project={project} reveal />
         ))}
       </ul>
 
@@ -164,7 +173,7 @@ export function ProjectsSection() {
             />
           </Button>
         </CollapsibleTrigger>
-        <CollapsibleContent forceMount data-collapsed className="data-[state=closed]:hidden">
+        <CollapsibleContent forceMount data-collapsed className="more-projects-content">
           <ul className="project-list" aria-label="More projects">
             {moreProjects.map((project) => (
               <ProjectTile key={project.id} project={project} />

@@ -36,12 +36,14 @@ export interface MicrophoneAlertProps {
   readonly devices: MediaDevicesControl;
   /** Called by Done, once the microphone is allowed. */
   readonly onDone: () => void;
+  /** Start with the steps to unblock it, because the browser just refused without asking. */
+  readonly unblocking?: boolean;
   /** The phone's words. */
   readonly labels: PhoneLabels;
 }
 
 /** How to unblock the microphone in the common browsers and systems. */
-function UnblockSteps() {
+export function UnblockSteps() {
   return (
     <div className="flex flex-col gap-2">
       <ol className="m-0 flex list-decimal flex-col gap-1 pl-5">
@@ -58,7 +60,7 @@ function UnblockSteps() {
         </li>
       </ol>
       <p className="m-0">
-        Then press the button again. Still blocked? Your system may keep browsers from the
+        Then turn the microphone on again. Still blocked? Your system may keep browsers from the
         microphone: on Windows, open Settings, Privacy &amp; security, Microphone; on a Mac, System
         Settings, Privacy &amp; Security, Microphone.
       </p>
@@ -72,8 +74,14 @@ function UnblockSteps() {
  * @param props - See {@link MicrophoneAlertProps}.
  * @returns The banner.
  */
-export function MicrophoneAlert({ trouble, devices, onDone, labels }: MicrophoneAlertProps) {
-  const [step, setStep] = useState<'ask' | 'unblock' | 'devices'>('ask');
+export function MicrophoneAlert({
+  trouble,
+  devices,
+  onDone,
+  unblocking = false,
+  labels,
+}: MicrophoneAlertProps) {
+  const [step, setStep] = useState<'ask' | 'unblock' | 'devices'>(unblocking ? 'unblock' : 'ask');
   const [asking, setAsking] = useState(false);
   const allow = async () => {
     setAsking(true);

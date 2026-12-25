@@ -3,15 +3,15 @@
 /**
  * `PhoneLauncher`: the round button in the window's corner that opens the phone.
  *
- * Once a visit, after a short wait, a hint slides out from behind it while the button rolls
- * over with it, then slides back. During a call the button shows the call's timer, and a red
+ * After each page load, after a short wait, a hint slides out from behind it while the button
+ * rolls over with it, then slides back. It also slides out while the pointer is on the button. During a call the button shows the call's timer, and a red
  * mark on its upper left says a problem needs the visitor.
  *
  * @packageDocumentation
  */
 
 import { Phone } from 'lucide-react';
-import { useEffect, useState, type Ref } from 'react';
+import { useEffect, useRef, useState, type Ref } from 'react';
 import { cn } from '@/lib/utils';
 import { formatDuration, type PhoneLabels } from './labels';
 import styles from './phone.module.css';
@@ -20,8 +20,6 @@ import styles from './phone.module.css';
 export const hintDelayMs = 3000;
 /** How long the hint stays out, in milliseconds, not counting the 0.7 s roll each way. */
 export const hintShownMs = 5000;
-/** Where the hint notes that it has run this visit. */
-const hintSeenKey = 'sip-phone:hint-seen';
 
 /** Props of {@link PhoneLauncher}. */
 export interface PhoneLauncherProps {
@@ -37,32 +35,40 @@ export interface PhoneLauncherProps {
   readonly busy: boolean;
   /** Whether a problem needs the visitor. */
   readonly problem: boolean;
-  /** Whether the visitor wants the hint at all. */
-  readonly hintOn: boolean;
   /** The phone's words. */
   readonly labels: PhoneLabels;
   /** The button, so focus can come back to it. */
   readonly ref?: Ref<HTMLButtonElement>;
 }
 
-/** Whether the hint is out: once a visit, from {@link hintDelayMs} for {@link hintShownMs}. */
-function useHint(on: boolean): boolean {
-  const [shown, setShown] = useState(false);
+/**
+ * Whether the hint is out: from {@link hintDelayMs} after the page loads, for
+ * {@link hintShownMs}, and while the pointer is on the button.
+ */
+function useHint(on: boolean) {
+  const [timed, setTimed] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const ran = useRef(false);
   useEffect(() => {
-    if (!on || window.sessionStorage.getItem(hintSeenKey) !== null) return;
+    // Once a page load: later openings and closings of the phone don't bring it back.
+    if (!on || ran.current) return;
     let hide: ReturnType<typeof setTimeout> | undefined;
     const show = setTimeout(() => {
-      window.sessionStorage.setItem(hintSeenKey, '1');
-      setShown(true);
-      hide = setTimeout(() => setShown(false), hintShownMs);
+      ran.current = true;
+      setTimed(true);
+      hide = setTimeout(() => setTimed(false), hintShownMs);
     }, hintDelayMs);
     return () => {
       clearTimeout(show);
       if (hide !== undefined) clearTimeout(hide);
-      setShown(false);
+      setTimed(false);
     };
   }, [on]);
-  return shown;
+  return {
+    shown: on && (timed || hovered),
+    onPointerEnter: () => setHovered(true),
+    onPointerLeave: () => setHovered(false),
+  };
 }
 
 /**
@@ -78,15 +84,17 @@ export function PhoneLauncher({
   callSeconds,
   busy,
   problem,
-  hintOn,
   labels,
   ref,
 }: PhoneLauncherProps) {
-  const hint = useHint(hintOn && !hidden);
+  const hint = useHint(!hidden);
   const live = callSeconds !== undefined;
   const name = labels.open + (busy ? labels.openInCall : '') + (problem ? labels.openProblem : '');
   return (
+    // The pointer stays "on" while it is over the hint too, as the button rolls away under it.
     <div
+      onPointerEnter={hint.onPointerEnter}
+      onPointerLeave={hint.onPointerLeave}
       className={cn(
         styles.theme,
         'relative size-15',
@@ -97,7 +105,7 @@ export function PhoneLauncher({
     >
       <div
         aria-hidden="true"
-        data-shown={hint}
+        data-shown={hint.shown}
         className={cn(
           styles.launcher,
           styles.hint,
@@ -113,7 +121,7 @@ export function PhoneLauncher({
         aria-controls={controls}
         aria-expanded={hidden}
         onClick={onOpen}
-        data-rolled={hint}
+        data-rolled={hint.shown}
         className={cn(
           styles.launcher,
           styles.rolls,

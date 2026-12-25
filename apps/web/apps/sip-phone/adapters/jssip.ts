@@ -31,6 +31,8 @@ export interface JsSipAdapterOptions {
   readonly loadJsSip?: () => Promise<JsSipModule>;
   /** Asks for the microphone. Defaults to `navigator.mediaDevices.getUserMedia`. */
   readonly getUserMedia?: (constraints: MediaStreamConstraints) => Promise<MediaStream>;
+  /** Makes the silent stream for a call without a microphone. Defaults to {@link silence}. */
+  readonly makeSilence?: () => SilentStream;
   /** How long an answered call may wait for its audio to connect, in milliseconds. */
   readonly audioTimeoutMs?: number;
   /** How long a call may wait for its first relay address before the INVITE, in milliseconds. */
@@ -45,6 +47,31 @@ export const defaultAudioTimeoutMs = 10_000;
 
 /** Sent as the From user; the bridge identifies the caller by its call token, not by this. */
 const fromUser = 'visitor';
+
+/** A stream of silence, and a way to let go of what makes it. */
+export interface SilentStream {
+  /** One audio track of silence. */
+  readonly stream: MediaStream;
+  /** Stops the track and what makes it. */
+  readonly stop: () => void;
+}
+
+/**
+ * Makes one audio track of silence with the Web Audio API: a stream destination with nothing
+ * playing into it. A call without a microphone sends it, so it still has an audio sender for
+ * the dial pad's RFC 4733 keys.
+ */
+export function silence(): SilentStream {
+  const context = new AudioContext();
+  const { stream } = context.createMediaStreamDestination();
+  return {
+    stream,
+    stop: () => {
+      for (const track of stream.getTracks()) track.stop();
+      void context.close();
+    },
+  };
+}
 
 /** Maps a `getUserMedia` failure to a problem the visitor can act on. */
 export function microphoneProblem(error: unknown): CallProblem {
@@ -159,6 +186,8 @@ export class JsSipAdapter implements SipAdapter {
   private readonly trafficListeners = new Set<(traffic: SipTraffic) => void>();
   private readonly loadJsSip: () => Promise<JsSipModule>;
   private readonly getUserMedia: (constraints: MediaStreamConstraints) => Promise<MediaStream>;
+  private readonly makeSilence: () => SilentStream;
+  private silent: SilentStream | undefined;
   private readonly audioTimeoutMs: number;
   private readonly relayTimeoutMs: number;
   private relayTimer: ReturnType<typeof setTimeout> | undefined;
@@ -177,16 +206,22 @@ export class JsSipAdapter implements SipAdapter {
     this.loadJsSip = options.loadJsSip ?? (() => import('jssip'));
     this.getUserMedia =
       options.getUserMedia ?? ((constraints) => navigator.mediaDevices.getUserMedia(constraints));
+    this.makeSilence = options.makeSilence ?? silence;
     this.audioTimeoutMs = options.audioTimeoutMs ?? defaultAudioTimeoutMs;
     this.relayTimeoutMs = options.relayTimeoutMs ?? defaultRelayTimeoutMs;
   }
 
   /**
    * Asks the browser for the chosen microphone, or the default one; rejects with a PhoneError
-   * when it isn't granted.
+   * when it isn't granted. With `none`, it asks nothing and resolves with silence.
    */
   async requestMicrophone(choice: MicrophoneChoice = {}): Promise<MediaStream> {
     if (this.microphone !== undefined) return this.microphone;
+    if (choice.none === true) {
+      this.silent = this.makeSilence();
+      this.microphone = this.silent.stream;
+      return this.microphone;
+    }
     const audio = choice.deviceId === undefined ? true : { deviceId: { exact: choice.deviceId } };
     let stream: MediaStream;
     try {
@@ -412,6 +447,8 @@ export class JsSipAdapter implements SipAdapter {
     this.clearRelayTimer();
     for (const track of this.microphone?.getTracks() ?? []) track.stop();
     this.microphone = undefined;
+    this.silent?.stop();
+    this.silent = undefined;
     const ua = this.ua;
     this.ua = undefined;
     if (ua !== undefined) {

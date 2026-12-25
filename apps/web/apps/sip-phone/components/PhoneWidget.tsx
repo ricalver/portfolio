@@ -20,6 +20,7 @@ import { Grip, Mic, MicOff, Minus, Phone, PhoneOff, Settings } from 'lucide-reac
 import {
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   type CSSProperties,
@@ -46,7 +47,11 @@ import { Label } from '@/components/ui/label';
 import { Toggle } from '@/components/ui/toggle';
 import { cn } from '@/lib/utils';
 import type { CallProblem, CallState } from '@/apps/sip-phone/core/call-state';
-import type { SipAdapter, WebPhoneConfig } from '@/apps/sip-phone/core/sip-adapter';
+import type {
+  MicrophoneChoice,
+  SipAdapter,
+  WebPhoneConfig,
+} from '@/apps/sip-phone/core/sip-adapter';
 import { defaultHistoryMinutes } from '@/apps/sip-phone/core/call-history';
 import { onPhoneOpenRequest } from '@/apps/sip-phone/core/open-request';
 import { useAudioLevel } from '@/apps/sip-phone/react/use-audio-level';
@@ -58,7 +63,7 @@ import { AddressField, withoutScheme, withScheme, type PhoneApp } from './Addres
 import { CallHistory } from './CallHistory';
 import { DevicePicker } from './DeviceFields';
 import { defaultLabels, formatDuration, outcomeText, statusText, type PhoneLabels } from './labels';
-import { MicrophoneAlert, type MicrophoneTrouble } from './MicrophoneAlert';
+import { MicrophoneAlert, UnblockSteps, type MicrophoneTrouble } from './MicrophoneAlert';
 import { PhoneLauncher } from './PhoneLauncher';
 import styles from './phone.module.css';
 import { VolumeControl } from './VolumeControl';
@@ -192,7 +197,7 @@ export const volumeStep = 5;
 type MenuDialog = 'about' | 'settings' | 'help';
 
 /** Where the settings are kept between visits. */
-const hintsKey = 'sip-phone:hints';
+const microphoneKey = 'sip-phone:microphone';
 const movableKey = 'sip-phone:movable';
 
 /** Whole seconds since `since`, updated every second while `since` is set. */
@@ -302,7 +307,6 @@ export function PhoneWidget({
   const [volume, setVolume] = useState(80);
   const [soundMuted, setSoundMuted] = useState(false);
   const [dialog, setDialog] = useState<MenuDialog | undefined>();
-  const [hints, setHints] = useStoredSetting(hintsKey, true);
   const [movableSetting, setMovable] = useStoredSetting(movableKey, false);
   const [settingsAllow, setSettingsAllow] = useState<AllowResult | undefined>();
   // The failed state whose microphone alert the visitor closed with Done.
@@ -341,15 +345,26 @@ export function PhoneWidget({
   // Other problems get the plain banner; the microphone ones get their own alert.
   const problem = failed !== undefined && trouble === undefined ? failed : undefined;
   const ended = idle && state.last?.kind === 'ended' ? lastCall : undefined;
-  // Before a call, say so when the page may not use the microphone, rather than "Ready".
+  // Calls use the microphone when the visitor wants it and the browser allows it. Without it
+  // they still go through, sending silence. Until the browser has been asked ("prompt", or
+  // "unknown" where it can't say), a call asks for it as it starts, and goes on silent if the
+  // visitor says no.
+  const [microphoneWanted, setMicrophoneWanted] = useStoredSetting(microphoneKey, true);
+  const usesMicrophone =
+    microphoneWanted && devices.permission !== 'prompt' && devices.permission !== 'denied';
+  // Set once a request to turn it on was refused: the browser won't ask again, so the alert
+  // shows how to unblock it.
   const [askMicrophone, setAskMicrophone] = useState(false);
-  const microphoneOff =
-    idle &&
-    failed === undefined &&
-    microphone === undefined &&
-    (devices.permission === 'prompt' || devices.permission === 'denied');
+  const turnOnMicrophone = async (): Promise<AllowResult> => {
+    setMicrophoneWanted(true);
+    const result = devices.permission === 'granted' ? 'granted' : await devices.allow();
+    if (result !== 'granted') setAskMicrophone(true);
+    return result;
+  };
   const alertTrouble: MicrophoneTrouble | undefined =
     microphoneTrouble ?? (askMicrophone ? 'blocked' : undefined);
+  // The mute button has nothing to mute without a microphone.
+  const microphoneOff = inCall ? microphone === undefined : !usesMicrophone;
 
   useEffect(() => {
     if (audio.current !== null) audio.current.srcObject = remoteStream ?? null;
@@ -389,34 +404,59 @@ export function PhoneWidget({
     setClosing(false);
     setOpen(false);
   };
-  const minimize = () => {
+  // The move between the window and the corner button, for minimizing and its reverse.
+  const toCorner = (): string | undefined => {
     const element = panel.current;
     const target = corner.current;
     const still =
       typeof window.matchMedia !== 'function' ||
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (closing) return;
     if (element === null || target === null || typeof element.animate !== 'function' || still) {
-      finishClosing();
-      return;
+      return undefined;
     }
-    setClosing(true);
     const from = element.getBoundingClientRect();
     // The corner holds the button, 60 pixels square, at its bottom-right.
     const to = target.getBoundingClientRect();
     const dx = to.right - launcherSize / 2 - (from.left + from.width / 2);
     const dy = to.bottom - launcherSize / 2 - (from.top + from.height / 2);
     const scale = Math.min(launcherSize / from.width, launcherSize / from.height);
-    const shrink = element.animate(
+    return `translate(${dx}px, ${dy}px) scale(${scale})`;
+  };
+  const minimize = () => {
+    if (closing) return;
+    const corner = toCorner();
+    if (corner === undefined) {
+      finishClosing();
+      return;
+    }
+    setClosing(true);
+    const shrink = panel.current?.animate(
       [
         { transform: 'none', opacity: 1 },
-        { transform: `translate(${dx}px, ${dy}px) scale(${scale})`, opacity: 0.2 },
+        { transform: corner, opacity: 0.2 },
       ],
       { duration: 320, easing: 'cubic-bezier(0.4, 0, 0.6, 1)' },
     );
+    if (shrink === undefined) return finishClosing();
     shrink.onfinish = finishClosing;
     shrink.oncancel = finishClosing;
   };
+  // Opening is the same move in reverse: the window grows out of the corner button.
+  const wasOpen = useRef(false);
+  useLayoutEffect(() => {
+    const opened = open && !wasOpen.current;
+    wasOpen.current = open;
+    if (!opened) return;
+    const corner = toCorner();
+    if (corner === undefined) return;
+    panel.current?.animate(
+      [
+        { transform: corner, opacity: 0.2 },
+        { transform: 'none', opacity: 1 },
+      ],
+      { duration: 320, easing: 'cubic-bezier(0.4, 0, 0.2, 1)' },
+    );
+  });
   // Focus follows the window: into it when it opens, back to the corner button when it closes.
   useEffect(() => {
     if (open && focusOnOpen.current) {
@@ -440,7 +480,14 @@ export function PhoneWidget({
 
   const callAddress = (text: string) => {
     if (!idle || text.trim() === '') return;
-    const choice = devices.microphoneId === undefined ? {} : { deviceId: devices.microphoneId };
+    const { microphoneId, permission } = devices;
+    const choice: MicrophoneChoice =
+      !microphoneWanted || permission === 'denied'
+        ? { none: true }
+        : {
+            ...(microphoneId === undefined ? {} : { deviceId: microphoneId }),
+            ...(permission === 'granted' ? {} : { orSilence: true }),
+          };
     phone.call(withScheme(text), choice);
   };
   const placeCall = () => callAddress(address);
@@ -530,11 +577,7 @@ export function PhoneWidget({
             : logOpen
               ? 'w-[min(560px,calc(100vw-2rem))] rounded-[20px]'
               : 'w-[min(360px,calc(100vw-2rem))] rounded-[20px]',
-          'animate-in fade-in-0 slide-in-from-bottom-12 duration-300 ease-out motion-reduce:animate-none',
           closing && 'pointer-events-none',
-          // duration-* also sets transition-duration, and every property transitions by
-          // default: without this the move would trail the pointer.
-          'transition-none',
           // While a dialog hides the page's scroll bar, keep the window where it was.
           'width-before-scroll-bar',
           // The hidden attribute hides it only without a display class.
@@ -605,6 +648,7 @@ export function PhoneWidget({
           <div className="px-3 pt-3">
             <MicrophoneAlert
               trouble={alertTrouble}
+              unblocking={askMicrophone && microphoneTrouble === undefined}
               devices={devices}
               labels={labels}
               onDone={() => {
@@ -643,8 +687,8 @@ export function PhoneWidget({
           <div className="flex flex-col gap-0.5 px-0.5 text-muted-foreground">
             <div className="flex items-baseline justify-between gap-3">
               {/* Announced when it changes. The timer sits outside it, or it would be read every second. */}
-              <p className={cn('m-0 min-w-0', microphoneOff && 'text-[#ff9ba4]')} role="status">
-                {microphoneOff ? labels.microphoneOff : statusText(state, labels)}
+              <p className="m-0 min-w-0" role="status">
+                {statusText(state, labels)}
               </p>
               {inCall ? (
                 <p className="m-0 shrink-0 font-semibold text-foreground tabular-nums">
@@ -653,15 +697,23 @@ export function PhoneWidget({
                 </p>
               ) : null}
             </div>
-            {microphoneOff && alertTrouble === undefined ? (
-              <Button
-                type="button"
-                variant="link"
-                className="h-auto self-start p-0 text-sm text-foreground underline"
-                onClick={() => setAskMicrophone(true)}
-              >
-                {labels.turnOnMicrophone}
-              </Button>
+            {idle && !usesMicrophone && alertTrouble === undefined ? (
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="link"
+                  className="h-auto p-0 text-sm text-foreground underline"
+                  onClick={() => void turnOnMicrophone()}
+                >
+                  {labels.turnOnMicrophone}
+                </Button>
+                <span
+                  aria-hidden="true"
+                  className="size-5 rounded-full bg-[#d23b48] text-center text-[13px] leading-5 font-bold text-white"
+                >
+                  !
+                </span>
+              </div>
             ) : null}
             {ended === undefined ? null : (
               // The address and the call's length on one line.
@@ -769,13 +821,14 @@ export function PhoneWidget({
               className={cn(
                 styles.key,
                 'size-12 rounded-xl text-foreground data-[state=on]:text-[#ffb4bb] disabled:opacity-100',
+                microphoneOff && 'text-muted-foreground',
               )}
-              aria-label={labels.mute}
+              aria-label={microphoneOff ? labels.microphoneIsOff : labels.mute}
               pressed={inCall && state.muted}
-              disabled={!inCall}
+              disabled={!inCall || microphoneOff}
               onPressedChange={phone.toggleMute}
             >
-              {inCall && state.muted ? (
+              {microphoneOff || (inCall && state.muted) ? (
                 <MicOff aria-hidden="true" className="size-[18px]" />
               ) : microphone === undefined ? (
                 <Mic aria-hidden="true" className="size-[18px]" />
@@ -835,7 +888,6 @@ export function PhoneWidget({
           callSeconds={inCall && !open ? seconds : undefined}
           busy={!idle}
           problem={microphoneTrouble !== undefined || problem !== undefined}
-          hintOn={hints}
           labels={labels}
         />
       </div>
@@ -860,20 +912,31 @@ export function PhoneWidget({
             <DialogDescription className="sr-only">{title}</DialogDescription>
           </DialogHeader>
           {dialog === 'about' ? (
-            <div className="flex flex-col gap-3 text-sm [&_a]:underline">{about}</div>
+            <div className="flex flex-col gap-3 text-sm [&_a]:underline">
+              {about}
+              {footer}
+            </div>
           ) : dialog === 'help' ? (
-            <div className="flex flex-col gap-3 text-sm [&_a]:underline">{help}</div>
+            <div className="flex flex-col gap-3 text-sm [&_a]:underline">
+              {help}
+              <h3 className="m-0 text-base font-semibold">{labels.microphoneHelp}</h3>
+              <p className="m-0">
+                {labels.microphoneHelpText}{' '}
+                <Button
+                  type="button"
+                  variant="link"
+                  className="inline h-auto min-h-0 p-0 align-baseline text-[length:inherit] leading-[inherit] text-foreground underline"
+                  onClick={() => setDialog('settings')}
+                >
+                  {labels.openMicrophoneSetting}
+                </Button>
+                .
+              </p>
+              <UnblockSteps />
+            </div>
           ) : (
             <div className="flex flex-col gap-5">
               <SettingsGroup title={labels.windowSettings}>
-                <div className="flex items-center gap-3">
-                  <Checkbox
-                    id={`${panelId}-hints`}
-                    checked={hints}
-                    onCheckedChange={(checked) => setHints(checked === true)}
-                  />
-                  <Label htmlFor={`${panelId}-hints`}>{labels.showHints}</Label>
-                </div>
                 <div className="flex flex-col gap-1">
                   <div className="flex items-center gap-3">
                     <Checkbox
@@ -895,23 +958,38 @@ export function PhoneWidget({
                 </div>
               </SettingsGroup>
               <SettingsGroup title={labels.audioSettings}>
-                {devices.listed ? (
+                <div className="flex items-center gap-3">
+                  <Checkbox
+                    id={`${panelId}-microphone`}
+                    checked={usesMicrophone}
+                    onCheckedChange={(checked) => {
+                      if (checked !== true) {
+                        setSettingsAllow(undefined);
+                        setMicrophoneWanted(false);
+                        return;
+                      }
+                      void turnOnMicrophone().then(setSettingsAllow);
+                    }}
+                  />
+                  <Label htmlFor={`${panelId}-microphone`}>{labels.useMicrophone}</Label>
+                </div>
+                {settingsAllow === undefined || settingsAllow === 'granted' ? null : (
+                  <div role="alert" className="flex flex-col gap-2 text-sm">
+                    <p className="m-0">{labels.problems[settingsAllow]}</p>
+                    {settingsAllow === 'microphone-blocked' ? <UnblockSteps /> : null}
+                  </div>
+                )}
+                {!usesMicrophone ? null : devices.listed ? (
                   <DevicePicker devices={devices} callMicrophone={microphone} labels={labels} />
                 ) : (
-                  <div className="flex flex-col gap-2">
-                    <Button
-                      type="button"
-                      className={cn(styles.askButton, 'h-10 rounded-lg font-semibold')}
-                      onClick={() => void devices.allow().then(setSettingsAllow)}
-                    >
-                      {labels.allowMicrophone}
-                    </Button>
-                    {settingsAllow === undefined || settingsAllow === 'granted' ? null : (
-                      <p role="alert" className="m-0 text-sm">
-                        {labels.problems[settingsAllow]}
-                      </p>
-                    )}
-                  </div>
+                  // The browser names its devices only once the microphone is allowed.
+                  <Button
+                    type="button"
+                    className={cn(styles.askButton, 'h-10 rounded-lg font-semibold')}
+                    onClick={() => void devices.allow().then(setSettingsAllow)}
+                  >
+                    {labels.allowMicrophone}
+                  </Button>
                 )}
               </SettingsGroup>
             </div>

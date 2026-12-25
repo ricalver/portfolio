@@ -40,7 +40,10 @@ export interface LastCall {
 export interface WebPhone {
   /** Where the call is. */
   readonly state: CallState;
-  /** The visitor's microphone, from the moment it is granted until the call ends. */
+  /**
+   * The visitor's microphone, from the moment it is granted until the call ends. A call placed
+   * without one (`none`) leaves it undefined.
+   */
   readonly microphone: MediaStream | undefined;
   /** The far end's audio once answered, for an `<audio>` element's `srcObject`. */
   readonly remoteStream: MediaStream | undefined;
@@ -172,9 +175,17 @@ export function useWebPhone(
       }
       dispatch(event);
     });
-    current.requestMicrophone(choice).then((stream) => {
+    const silence = { none: true } as const;
+    const asked = current.requestMicrophone(choice).then(
+      (stream) => ({ stream, silent: choice.none === true }),
+      (error: unknown) =>
+        choice.orSilence === true && isCurrent()
+          ? current.requestMicrophone(silence).then((stream) => ({ stream, silent: true }))
+          : Promise.reject(error),
+    );
+    asked.then(({ stream, silent }) => {
       if (!isCurrent()) return;
-      setMicrophone(stream);
+      if (!silent) setMicrophone(stream);
       dispatch({ type: 'microphone-ready' });
       configRef.current.getSession(target).then((session) => {
         if (isCurrent()) current.start(session);

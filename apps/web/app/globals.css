@@ -44,6 +44,8 @@
   /* Scroll reveal: how far back each block lies before it stands (90deg would be flat).
      The angle follows the scroll position, so there is no duration to set. */
   --reveal-tilt: 40deg;
+  /* The same for the company boxes, which are far taller. */
+  --reveal-card-tilt: 14deg;
   /* Where it starts rising: the line, measured down from the top of the window, that the
      block's top edge crosses. 100% is the bottom of the window. */
   --reveal-start: 85%;
@@ -54,6 +56,9 @@
   --reveal-end-edge: bottom;
   /* How visible a block is before it rises, 0 to 1. */
   --reveal-opacity: 0;
+
+  /* How long "More Projects" takes to open or close. */
+  --more-projects-duration: 700ms;
 
   /* Experience timeline: the break in the line just above each employer's circle. */
   --timeline-gap: 12px;
@@ -1173,6 +1178,30 @@ a:hover {
     transform: perspective(900px)
       rotateX(calc(var(--reveal-tilt) * (1 - var(--reveal-progress, 0))));
     transform-origin: 50% 100%;
+    /* Safari anchors the scroll position to visible content and takes a rising block for a layout
+       shift, so the page would jump under the visitor. */
+    overflow-anchor: none;
+  }
+
+  /*
+    A company box is much taller than its first role but rises in step with it, so it tilts less
+    and is drawn from further away; otherwise its top would sit far below its place and swoop up.
+    Its paint and its name fade in, not the box itself, which would fade the roles twice.
+  */
+  .employer-card[data-reveal] {
+    opacity: 1;
+    border-color: color-mix(
+      in srgb,
+      var(--rule) calc(var(--reveal-progress, 0) * 100%),
+      transparent
+    );
+    background: color-mix(in srgb, var(--card) calc(var(--reveal-progress, 0) * 100%), transparent);
+    transform: perspective(2400px)
+      rotateX(calc(var(--reveal-card-tilt) * (1 - var(--reveal-progress, 0))));
+  }
+
+  .employer-intro {
+    opacity: var(--reveal-progress, 0);
   }
 
   /* Failsafe: if the script that reveals blocks never starts, show everything after 2s. */
@@ -1181,8 +1210,20 @@ a:hover {
   }
 }
 
+/* On paper nothing scrolls, so every block is upright and visible. */
+@media print {
+  [data-reveal] {
+    --reveal-progress: 1 !important;
+
+    opacity: 1;
+    transform: none !important;
+  }
+}
+
 @keyframes reveal-failsafe {
   to {
+    --reveal-progress: 1;
+
     opacity: 1;
     transform: none;
   }
@@ -1361,7 +1402,29 @@ a:hover {
 }
 
 .more-projects .project-list {
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* Opens by growing one grid row from nothing to the list's height. */
+.more-projects-content {
+  display: grid;
+  grid-template-rows: 0fr;
+  visibility: hidden;
+}
+
+.more-projects-content[data-state='open'] {
+  grid-template-rows: 1fr;
   margin-top: var(--space-3);
+  visibility: visible;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .more-projects-content {
+    transition-property: grid-template-rows, margin-top, visibility;
+    transition-duration: var(--more-projects-duration);
+    transition-timing-function: ease-in-out;
+  }
 }
 
 .project {
@@ -1688,12 +1751,18 @@ a:hover {
 
   :root {
     --header-height: 6.25rem;
-    /* Most blocks are taller than the screen here, so each one rises as its top edge comes in,
-       from the bottom of the window to 85% of the way down, and is never fully hidden. */
-    --reveal-start: 100%;
-    --reveal-end: 85%;
+  }
+
+  /* A job's bullet list is often taller than the screen here, so it rises as its top edge comes
+     in, from the bottom of the window to 85% of the way down, and is never fully hidden. */
+  .role {
     --reveal-end-edge: top;
     --reveal-opacity: 0.3;
+  }
+
+  .role,
+  .employer-card {
+    --reveal-start: 100%;
   }
 
   .employer {

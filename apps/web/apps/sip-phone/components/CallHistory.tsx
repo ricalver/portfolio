@@ -9,14 +9,16 @@
  * @packageDocumentation
  */
 
-import { PhoneOutgoing } from 'lucide-react';
 import { Fragment, useId, useState } from 'react';
+import { ChevronDown } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
 import type { CallRecord, CallResult, LoggedMessage } from '@/apps/sip-phone/core/call-history';
 import { formatDuration, type PhoneLabels } from './labels';
 import styles from './phone.module.css';
+import { RedialIcon } from './RedialIcon';
 
 /** Props of {@link CallHistory}. */
 export interface CallHistoryProps {
@@ -130,72 +132,99 @@ export function CallHistory({
   labels,
 }: CallHistoryProps) {
   const [openId, setOpenId] = useState<string | undefined>();
+  const [listOpen, setListOpen] = useState(true);
   const headingId = useId();
   const drawerIds = useId();
 
   if (calls.length === 0) return null;
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-1.5">
-      <h3 id={headingId} className="m-0 px-0.5 text-sm font-semibold text-muted-foreground">
-        {labels.recentCalls}
-      </h3>
-      <ul className="m-0 flex max-h-96 list-none flex-col gap-1 overflow-y-auto p-0.5">
-        {calls.map((call) => {
-          const expanded = call.id === openId;
-          const address = shortAddress(call.target);
-          const drawerId = `${drawerIds}-${call.id}`;
-          return (
-            <li key={call.id} className={cn('rounded-[10px]', expanded && styles.key)}>
-              <div className="flex items-center gap-1">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  aria-expanded={expanded}
-                  aria-controls={drawerId}
-                  className="h-10 min-w-0 flex-1 justify-between gap-3 rounded-[10px] px-2.5 font-normal text-foreground"
-                  onClick={() => {
-                    const next = expanded ? undefined : call.id;
-                    setOpenId(next);
-                    onDrawerChange?.(next);
-                  }}
-                >
-                  <span className="min-w-0 truncate font-mono text-sm" translate="no">
-                    {address}
-                  </span>
-                  <span
-                    className={cn(
-                      'shrink-0 text-sm tabular-nums',
-                      call.result.kind === 'failed' ? 'text-[#ff9ba4]' : 'text-muted-foreground',
-                    )}
+    <Collapsible open={listOpen} onOpenChange={setListOpen} asChild>
+      <section aria-labelledby={headingId} className="flex flex-col gap-1.5">
+        <h3 id={headingId} className="m-0 text-sm font-semibold text-muted-foreground">
+          <CollapsibleTrigger className="flex w-full cursor-pointer items-center gap-1.5 rounded-md bg-transparent px-0.5 py-0.5 text-left text-inherit">
+            <ChevronDown
+              aria-hidden="true"
+              className={cn(
+                'size-4 transition-transform motion-reduce:transition-none',
+                !listOpen && '-rotate-90',
+              )}
+            />
+            {labels.recentCalls}
+          </CollapsibleTrigger>
+        </h3>
+        <CollapsibleContent>
+          {/* Two calls tall, then it scrolls; an open drawer gets room for its log. */}
+          <ul
+            className={cn(
+              'm-0 flex list-none flex-col gap-1 overflow-y-auto p-0.5',
+              openId === undefined ? 'max-h-[5.5rem]' : 'max-h-[24rem]',
+            )}
+          >
+            {calls.map((call) => {
+              const expanded = call.id === openId;
+              const address = shortAddress(call.target);
+              const drawerId = `${drawerIds}-${call.id}`;
+              return (
+                <li key={call.id} className={cn('rounded-[10px]', expanded && styles.key)}>
+                  <div className="flex items-center gap-1">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      aria-expanded={expanded}
+                      aria-controls={drawerId}
+                      className="h-10 min-w-0 flex-1 justify-between gap-3 rounded-[10px] px-2.5 font-normal text-foreground"
+                      onClick={(event) => {
+                        const next = expanded ? undefined : call.id;
+                        setOpenId(next);
+                        onDrawerChange?.(next);
+                        // Keep the opened call in view in the short list.
+                        const listing = event.currentTarget.closest('li');
+                        requestAnimationFrame(() =>
+                          listing?.scrollIntoView?.({ block: 'nearest' }),
+                        );
+                      }}
+                    >
+                      <span className="min-w-0 truncate font-mono text-sm" translate="no">
+                        {address}
+                      </span>
+                      <span
+                        className={cn(
+                          'shrink-0 text-sm tabular-nums',
+                          call.result.kind === 'failed'
+                            ? 'text-[#ff9ba4]'
+                            : 'text-muted-foreground',
+                        )}
+                      >
+                        {resultText(call.result, labels)}
+                      </span>
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="size-10 shrink-0 rounded-[10px] text-foreground"
+                      aria-label={labels.redial.replace('{address}', address)}
+                      disabled={!canCall}
+                      onClick={() => onRedial(call.target)}
+                    >
+                      <RedialIcon aria-hidden="true" className="size-[18px]" />
+                    </Button>
+                  </div>
+                  {/* Rolls out and back like the dial pad, so one closes while the next opens. */}
+                  <div
+                    className={styles.roll}
+                    data-open={expanded}
+                    aria-hidden={!expanded}
+                    inert={!expanded}
                   >
-                    {resultText(call.result, labels)}
-                  </span>
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className="size-10 shrink-0 rounded-[10px] text-foreground"
-                  aria-label={labels.redial.replace('{address}', address)}
-                  disabled={!canCall}
-                  onClick={() => onRedial(call.target)}
-                >
-                  <PhoneOutgoing aria-hidden="true" className="size-4" />
-                </Button>
-              </div>
-              {/* Rolls out and back like the dial pad, so one closes while the next opens. */}
-              <div
-                className={styles.roll}
-                data-open={expanded}
-                aria-hidden={!expanded}
-                inert={!expanded}
-              >
-                <CallDrawer id={drawerId} call={call} labels={labels} />
-              </div>
-            </li>
-          );
-        })}
-      </ul>
-    </section>
+                    <CallDrawer id={drawerId} call={call} labels={labels} />
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </CollapsibleContent>
+      </section>
+    </Collapsible>
   );
 }

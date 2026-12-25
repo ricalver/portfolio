@@ -24,7 +24,7 @@ import { phoneBridgeHost } from '@/lib/voice/bridge';
  * not run `<script>` elements it renders and warns about them.
  */
 const noScriptStyle =
-  '<style>[data-reveal] { opacity: 1 !important; transform: none !important; } [data-collapsed] { display: block !important; } [data-needs-script] { display: none !important; }</style>';
+  '<style>[data-reveal] { --reveal-progress: 1 !important; opacity: 1 !important; transform: none !important; } [data-collapsed] { grid-template-rows: 1fr !important; visibility: visible !important; } [data-needs-script] { display: none !important; }</style>';
 
 /** Default title, title template and description for every page. */
 export const metadata: Metadata = {
