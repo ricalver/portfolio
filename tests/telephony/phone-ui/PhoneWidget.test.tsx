@@ -237,7 +237,7 @@ describe('PhoneWidget', () => {
 
   it('slides the hint out after each page load, after a wait, and back in', () => {
     vi.useFakeTimers();
-    const hint = () => screen.getByText('Try my IVR from your browser');
+    const hint = () => screen.getByText('Call my IVR');
     const page = () =>
       render(
         <PhoneWidget
@@ -253,7 +253,7 @@ describe('PhoneWidget', () => {
     expect(hint()).toHaveAttribute('data-shown', 'false');
     act(() => vi.advanceTimersByTime(hintDelayMs));
     expect(hint()).toHaveAttribute('data-shown', 'true');
-    expect(button('Open the phone')).toHaveAttribute('data-rolled', 'true');
+    expect(button('Open the phone')).toHaveAttribute('data-spins', 'true');
     act(() => vi.advanceTimersByTime(hintShownMs));
     expect(hint()).toHaveAttribute('data-shown', 'false');
 
@@ -275,7 +275,7 @@ describe('PhoneWidget', () => {
         help={null}
       />,
     );
-    const hint = screen.getByText('Try my IVR from your browser');
+    const hint = screen.getByText('Call my IVR');
     const pill = hint.parentElement;
     if (pill === null) throw new Error('no hint pill');
     fireEvent.pointerEnter(button('Open the phone'));

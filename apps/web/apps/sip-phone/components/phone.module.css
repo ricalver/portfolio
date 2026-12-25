@@ -161,9 +161,9 @@
   overflow: hidden;
 }
 
-/* The hint slides out from behind the button while the button rolls over. */
+/* The hint rolls out to the button's left from behind it, while the phone icon spins in place. */
 .hint {
-  clip-path: inset(0 0 0 230px round 30px);
+  clip-path: inset(0 0 0 calc(100% - 60px) round 30px);
   visibility: hidden;
   transition:
     clip-path 0.7s cubic-bezier(0.45, 0, 0.2, 1),
@@ -176,29 +176,18 @@
   transition-delay: 0s;
 }
 
-.rolls {
-  transition:
-    transform 0.7s cubic-bezier(0.45, 0, 0.2, 1),
-    opacity 0.16s;
-}
-
-.rolls[data-rolled='true'] {
-  transform: translateX(-230px);
-}
-
-.rolls > svg {
+.spins > svg {
   transition: transform 0.7s cubic-bezier(0.45, 0, 0.2, 1);
 }
 
-.rolls[data-rolled='true'] > svg {
+.spins[data-spins='true'] > svg {
   transform: rotate(-360deg);
 }
 
 @media (prefers-reduced-motion: reduce) {
   .roll,
   .hint,
-  .rolls,
-  .rolls > svg {
+  .spins > svg {
     transition: none;
   }
 }

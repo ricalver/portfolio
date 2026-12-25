@@ -225,7 +225,7 @@ export const defaultLabels: PhoneLabels = {
   systemOutput: 'This browser plays calls through your system’s sound output.',
   speakToTest: 'Speak to see the level',
   done: 'Done',
-  hint: 'Try my IVR from your browser',
+  hint: 'Call my IVR',
   ready: 'Ready to call.',
   connecting: 'Connecting…',
   waitingForMicrophone: 'Waiting for the microphone…',
