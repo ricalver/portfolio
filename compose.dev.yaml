@@ -1,17 +1,22 @@
 # Local dev server in Docker, with hot reload. Not the production stack (that is compose.yaml, M2).
 #   pnpm dev:docker     then open http://localhost:3000
-# `pnpm dev:docker` recreates the container each time, so the pnpm install in its command runs
-# again and picks up packages a branch added; a running container would keep the old ones.
+# The container installs packages before it starts the dev server, and again whenever
+# pnpm-lock.yaml changes, such as after a pull that adds a package: nodemon watches the lockfile
+# and reruns the whole command. `pnpm dev:docker` also recreates the container each time.
 name: portfolio-dev
 
 services:
   web:
     image: node:26-alpine
     working_dir: /repo
-    command: >
-      sh -c "npm install -g pnpm@12.29.0 --silent &&
-             pnpm install --frozen-lockfile --ignore-scripts &&
-             pnpm --filter @portfolio/web exec next dev --webpack --hostname 0.0.0.0 --port 3000"
+    command:
+      - sh
+      - -c
+      - >-
+        npm install -g pnpm@12.29.0 nodemon@3.1.14 --silent &&
+        exec nodemon --legacy-watch --watch pnpm-lock.yaml --ext yaml --exec "pnpm install
+        --frozen-lockfile --ignore-scripts && pnpm --filter @portfolio/web exec next dev
+        --webpack --hostname 0.0.0.0 --port 3000"
     ports:
       # Bound to this machine only.
       - '127.0.0.1:3000:3000'

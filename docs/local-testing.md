@@ -24,7 +24,7 @@ The second command downloads the browsers Playwright drives. Firefox may be bloc
 pnpm dev:docker
 ```
 
-Open <http://localhost:3000>. The first start takes about a minute while the container installs packages; watch it with `pnpm dev:docker:logs` until it prints `Ready`. Edits you save in Windows reload in the browser within a few seconds. Stop it with:
+Open <http://localhost:3000>. The first start takes about a minute while the container installs packages; watch it with `pnpm dev:docker:logs` until it prints `Ready`. Edits you save in Windows reload in the browser within a few seconds. When `pnpm-lock.yaml` changes, such as after a pull that adds a package, the container installs packages again and restarts the dev server by itself. Stop it with:
 
 ```powershell
 pnpm dev:docker:down
