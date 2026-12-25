@@ -5,4 +5,4 @@
 - `ivr/`: the Asterisk and Piper containers for the sample IVR. See [ivr/README.md](ivr/README.md).
 - `private/`: compose file for the Asterisk host (M3).
 
-See [ADR 0003](../docs/adr/0003-deploy-via-ghcr-oidc-and-ssm.md), [ADR 0013](../docs/adr/0013-define-aws-infrastructure-in-cloudformation.md) [ADR 0014](../docs/adr/0014-proxy-the-site-through-cloudflare-with-an-origin-certificate.md) and [ADR 0015](../docs/adr/0015-deploy-the-dmz-host-from-pinned-files-over-ssm.md).
+See [ADR 0003](../docs/adr/hosting.md#0003-deploys-through-ghcr-oidc-and-systems-manager), [ADR 0013](../docs/adr/hosting.md#0013-aws-resources-in-cloudformation) [ADR 0014](../docs/adr/hosting.md#0014-site-proxied-through-cloudflare) and [ADR 0015](../docs/adr/hosting.md#0015-the-host-runs-pinned-files).

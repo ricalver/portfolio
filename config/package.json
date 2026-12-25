@@ -1,0 +1,10 @@
+{
+  "name": "@portfolio/config",
+  "version": "1.2.3",
+  "private": true,
+  "description": "Settings that several parts of the project share.",
+  "type": "module",
+  "exports": {
+    "./voice": "./voice.ts"
+  }
+}

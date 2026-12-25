@@ -15,8 +15,8 @@
  * @packageDocumentation
  */
 
-import { expect, newVisitor, test, validMessage } from '../fixtures';
-import type { ContactPage } from '../fixtures/contact-page';
+import { expect, newVisitor, test, validMessage } from '@portfolio/e2e/fixtures';
+import type { ContactPage } from '@portfolio/e2e/fixtures/contact-page';
 
 // The endpoint limits each visitor, so every test is a visitor of its own.
 test.beforeEach(async ({ page }) => {

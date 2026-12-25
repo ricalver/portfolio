@@ -19,7 +19,7 @@
  */
 
 import type { Page } from '@playwright/test';
-import { expect, test } from '../fixtures';
+import { expect, test } from '@portfolio/e2e/fixtures';
 
 const pairs = [
   { background: '#000000', edge: '#1a1a1a' },

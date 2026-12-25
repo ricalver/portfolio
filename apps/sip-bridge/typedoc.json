@@ -3,6 +3,6 @@
   "extends": ["../../typedoc.base.json"],
   "entryPointStrategy": "expand",
   "entryPoints": ["src"],
-  "exclude": ["**/*.test.ts", "src/test-messages.ts"],
+
   "tsconfig": "tsconfig.json"
 }

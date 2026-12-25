@@ -1,11 +1,15 @@
 /**
- * The bridge's settings, read once from the environment at startup. Every variable is listed
- * in the README.
+ * The bridge's settings, read once at startup: `config/voice.json`, which the environment can
+ * override. Every variable is listed in the README.
  *
  * @packageDocumentation
  */
 
 import { randomBytes } from 'node:crypto';
+import { bridgeSettings, tokenSettings } from '@portfolio/config/voice';
+
+/** Environment variables, such as `process.env`. */
+export type Env = Readonly<Record<string, string | undefined>>;
 
 /** What the bridge needs to run. */
 export interface BridgeConfig {
@@ -27,8 +31,7 @@ export interface BridgeConfig {
   readonly callEndGraceSeconds: number;
 }
 
-/** The shortest token secret accepted, in bytes: HS256 wants at least 256 bits. */
-export const minSecretBytes = 32;
+const { minSecretBytes } = tokenSettings;
 
 /**
  * Reads the configuration from `env`. An unset secret becomes a random one, so a bridge started
@@ -38,25 +41,33 @@ export const minSecretBytes = 32;
  * @returns The configuration.
  * @throws Error when a number is not a positive integer or the secret is too short.
  */
-export function readConfig(env: NodeJS.ProcessEnv = process.env): BridgeConfig {
+export function readConfig(env: Env = process.env): BridgeConfig {
   const secret = env.VOICE_TOKEN_SECRET ?? '';
   const tokenSecret = secret ? new TextEncoder().encode(secret) : randomBytes(minSecretBytes);
   if (tokenSecret.byteLength < minSecretBytes) {
     throw new Error(`VOICE_TOKEN_SECRET must be at least ${minSecretBytes} bytes.`);
   }
   return {
-    port: positiveInt(env, 'BRIDGE_PORT', 8080),
-    asteriskUrl: env.ASTERISK_WS_URL || 'ws://asterisk:8088/ws',
+    port: positiveInt(env, 'BRIDGE_PORT', bridgeSettings.port),
+    asteriskUrl: env.ASTERISK_WS_URL || bridgeSettings.asteriskUrl,
     tokenSecret,
-    extension: env.IVR_EXTENSION || 'ivr',
-    maxCalls: positiveInt(env, 'BRIDGE_MAX_CALLS', 3),
-    maxCallSeconds: positiveInt(env, 'BRIDGE_MAX_CALL_SECONDS', 190),
-    inviteWaitSeconds: positiveInt(env, 'BRIDGE_INVITE_WAIT_SECONDS', 10),
-    callEndGraceSeconds: positiveInt(env, 'BRIDGE_CALL_END_GRACE_SECONDS', 5),
+    extension: env.IVR_EXTENSION || bridgeSettings.extension,
+    maxCalls: positiveInt(env, 'BRIDGE_MAX_CALLS', bridgeSettings.maxCalls),
+    maxCallSeconds: positiveInt(env, 'BRIDGE_MAX_CALL_SECONDS', bridgeSettings.maxCallSeconds),
+    inviteWaitSeconds: positiveInt(
+      env,
+      'BRIDGE_INVITE_WAIT_SECONDS',
+      bridgeSettings.inviteWaitSeconds,
+    ),
+    callEndGraceSeconds: positiveInt(
+      env,
+      'BRIDGE_CALL_END_GRACE_SECONDS',
+      bridgeSettings.callEndGraceSeconds,
+    ),
   };
 }
 
-function positiveInt(env: NodeJS.ProcessEnv, name: string, fallback: number): number {
+function positiveInt(env: Env, name: string, fallback: number): number {
   const value = env[name];
   if (!value) return fallback;
   if (!/^\d+$/.test(value) || Number(value) < 1) {

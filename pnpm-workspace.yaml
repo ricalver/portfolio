@@ -1,7 +1,10 @@
 packages:
   - apps/*
+  - config
   - tests/e2e
   - tests/security
+  - tests/telephony
+  - tests/web
 
 # pnpm blocks dependency build scripts by default; allow only the ones we need.
 allowBuilds:

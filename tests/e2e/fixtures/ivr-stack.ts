@@ -19,7 +19,7 @@ const noticeLog = '/var/log/ivr/notices.log';
 /**
  * Says its argument with the IVR's own Piper and writes the WAV file to stdout. Piper normally
  * varies its voice at random, and now and then a word is too unclear for Vosk, so both sources of
- * variation are off, as in `say()` in `tests/sip/sip_harness/speech.py`.
+ * variation are off, as in `say()` in `tests/telephony/telephony_harness/speech.py`.
  */
 const sayScript = `
 import json, sys, urllib.request

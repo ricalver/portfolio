@@ -6,17 +6,16 @@
  * @packageDocumentation
  */
 
+import { tokenSettings } from '@portfolio/config/voice';
 import { RateLimiterMemory, RateLimiterRes } from 'rate-limiter-flexible';
 import { reply, sameSite, visitorOf } from '@/lib/http';
 import { signCallToken, visitorSubject, voiceSettings } from '@/lib/voice/token';
 import { turnIceServer } from '@/lib/voice/turn';
 
-/** Tokens one visitor may get per {@link tokenWindowSeconds}. */
-export const tokensPerWindow = 5;
-/** The window for {@link tokensPerWindow}, in seconds. */
-export const tokenWindowSeconds = 60;
-
-const limiter = new RateLimiterMemory({ points: tokensPerWindow, duration: tokenWindowSeconds });
+const limiter = new RateLimiterMemory({
+  points: tokenSettings.maxPerVisitor,
+  duration: tokenSettings.visitorWindowSeconds,
+});
 
 /**
  * Issues one call token.

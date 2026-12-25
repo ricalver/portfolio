@@ -3,12 +3,16 @@
   "version": "1.2.3",
   "private": true,
   "type": "module",
+  "exports": {
+    "./data/*": "./data/*"
+  },
   "scripts": {
     "security": "playwright test",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
     "@playwright/test": "1.66.1",
+    "@portfolio/e2e": "workspace:*",
     "@types/node": "^24.19.5",
     "typescript": "~6.0.3"
   }

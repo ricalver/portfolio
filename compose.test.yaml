@@ -46,7 +46,7 @@ services:
         aliases: [asterisk-sipp]
     volumes:
       - ivr-log:/var/log/ivr
-      - ./tests/sip/recordings:/recordings
+      - ./tests/telephony/recordings:/recordings
 
   # The deployed Asterisk image plus pytest, uv and SIPp (its `test` stage). Runs the tests and
   # exits; started with `docker compose run`.
@@ -60,9 +60,9 @@ services:
     profiles: [test]
     environment:
       SIP_TESTER_PASSWORD: ${SIP_TESTER_PASSWORD:-tester-test-password}
+      SIP_TEST_HOST: asterisk-sipp
       # The tests sign their own call tokens, as the site does, and call through the bridge.
       VOICE_TOKEN_SECRET: ${VOICE_TOKEN_SECRET:-voice-token-secret-for-tests-only-0000}
-      BRIDGE_URL: ws://sip-bridge:8080/sip
       # The tests make their own TURN credentials, as the site does, and allocate relays on
       # the relay's DMZ side, as browsers do.
       VOICE_TURN_SECRET: ${VOICE_TURN_SECRET:-voice-turn-secret-for-tests-only-&|-0000}
@@ -89,7 +89,7 @@ services:
       - ivr-log:/var/log/ivr:ro
       - ivr-captures:/captures:ro
       - ivr-listeners:/listeners:ro
-      - ./tests/sip/recordings:/recordings
+      - ./tests/telephony/recordings:/recordings
     security_opt:
       - no-new-privileges:true
     cap_drop:
@@ -140,7 +140,7 @@ services:
       - NET_RAW
 
   # Lists the sockets Asterisk listens on, from inside its network, every second
-  # (sip_harness.listeners). test_asterisk_listeners.py fails on any the TURN relay could reach
+  # (telephony_harness.listeners). test_asterisk_listeners.py fails on any the TURN relay could reach
   # beyond RTP, the bridge's WebSocket and PJSIP's DNS resolver (ADR 0031).
   ivr-listeners:
     build:
@@ -151,7 +151,7 @@ services:
         repo: .
     profiles: [test]
     network_mode: service:asterisk
-    command: [uv, run, python, -m, sip_harness.listeners, /listeners/asterisk.json]
+    command: [uv, run, python, -m, telephony_harness.listeners, /listeners/asterisk.json]
     volumes:
       - .:/repo:ro
       - ivr-listeners:/listeners

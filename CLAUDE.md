@@ -8,15 +8,17 @@ pnpm monorepo. The repo itself is the portfolio piece, so code, tests and histor
 
 - `apps/web/app/`: Next.js routes (home `page.tsx`, `contact/`, `tests/`, `privacy/`, `terms/`, `badges/`, `api/contact/`, `api/broken-link/`, `api/test-runs/`).
 - `apps/web/components/`: `ui/` (vendored shadcn/ui), `layout/` (header, footer, page-wide behavior), `features/<name>/` (one page area each, such as `contact/`, `test-lab/`), `shared/` (used by several).
-- `apps/web/test/`: Vitest unit tests, in folders that mirror `app/`, `components/` and `lib/`.
+- `apps/web/apps/`: apps inside the site that could stand alone, such as `sip-phone/`, the browser phone.
 - `apps/web/lib/`: site data (`site.ts`, `resume.ts`, `legal.ts`), `contact/`, `broken-link/`, `test-runs/` (GitHub Actions client), color helpers.
-- `apps/sip-bridge/`: the browsers' SIP WebSocket into Asterisk; checks call tokens from `api/voice/token/`. `apps/ivr/`: the sample IVR's dialplan, prompts and speech scripts (Piper speaks, Vosk listens). `apps/call-mailer/`: emails browser call recordings to the owner (Mailpit locally, <http://localhost:8025>).
+- `apps/sip-bridge/`: the browsers' SIP WebSocket into Asterisk; checks call tokens from `api/voice/token/`. `apps/ivr/`: the sample IVR's dialplan, prompts and speech scripts (Piper speaks, Vosk listens). Its own small apps are in `call_apps/`, such as `call_mailer/`, which emails browser call recordings to the owner (Mailpit locally, <http://localhost:8025>).
+- `config/`: the package `@portfolio/config`, with the voice settings that several apps and the tests share.
 - `deploy/ivr/`: the Asterisk, Piper and Vosk containers that run the IVR (`pnpm ivr:up`).
 - `tests/e2e/`: Playwright `site/`, `contact/`, `call/`, `a11y/`, `api/`, `visual/`, shared `fixtures/`.
-- `tests/security/`: Playwright security suite. `tests/sip/`: pytest + SIPp, with the `sip_harness` package.
+- `tests/web/`: Vitest unit tests of the site, in folders that mirror `apps/web/`.
+- `tests/security/`: Playwright security suite. `tests/telephony/`: the voice tests by topic (`sip/`, `ivr/`, `tts/`, `asr/`, `bridge/`, `token/`, `turn/`, `phone-ui/`, `call_mailer/`): pytest + SIPp with the `telephony_harness` package, and Vitest for the bridge and the phone.
 - `deploy/aws/`: CloudFormation and parameter scripts. `deploy/dmz/`: compose, Caddyfile, `deploy.sh`.
 - `.github/workflows/`: `ci.yml` (path-filtered, one required `CI passed` check), `deploy.yml` (on `main`, then `@smoke`), `visitor-tests.yml` (runs started from `/tests`).
-- `docs/adr/`: numbered decision records. `docs/local-testing.md`: every suite locally, API log settings.
+- `docs/adr/`: short decision records, grouped by topic. Look up "ADR NNNN" in its `README.md` and read only that section. `docs/local-testing.md`: every suite locally, API log settings.
 
 ## Commands
 
@@ -44,11 +46,11 @@ On the owner's laptop, run Playwright with few workers (`--workers=2`): a full p
 - **PR text:** don't name the owner (say "the owner"), no "Requested by" line, no chat or session links.
 - **Language:** American English everywhere: copy, code, branches, commits, docs, PRs.
 - **Privacy:** never add the owner's email or phone. The site links GitHub and LinkedIn only.
-- **TypeScript:** strict, including `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes`. `@/` maps to `apps/web/`. Every export has TSDoc; `pnpm docs:api` fails on gaps.
+- **TypeScript:** strict, including `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes`. `@/` maps to `apps/web/`. No import starts with `..`: import by `@/` in the site and by the package's name elsewhere (`@portfolio/config/voice`, `@portfolio/e2e/fixtures`); ESLint checks it. Every export has TSDoc; `pnpm docs:api` fails on gaps.
 - **Formatting:** Prettier (100 cols, single quotes), Ruff for Python, LF line endings only.
-- **Tests:** never skip, delete or weaken a failing test. Every bug fix gets a test that fails first. Playwright uses role locators, no fixed sleeps, tags `@smoke` and `@sip`.
+- **Tests:** all of them live in `tests/`, never beside the code. Never skip, delete or weaken a failing test. Every bug fix gets a test that fails first. Playwright uses role locators, no fixed sleeps, tags `@smoke` and `@sip`.
 - **Libraries over homemade code:** build UI from shadcn/ui (`apps/web/components/ui/`, add more with `pnpm dlx shadcn@latest add <name>` in `apps/web`) wherever a component fits. For anything else, reach for a popular, maintained library before writing your own, and name it to the owner when you propose it. Hand-written code needs a reason.
-- **Decisions:** hosting, deploy, security boundary or tooling changes need an ADR in `docs/adr/`.
+- **Decisions:** hosting, deploy, security boundary or tooling changes update the records in `docs/adr/` (its `README.md` says how).
 - **Boundaries:** no AWS or other external service changes without the owner's go-ahead. No `.env` or secrets in commits. Asterisk is never exposed to the internet.
 
 ## BugHunter
@@ -63,7 +65,7 @@ The `context-mode` plugin is enabled (ADR 0023). When a hook names a `ctx_*` cal
 
 ### Other rules
 
-- Never listen to, read or parse the test-call recordings in `tests/sip/recordings/`, even if asked to check a call: they are for the owner. Check calls through the IVR log and the tests (the FFT comparison in `test_recordings.py` may read them, and reports only pass or fail).
+- Never listen to, read or parse the test-call recordings in `tests/telephony/recordings/`, even if asked to check a call: they are for the owner. Check calls through the IVR log and the tests (the FFT comparison in `test_recordings.py` may read them, and reports only pass or fail).
 - Don't read these unless the task needs them: `pnpm-lock.yaml`, `uv.lock`, `*.png` (including `tests/e2e/__screenshots__/`), `playwright-report/`, `test-results/`, `coverage/`, `logs/`, `.next/`, `docs/api/`.
 - UI work: load the `ui-essentials` skill. The `web-design-guidelines` skill is for `/design-review`, and for its short design brief before a new or restyled surface. Load no other design skill; `shadcn` is only for its components.
 - To look at a running page, load the `playwright-cli` skill instead of asking for screenshots.

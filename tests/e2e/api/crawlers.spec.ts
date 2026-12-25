@@ -7,8 +7,8 @@
  * @packageDocumentation
  */
 
-import { expect, test } from '../fixtures/api-logging';
-import { sitePages } from '../fixtures/pages';
+import { expect, test } from '@portfolio/e2e/fixtures/api-logging';
+import { sitePages } from '@portfolio/e2e/fixtures/pages';
 
 const origin = 'https://rcalvert.dev';
 

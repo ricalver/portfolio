@@ -6,6 +6,7 @@ FROM node:26-alpine AS deps
 RUN npm install -g pnpm@12.29.0
 WORKDIR /repo
 COPY pnpm-lock.yaml pnpm-workspace.yaml package.json ./
+COPY config/package.json config/
 COPY apps/sip-bridge/package.json apps/sip-bridge/
 RUN pnpm install --frozen-lockfile --prod --filter @portfolio/sip-bridge --ignore-scripts
 
@@ -17,6 +18,8 @@ COPY --from=deps /repo/node_modules ./node_modules
 COPY --from=deps /repo/apps/sip-bridge/node_modules ./apps/sip-bridge/node_modules
 COPY apps/sip-bridge/package.json apps/sip-bridge/
 COPY apps/sip-bridge/src apps/sip-bridge/src
+# The voice settings shared with the site.
+COPY config config
 WORKDIR /repo/apps/sip-bridge
 USER 1000:1000
 EXPOSE 8080

@@ -8,7 +8,7 @@
  * @packageDocumentation
  */
 
-import { expect, test } from '../fixtures/api-logging';
+import { expect, test } from '@portfolio/e2e/fixtures/api-logging';
 
 test.describe('test runs endpoint', () => {
   /**

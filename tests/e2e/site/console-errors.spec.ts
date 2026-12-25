@@ -7,7 +7,7 @@
  * @packageDocumentation
  */
 
-import { test } from '../fixtures';
+import { test } from '@portfolio/e2e/fixtures';
 
 test.describe('console error guard', () => {
   /**

@@ -30,7 +30,7 @@
     "deny": [
       "Read(./.env)",
       "Read(./.env.*)",
-      "Read(./tests/sip/recordings/**)",
+      "Read(./tests/telephony/recordings/**)",
       "Bash(git push --force*)",
       "Bash(git push -f*)",
       "Bash(git push * main)",

@@ -2,7 +2,7 @@ name: Deploy
 
 # Ships main to the DMZ host. A release merges into main, so each release deploys once.
 # The deploy job runs in the `production` environment: the owner approves it, and AWS only
-# trusts this repo's OIDC token from that environment. See docs/adr/0003 and docs/aws-setup.md.
+# trusts this repo's OIDC token from that environment. See docs/adr/hosting.md (ADR 0003) and docs/aws-setup.md.
 on:
   push:
     branches: [main]

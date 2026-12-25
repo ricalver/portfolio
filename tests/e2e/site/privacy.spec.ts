@@ -9,7 +9,7 @@
  * @packageDocumentation
  */
 
-import { expect, sitePages, test } from '../fixtures';
+import { expect, sitePages, test } from '@portfolio/e2e/fixtures';
 
 // CLAUDE.md privacy rule: the site never shows the owner's email address or phone number.
 // These checks guard against a copy-paste from the resume.
