@@ -29,6 +29,8 @@ export type Verdict =
       readonly forward: false;
       /** The bridge's own SIP answer; left out when there is none to send. */
       readonly reply?: string;
+      /** The answer's status code, such as 403; left out with the answer. */
+      readonly status?: number;
       /** Why, for the log. */
       readonly reason: string;
     };
@@ -149,6 +151,7 @@ function refuse(transaction: Transaction | undefined, status: number, reason: st
   return {
     forward: false,
     reply: replyTo(transaction, status, phrases[status] ?? 'Error'),
+    status,
     reason,
   };
 }
