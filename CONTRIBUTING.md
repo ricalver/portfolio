@@ -14,8 +14,8 @@ The repo uses git-flow. The branch types and rules are in [the git-branching ski
 
 1. Branch from `develop`: `feature/<topic>`, `bugfix/<topic>`, `update/<topic>`, `test/<topic>` or `doc/<topic>`.
 2. Keep one topic per commit, in [Conventional Commits](https://www.conventionalcommits.org/) form, for example `feat(web): add contact form`. The `commit-msg` hook checks this.
-3. Open a pull request into `develop` using the template. The `CI passed` check must be green and CODEOWNERS must approve. PRs that change only docs or agent config skip the heavy CI jobs; see [ADR 0016](docs/adr/0016-skip-unaffected-ci-jobs-and-require-one-check.md).
-4. Releases go from `develop` to `main` through a `release/*` branch, after the full suite passes ([ADR 0017](docs/adr/0017-run-the-full-suite-once-per-release.md)). Each merge into `main` deploys.
+3. Open a pull request into `develop` using the template. The `CI passed` check must be green and CODEOWNERS must approve. PRs that change only docs or agent config skip the heavy CI jobs; see [ADR 0016](docs/adr/testing-and-ci.md#0016-one-required-check-unaffected-jobs-skipped).
+4. Releases go from `develop` to `main` through a `release/*` branch, after the full suite passes ([ADR 0017](docs/adr/testing-and-ci.md#0017-the-full-suite-runs-once-per-release)). Each merge into `main` deploys.
 
 ## Tests
 
@@ -25,7 +25,7 @@ The repo uses git-flow. The branch types and rules are in [the git-branching ski
 
 ## Decisions
 
-Changes to architecture, hosting, deploy, security boundaries or core tooling need a short ADR in [docs/adr/](docs/adr/). Copy `0000-template.md`.
+Changes to architecture, hosting, deploy, security boundaries or core tooling update the decision records in [docs/adr/](docs/adr/). Its README says how to add or change one.
 
 ## Line endings
 
