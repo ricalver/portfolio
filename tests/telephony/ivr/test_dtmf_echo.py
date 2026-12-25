@@ -19,6 +19,7 @@ from dataclasses import dataclass
 import pytest
 
 from telephony_harness.audio import longest_silence, read_samples
+from telephony_harness.config import SIP_PORT, TESTS
 from telephony_harness.ivr_stack import (
     ASTERISK,
     CAPTURE,
@@ -47,33 +48,32 @@ from telephony_harness.rtp_events import (
 
 pytestmark = pytest.mark.sip
 
-SIP_PORT = 5200
-"""SIPp's SIP port for this call, apart from test_ivr.py's 5100 and up."""
-RTP_PORT = 5202
+_WAITS = TESTS["dtmf-echo"]
+CALLER_SIP_PORT = TESTS.getint("ports", "dtmf_echo_sip")
+"""SIPp's SIP port for this call, apart from the other tests'."""
+CALLER_RTP_PORT = TESTS.getint("ports", "dtmf_echo_rtp")
 """The media port in SIPp's offer: the test's own socket, which sends the key presses."""
-HOLD_SECONDS = 100
-"""How long SIPp stays on the line after the answer: the last pause in ivr_dtmf_echo.xml."""
-MENU_WAIT = 3.0
+HOLD_SECONDS = _WAITS.getint("hold")
+"""How long SIPp stays on the line after the answer."""
+MENU_WAIT = _WAITS.getfloat("menu_wait")
 """Seconds into the menu prompt before the test presses 4."""
-BRIDGE_WAIT = 12.0
+BRIDGE_WAIT = _WAITS.getfloat("bridge_wait")
 """Most seconds for the IVR to dial the echo app and for the app to log that it's ready."""
-PRESS = 2.0
+PRESS = _WAITS.getfloat("press")
 """How long each key is held down."""
-GAP = 3.0
+GAP = _WAITS.getfloat("gap")
 """Seconds between presses, enough for the app to say the key before the next one."""
 ECHOED = "123456789*#ABCD"
 """The keys the app should say back, in the order they're pressed."""
 HANG_UP_KEY = "0"
 """Pressed last: the IVR hangs up the app's leg (end-echo-leg in features.conf)."""
-MAX_DEAD_AIR = 6.0
-"""Longest silence the recording may hold, in seconds; the longest gap between prompts is less."""
-MIN_RELAY_RATIO = 0.05
-"""Fewest packets out of the bridge per packet in, for each key. Asterisk sends each key as a
-new event of its own (5 packets for a 2 s press that came in as 43), so the counts can't be
-equal; this only checks they're of the same order."""
+MAX_DEAD_AIR = _WAITS.getfloat("max_dead_air")
+"""Longest silence the recording may hold, in seconds."""
+MIN_RELAY_RATIO = _WAITS.getfloat("min_relay_ratio")
+"""Fewest packets out of the bridge per packet in, for each key."""
 APP = "dtmf-echo"
 """The ``app=`` the echo app's notices carry, in the IVR's own log."""
-RECORDING_SLACK = 3.0
+RECORDING_SLACK = _WAITS.getfloat("recording_slack")
 """Seconds the recording's length may differ from how long the call was up."""
 
 
@@ -98,7 +98,7 @@ class EchoCall:
 def own_address(peer: str) -> str:
     """Returns this container's address on the network it shares with ``peer``."""
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
-        probe.connect((peer, 5060))
+        probe.connect((peer, SIP_PORT))
         return probe.getsockname()[0]
 
 
@@ -112,15 +112,16 @@ def echo_call(tmp_path_factory: pytest.TempPathFactory) -> EchoCall:
     run = sipp_run(
         "ivr_dtmf_echo.xml",
         test_id,
-        SIP_PORT,
-        extra=("-key", "rtp_port", str(RTP_PORT), "-trace_logs", "-log_file", str(log)),
+        CALLER_SIP_PORT,
+        extra=("-key", "rtp_port", str(CALLER_RTP_PORT), "-trace_logs", "-log_file", str(log)),
+        hold=HOLD_SECONDS,
     )
     keys = ECHOED + HANG_UP_KEY
     assert MENU_WAIT + BRIDGE_WAIT + len(keys) * (PRESS + GAP) < HOLD_SECONDS
 
     started = time.time()
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as rtp:
-        rtp.bind(("", RTP_PORT))
+        rtp.bind(("", CALLER_RTP_PORT))
         sipp = start_sipp(run, cwd=folder)
         try:
             ivr_media = wait_for_answer(log, sipp)

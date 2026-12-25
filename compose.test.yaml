@@ -60,6 +60,7 @@ services:
     profiles: [test]
     environment:
       SIP_TESTER_PASSWORD: ${SIP_TESTER_PASSWORD:-tester-test-password}
+      SIP_TEST_HOST: asterisk-sipp
       # The tests sign their own call tokens, as the site does, and call through the bridge.
       VOICE_TOKEN_SECRET: ${VOICE_TOKEN_SECRET:-voice-token-secret-for-tests-only-0000}
       BRIDGE_URL: ws://sip-bridge:8080/sip

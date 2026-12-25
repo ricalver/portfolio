@@ -12,11 +12,11 @@ from pathlib import Path
 
 import numpy as np
 
-from ivr_agi import tts
+from ivr_agi import listen, tts
 
 ULAW = ("-t", "raw", "-r", "8000", "-c", "1", "-e", "mu-law")
 """sox's options for G.711 mu-law, as phones send it."""
-SLIN16 = ("-t", "raw", "-r", "16000", "-c", "1", "-b", "16", "-e", "signed-integer")
+SLIN16 = ("-t", "raw", "-r", str(listen.SAMPLE_RATE), "-c", "1", "-b", "16", "-e", "signed-integer")
 """sox's options for the audio EAGI gives a script when ``EAGI_AUDIO_FORMAT`` is ``slin16``."""
 
 
@@ -37,7 +37,7 @@ def say(text: str, length: float = 1.0) -> bytes:
         data=json.dumps(body).encode(),
         headers={"Content-Type": "application/json"},
     )
-    with urllib.request.urlopen(request, timeout=15) as response:
+    with urllib.request.urlopen(request, timeout=tts.SYNTHESIZE_SECONDS) as response:
         return response.read()
 
 
@@ -64,7 +64,7 @@ def noise(kind: str, seconds: float) -> bytes:
 
 def over(background: bytes, voice: bytes, at: float) -> bytes:
     """Returns ``background`` with ``voice`` over it from ``at`` seconds on, both EAGI audio."""
-    start = round(at * 16000)
+    start = round(at * listen.SAMPLE_RATE)
     mixed = np.frombuffer(background, dtype="<i2").astype(np.int32)
     samples = np.frombuffer(voice, dtype="<i2")[: len(mixed) - start]
     mixed[start : start + len(samples)] += samples

@@ -15,6 +15,7 @@ from aiosmtpd.controller import Controller
 from aiosmtpd.smtp import SMTP, Envelope, Session
 
 from call_apps.call_mailer.mailer import KEEP, Mailer, Settings, SettingsError, finished
+from ivr_agi.config import CONFIG
 
 ENV = {
     "CALL_MAIL_FOLDER": "/calls",
@@ -158,7 +159,11 @@ def test_an_old_recording_is_deleted_unsent(settings: Settings, inbox: Inbox, na
 
 def test_settings_come_from_the_environment() -> None:
     settings = Settings.from_env(ENV)
-    assert (settings.host, settings.port, settings.daily_limit) == ("mailpit", 587, 50)
+    assert (settings.host, settings.port, settings.daily_limit) == (
+        "mailpit",
+        587,
+        CONFIG["call-mailer"].getint("daily_limit"),
+    )
     assert settings.user == ""
 
 

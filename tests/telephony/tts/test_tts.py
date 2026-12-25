@@ -13,15 +13,15 @@ from pathlib import Path, PurePosixPath
 import pytest
 
 from ivr_agi import tts
+from ivr_agi.config import CONFIG
+from telephony_harness.config import REPO
 
-IVR_APP = Path(__file__).resolve().parents[3] / "apps" / "ivr"
-PROMPTS = IVR_APP / "prompts.ini"
-DIALPLAN = IVR_APP / "extensions.conf"
+DIALPLAN = REPO / "apps/ivr/extensions.conf"
 
 
 def test_every_prompt_the_dialplan_uses_has_text() -> None:
     used = set(re.findall(r"Gosub\(tts,s,1\(([\w-]+)\)\)", DIALPLAN.read_text()))
-    prompts = tts.load_prompts(PROMPTS)
+    prompts = CONFIG["prompts"]
     assert used, "the dialplan should speak at least one prompt"
     assert used <= prompts.keys()
     assert all(text.strip() for text in prompts.values())
@@ -32,7 +32,7 @@ def test_cache_key_changes_with_the_text_the_voice_and_its_pace() -> None:
     assert key == tts.cache_key("Hello", voice="voice-a")
     assert key != tts.cache_key("Hello.", voice="voice-a")
     assert key != tts.cache_key("Hello", voice="voice-b")
-    assert key != tts.cache_key("Hello", 1.2, voice="voice-a")
+    assert key != tts.cache_key("Hello", tts.LENGTH + 0.1, voice="voice-a")
     assert re.fullmatch(r"[0-9a-f]{32}", key)
 
 
@@ -44,7 +44,7 @@ def test_speak_converts_once_and_then_uses_the_cache(
 
     def fake_sox(argv: list[str], **_: object) -> subprocess.CompletedProcess[bytes]:
         assert argv[0] == "sox"
-        assert argv[2:8] == ["-r", "8000", "-c", "1", "-b", "16"]
+        assert argv[2:8] == ["-r", CONFIG["tts"]["sample_rate"], "-c", "1", "-b", "16"]
         shutil.copy(argv[1], argv[-1])
         return subprocess.CompletedProcess(argv, 0)
 
@@ -61,7 +61,7 @@ def test_speak_converts_once_and_then_uses_the_cache(
 
 
 def run_agi(monkeypatch: pytest.MonkeyPatch, speak: object) -> str:
-    monkeypatch.setattr(tts, "load_prompts", lambda: {"menu": "Press 1"})
+    monkeypatch.setattr(tts, "CONFIG", {"prompts": {"menu": "Press 1"}})
     monkeypatch.setattr(tts, "speak", speak)
     inp = io.StringIO("agi_arg_1: menu\n\n" + "200 result=1\n" * 2)
     out = io.StringIO()
@@ -71,7 +71,7 @@ def run_agi(monkeypatch: pytest.MonkeyPatch, speak: object) -> str:
 
 def test_run_agi_sets_tts_file(monkeypatch: pytest.MonkeyPatch) -> None:
     # Asterisk always runs on Linux, so the stub returns a POSIX path on every test platform.
-    out = run_agi(monkeypatch, lambda text, _: PurePosixPath("/cache") / tts.cache_key(text))
+    out = run_agi(monkeypatch, lambda text: PurePosixPath("/cache") / tts.cache_key(text))
     assert out == f'SET VARIABLE TTS_FILE "/cache/{tts.cache_key("Press 1")}"\n'
 
 
@@ -87,7 +87,7 @@ def test_run_agi_sets_tts_file(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_run_agi_logs_why_and_falls_back_to_a_beep(
     monkeypatch: pytest.MonkeyPatch, error: tts.TtsError
 ) -> None:
-    def fail(_: str, _length: float) -> Path:
+    def fail(_: str) -> Path:
         raise error
 
     out = run_agi(monkeypatch, fail).splitlines()
@@ -96,7 +96,7 @@ def test_run_agi_logs_why_and_falls_back_to_a_beep(
 
 
 def test_run_agi_names_an_unknown_prompt(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(tts, "load_prompts", lambda: {"other": "Hi"})
+    monkeypatch.setattr(tts, "CONFIG", {"prompts": {"other": "Hi"}})
     inp = io.StringIO("agi_arg_1: menu\n\n" + "200 result=1\n" * 2)
     out = io.StringIO()
     tts.run_agi(inp, out)
@@ -106,7 +106,7 @@ def test_run_agi_names_an_unknown_prompt(monkeypatch: pytest.MonkeyPatch) -> Non
 
 
 def test_run_agi_lets_a_bug_raise(monkeypatch: pytest.MonkeyPatch) -> None:
-    def bug(_: str, _length: float) -> Path:
+    def bug(_: str) -> Path:
         raise ZeroDivisionError
 
     with pytest.raises(ZeroDivisionError):
@@ -169,13 +169,13 @@ def test_speak_reports_an_unwritable_cache(tmp_path: Path, monkeypatch: pytest.M
 def test_warm_retries_while_piper_starts(monkeypatch: pytest.MonkeyPatch) -> None:
     attempts: list[int] = []
 
-    def speak(_: str, _length: float) -> Path:
+    def speak(_: str) -> Path:
         attempts.append(1)
         if len(attempts) < 3:
             raise tts.PiperError("starting")
         return Path("x")
 
-    monkeypatch.setattr(tts, "load_prompts", lambda: {"menu": "Hi"})
+    monkeypatch.setattr(tts, "CONFIG", {"prompts": {"menu": "Hi"}})
     monkeypatch.setattr(tts, "speak", speak)
     assert tts.warm(attempts=5, delay=0) == 0
     assert len(attempts) == 3
@@ -186,29 +186,30 @@ def test_warm_stops_at_once_on_a_conversion_error(
 ) -> None:
     attempts: list[int] = []
 
-    def speak(_: str, _length: float) -> Path:
+    def speak(_: str) -> Path:
         attempts.append(1)
         raise tts.ConversionError("sox exited with 2: bad header")
 
-    monkeypatch.setattr(tts, "load_prompts", lambda: {"menu": "Hi"})
+    monkeypatch.setattr(tts, "CONFIG", {"prompts": {"menu": "Hi"}})
     monkeypatch.setattr(tts, "speak", speak)
     assert tts.warm(attempts=5, delay=0) == 1
     assert len(attempts) == 1
     assert "bad header" in capsys.readouterr().err
 
 
-def test_prompts_ini_sets_the_pace_and_piper_gets_it(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    path = tmp_path / "prompts.ini"
-    path.write_text("[voice]\nlength = 1.15\n")
-    asked: list[dict] = []
+def test_piper_gets_the_configured_pace_and_time_limit(monkeypatch: pytest.MonkeyPatch) -> None:
+    asked: list[tuple[dict, float]] = []
 
     def urlopen(request: urllib.request.Request, timeout: float) -> io.BytesIO:
-        asked.append(json.loads(request.data))
+        asked.append((json.loads(request.data), timeout))
         return io.BytesIO(b"RIFF")
 
     monkeypatch.setattr(tts.urllib.request, "urlopen", urlopen)
-    tts.synthesize("Hi", tts.load_length(path))
-    assert asked == [{"text": "Hi", "length_scale": 1.15}]
-    assert tts.load_length(tmp_path / "missing.ini") == 1
+    tts.synthesize("Hi")
+    settings = CONFIG["tts"]
+    assert asked == [
+        (
+            {"text": "Hi", "length_scale": settings.getfloat("length")},
+            settings.getfloat("synthesize_seconds"),
+        )
+    ]

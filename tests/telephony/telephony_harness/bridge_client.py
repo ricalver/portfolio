@@ -20,18 +20,19 @@ from urllib.parse import urlsplit
 import jwt
 from websockets.sync.client import ClientConnection, connect
 
+from telephony_harness.config import TOKEN_AUDIENCE, TOKEN_ISSUER, VOICE
+
 BRIDGE_URL = os.environ.get("BRIDGE_URL", "ws://sip-bridge:8080/sip")
 """The bridge's WebSocket for browsers; ``compose.test.yaml`` sets it."""
 TOKEN_SECRET = os.environ.get("VOICE_TOKEN_SECRET", "voice-token-secret-for-tests-only-0000")
 """The secret shared by the site and the bridge; ``compose.test.yaml`` passes the same value."""
-TOKEN_ISSUER = "portfolio-web"
-"""The ``iss`` the bridge expects: the site."""
-TOKEN_AUDIENCE = "sip-bridge"
-"""The ``aud`` the bridge expects: itself."""
 
 
 def call_token(
-    secret: str = TOKEN_SECRET, issued: float | None = None, lifetime: int = 60, **claims: str
+    secret: str = TOKEN_SECRET,
+    issued: float | None = None,
+    lifetime: int = VOICE["token"]["lifetimeSeconds"],
+    **claims: str,
 ) -> str:
     """Signs a call token as the site does; ``claims`` override the standard ones."""
     now = int(time.time() if issued is None else issued)

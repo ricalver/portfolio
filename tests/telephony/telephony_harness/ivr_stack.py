@@ -19,15 +19,16 @@ import time
 import uuid
 from pathlib import Path
 
+from telephony_harness.config import SIP_PORT, TESTS
 from telephony_harness.sip_helpers import SippRun
 
 SCENARIOS = Path(__file__).resolve().parents[1] / "sip" / "scenarios"
 """The SIPp scenario files, ``tests/telephony/sip/scenarios``."""
-ASTERISK = "asterisk-sipp:5060"
+ASTERISK = f"{os.environ.get('SIP_TEST_HOST', 'asterisk-sipp')}:{SIP_PORT}"
 """Asterisk's SIP over UDP address for SIPp: its name on the test stack's ``sip-test`` network.
 
 Asterisk listens for UDP SIP only there and on loopback, never on the private network, which
-the TURN relay can reach (ADR 0031).
+the TURN relay can reach (ADR 0031). ``compose.test.yaml`` gives both the name.
 """
 TESTER_USER = "tester"
 """The SIPp test endpoint in ``pjsip.conf``."""
@@ -46,6 +47,7 @@ RECORDINGS_KEEP = int(os.environ.get("IVR_RECORDINGS_KEEP", "3"))
 REFERENCE = "reference"
 """The name that marks a test's verified reference recording: ``<test>--reference.wav``."""
 
+_SIPP = TESTS["sipp"]
 _ANSWERED = re.compile(r"answered c=IN IP4 (?P<host>[0-9.]+) m=audio (?P<port>[0-9]+)")
 _NOTICE = re.compile(r"NOTICE\[[^\]]*\].*?: IVR (?P<fields>.+)$")
 
@@ -145,13 +147,15 @@ def sipp_run(
     password: str = TESTER_PASSWORD,
     caller: str = TESTER_USER,
     extra: tuple[str, ...] = (),
+    hold: int = 0,
 ) -> SippRun:
     """Builds the SIPp call for ``scenario``, tagged with ``test_id`` in an X-Test-Id header.
 
     Each run uses its own local ``port`` and a Call-ID with ``test_id`` in it, so a late
     request from one call can never be matched to the next call's dialog. Scenarios that take
     a ``caller`` key put it in the From header. ``extra`` adds SIPp options, such as more
-    ``-key`` values for the scenario.
+    ``-key`` values for the scenario. ``hold`` is how many seconds a bare ``<pause/>`` in the
+    scenario lasts.
     """
     return SippRun(
         scenario=SCENARIOS / scenario,
@@ -164,7 +168,8 @@ def sipp_run(
             "-key", "caller", caller,
             "-cid_str", f"{test_id}-%u@%s",
             "-p", str(port),
-            "-timeout", "120s",
+            "-d", str(hold * 1000),
+            "-timeout", f"{_SIPP['timeout']}s",
             "-timeout_error",
             "-nostdin",
             *extra,
@@ -175,7 +180,12 @@ def sipp_run(
 def run_sipp(run: SippRun, cwd: Path = Path("/tmp")) -> subprocess.CompletedProcess[str]:
     """Runs SIPp; it writes its error trace into ``cwd``, since the repo is mounted read-only."""
     return subprocess.run(
-        run.argv(), cwd=cwd, capture_output=True, text=True, timeout=180, check=False
+        run.argv(),
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        timeout=_SIPP.getfloat("kill_after"),
+        check=False,
     )
 
 

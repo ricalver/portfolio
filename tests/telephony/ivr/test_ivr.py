@@ -10,6 +10,7 @@ from collections.abc import Callable
 
 import pytest
 
+from telephony_harness.config import TESTS
 from telephony_harness.ivr_stack import (
     TESTER_PASSWORD,
     file_recording,
@@ -23,7 +24,7 @@ from telephony_harness.ivr_stack import (
 
 pytestmark = pytest.mark.sip
 
-_ports = itertools.count(5100)
+_ports = itertools.count(TESTS.getint("ports", "ivr_sip"))
 
 Call = Callable[..., tuple[int, list[dict[str, str]], str]]
 

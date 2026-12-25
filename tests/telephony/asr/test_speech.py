@@ -19,6 +19,8 @@ import pytest
 
 from call_apps.prompt_echo import Prompt
 from ivr_agi import listen, tts
+from ivr_agi.config import CONFIG
+from telephony_harness.config import TESTS
 from telephony_harness.ivr_stack import (
     file_recording,
     ivr_events,
@@ -37,20 +39,19 @@ pytestmark = pytest.mark.sip
 type Address = tuple[str, int]
 """A host and port."""
 
-PROMPTS = Path(listen.__file__).resolve().parents[1] / "prompts.ini"
-"""The IVR's prompts and phrases, in the checkout."""
-GRAMMAR = listen.load_grammar("menu", PROMPTS)
-SIP_PORT = 5300
+GRAMMAR = listen.load_grammar("menu")
+_WAITS = TESTS["speech"]
+SIP_PORT = TESTS.getint("ports", "speech_sip")
 """SIPp's SIP port for this call, apart from the other tests'."""
-RTP_PORT = 5302
+RTP_PORT = TESTS.getint("ports", "speech_rtp")
 """The media port in SIPp's offer: the test's own socket, which speaks."""
-HOLD_SECONDS = 60
-"""How long SIPp stays on the line after the answer: the last pause in ivr_speech.xml."""
-CHOICE_WAIT = 25.0
+HOLD_SECONDS = _WAITS.getint("hold")
+"""How long SIPp stays on the line after the answer."""
+CHOICE_WAIT = _WAITS.getfloat("choice_wait")
 """Most seconds for another prompt to end and a spoken choice to be heard."""
-NO_INPUT_WAIT = 40.0
+NO_INPUT_WAIT = _WAITS.getfloat("no_input_wait")
 """Most seconds for the menu and its wait for a choice to pass."""
-PAUSE = 1.5
+PAUSE = _WAITS.getfloat("pause")
 """Seconds of silence after each try, enough for Vosk to see that the phrase has ended."""
 
 
@@ -110,7 +111,7 @@ async def test_anything_else_chooses_nothing(text: str) -> None:
 def menu(tmp_path_factory: pytest.TempPathFactory) -> Path:
     """The menu as Piper says it, in a WAV file."""
     path = tmp_path_factory.mktemp("prompt") / "menu.wav"
-    path.write_bytes(say(tts.load_prompts(PROMPTS)["menu"], tts.load_length(PROMPTS)))
+    path.write_bytes(say(CONFIG["prompts"]["menu"], tts.LENGTH))
     return path
 
 
@@ -190,6 +191,7 @@ def speech_call(test_name: str, folder: Path) -> Iterator[tuple[str, socket.sock
         test_id,
         SIP_PORT,
         extra=("-key", "rtp_port", str(RTP_PORT), "-trace_logs", "-log_file", str(log)),
+        hold=HOLD_SECONDS,
     )
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as rtp:
         rtp.bind(("", RTP_PORT))

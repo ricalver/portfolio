@@ -26,13 +26,15 @@ from typing import Literal
 from aioice import stun
 from aioice.turn import TurnClientTcpProtocol, TurnClientUdpProtocol
 
+from telephony_harness.config import COTURN, VOICE
+
 TURN_HOST = os.environ.get("TURN_HOST", "turn")
 """The relay's name on the DMZ network, where it listens; ``compose.test.yaml`` sets it."""
-TURN_PORT = 3478
+TURN_PORT = COTURN.getint("listening-port")
 """The relay's port, for UDP and TCP."""
 TURN_SECRET = os.environ.get("VOICE_TURN_SECRET", "voice-turn-secret-for-tests-only-&|-0000")
 """The secret shared by the site and coturn; ``compose.test.yaml`` passes the same value."""
-LIFETIME = 300
+LIFETIME = COTURN.getint("max-allocate-lifetime")
 """The allocation lifetime the tests ask for: coturn's ``max-allocate-lifetime``."""
 TCP = 6
 """REQUESTED-TRANSPORT for a TCP relay, which coturn refuses (``no-tcp-relay``)."""
@@ -51,7 +53,7 @@ class Credentials:
 
 def turn_credentials(
     secret: str = TURN_SECRET,
-    lifetime: int = 300,
+    lifetime: int = VOICE["turn"]["credentialSeconds"],
     visitor: str | None = None,
     now: float | None = None,
 ) -> Credentials:

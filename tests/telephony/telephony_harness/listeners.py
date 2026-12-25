@@ -18,17 +18,13 @@ from pathlib import Path
 
 import psutil
 
+from telephony_harness.config import RTP_PORTS, WEBSOCKET_PORT
+
 LOOPBACK = "127.0.0.1"
 """Asterisk's loopback address, which nothing outside the container can reach."""
 
 WILDCARD = "0.0.0.0"
 """The address of a socket bound to every interface."""
-
-RTP_PORTS = range(10000, 10100)
-"""Asterisk's RTP ports (rtp.conf), the only UDP ports the relay is meant to reach."""
-
-WEBSOCKET_PORT = 8088
-"""Asterisk's HTTP server (http.conf), which carries the bridge's SIP over WebSocket."""
 
 PORT_RANGE_FILE = Path("/proc/sys/net/ipv4/ip_local_port_range")
 """Where Linux keeps the range it picks random (ephemeral) ports from."""

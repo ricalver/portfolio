@@ -15,7 +15,9 @@ from collections.abc import Awaitable
 import pytest
 from aioice import stun
 
+from telephony_harness.config import COTURN, RTP_PORTS, SIP_PORT, TESTS
 from telephony_harness.turn_client import (
+    LIFETIME,
     TCP,
     TURN_PORT,
     stun_request,
@@ -26,11 +28,9 @@ from telephony_harness.turn_client import (
 
 pytestmark = [pytest.mark.sip, pytest.mark.asyncio]
 
-RELAY_PORTS = range(49160, 49200)
-"""coturn's ``min-port`` to ``max-port``."""
-MAX_LIFETIME = 300
-"""coturn's ``max-allocate-lifetime``, in seconds."""
-QUIET_SECONDS = 2.0
+RELAY_PORTS = range(COTURN.getint("min-port"), COTURN.getint("max-port") + 1)
+"""The ports coturn relays from."""
+QUIET_SECONDS = TESTS.getfloat("turn", "quiet")
 """How long a test waits to show that nothing comes back through the relay."""
 
 
@@ -109,7 +109,7 @@ async def test_an_allocation_relays_from_the_private_network() -> None:
         reply, _ = await client.request_with_retry(stun_request(stun.Method.REFRESH, LIFETIME=3600))
     assert relay_ip != turn_address()[0]
     assert relay_port in RELAY_PORTS
-    assert reply.attributes["LIFETIME"] <= MAX_LIFETIME
+    assert reply.attributes["LIFETIME"] <= LIFETIME
 
 
 async def test_the_relay_listens_on_the_dmz_side_only() -> None:
@@ -154,7 +154,7 @@ async def test_asterisk_is_an_allowed_peer() -> None:
     """The one peer a browser's audio may reach: binding a channel to it succeeds."""
     async with turn_client(turn_credentials()) as client:
         await client.connect()
-        await client.channel_bind(0x4000, (address_of("asterisk"), 10000))
+        await client.channel_bind(0x4000, (address_of("asterisk"), RTP_PORTS.start))
 
 
 @pytest.mark.parametrize(
@@ -178,11 +178,11 @@ async def test_every_other_peer_is_refused(peer: str) -> None:
         peer_ip = address_of(peer)
     async with turn_client(turn_credentials()) as client:
         await client.connect()
-        assert await refused_with(client.channel_bind(0x4000, (peer_ip, 10000))) == 403
+        assert await refused_with(client.channel_bind(0x4000, (peer_ip, RTP_PORTS.start))) == 403
 
 
 async def test_sip_on_asterisk_cannot_be_reached_through_the_relay() -> None:
-    """A SIP OPTIONS sent through the relay to Asterisk's port 5060 gets no reply.
+    """A SIP OPTIONS sent through the relay to Asterisk's SIP port gets no reply.
 
     coturn allows a peer's address, not its ports, so Asterisk must not listen for SIP where the
     relay can reach it.
@@ -190,7 +190,7 @@ async def test_sip_on_asterisk_cannot_be_reached_through_the_relay() -> None:
     asterisk = address_of("asterisk")
     async with turn_client(turn_credentials()) as client:
         relay = await client.connect()
-        await client.send_data(sip_options(relay, asterisk), (asterisk, 5060))
+        await client.send_data(sip_options(relay, asterisk), (asterisk, SIP_PORT))
         with pytest.raises(TimeoutError):
             await asyncio.wait_for(client.receiver.datagrams.get(), QUIET_SECONDS)
 

@@ -23,7 +23,7 @@ The first `ivr:up` builds six images and downloads the Piper voice and the Vosk 
 
 ## Environment variables
 
-Each container's `docker-entrypoint.sh` reads these when it starts. Compose sets them; unset passwords and secrets are random.
+Each container's `docker-entrypoint.sh` reads these when it starts. Compose sets them; unset passwords and secrets are random. What the IVR's scripts use, such as the addresses of Piper and Vosk, is in [`apps/ivr/ivr_agi/ivr.ini`](../../apps/ivr/ivr_agi/ivr.ini).
 
 | Variable              | Used by  | What it does                                                                                                |
 | --------------------- | -------- | ----------------------------------------------------------------------------------------------------------- |
@@ -31,8 +31,6 @@ Each container's `docker-entrypoint.sh` reads these when it starts. Compose sets
 | `SIP_TESTER_PASSWORD` | asterisk | Password of the `tester` endpoint (SIPp); required when `SIP_TEST_HOST` is set                              |
 | `SIP_ALLOWED_NET`     | asterisk | Networks allowed to send SIP besides loopback; defaults to the container's own networks                     |
 | `SIP_TEST_HOST`       | asterisk | Turns on the SIPp tester and names the address its UDP transport listens on; unset means no tester          |
-| `PIPER_URL`           | asterisk | Piper's HTTP address, read by `tts.py`                                                                      |
-| `VOSK_URL`            | asterisk | Vosk's WebSocket address, read by `listen.py`; default `ws://vosk:2700`                                     |
 | `IVR_NOTICE_LOG`      | asterisk | Extra log file for the notices the tests read (test stack only)                                             |
 | `IVR_RECORDINGS`      | asterisk | Folder for test call recordings (test stack only)                                                           |
 | `IVR_CALL_RECORDINGS` | asterisk | Folder browser calls are recorded into for the call mailer; unset means they aren't recorded                |

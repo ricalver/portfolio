@@ -65,9 +65,6 @@ services:
       # Only the private network (and loopback, for the DTMF echo leg) may send SIP: the entry
       # point reads the network from the container's interface for the pjsip.conf ACL. The SIPp
       # tester exists only in the test stack (SIP_TEST_HOST in compose.test.yaml).
-      # Both are on the speech network, which only Asterisk joins besides them.
-      PIPER_URL: http://piper:5000
-      VOSK_URL: ws://vosk:2700
       # Browser calls are recorded here, for the call mailer to send.
       IVR_CALL_RECORDINGS: /var/spool/calls
     networks:
@@ -164,7 +161,7 @@ services:
       CALL_MAIL_SMTP_PORT: ${CALL_MAIL_SMTP_PORT:-1025}
       CALL_MAIL_SMTP_USER: ${CALL_MAIL_SMTP_USER:-}
       CALL_MAIL_SMTP_PASSWORD: ${CALL_MAIL_SMTP_PASSWORD:-}
-      CALL_MAIL_DAILY_LIMIT: ${CALL_MAIL_DAILY_LIMIT:-50}
+      CALL_MAIL_DAILY_LIMIT: ${CALL_MAIL_DAILY_LIMIT:-}
     networks:
       - mail
     volumes:

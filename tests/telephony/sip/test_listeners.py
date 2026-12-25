@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 
+from telephony_harness.config import WEBSOCKET_PORT
 from telephony_harness.listeners import (
     LOOPBACK,
     WILDCARD,
@@ -30,7 +31,7 @@ TESTER = "172.24.0.2"
 """Asterisk's address on the tester's own network."""
 HIDDEN = frozenset({TESTER})
 """Addresses only the tester reaches."""
-WEBSOCKET = Listener("tcp", WILDCARD, 8088)
+WEBSOCKET = Listener("tcp", WILDCARD, WEBSOCKET_PORT)
 """The HTTP server that carries the bridge's WebSocket."""
 RESOLVER = Listener("udp", WILDCARD, 36150)
 """PJSIP's DNS resolver, as the review found it."""

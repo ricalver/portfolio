@@ -3,8 +3,8 @@
 <!-- Calls the IVR and stays on the line while the test speaks. SIPp only does the signaling: the
      offer names the test's own media port (the rtp_port key), and once the call is up SIPp logs
      where the IVR wants its RTP (an "answered" line with its c= and m= lines, -log_file), so the
-     test knows where to send. The pause before the hang-up is HOLD_SECONDS in the test: keep the
-     two the same. Run through tests/telephony/asr/test_speech.py. -->
+     test knows where to send. The pause before the hang-up lasts as long as SIPp's -d says.
+     Run through tests/telephony/asr/test_speech.py. -->
 <scenario name="ivr_speech">
   <send retrans="500">
     <![CDATA[
@@ -99,7 +99,7 @@
       <log message="answered [$media_host] [$media_port]"/>
     </action>
   </nop>
-  <pause milliseconds="60000"/>
+  <pause/>
   <send retrans="500">
     <![CDATA[
       BYE [next_url] SIP/2.0

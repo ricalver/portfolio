@@ -21,12 +21,15 @@ from collections.abc import AsyncIterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-ECHO_SECONDS = 0.7
-"""How long after the prompt says a word its echo may arrive: out to the caller and back."""
-EARLY_SECONDS = 0.3
-"""How much earlier than the prompt's own word an echo may seem to start, as Vosk's times vary."""
-QUIET_AFTER = 2
-"""How many pieces of audio after a loud one `Gate` still lets through, for a word's soft end."""
+from ivr_agi.config import CONFIG
+
+_ECHO = CONFIG["prompt-echo"]
+LATE_SECONDS = _ECHO.getfloat("late_seconds")
+"""How long after the prompt says a word its echo may arrive."""
+EARLY_SECONDS = _ECHO.getfloat("early_seconds")
+"""How much earlier than the prompt's own word an echo may seem to start."""
+QUIET_AFTER = _ECHO.getint("quiet_after_pieces")
+"""How many pieces of audio after a loud one `Gate` still lets through."""
 UNKNOWN = "[unk]"
 """What Vosk writes for sounds that match no phrase, when the phrase list includes it."""
 
@@ -54,7 +57,7 @@ class Prompt:
         """Says whether the prompt had just said ``word`` when it came from the caller."""
         return any(
             said.text == word.text
-            and said.start - EARLY_SECONDS <= word.start <= said.start + ECHO_SECONDS
+            and said.start - EARLY_SECONDS <= word.start <= said.start + LATE_SECONDS
             for said in self.words
         )
 

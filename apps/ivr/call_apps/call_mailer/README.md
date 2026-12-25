@@ -33,13 +33,13 @@ Every browser call is then emailed, also those the tests place. Take the lines o
 
 ## Environment variables
 
-| Variable                  | Default in compose     | What it is                                                                         |
-| ------------------------- | ---------------------- | ---------------------------------------------------------------------------------- |
-| `CALL_MAIL_FOLDER`        | `/var/spool/calls`     | The folder Asterisk records browser calls into (`IVR_CALL_RECORDINGS` in Asterisk) |
-| `CALL_MAIL_TO`            | `owner@portfolio.test` | Who gets the recordings                                                            |
-| `CALL_MAIL_FROM`          | `ivr@portfolio.test`   | The sender                                                                         |
-| `CALL_MAIL_SMTP_HOST`     | `mailpit`              | The mail server                                                                    |
-| `CALL_MAIL_SMTP_PORT`     | `1025`                 | Its port; 587 when run outside compose                                             |
-| `CALL_MAIL_SMTP_USER`     | unset                  | User name. Set: sign in, over STARTTLS only. Unset: send without TLS or a sign-in  |
-| `CALL_MAIL_SMTP_PASSWORD` | unset                  | Password; required with a user name                                                |
-| `CALL_MAIL_DAILY_LIMIT`   | `50` (`1000` in tests) | Emails per UTC day; recordings past it are deleted unsent                          |
+| Variable                  | Default in compose      | What it is                                                                                   |
+| ------------------------- | ----------------------- | -------------------------------------------------------------------------------------------- |
+| `CALL_MAIL_FOLDER`        | `/var/spool/calls`      | The folder Asterisk records browser calls into (`IVR_CALL_RECORDINGS` in Asterisk)           |
+| `CALL_MAIL_TO`            | `owner@portfolio.test`  | Who gets the recordings                                                                      |
+| `CALL_MAIL_FROM`          | `ivr@portfolio.test`    | The sender                                                                                   |
+| `CALL_MAIL_SMTP_HOST`     | `mailpit`               | The mail server                                                                              |
+| `CALL_MAIL_SMTP_PORT`     | `1025`                  | Its port; 587 when run outside compose                                                       |
+| `CALL_MAIL_SMTP_USER`     | unset                   | User name. Set: sign in, over STARTTLS only. Unset: send without TLS or a sign-in            |
+| `CALL_MAIL_SMTP_PASSWORD` | unset                   | Password; required with a user name                                                          |
+| `CALL_MAIL_DAILY_LIMIT`   | unset (`1000` in tests) | Emails per UTC day; recordings past it are deleted unsent. Unset: `daily_limit` in `ivr.ini` |

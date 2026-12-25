@@ -7,6 +7,7 @@ import io
 import json
 import logging
 from collections.abc import AsyncIterator, Callable, Sequence
+from configparser import ConfigParser
 from contextlib import asynccontextmanager
 from pathlib import Path
 from unittest.mock import AsyncMock
@@ -118,7 +119,7 @@ async def ask(asterisk: Asterisk, url: str, prompt: Prompt = PROMPT) -> listen.C
 
     async def talk() -> None:
         while True:
-            audio.feed_data(bytes(listen.CHUNK))
+            audio.feed_data(bytes(listen.PIECE_BYTES))
             await asyncio.sleep(0.01)
 
     talking = asyncio.create_task(talk())
@@ -160,13 +161,19 @@ def test_match_needs_vosk_to_be_sure_of_the_phrase_but_not_of_the_rest() -> None
     assert GRAMMAR.match(words("um", confidence=0.2) + words("one", confidence=0.6)) is not None
 
 
-def test_load_grammar_reads_the_phrases_and_the_ignored_ones(tmp_path: Path) -> None:
-    path = tmp_path / "prompts.ini"
-    path.write_text(
-        "[speech]\nignored = um, Hold  on\nconfidence = 0.5\nquiet = -45\n"
+def settings(text: str) -> ConfigParser:
+    """Returns ``text`` as the IVR's settings."""
+    config = ConfigParser()
+    config.read_string(text)
+    return config
+
+
+def test_load_grammar_reads_the_phrases_and_the_ignored_ones() -> None:
+    config = settings(
+        "[asr]\nconfidence = 0.5\n[prompt-echo]\nquiet = -45\n[speech]\nignored = um, Hold  on\n"
         "[speech:menu]\n1 = One,  sample   prompt,\n2 = two\n"
     )
-    assert listen.load_grammar("menu", path) == listen.Grammar(
+    assert listen.load_grammar("menu", config) == listen.Grammar(
         {"one": "1", "sample prompt": "1", "two": "2"}, ("um", "hold on"), 0.5, -45
     )
 
@@ -179,16 +186,13 @@ def test_load_grammar_reads_the_phrases_and_the_ignored_ones(tmp_path: Path) -> 
         ("[speech]\nignored = a\n[speech:menu]\n1 = a\n", "both a choice and ignored: a"),
     ],
 )
-def test_load_grammar_says_what_is_wrong(tmp_path: Path, text: str, problem: str) -> None:
-    path = tmp_path / "prompts.ini"
-    path.write_text(text)
+def test_load_grammar_says_what_is_wrong(text: str, problem: str) -> None:
     with pytest.raises(listen.ListenError, match=problem):
-        listen.load_grammar("menu", path)
+        listen.load_grammar("menu", settings(text))
 
 
 def test_every_phrase_in_the_ivr_stands_for_a_key_on_its_menu() -> None:
-    path = Path(listen.__file__).resolve().parents[1] / "prompts.ini"
-    assert set(listen.load_grammar("menu", path).phrases.values()) == set("1234")
+    assert set(listen.load_grammar("menu").phrases.values()) == set("1234")
 
 
 @pytest.mark.asyncio
@@ -207,7 +211,10 @@ async def test_a_spoken_phrase_stops_the_prompt() -> None:
     assert choice == listen.Choice("1", "speech", "prompt", "sample prompt", 1.0)
     assert asterisk.commands[1:] == [f'GET FULL VARIABLE "{INTERRUPTED}"']
     assert configs == [
-        {"sample_rate": 16000, "phrase_list": [*GRAMMAR.phrases, *GRAMMAR.ignored, "[unk]"]}
+        {
+            "sample_rate": listen.SAMPLE_RATE,
+            "phrase_list": [*GRAMMAR.phrases, *GRAMMAR.ignored, "[unk]"],
+        }
     ]
 
 
@@ -254,7 +261,7 @@ async def test_words_that_choose_nothing_are_logged(caplog: pytest.LogCaptureFix
 async def test_faint_sounds_go_as_silence_only_while_the_prompt_plays(
     seconds: float, silenced: bool
 ) -> None:
-    faint = b"\x20\x00" * (listen.CHUNK // 2)
+    faint = b"\x20\x00" * (listen.PIECE_BYTES // 2)
     audio = asyncio.StreamReader()
     audio.feed_data(faint * 20)
     audio.feed_eof()
@@ -323,10 +330,9 @@ async def test_learning_a_prompt_adds_what_the_menu_takes_its_words_for(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The "to" of "press one to ..." comes back as "two"."""
-    (tmp_path / "prompts.ini").write_text("[prompts]\nmenu = to hear\n")
     (tmp_path / "menu.wav").touch()
-    monkeypatch.setattr(listen, "PROMPTS_FILE", tmp_path / "prompts.ini")
-    monkeypatch.setattr(listen, "read_audio", AsyncMock(return_value=bytes(32000)))
+    monkeypatch.setattr(listen, "CONFIG", settings("[prompts]\nmenu = to hear\n"))
+    monkeypatch.setattr(listen, "read_audio", AsyncMock(return_value=bytes(2 * listen.SAMPLE_RATE)))
 
     async def hear_file(_audio: bytes, phrases: Sequence[str], _url: str) -> tuple[Word, ...]:
         return words("two") if "one" in phrases else words("to hear")

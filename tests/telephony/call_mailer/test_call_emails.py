@@ -24,6 +24,7 @@ from telephony_harness.bridge_client import (
     request,
     sdp_answer,
 )
+from telephony_harness.config import TESTS
 from telephony_harness.ivr_stack import (
     file_recording,
     ivr_events,
@@ -37,7 +38,7 @@ from telephony_harness.mailpit import attachment, call_emails
 
 pytestmark = pytest.mark.sip
 
-TALK_SECONDS = 4
+TALK_SECONDS = TESTS.getint("emails", "talk")
 """How long the browser call stays up: enough for the menu to have started."""
 
 
@@ -81,7 +82,9 @@ def test_a_browser_call_is_emailed_with_its_recording(test_id: str) -> None:
 
 
 def test_a_call_from_the_sip_tester_is_not_emailed(test_id: str) -> None:
-    result = run_sipp(sipp_run("ivr_invalid.xml", test_id, port=5190))
+    result = run_sipp(
+        sipp_run("ivr_invalid.xml", test_id, port=TESTS.getint("ports", "emails_sip"))
+    )
     assert result.returncode == 0, result.stdout + result.stderr
     call = ivr_events(test_id)[0]["call"]
     # The mailer looks every 2 seconds, so an email would be here by now.

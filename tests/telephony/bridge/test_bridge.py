@@ -27,6 +27,7 @@ from telephony_harness.bridge_client import (
     request,
     sdp_answer,
 )
+from telephony_harness.config import VOICE
 from telephony_harness.ivr_stack import (
     file_recording,
     ivr_events,
@@ -37,8 +38,8 @@ from telephony_harness.ivr_stack import (
 
 pytestmark = pytest.mark.sip
 
-MAX_CALLS = 3
-"""The bridge's ``BRIDGE_MAX_CALLS`` default."""
+MAX_CALLS = VOICE["bridge"]["maxCalls"]
+"""How many calls the bridge takes at once."""
 
 
 @pytest.fixture
