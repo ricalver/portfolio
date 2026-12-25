@@ -78,7 +78,9 @@ const columns = column.columns([
   column.accessor('branch', {
     header: 'Branch',
     sortFn: 'text',
-    cell: ({ getValue }) => <code>{getValue()}</code>,
+    cell: ({ getValue }) => (
+      <code className="block max-w-56 min-w-36 whitespace-normal wrap-anywhere">{getValue()}</code>
+    ),
   }),
   column.accessor('startedAt', {
     header: 'Date',
@@ -133,7 +135,7 @@ export function RunHistoryTable({ history }: { history: HistoryEntry[] }) {
                     <Button
                       variant="ghost"
                       onClick={header.column.getToggleSortingHandler()}
-                      className="-mx-2 h-9 px-2 text-foreground pointer-coarse:h-11"
+                      className="-mx-2 min-h-9 px-2 has-[>svg]:px-2 text-foreground pointer-coarse:min-h-11"
                     >
                       <table.FlexRender header={header} />
                       <Icon

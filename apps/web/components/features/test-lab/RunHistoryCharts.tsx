@@ -27,11 +27,12 @@ const config = {
   passed: { label: 'Passed', color: 'var(--signal)' },
   skipped: { label: 'Skipped', color: 'var(--muted)' },
   failed: { label: 'Failed', color: 'var(--danger)' },
+  none: { label: 'No tests', color: 'var(--rule)' },
   durationMs: { label: 'Total time', color: 'var(--provisional)' },
 } satisfies ChartConfig;
 
 /** Bottom to top in each bar. */
-const statuses = ['passed', 'skipped', 'failed'] as const;
+const statuses = ['passed', 'skipped', 'failed', 'none'] as const;
 
 const margin = { top: 20, right: 12, bottom: 0, left: 0 };
 /** The least room each run gets, in pixels; past that, the charts scroll sideways. */
@@ -86,17 +87,20 @@ function RunTick({
  */
 export default function RunHistoryCharts({ history }: { history: readonly HistoryEntry[] }) {
   // Failures are too few to see among hundreds of passes, so they get a mark above the bar. Runs
-  // that ran no tests have no bar, only a mark.
+  // that ran no tests have a stub of their own and a dash.
   const data = history.map((run) => ({
     ...run,
     durationMs: hasResults(run) ? run.durationMs : null,
-    mark: run.failed ? `✕\u00a0${run.failed}` : hasResults(run) ? '' : '–',
+    none: hasResults(run) ? 0 : 1,
+    mark: run.failed ? `✕\u00a0${run.failed}` : '',
+    dash: hasResults(run) ? '' : '–',
   }));
   type Point = (typeof data)[number];
+  const stubOf = (run: Point | undefined) => (run?.none ? 'none' : 'passed');
   const heading = (_: unknown, items: readonly { payload?: Point }[]) => {
     const run = items[0]?.payload;
     if (!run) return null;
-    const outcome = hasResults({ ...run, durationMs: 0 }) ? '' : ` · ${emptyLabel(run)}`;
+    const outcome = run.none === 0 ? '' : ` · ${emptyLabel(run)}`;
     return `${run.name} · ${run.branch} · ${formatDateTime(run.startedAt)}${outcome}`;
   };
   const xAxis = (linked: boolean) => (
@@ -152,7 +156,16 @@ export default function RunHistoryCharts({ history }: { history: readonly Histor
               <ChartTooltip
                 cursor={false}
                 isAnimationActive={false}
-                content={<ChartTooltipContent className={tooltipClass} labelFormatter={heading} />}
+                content={({ active, payload, label }) => (
+                  <ChartTooltipContent
+                    active={active}
+                    label={label}
+                    // The heading already says why such a run has no numbers.
+                    payload={payload.filter(({ dataKey }) => dataKey !== 'none')}
+                    className={tooltipClass}
+                    labelFormatter={heading}
+                  />
+                )}
               />
               {statuses.map((status) => (
                 <Bar
@@ -160,15 +173,16 @@ export default function RunHistoryCharts({ history }: { history: readonly Histor
                   dataKey={status}
                   stackId="results"
                   maxBarSize={24}
-                  minPointSize={(value) => (status === 'passed' && value ? 3 : 0)}
+                  // Tiny bars still show, and so do runs with no tests, but never both at once.
+                  minPointSize={(_, index) => (status === stubOf(data[index]) ? 3 : 0)}
                   fill={`var(--color-${status})`}
                   isAnimationActive={false}
                   className="cursor-pointer"
                   onClick={({ payload }) => openRun(payload)}
                 >
-                  {status === 'failed' ? (
+                  {status === 'failed' || status === 'none' ? (
                     <LabelList
-                      dataKey="mark"
+                      dataKey={status === 'failed' ? 'mark' : 'dash'}
                       position="top"
                       className="fill-foreground font-semibold"
                     />
