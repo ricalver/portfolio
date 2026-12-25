@@ -352,44 +352,40 @@ describe('PhoneWidget', () => {
     expect(within(alert).queryByRole('button')).toBeNull();
   });
 
-  it('after a refusal, brings up the prompt, then lists the devices until Done', async () => {
-    const { devices, stop } = fakeMediaDevices();
+  it('goes on with silence when the visitor refuses the microphone as a call starts', async () => {
     const phone = await setUp({ holdMicrophone: true });
     await phone.user.click(button('Call'));
     await act(async () => phone.latest().denyMicrophone());
-    expect(status()).toHaveTextContent('Call failed.');
-    expect(phone.sessions).not.toHaveBeenCalled();
-    expect(address()).toBeEnabled();
-    const alert = screen.getByRole('group', { name: 'Microphone' });
-    expect(alert).toHaveTextContent('The phone needs your microphone');
-
-    await phone.user.click(
-      within(alert).getByRole('button', { name: 'Allow mic to list devices' }),
-    );
-    expect(devices.getUserMedia).toHaveBeenCalled();
-    expect(stop).toHaveBeenCalled();
-    const microphones = within(alert).getByRole('combobox', { name: 'Microphone' });
-    expect(
-      within(microphones)
-        .getAllByRole('option')
-        .map((option) => option.textContent),
-    ).toEqual(['Default', 'USB headset']);
-    await phone.user.click(within(alert).getByRole('button', { name: 'Done' }));
+    // It asks once more, for silence, which needs no answer from the visitor.
+    expect(phone.latest().microphoneChoices).toEqual([{ orSilence: true }, { none: true }]);
+    await act(async () => phone.latest().grantMicrophone());
+    expect(phone.sessions).toHaveBeenCalledOnce();
+    act(() => phone.latest().emit({ type: 'connected' }));
+    act(() => phone.latest().emit({ type: 'answered', remoteStream: {} as MediaStream }));
+    expect(status()).toHaveTextContent('Connected');
+    expect(button('Microphone off')).toBeDisabled();
     expect(screen.queryByRole('group', { name: 'Microphone' })).toBeNull();
   });
 
   it('shows the steps to unblock the microphone when the browser refuses without asking', async () => {
     const blocked = Object.assign(new Error('blocked'), { name: 'NotAllowedError' });
-    fakeMediaDevices(() => Promise.reject(blocked));
+    const { devices } = fakeMediaDevices(() => Promise.reject(blocked));
+    // A refusal on a call's own prompt leaves Chrome at "prompt".
+    const permission = { state: 'prompt', addEventListener: vi.fn(), removeEventListener: vi.fn() };
+    Object.defineProperty(navigator, 'permissions', {
+      value: { query: vi.fn(() => Promise.resolve(permission)) },
+      configurable: true,
+    });
     const phone = await setUp({ holdMicrophone: true });
     await phone.user.click(button('Call'));
     await act(async () => phone.latest().denyMicrophone());
+    await act(async () => phone.latest().grantMicrophone());
+    act(() => phone.latest().emit({ type: 'ended', by: 'you' }));
+    await phone.user.click(button('Turn on the microphone'));
+    expect(devices.getUserMedia).toHaveBeenCalledOnce();
     const alert = screen.getByRole('group', { name: 'Microphone' });
-    expect(within(alert).queryByText(/Chrome or Edge:/)).toBeNull();
-    await phone.user.click(
-      within(alert).getByRole('button', { name: 'Allow mic to list devices' }),
-    );
     expect(within(alert).getByText(/Chrome or Edge:/)).toBeInTheDocument();
+    Reflect.deleteProperty(navigator, 'permissions');
   });
 
   it('says the browser uses the system output where it cannot pick a speaker', async () => {
@@ -723,24 +719,66 @@ describe('PhoneWidget', () => {
     expect(screen.getByRole('heading', { name: 'IVR Demo', hidden: true })).not.toBeVisible();
   });
 
-  it('warns in red that the microphone is off, with a way to turn it on', async () => {
-    fakeMediaDevices();
-    const permission = { state: 'prompt', addEventListener: vi.fn(), removeEventListener: vi.fn() };
+  it('offers to turn the microphone on, which asks the browser at once', async () => {
+    const { devices } = fakeMediaDevices();
+    const permission = {
+      state: 'prompt',
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    };
     Object.defineProperty(navigator, 'permissions', {
       value: { query: vi.fn(() => Promise.resolve(permission)) },
       configurable: true,
     });
     const phone = await setUp();
-    expect(status()).toHaveTextContent('The microphone is off');
-    expect(status()).not.toHaveTextContent('Ready to call.');
-    await phone.user.click(button('Turn on the microphone'));
-    const alert = screen.getByRole('group', { name: 'Microphone' });
-    await phone.user.click(
-      within(alert).getByRole('button', { name: 'Allow mic to list devices' }),
-    );
-    await phone.user.click(within(alert).getByRole('button', { name: 'Done' }));
     expect(status()).toHaveTextContent('Ready to call.');
+    expect(button('Microphone off')).toBeDisabled();
+
+    // Until the browser has been asked, a call asks as it starts, and goes on silent on a no.
+    await phone.user.click(button('Call'));
+    expect(phone.latest().microphoneChoices).toEqual([{ orSilence: true }]);
+    act(() => phone.latest().emit({ type: 'ended', by: 'you' }));
+
+    // The link asks the browser itself; no other dialog comes up first.
+    await phone.user.click(button('Turn on the microphone'));
+    expect(devices.getUserMedia).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('group', { name: 'Microphone' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Turn on the microphone' })).toBeNull();
+    expect(button('Mute')).toBeDisabled();
+    await phone.user.click(button('Call'));
+    expect(phone.latest().microphoneChoices).toEqual([{}]);
     Reflect.deleteProperty(navigator, 'permissions');
+  });
+
+  it('shows how to unblock the microphone when the browser refuses to turn it on', async () => {
+    const { devices } = fakeMediaDevices(() =>
+      Promise.reject(new DOMException('no', 'NotAllowedError')),
+    );
+    const permission = { state: 'denied', addEventListener: vi.fn(), removeEventListener: vi.fn() };
+    Object.defineProperty(navigator, 'permissions', {
+      value: { query: vi.fn(() => Promise.resolve(permission)) },
+      configurable: true,
+    });
+    const phone = await setUp();
+    await phone.user.click(button('Turn on the microphone'));
+    expect(devices.getUserMedia).toHaveBeenCalledOnce();
+    const alert = screen.getByRole('group', { name: 'Microphone' });
+    expect(within(alert).getByText(/Chrome or Edge:/)).toBeInTheDocument();
+    Reflect.deleteProperty(navigator, 'permissions');
+  });
+
+  it('turns the microphone off and on from Settings', async () => {
+    fakeMediaDevices();
+    const phone = await setUp();
+    await phone.user.click(button('Phone menu'));
+    await phone.user.click(screen.getByRole('menuitem', { name: 'Settings' }));
+    const use = screen.getByRole('checkbox', { name: 'Use the microphone in calls' });
+    await phone.user.click(use);
+    expect(use).not.toBeChecked();
+    expect(window.localStorage.getItem('sip-phone:microphone')).toBe('off');
+    await phone.user.keyboard('{Escape}');
+    await phone.user.click(button('Call'));
+    expect(phone.latest().microphoneChoices).toEqual([{ none: true }]);
   });
 
   it('stays docked on phone screens, with the setting greyed out', async () => {

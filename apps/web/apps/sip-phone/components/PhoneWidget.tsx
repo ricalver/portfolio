@@ -46,7 +46,11 @@ import { Label } from '@/components/ui/label';
 import { Toggle } from '@/components/ui/toggle';
 import { cn } from '@/lib/utils';
 import type { CallProblem, CallState } from '@/apps/sip-phone/core/call-state';
-import type { SipAdapter, WebPhoneConfig } from '@/apps/sip-phone/core/sip-adapter';
+import type {
+  MicrophoneChoice,
+  SipAdapter,
+  WebPhoneConfig,
+} from '@/apps/sip-phone/core/sip-adapter';
 import { defaultHistoryMinutes } from '@/apps/sip-phone/core/call-history';
 import { useAudioLevel } from '@/apps/sip-phone/react/use-audio-level';
 import { useMediaDevices, type AllowResult } from '@/apps/sip-phone/react/use-media-devices';
@@ -57,7 +61,7 @@ import { AddressField, withoutScheme, withScheme, type PhoneApp } from './Addres
 import { CallHistory } from './CallHistory';
 import { DevicePicker } from './DeviceFields';
 import { defaultLabels, formatDuration, outcomeText, statusText, type PhoneLabels } from './labels';
-import { MicrophoneAlert, type MicrophoneTrouble } from './MicrophoneAlert';
+import { MicrophoneAlert, UnblockSteps, type MicrophoneTrouble } from './MicrophoneAlert';
 import { PhoneLauncher } from './PhoneLauncher';
 import styles from './phone.module.css';
 import { VolumeControl } from './VolumeControl';
@@ -191,6 +195,7 @@ export const volumeStep = 5;
 type MenuDialog = 'about' | 'settings' | 'help';
 
 /** Where the settings are kept between visits. */
+const microphoneKey = 'sip-phone:microphone';
 const movableKey = 'sip-phone:movable';
 
 /** Whole seconds since `since`, updated every second while `since` is set. */
@@ -338,15 +343,26 @@ export function PhoneWidget({
   // Other problems get the plain banner; the microphone ones get their own alert.
   const problem = failed !== undefined && trouble === undefined ? failed : undefined;
   const ended = idle && state.last?.kind === 'ended' ? lastCall : undefined;
-  // Before a call, say so when the page may not use the microphone, rather than "Ready".
+  // Calls use the microphone when the visitor wants it and the browser allows it. Without it
+  // they still go through, sending silence. Until the browser has been asked ("prompt", or
+  // "unknown" where it can't say), a call asks for it as it starts, and goes on silent if the
+  // visitor says no.
+  const [microphoneWanted, setMicrophoneWanted] = useStoredSetting(microphoneKey, true);
+  const usesMicrophone =
+    microphoneWanted && devices.permission !== 'prompt' && devices.permission !== 'denied';
+  // Set once a request to turn it on was refused: the browser won't ask again, so the alert
+  // shows how to unblock it.
   const [askMicrophone, setAskMicrophone] = useState(false);
-  const microphoneOff =
-    idle &&
-    failed === undefined &&
-    microphone === undefined &&
-    (devices.permission === 'prompt' || devices.permission === 'denied');
+  const turnOnMicrophone = async (): Promise<AllowResult> => {
+    setMicrophoneWanted(true);
+    const result = devices.permission === 'granted' ? 'granted' : await devices.allow();
+    if (result !== 'granted') setAskMicrophone(true);
+    return result;
+  };
   const alertTrouble: MicrophoneTrouble | undefined =
     microphoneTrouble ?? (askMicrophone ? 'blocked' : undefined);
+  // The mute button has nothing to mute without a microphone.
+  const microphoneOff = inCall ? microphone === undefined : !usesMicrophone;
 
   useEffect(() => {
     if (audio.current !== null) audio.current.srcObject = remoteStream ?? null;
@@ -427,7 +443,14 @@ export function PhoneWidget({
 
   const callAddress = (text: string) => {
     if (!idle || text.trim() === '') return;
-    const choice = devices.microphoneId === undefined ? {} : { deviceId: devices.microphoneId };
+    const { microphoneId, permission } = devices;
+    const choice: MicrophoneChoice =
+      !microphoneWanted || permission === 'denied'
+        ? { none: true }
+        : {
+            ...(microphoneId === undefined ? {} : { deviceId: microphoneId }),
+            ...(permission === 'granted' ? {} : { orSilence: true }),
+          };
     phone.call(withScheme(text), choice);
   };
   const placeCall = () => callAddress(address);
@@ -592,6 +615,7 @@ export function PhoneWidget({
           <div className="px-3 pt-3">
             <MicrophoneAlert
               trouble={alertTrouble}
+              unblocking={askMicrophone && microphoneTrouble === undefined}
               devices={devices}
               labels={labels}
               onDone={() => {
@@ -630,8 +654,8 @@ export function PhoneWidget({
           <div className="flex flex-col gap-0.5 px-0.5 text-muted-foreground">
             <div className="flex items-baseline justify-between gap-3">
               {/* Announced when it changes. The timer sits outside it, or it would be read every second. */}
-              <p className={cn('m-0 min-w-0', microphoneOff && 'text-[#ff9ba4]')} role="status">
-                {microphoneOff ? labels.microphoneOff : statusText(state, labels)}
+              <p className="m-0 min-w-0" role="status">
+                {statusText(state, labels)}
               </p>
               {inCall ? (
                 <p className="m-0 shrink-0 font-semibold text-foreground tabular-nums">
@@ -640,15 +664,23 @@ export function PhoneWidget({
                 </p>
               ) : null}
             </div>
-            {microphoneOff && alertTrouble === undefined ? (
-              <Button
-                type="button"
-                variant="link"
-                className="h-auto self-start p-0 text-sm text-foreground underline"
-                onClick={() => setAskMicrophone(true)}
-              >
-                {labels.turnOnMicrophone}
-              </Button>
+            {idle && !usesMicrophone && alertTrouble === undefined ? (
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="link"
+                  className="h-auto p-0 text-sm text-foreground underline"
+                  onClick={() => void turnOnMicrophone()}
+                >
+                  {labels.turnOnMicrophone}
+                </Button>
+                <span
+                  aria-hidden="true"
+                  className="size-5 rounded-full bg-[#d23b48] text-center text-[13px] leading-5 font-bold text-white"
+                >
+                  !
+                </span>
+              </div>
             ) : null}
             {ended === undefined ? null : (
               // The address and the call's length on one line.
@@ -756,13 +788,14 @@ export function PhoneWidget({
               className={cn(
                 styles.key,
                 'size-12 rounded-xl text-foreground data-[state=on]:text-[#ffb4bb] disabled:opacity-100',
+                microphoneOff && 'text-muted-foreground',
               )}
-              aria-label={labels.mute}
+              aria-label={microphoneOff ? labels.microphoneIsOff : labels.mute}
               pressed={inCall && state.muted}
-              disabled={!inCall}
+              disabled={!inCall || microphoneOff}
               onPressedChange={phone.toggleMute}
             >
-              {inCall && state.muted ? (
+              {microphoneOff || (inCall && state.muted) ? (
                 <MicOff aria-hidden="true" className="size-[18px]" />
               ) : microphone === undefined ? (
                 <Mic aria-hidden="true" className="size-[18px]" />
@@ -848,7 +881,23 @@ export function PhoneWidget({
           {dialog === 'about' ? (
             <div className="flex flex-col gap-3 text-sm [&_a]:underline">{about}</div>
           ) : dialog === 'help' ? (
-            <div className="flex flex-col gap-3 text-sm [&_a]:underline">{help}</div>
+            <div className="flex flex-col gap-3 text-sm [&_a]:underline">
+              {help}
+              <h3 className="m-0 text-base font-semibold">{labels.microphoneHelp}</h3>
+              <p className="m-0">
+                {labels.microphoneHelpText}{' '}
+                <Button
+                  type="button"
+                  variant="link"
+                  className="inline h-auto min-h-0 p-0 align-baseline text-[length:inherit] leading-[inherit] text-foreground underline"
+                  onClick={() => setDialog('settings')}
+                >
+                  {labels.openMicrophoneSetting}
+                </Button>
+                .
+              </p>
+              <UnblockSteps />
+            </div>
           ) : (
             <div className="flex flex-col gap-5">
               <SettingsGroup title={labels.windowSettings}>
@@ -873,23 +922,38 @@ export function PhoneWidget({
                 </div>
               </SettingsGroup>
               <SettingsGroup title={labels.audioSettings}>
-                {devices.listed ? (
+                <div className="flex items-center gap-3">
+                  <Checkbox
+                    id={`${panelId}-microphone`}
+                    checked={usesMicrophone}
+                    onCheckedChange={(checked) => {
+                      if (checked !== true) {
+                        setSettingsAllow(undefined);
+                        setMicrophoneWanted(false);
+                        return;
+                      }
+                      void turnOnMicrophone().then(setSettingsAllow);
+                    }}
+                  />
+                  <Label htmlFor={`${panelId}-microphone`}>{labels.useMicrophone}</Label>
+                </div>
+                {settingsAllow === undefined || settingsAllow === 'granted' ? null : (
+                  <div role="alert" className="flex flex-col gap-2 text-sm">
+                    <p className="m-0">{labels.problems[settingsAllow]}</p>
+                    {settingsAllow === 'microphone-blocked' ? <UnblockSteps /> : null}
+                  </div>
+                )}
+                {!usesMicrophone ? null : devices.listed ? (
                   <DevicePicker devices={devices} callMicrophone={microphone} labels={labels} />
                 ) : (
-                  <div className="flex flex-col gap-2">
-                    <Button
-                      type="button"
-                      className={cn(styles.askButton, 'h-10 rounded-lg font-semibold')}
-                      onClick={() => void devices.allow().then(setSettingsAllow)}
-                    >
-                      {labels.allowMicrophone}
-                    </Button>
-                    {settingsAllow === undefined || settingsAllow === 'granted' ? null : (
-                      <p role="alert" className="m-0 text-sm">
-                        {labels.problems[settingsAllow]}
-                      </p>
-                    )}
-                  </div>
+                  // The browser names its devices only once the microphone is allowed.
+                  <Button
+                    type="button"
+                    className={cn(styles.askButton, 'h-10 rounded-lg font-semibold')}
+                    onClick={() => void devices.allow().then(setSettingsAllow)}
+                  >
+                    {labels.allowMicrophone}
+                  </Button>
                 )}
               </SettingsGroup>
             </div>

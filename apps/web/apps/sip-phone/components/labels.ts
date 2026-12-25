@@ -92,8 +92,6 @@ export interface PhoneLabels {
   readonly microphoneNeeded: string;
   /** Added while the browser's own prompt is up. */
   readonly microphoneWaiting: string;
-  /** Status before a call while the page may not use the microphone. */
-  readonly microphoneOff: string;
   /** The link beside it that opens the microphone alert. */
   readonly turnOnMicrophone: string;
   /** The alert's button that brings up the browser's prompt. */
@@ -106,6 +104,16 @@ export interface PhoneLabels {
   readonly defaultDevice: string;
   /** Instead of the speaker list where the browser can't pick one. */
   readonly systemOutput: string;
+  /** The Settings checkbox that turns the microphone on or off for calls. */
+  readonly useMicrophone: string;
+  /** The mute button's name while calls go without the microphone. */
+  readonly microphoneIsOff: string;
+  /** Help's heading over the microphone's part. */
+  readonly microphoneHelp: string;
+  /** Help's words before the link to the microphone setting. */
+  readonly microphoneHelpText: string;
+  /** Help's link to the microphone setting. */
+  readonly openMicrophoneSetting: string;
   /** Above the level while the visitor tries the microphone. */
   readonly speakToTest: string;
   /** Closes the device lists. */
@@ -168,8 +176,13 @@ export const defaultLabels: PhoneLabels = {
   microphoneNeeded: 'The phone needs your microphone so the IVR can hear you.',
   microphoneWaiting: 'Choose Allow in your browser’s prompt. The call starts once it does.',
   allowMicrophone: 'Allow mic to list devices',
-  microphoneOff: 'The microphone is off, so the IVR can’t hear you.',
   turnOnMicrophone: 'Turn on the microphone',
+  useMicrophone: 'Use the microphone in calls',
+  microphoneIsOff: 'Microphone off',
+  microphoneHelp: 'Microphone',
+  microphoneHelpText:
+    'Calls work without the microphone, but the IVR can’t hear you. Turn it on with the link under the address, or in',
+  openMicrophoneSetting: 'Settings',
   microphone: 'Microphone',
   speaker: 'Speaker',
   defaultDevice: 'Default',
