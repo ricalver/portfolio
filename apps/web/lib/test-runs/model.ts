@@ -48,6 +48,8 @@ export const reportSchema = z.object({
   blocks: z.array(z.string()),
   /** Which of `blocks` each test is, by test id. */
   codeOf: z.record(z.string(), z.number().int()),
+  /** The SIP and IVR log of each test that places a call, by test id. */
+  logs: z.record(z.string(), z.string()).optional(),
 });
 
 /** A run on GitHub with its full report. */
@@ -102,6 +104,7 @@ export const savedRunsSchema = z.object({
       tests: z.array(
         z.tuple([z.number().int(), z.number().int(), z.record(z.string(), resultSchema)]),
       ),
+      logs: z.record(z.string(), z.string()).optional(),
     }),
   ),
   /** Every version of every test in `reports`, once. */
@@ -119,8 +122,10 @@ export type Report = z.infer<typeof reportSchema>;
 /** A run with its full report. */
 export type FullRun = z.infer<typeof runSchema>;
 
-/** A run as the page holds it: everything but the code, which is fetched when a test is opened. */
-export type TestRun = Omit<FullRun, 'report'> & { report: Omit<Report, 'blocks' | 'codeOf'> };
+/** A run as the page holds it: without code and logs, which are fetched when a test is opened. */
+export type TestRun = Omit<FullRun, 'report'> & {
+  report: Omit<Report, 'blocks' | 'codeOf' | 'logs'>;
+};
 
 /** One past run's date, outcome, totals and run time. */
 export type HistoryEntry = z.infer<typeof historySchema>;
@@ -193,6 +198,7 @@ export const projectLabels: Record<string, string> = {
   'mobile-chrome': 'Pixel 7',
   'mobile-safari': 'iPhone 15',
   api: 'API',
+  ivr: 'IVR',
   'visual-desktop': 'Visual, desktop',
   'visual-mobile': 'Visual, phone',
 };
@@ -200,6 +206,14 @@ export const projectLabels: Record<string, string> = {
 /** The label for a project, falling back to its name. */
 export function projectLabel(project: string): string {
   return projectLabels[project] ?? project;
+}
+
+/** The project of the telephony tests, which pytest runs against the IVR, without a browser. */
+export const ivrProject = 'ivr';
+
+/** Whether a test is a telephony test. */
+export function isTelephony({ projects }: Pick<TestCase, 'projects'>): boolean {
+  return projects.includes(ivrProject);
 }
 
 /** The branch visitors' runs test: the one the live site is built from. */
@@ -213,7 +227,7 @@ export function isFullRun({ projects }: Pick<Report, 'projects'>): boolean {
   return projects.includes('webkit') && projects.includes('visual-desktop');
 }
 
-/** The run without its tests' code. */
+/** The run without its tests' code and logs. */
 export function withoutCode({ report, ...about }: FullRun): TestRun {
   const { commit, startedAt, durationMs, projects, tests, results } = report;
   return { ...about, report: { commit, startedAt, durationMs, projects, tests, results } };

@@ -11,6 +11,7 @@ import { backendFromEnv } from '@/lib/test-runs/backend';
 import { dailyRunCap, githubBackend, testList } from '@/lib/test-runs/github';
 import { savedRuns } from '@/lib/test-runs/saved';
 import { planRun, starterSelection } from '@/lib/test-runs/selection';
+import { callTest, runWithCalls } from '@portfolio/web-tests/fixtures/telephony-run';
 
 const latest = savedRuns.live;
 const plan = planRun(latest, starterSelection(latest));
@@ -180,6 +181,22 @@ describe('GitHub Actions backend', () => {
       ref: 'main',
       inputs: { tests: testList(plan), projects: 'chromium' },
       return_run_details: true,
+    });
+  });
+
+  it('sends telephony tests apart from the Playwright ones, as pytest names them', async () => {
+    const { backend, calls } = setUp();
+    const mixed = planRun(runWithCalls, {
+      testIds: new Set([callTest.id, ...plan.tests.map(({ id }) => id)]),
+      projects: new Set(['chromium']),
+    });
+    await backend.start(mixed);
+    expect(calls.find((call) => call.method === 'POST')?.body).toMatchObject({
+      inputs: {
+        tests: testList(plan),
+        projects: 'chromium',
+        telephony: `tests/telephony/ivr/test_ivr.py::${callTest.title}`,
+      },
     });
   });
 

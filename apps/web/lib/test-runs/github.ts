@@ -11,6 +11,8 @@ import { LRUCache } from 'lru-cache';
 import type { TestRunsBackend } from './backend';
 import {
   isFullRun,
+  isTelephony,
+  ivrProject,
   reportSchema,
   runTotals,
   testedBranch,
@@ -21,7 +23,7 @@ import {
   type RunStep,
 } from './model';
 import { savedHistory, savedLive, savedRun, savedRuns } from './saved';
-import type { Plan } from './selection';
+import { ivrTests, type Plan } from './selection';
 
 const repo = { owner: 'ricalver', repo: 'portfolio' };
 
@@ -86,13 +88,21 @@ const progressMs = 4000;
 /** How long a page waits for GitHub's list before it shows what the server already has. */
 const patienceMs = 3000;
 
+/** The picked telephony tests as pytest names them, one per line. */
+export function telephonyList(plan: Plan): string {
+  return ivrTests(plan.tests)
+    .map((test) => `tests/${test.file}::${test.title}`)
+    .join('\n');
+}
+
 /**
- * The picked tests as `playwright test --test-list` reads them, one per line.
+ * The picked Playwright tests as `playwright test --test-list` reads them, one per line.
  *
  * @param plan - What to run.
  */
 export function testList(plan: Plan): string {
   return plan.tests
+    .filter((test) => !isTelephony(test))
     .map((test) => [test.file, test.describe, test.title].filter(Boolean).join(' › '))
     .join('\n');
 }
@@ -285,8 +295,10 @@ export function githubBackend(options: {
       actions.getWorkflowRun({ ...repo, run_id: runId }),
       actions.listJobsForWorkflowRun({ ...repo, run_id: runId }),
     ]);
-    const steps = (jobs.jobs[0]?.steps ?? [])
-      .filter((step) => !/^(Post |Complete job)/.test(step.name))
+    // Browser and telephony tests run in jobs of their own, and a run can have both.
+    const steps = jobs.jobs
+      .flatMap((job) => job.steps ?? [])
+      .filter((step) => !/^(Post |Set up job|Complete job)/.test(step.name))
       .map(({ name, status, conclusion }) => ({ name, state: stepState(status, conclusion) }));
     if (run.status !== 'completed') return { status: steps.length ? 'running' : 'queued', steps };
     const finished = await readRun(addRun({ ...run, html_url: url }, 'Visitor run'), false);
@@ -341,13 +353,19 @@ export function githubBackend(options: {
         }
         if (today.total_count >= dailyRunCap) return { status: 'daily-limit' };
 
+        const telephony = telephonyList(plan);
         const { data } = await request(
           'POST /repos/{owner}/{repo}/actions/workflows/{workflow_id}/dispatches',
           {
             ...repo,
             workflow_id: visitorWorkflow,
             ref: workflowRef,
-            inputs: { tests: testList(plan), projects: plan.projects.join(' ') },
+            inputs: {
+              tests: testList(plan),
+              projects: plan.projects.filter((project) => project !== ivrProject).join(' '),
+              // Only when asked for: a workflow from before the telephony tests refuses it.
+              ...(telephony ? { telephony } : {}),
+            },
             return_run_details: true,
           },
         );

@@ -5,7 +5,7 @@
  * @packageDocumentation
  */
 
-import { savedRunsSchema, type FullRun, type HistoryEntry, type Report } from './model';
+import { isFullRun, savedRunsSchema, type FullRun, type HistoryEntry, type Report } from './model';
 import raw from './saved-runs.json';
 
 const saved = savedRunsSchema.parse(raw);
@@ -25,6 +25,7 @@ export function savedRun(id: string): FullRun | null {
   const report: Report = {
     ...{ commit, startedAt, durationMs, projects: packed.projects },
     ...{ tests: [], results: {}, blocks: [], codeOf: {} },
+    ...(packed.logs ? { logs: packed.logs } : {}),
   };
   const blockAt = new Map<number, number>();
   for (const [testIndex, blockIndex, results] of packed.tests) {
@@ -41,6 +42,18 @@ export function savedRun(id: string): FullRun | null {
 
 /** The newest saved run of every test on `main`. */
 export const savedLive: FullRun = savedRun(saved.live)!;
+
+/**
+ * The newest saved run of every test on any branch. Local servers and tests replay it, so tests
+ * that are not on `main` yet can be tried too.
+ */
+export const savedNewest: FullRun =
+  savedRun(
+    saved.history.findLast(({ id }) => {
+      const report = saved.reports[id];
+      return report && isFullRun(report);
+    })?.id ?? saved.live,
+  ) ?? savedLive;
 
 /** What the saved runs alone have to show. */
 export const savedRuns = {

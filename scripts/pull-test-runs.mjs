@@ -149,8 +149,9 @@ function indexOf(index, all, key, value) {
   if (!index.has(key)) index.set(key, all.push(value) - 1);
   return index.get(key);
 }
-const pack = ({ projects, tests, results, blocks, codeOf }) => ({
+const pack = ({ projects, tests, results, blocks, codeOf, logs }) => ({
   projects,
+  ...(logs && Object.keys(logs).length > 0 ? { logs } : {}),
   tests: tests.map((test) => [
     indexOf(testIndex, saved.tests, JSON.stringify(test), test),
     indexOf(blockIndex, saved.blocks, blocks[codeOf[test.id]], blocks[codeOf[test.id]]),
@@ -230,6 +231,12 @@ const isFull = ({ projects }) => projects.includes('webkit') && projects.include
 saved.live = saved.history.findLast(
   ({ id, commit }) => released.has(commit) && saved.reports[id] && isFull(saved.reports[id]),
 ).id;
+
+// Logs are big, so only the newest full run, which local servers replay, keeps them.
+const replayed = saved.history.findLast(({ id }) => saved.reports[id] && isFull(saved.reports[id]));
+for (const [id, report] of Object.entries(saved.reports)) {
+  if (id !== replayed?.id) delete report.logs;
+}
 
 const { live, checkedAt, history, reports, tests, blocks } = saved;
 // One line per part, so a diff shows which parts changed.
