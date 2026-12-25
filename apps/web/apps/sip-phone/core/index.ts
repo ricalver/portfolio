@@ -7,11 +7,26 @@
 
 export { callReducer, initialCallState } from './call-state';
 export type { CallAction, CallOutcome, CallProblem, CallState } from './call-state';
+export {
+  defaultHistoryMinutes,
+  historyStorageKey,
+  loadHistory,
+  logMessage,
+  maxHistoryCalls,
+  maxLogMessages,
+  maxMessageLength,
+  nextExpiry,
+  pruneHistory,
+  saveHistory,
+} from './call-history';
+export type { CallRecord, CallResult, LoggedMessage } from './call-history';
+export { hidden, scrubSipText } from './scrub';
 export { PhoneError } from './sip-adapter';
 export type {
   MicrophoneChoice,
   PhoneSession,
   SipAdapter,
   SipAdapterEvent,
+  SipTraffic,
   WebPhoneConfig,
 } from './sip-adapter';

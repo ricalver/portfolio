@@ -11,8 +11,16 @@ import {
   callReducer,
   initialCallState,
   type CallAction,
+  type CallProblem,
   type CallState,
 } from '@/apps/sip-phone/core/call-state';
+import {
+  logMessage,
+  maxLogMessages,
+  type CallRecord,
+  type CallResult,
+  type LoggedMessage,
+} from '@/apps/sip-phone/core/call-history';
 import {
   PhoneError,
   type MicrophoneChoice,
@@ -53,8 +61,14 @@ export interface WebPhone {
   readonly sendDigit: (digit: string) => void;
 }
 
+/** Options of {@link useWebPhone}. */
+export interface WebPhoneOptions {
+  /** Called once with each call that finishes, with its cleaned SIP log, for a call history. */
+  readonly onCallEnd?: (call: CallRecord) => void;
+}
+
 /** The failure action for an error from the microphone or the session source. */
-function failure(error: unknown): CallAction {
+function failure(error: unknown): Extract<CallAction, { type: 'failed' }> {
   if (!(error instanceof PhoneError)) return { type: 'failed', problem: 'unavailable' };
   return error.retryAfterSeconds === undefined
     ? { type: 'failed', problem: error.problem }
@@ -69,9 +83,14 @@ function failure(error: unknown): CallAction {
  *
  * @param config - Where sessions come from.
  * @param createAdapter - Makes the adapter for one call, such as `() => new JsSipAdapter()`.
+ * @param options - What to do as calls finish.
  * @returns The phone's state and controls.
  */
-export function useWebPhone(config: WebPhoneConfig, createAdapter: () => SipAdapter): WebPhone {
+export function useWebPhone(
+  config: WebPhoneConfig,
+  createAdapter: () => SipAdapter,
+  options: WebPhoneOptions = {},
+): WebPhone {
   const [state, dispatch] = useReducer(callReducer, initialCallState);
   const [microphone, setMicrophone] = useState<MediaStream | undefined>();
   const [remoteStream, setRemoteStream] = useState<MediaStream | undefined>();
@@ -82,10 +101,13 @@ export function useWebPhone(config: WebPhoneConfig, createAdapter: () => SipAdap
   const stateRef = useRef(state);
   const configRef = useRef(config);
   const createRef = useRef(createAdapter);
+  const onCallEndRef = useRef(options.onCallEnd);
+  const callCount = useRef(0);
   useEffect(() => {
     stateRef.current = state;
     configRef.current = config;
     createRef.current = createAdapter;
+    onCallEndRef.current = options.onCallEnd;
   });
 
   // An unmounted phone drops its call and releases the microphone.
@@ -99,23 +121,41 @@ export function useWebPhone(config: WebPhoneConfig, createAdapter: () => SipAdap
     setSentDigits('');
     setLastCall(undefined);
     let answeredAt: number | undefined;
-    const finish = () => {
+    const startedAt = Date.now();
+    const log: LoggedMessage[] = [];
+    callCount.current += 1;
+    const id = `${startedAt}-${callCount.current}`;
+    const finish = (problem?: CallProblem) => {
+      const endedAt = Date.now();
       const seconds =
         answeredAt === undefined
           ? undefined
-          : Math.max(0, Math.floor((Date.now() - answeredAt) / 1000));
+          : Math.max(0, Math.floor((endedAt - answeredAt) / 1000));
       setLastCall(seconds === undefined ? { target } : { target, seconds });
+      const result: CallResult =
+        problem !== undefined
+          ? { kind: 'failed', problem }
+          : seconds === undefined
+            ? { kind: 'not-answered' }
+            : { kind: 'answered', seconds };
+      onCallEndRef.current?.({ id, target, startedAt, endedAt, result, log: [...log] });
     };
     const current = createRef.current();
     adapter.current = current;
     const isCurrent = () => adapter.current === current;
+    current.subscribeTraffic?.((traffic) => {
+      if (isCurrent() && log.length < maxLogMessages) {
+        log.push(logMessage(traffic, Date.now() - startedAt));
+      }
+    });
     const giveUp = (error: unknown) => {
       if (!isCurrent()) return;
       adapter.current = undefined;
       current.close();
       setMicrophone(undefined);
-      finish();
-      dispatch(failure(error));
+      const action = failure(error);
+      finish(action.problem);
+      dispatch(action);
     };
     current.subscribe((event) => {
       if (event.type === 'answered') {
@@ -128,7 +168,7 @@ export function useWebPhone(config: WebPhoneConfig, createAdapter: () => SipAdap
         adapter.current = undefined;
         setRemoteStream(undefined);
         setMicrophone(undefined);
-        finish();
+        finish(event.type === 'failed' ? event.problem : undefined);
       }
       dispatch(event);
     });
