@@ -32,6 +32,9 @@ __pycache__/
 Pipfile
 Pipfile.lock
 
+# Test-call recordings from before the tests moved to tests/telephony
+/tests/sip/
+
 # claude-bughunter working files and private findings (/bug-hunt)
 /findings/
 /targets/

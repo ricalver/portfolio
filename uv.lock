@@ -6,7 +6,7 @@ requires-python = ">=3.12"
 members = [
     "portfolio-call-mailer",
     "portfolio-ivr",
-    "portfolio-sip-tests",
+    "portfolio-telephony-tests",
 ]
 
 [manifest.dependency-groups]
@@ -15,7 +15,7 @@ dev = [
     { name = "pdoc", specifier = ">=16" },
     { name = "portfolio-call-mailer", editable = "apps/call-mailer" },
     { name = "portfolio-ivr", editable = "apps/ivr" },
-    { name = "portfolio-sip-tests", editable = "tests/sip" },
+    { name = "portfolio-telephony-tests", editable = "tests/telephony" },
     { name = "pytest", specifier = ">=9" },
     { name = "pytest-asyncio", specifier = ">=1.5" },
     { name = "ruff", specifier = ">=0.14" },
@@ -358,9 +358,9 @@ dependencies = [
 requires-dist = [{ name = "websockets", specifier = ">=15.0" }]
 
 [[package]]
-name = "portfolio-sip-tests"
+name = "portfolio-telephony-tests"
 version = "1.2.3"
-source = { editable = "tests/sip" }
+source = { editable = "tests/telephony" }
 dependencies = [
     { name = "aioice" },
     { name = "psutil" },

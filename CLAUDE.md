@@ -14,7 +14,7 @@ pnpm monorepo. The repo itself is the portfolio piece, so code, tests and histor
 - `deploy/ivr/`: the Asterisk, Piper and Vosk containers that run the IVR (`pnpm ivr:up`).
 - `tests/e2e/`: Playwright `site/`, `contact/`, `call/`, `a11y/`, `api/`, `visual/`, shared `fixtures/`.
 - `tests/web/`: Vitest unit tests of the site, in folders that mirror `apps/web/`.
-- `tests/security/`: Playwright security suite. `tests/sip/`: pytest + SIPp, with the `sip_harness` package.
+- `tests/security/`: Playwright security suite. `tests/telephony/`: the voice tests by topic (`sip/`, `ivr/`, `tts/`, `asr/`, `bridge/`, `token/`, `turn/`, `phone-ui/`, `call_mailer/`): pytest + SIPp with the `telephony_harness` package, and Vitest for the bridge and the phone.
 - `deploy/aws/`: CloudFormation and parameter scripts. `deploy/dmz/`: compose, Caddyfile, `deploy.sh`.
 - `.github/workflows/`: `ci.yml` (path-filtered, one required `CI passed` check), `deploy.yml` (on `main`, then `@smoke`), `visitor-tests.yml` (runs started from `/tests`).
 - `docs/adr/`: numbered decision records. `docs/local-testing.md`: every suite locally, API log settings.
@@ -64,7 +64,7 @@ The `context-mode` plugin is enabled (ADR 0023). When a hook names a `ctx_*` cal
 
 ### Other rules
 
-- Never listen to, read or parse the test-call recordings in `tests/sip/recordings/`, even if asked to check a call: they are for the owner. Check calls through the IVR log and the tests (the FFT comparison in `test_recordings.py` may read them, and reports only pass or fail).
+- Never listen to, read or parse the test-call recordings in `tests/telephony/recordings/`, even if asked to check a call: they are for the owner. Check calls through the IVR log and the tests (the FFT comparison in `test_recordings.py` may read them, and reports only pass or fail).
 - Don't read these unless the task needs them: `pnpm-lock.yaml`, `uv.lock`, `*.png` (including `tests/e2e/__screenshots__/`), `playwright-report/`, `test-results/`, `coverage/`, `logs/`, `.next/`, `docs/api/`.
 - UI work: load the `ui-essentials` skill. The full guidelines (`docs/vendor/`, `web-design-guidelines` skill) are for `/design-review` only.
 - To look at a running page, load the `playwright-cli` skill instead of asking for screenshots.

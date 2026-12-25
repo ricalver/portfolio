@@ -6,7 +6,7 @@ Emails the recording of each browser call to the owner when the call ends ([ADR 
 - `call_mailer/__main__.py`: reads the settings and runs it.
 - `tests/`: unit tests against an SMTP server in the test process (`pnpm ivr:test`).
 
-`tests/sip/tests/test_call_emails.py` checks the whole path: a call through the SIP bridge, and its recording in the inbox.
+`tests/telephony/call_mailer/test_call_emails.py` checks the whole path: a call through the SIP bridge, and its recording in the inbox.
 
 ## Try it
 

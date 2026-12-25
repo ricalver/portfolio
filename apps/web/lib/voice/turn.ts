@@ -5,7 +5,7 @@
  * password is the Base64 HMAC-SHA1 of that name with the secret the site shares with coturn.
  * coturn checks the HMAC and refuses the name once its time is up, so nothing is stored.
  *
- * `tests/sip/sip_harness/turn_client.py` makes credentials the same way.
+ * `tests/telephony/telephony_harness/turn_client.py` makes credentials the same way.
  *
  * @packageDocumentation
  */

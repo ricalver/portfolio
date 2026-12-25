@@ -1,17 +1,17 @@
 ---
 name: sip-testing
-description: How to write and run SIPp scenarios with their pytest wrappers against the local Asterisk IVR. Use when adding or changing anything under tests/sip/.
+description: How to write and run SIPp scenarios with their pytest wrappers against the local Asterisk IVR. Use when adding or changing anything under tests/telephony/.
 ---
 
 # SIP tests with SIPp and pytest
 
 ## Layout
 
-- `tests/sip/scenarios/*.xml`: SIPp scenario files, one behavior each.
-- `tests/sip/tests/test_*.py`: pytest modules (a package, with `__init__.py`). Calls go through `sip_harness.ivr_stack`, which runs SIPp and reads the IVR's notice log (`IVR_NOTICE_LOG`, a volume shared with Asterisk).
+- `tests/telephony/sip/scenarios/*.xml`: SIPp scenario files, one behavior each.
+- `tests/telephony/<topic>/test_*.py`: pytest modules (a package, with `__init__.py`). Calls go through `telephony_harness.ivr_stack`, which runs SIPp and reads the IVR's notice log (`IVR_NOTICE_LOG`, a volume shared with Asterisk).
 - `ivr-tests` in `compose.test.yaml`: the `test` stage of `deploy/ivr/asterisk/Dockerfile`, the deployed Asterisk image plus pytest, uv and SIPp, on the private network. Every test runs in it; Docker picks its address. Never install test tools in the `runtime` stage.
-- `tests/sip/sip_harness/`: the `sip_harness` package (`ivr_stack`, `sip_helpers`, `bridge_client` for calls through the SIP bridge's WebSocket, which SIPp can't speak, `turn_client` for the coturn relay, and `speech` for a caller who talks). Tests import it absolutely: `from sip_harness.ivr_stack import sipp_run`.
-- `tests/sip/pyproject.toml`: the `portfolio-sip-tests` package. pytest, Ruff and the dev tools are configured once in the root `pyproject.toml`, a uv workspace; `uv sync` installs every member, editable, into the root `.venv`. No `sys.path` or `pythonpath` tricks: if an import fails, run `uv sync`.
+- `tests/telephony/telephony_harness/`: the `telephony_harness` package (`ivr_stack`, `sip_helpers`, `bridge_client` for calls through the SIP bridge's WebSocket, which SIPp can't speak, `turn_client` for the coturn relay, and `speech` for a caller who talks). Tests import it absolutely: `from telephony_harness.ivr_stack import sipp_run`.
+- `tests/telephony/pyproject.toml`: the `portfolio-telephony-tests` package. pytest, Ruff and the dev tools are configured once in the root `pyproject.toml`, a uv workspace; `uv sync` installs every member, editable, into the root `.venv`. No `sys.path` or `pythonpath` tricks: if an import fails, run `uv sync`.
 
 ## Running
 
@@ -34,14 +34,14 @@ pnpm ivr:test:sip             # only the calls, in the Asterisk test image
 
 ## Writing the pytest wrapper
 
-- Build the command with `sip_harness.ivr_stack.sipp_run(...)`, which gives each run its own port and Call-ID; assert on SIPp's exit code (0 means all calls succeeded) and on `ivr_events(test_id)`.
+- Build the command with `telephony_harness.ivr_stack.sipp_run(...)`, which gives each run its own port and Call-ID; assert on SIPp's exit code (0 means all calls succeeded) and on `ivr_events(test_id)`.
 - Parametrize over IVR branches rather than copying tests.
 - Mark anything that needs the running stack with `@pytest.mark.sip`, and place calls through the `call` fixture in `test_ivr.py`: it names the call, and so its recording, after the test, and rotates that test's recordings.
-- Never listen to, read or parse `tests/sip/recordings/` yourself. Check a call through `ivr_events(test_id)`; `test_recordings.py` compares the recordings and reports only pass or fail.
-- Keys SIPp can't send (A to D, long presses) go as RFC 4733 events from the test itself: see `sip_harness.rtp_events` and `test_dtmf_echo.py`.
+- Never listen to, read or parse `tests/telephony/recordings/` yourself. Check a call through `ivr_events(test_id)`; `test_recordings.py` compares the recordings and reports only pass or fail.
+- Keys SIPp can't send (A to D, long presses) go as RFC 4733 events from the test itself: see `telephony_harness.rtp_events` and `test_dtmf_echo.py`.
 - To check a return to the menu, assert on `menus(events)`: the `from=` of each menu notice, in order.
 - Give every module and helper a Google-style docstring (Ruff `D` rules); pdoc builds the docs from them. Test functions are exempt, since the name says what they check.
-- Never hard-code an IP. Reach Asterisk by its compose service name (`sip_harness.ivr_stack.ASTERISK`) and let SIPp find its own address.
+- Never hard-code an IP. Reach Asterisk by its compose service name (`telephony_harness.ivr_stack.ASTERISK`) and let SIPp find its own address.
 - The repo is mounted read-only in the test container. Write scratch files to `/tmp` or pytest's `tmp_path`, and call `wait_until_idle()` before each call so calls never overlap.
 
 ## Safety

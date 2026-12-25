@@ -12,7 +12,7 @@ describe('turnIceServer', () => {
     expect(server).toEqual({
       urls: defaultTurnUrls,
       username: `${expiry}:${visitor}`,
-      // Worked out separately with Python's hmac, as tests/sip's turn_client.py does.
+      // Worked out separately with Python's hmac, as tests/telephony's turn_client.py does.
       credential: 'DLx5kHEbUdgngmg4r/paMe/ttSY=',
     });
   });

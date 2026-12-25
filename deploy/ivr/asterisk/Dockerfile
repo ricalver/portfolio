@@ -81,9 +81,9 @@ COPY --from=repo apps/ivr/pyproject.toml apps/ivr/
 # hadolint ignore=DL3022
 COPY --from=repo apps/ivr/ivr_agi apps/ivr/ivr_agi
 # hadolint ignore=DL3022
-COPY --from=repo tests/sip/pyproject.toml tests/sip/
+COPY --from=repo tests/telephony/pyproject.toml tests/telephony/
 # hadolint ignore=DL3022
-COPY --from=repo tests/sip/sip_harness tests/sip/sip_harness
+COPY --from=repo tests/telephony/telephony_harness tests/telephony/telephony_harness
 # /listeners: where ivr-listeners writes Asterisk's sockets; a new volume takes its owner.
 RUN uv sync --locked --no-cache \
  && chown -R asterisk:asterisk /opt/venv \

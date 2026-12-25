@@ -2,7 +2,7 @@
 # member, editable, into the root .venv, so imports resolve the same way in tests, CI and the
 # editor. The JavaScript side is the pnpm workspace in pnpm-workspace.yaml.
 [tool.uv.workspace]
-members = ["apps/call-mailer", "apps/ivr", "tests/sip"]
+members = ["apps/call-mailer", "apps/ivr", "tests/telephony"]
 
 [tool.uv]
 # The Microsoft Store Python cannot seed venvs on some drives; use uv-managed CPython.
@@ -11,7 +11,7 @@ python-preference = "only-managed"
 [tool.uv.sources]
 portfolio-call-mailer = { workspace = true }
 portfolio-ivr = { workspace = true }
-portfolio-sip-tests = { workspace = true }
+portfolio-telephony-tests = { workspace = true }
 
 [dependency-groups]
 dev = [
@@ -20,14 +20,14 @@ dev = [
     "pdoc>=16",
     "portfolio-call-mailer",
     "portfolio-ivr",
-    "portfolio-sip-tests",
+    "portfolio-telephony-tests",
     "pytest>=9",
     "pytest-asyncio>=1.5",
     "ruff>=0.14",
 ]
 
 [tool.pytest.ini_options]
-testpaths = ["apps/call-mailer/tests", "apps/ivr/tests", "tests/sip/tests"]
+testpaths = ["tests/telephony"]
 # importlib mode is pytest's recommendation for new projects: test packages may share names.
 addopts = "-ra --strict-markers --import-mode=importlib -m 'not sip'"
 markers = [
@@ -37,7 +37,7 @@ markers = [
 [tool.ruff]
 line-length = 100
 target-version = "py312"
-include = ["apps/call-mailer/**/*.py", "apps/ivr/**/*.py", "tests/sip/**/*.py"]
+include = ["apps/call-mailer/**/*.py", "apps/ivr/**/*.py", "tests/telephony/**/*.py"]
 
 [tool.ruff.lint]
 # D: every module, class and function has a docstring, which pdoc turns into the API docs.
@@ -47,8 +47,8 @@ select = ["E", "F", "W", "I", "B", "UP", "SIM", "PT", "RUF", "D"]
 convention = "google"
 
 [tool.ruff.lint.isort]
-known-first-party = ["call_mailer", "ivr_agi", "sip_harness"]
+known-first-party = ["call_mailer", "ivr_agi", "telephony_harness"]
 
 [tool.ruff.lint.per-file-ignores]
 # A test's name says what it checks.
-"**/tests/test_*.py" = ["D103"]
+"tests/telephony/**/test_*.py" = ["D103"]

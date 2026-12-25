@@ -10,6 +10,6 @@ The sample IVR that the browser phone calls (M2). Asterisk runs it; the containe
 - `ivr_agi/prompt_echo.py`: tells the caller from the menu's own echo, so a loudspeaker can't choose. `docker compose logs asterisk` shows what was heard at each menu and why it wasn't taken (`IVR listen call=... heard two@3.1/1.00: choice 2`).
 - `agi-bin/`: the two scripts Asterisk starts, which only call `ivr_agi`.
 
-`ivr_agi` is a Python package (`pyproject.toml`, part of the root uv workspace), so tests import it as `from ivr_agi import tts`; the Asterisk image holds a copy beside `agi-bin`. Its unit tests are in `tests/`, and the calls that cover every branch are in [tests/sip](../../tests/sip/). To add a phrase, put it after its key in `prompts.ini`; there is no model to train. Vosk must know each word (it logs `Ignoring word missing in vocabulary` when it doesn't), so `pnpm ivr:test:sip` says every phrase to it.
+`ivr_agi` is a Python package (`pyproject.toml`, part of the root uv workspace), so tests import it as `from ivr_agi import tts`; the Asterisk image holds a copy beside `agi-bin`. Its unit tests are in `tests/`, and the calls that cover every branch are in [tests/telephony](../../tests/telephony/). To add a phrase, put it after its key in `prompts.ini`; there is no model to train. Vosk must know each word (it logs `Ignoring word missing in vocabulary` when it doesn't), so `pnpm ivr:test:sip` says every phrase to it.
 
 See the `asterisk-dialplan` skill before changing the menu.
