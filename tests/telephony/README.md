@@ -34,7 +34,7 @@ The test container sits on the private network next to the running Asterisk. It 
 
 ## Settings
 
-A test never repeats a value that belongs to what it tests. `telephony_harness/config.py` reads them from the files the apps read: `config/voice.json` (tokens, bridge, TURN), the dialplan's `[globals]`, and Asterisk's and coturn's own config files (ports and limits). The IVR's scripts have theirs in `ivr_agi.config`. The tests' own values, such as SIPp's ports, waits and how far a recording may be from its reference, are in `telephony_harness/tests.ini`. `ivr/test_config.py` checks the few values that two programs must hold in formats of their own.
+A test never repeats a value that belongs to what it tests. `telephony_harness/config.py` reads them from the files the apps read: `config/voice.json` (tokens, bridge, TURN), the dialplan's `[globals]`, and Asterisk's and coturn's own config files (ports and limits). The IVR's scripts have theirs in `ivr_agi.config`. The tests' own values, such as SIPp's ports, waits and how far a recording may be from its reference, are in `telephony_harness/tests.ini`. `ivr/test_config.py` checks the settings themselves (they agree with each other, each number is in a sensible range, each is used), and the two `test_limits.py` files check that the running bridge and IVR hold to them.
 
 ## DTMF through the bridge
 
