@@ -146,10 +146,10 @@ export interface PhoneLabels {
   readonly flowBrowser: string;
   /** The ladder's lane for the SIP bridge the browser calls through. */
   readonly flowBridge: string;
-  /** Read out with an arrow from the browser to the bridge. */
-  readonly flowToBridge: string;
-  /** Read out with an arrow from the bridge to the browser. */
-  readonly flowToBrowser: string;
+  /** The ladder's lane for the far end's own server, on a call that skips the bridge. */
+  readonly flowFarEnd: string;
+  /** Read out between an arrow's two lanes, as in "Browser to Bridge". */
+  readonly flowTo: string;
   /** Under the ladder until a message is chosen. */
   readonly flowChoose: string;
   /** The name of a chosen message's details; `{message}` is its label, such as `INVITE`. */
@@ -238,8 +238,8 @@ export const defaultLabels: PhoneLabels = {
   flowOf: 'SIP flow of the call to {address}',
   flowBrowser: 'Browser',
   flowBridge: 'Bridge',
-  flowToBridge: 'browser to bridge',
-  flowToBrowser: 'bridge to browser',
+  flowFarEnd: 'Server',
+  flowTo: 'to',
   flowChoose: 'Choose a message to see its headers, SDP and raw text.',
   flowDetails: '{message} details',
   flowHeaders: 'Headers',

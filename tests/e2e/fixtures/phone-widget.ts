@@ -13,6 +13,8 @@ export class PhoneWidget {
   readonly open: Locator;
   /** The button that places the call. */
   readonly call: Locator;
+  /** The button that stops the call before it is answered. */
+  readonly cancel: Locator;
   /** The button that ends it. */
   readonly hangUp: Locator;
   /** The live region that announces where the call is. */
@@ -20,13 +22,17 @@ export class PhoneWidget {
   /** The keys sent during the call. */
   readonly keysSent: Locator;
   private readonly dialPad: Locator;
+  private readonly problem: Locator;
 
   /** @param page - The Playwright page to drive. */
   constructor(readonly page: Page) {
     const panel = page.getByRole('region', { name: 'IVR demo' });
     this.open = page.getByRole('button', { name: 'Open the phone' });
     this.call = panel.getByRole('button', { name: 'Call', exact: true });
+    this.cancel = panel.getByRole('button', { name: 'Cancel' });
     this.hangUp = panel.getByRole('button', { name: 'Hang up' });
+    // The banner that says why a call failed.
+    this.problem = panel.getByRole('alert');
     // An <output> has the status role too, so the call's status is the one that isn't it.
     this.keysSent = panel.getByRole('status', { name: 'Keys sent' });
     this.status = panel.getByRole('status').and(page.locator('p'));
@@ -42,7 +48,14 @@ export class PhoneWidget {
 
   /** Waits until the call is answered. */
   async expectConnected() {
-    await expect(this.status).toHaveText('Connected', { timeout: 20_000 });
+    try {
+      await expect(this.status).toHaveText('Connected', { timeout: 20_000 });
+    } catch (error) {
+      // Say why the phone gave up, which the status alone doesn't.
+      const shown = await this.problem.allInnerTexts().catch(() => []);
+      const why = shown.length === 0 ? 'no reason shown' : shown.join(' | ');
+      throw new Error(`${String(error)}\nThe phone said: ${why}`, { cause: error });
+    }
   }
 
   /**

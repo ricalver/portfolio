@@ -540,7 +540,7 @@ export function PhoneWidget({
       event.preventDefault();
       if (idle) placeCall();
       else phone.hangUp();
-    } else if (event.key === ' ' && inCall) {
+    } else if (event.key === ' ' && !microphoneOff) {
       event.preventDefault();
       phone.toggleMute();
     }
@@ -824,11 +824,11 @@ export function PhoneWidget({
                 microphoneOff && 'text-muted-foreground',
               )}
               aria-label={microphoneOff ? labels.microphoneIsOff : labels.mute}
-              pressed={inCall && state.muted}
-              disabled={!inCall || microphoneOff}
+              pressed={!microphoneOff && phone.muted}
+              disabled={microphoneOff}
               onPressedChange={phone.toggleMute}
             >
-              {microphoneOff || (inCall && state.muted) ? (
+              {microphoneOff || phone.muted ? (
                 <MicOff aria-hidden="true" className="size-[18px]" />
               ) : microphone === undefined ? (
                 <Mic aria-hidden="true" className="size-[18px]" />

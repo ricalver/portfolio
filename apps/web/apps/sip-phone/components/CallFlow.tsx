@@ -2,8 +2,8 @@
 
 /**
  * A finished call drawn as a ladder: a lane for the browser and one for the bridge it called
- * through, and an arrow between them for each SIP message, labeled with the method or the
- * response. Pointing at an arrow lights up the request and the responses that go with it;
+ * through (or the far end's own server), and an arrow between them for each SIP message,
+ * labeled with the method or the response. Pointing at an arrow lights up the request and the responses that go with it;
  * choosing one opens its headers, SDP and raw text below the ladder.
  *
  * Each arrow is a button in an ordered list, so the ladder reads and works from the keyboard as
@@ -16,7 +16,14 @@ import { useId, useMemo, useState } from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
 import type { LoggedMessage } from '@/apps/sip-phone/core/call-history';
-import { flowSteps, statusClass, type FlowStep } from '@/apps/sip-phone/core/sip-flow';
+import {
+  flowLanes,
+  flowSteps,
+  statusClass,
+  type FlowLane,
+  type FlowRoute,
+  type FlowStep,
+} from '@/apps/sip-phone/core/sip-flow';
 import type { PhoneLabels } from './labels';
 import styles from './phone.module.css';
 
@@ -26,6 +33,8 @@ export interface CallFlowProps {
   readonly log: readonly LoggedMessage[];
   /** The address called, without `sip:`, for the ladder's name. */
   readonly address: string;
+  /** How the call reached the far end, which decides the lanes. */
+  readonly route: FlowRoute;
   /** The words to use. */
   readonly labels: PhoneLabels;
 }
@@ -71,46 +80,66 @@ function Arrow({ right }: { readonly right: boolean }) {
   );
 }
 
+/** Each lane's width; the space between lanes shares what is left. */
+const laneWidth = '4.5rem';
+
+/** The grid both the lane names and every arrow's row are laid out on. */
+const columns = (lanes: number) =>
+  `3rem ${Array.from({ length: lanes }, () => laneWidth).join(' minmax(1.5rem, 1fr) ')}`;
+
+/** The grid column a lane's center sits in, counted from 1: the time takes the first. */
+const laneColumn = (index: number) => 2 + index * 2;
+
 /** The ladder of one finished call, with the chosen message's details under it. */
-export function CallFlow({ log, address, labels }: CallFlowProps) {
-  const steps = useMemo(() => flowSteps(log), [log]);
+export function CallFlow({ log, address, route, labels }: CallFlowProps) {
+  const lanes = flowLanes(route);
+  const { kind } = route;
+  const steps = useMemo(() => flowSteps(log, { kind }), [log, kind]);
   const [pointed, setPointed] = useState<number | undefined>();
   const [chosen, setChosen] = useState<number | undefined>();
   const detailsId = useId();
   const lit = pointed ?? chosen;
   const litTransaction = lit === undefined ? undefined : steps[lit]?.transaction;
   const step = chosen === undefined ? undefined : steps[chosen];
+  const laneName: Record<FlowLane, string> = {
+    browser: labels.flowBrowser,
+    bridge: labels.flowBridge,
+    server: labels.flowFarEnd,
+  };
+  const grid = { gridTemplateColumns: columns(lanes.length) };
 
   if (steps.length === 0)
     return <p className="m-0 text-sm text-muted-foreground">{labels.emptyLog}</p>;
 
+  /** The lane lines down a row, behind its arrow. */
+  const laneLines = lanes.map((lane, index) => (
+    <span
+      key={lane}
+      aria-hidden="true"
+      className="row-start-1 self-stretch bg-[linear-gradient(currentColor,currentColor)] bg-[length:1px_100%] bg-center bg-no-repeat text-[color-mix(in_oklab,var(--color-muted-foreground)_45%,transparent)]"
+      style={{ gridColumn: laneColumn(index) }}
+    />
+  ));
+
   return (
     <div className="flex flex-col gap-2">
-      <div
-        className={cn(styles.well, 'max-h-60 overflow-auto rounded-lg px-2 py-1.5')}
-        // The ladder's lanes: a line down the middle of each end column.
-        style={{
-          backgroundImage:
-            'linear-gradient(currentColor, currentColor), linear-gradient(currentColor, currentColor)',
-          backgroundSize: '1px 100%, 1px 100%',
-          backgroundPosition: 'calc(3rem + 2.5rem) 0, calc(100% - 2.5rem) 0',
-          backgroundRepeat: 'no-repeat',
-          backgroundOrigin: 'content-box',
-          color: 'color-mix(in oklab, var(--color-muted-foreground) 45%, transparent)',
-        }}
-      >
+      <div className={cn(styles.well, 'max-h-60 overflow-auto rounded-lg px-2 pb-1.5')}>
         <div
           aria-hidden="true"
-          className="sticky top-0 z-10 grid grid-cols-[3rem_5rem_1fr_5rem] [background:inherit] text-center text-[0.7rem] font-semibold text-foreground"
+          className="sticky top-0 z-10 grid [background:inherit] pt-1.5 text-center text-[0.7rem] font-semibold text-foreground"
+          style={grid}
         >
-          <span />
-          <span>{labels.flowBrowser}</span>
-          <span />
-          <span>{labels.flowBridge}</span>
+          {lanes.map((lane, index) => (
+            <span key={lane} style={{ gridColumn: laneColumn(index) }}>
+              {laneName[lane]}
+            </span>
+          ))}
         </div>
         <ol aria-label={labels.flowOf.replace('{address}', address)} className="m-0 list-none p-0">
           {steps.map((item, index) => {
-            const right = item.message.direction === 'sent';
+            const from = lanes.indexOf(item.from);
+            const to = lanes.indexOf(item.to);
+            const right = to > from;
             const related =
               lit === index ||
               (litTransaction !== undefined && item.transaction === litTransaction);
@@ -126,24 +155,32 @@ export function CallFlow({ log, address, labels }: CallFlowProps) {
                   onFocus={() => setPointed(index)}
                   onBlur={() => setPointed(undefined)}
                   onClick={() => setChosen(chosen === index ? undefined : index)}
+                  style={grid}
                   className={cn(
-                    'grid w-full cursor-pointer grid-cols-[3rem_5rem_1fr_5rem] items-center rounded-md border-0 bg-transparent px-0 py-0.5 text-left font-mono text-[0.72rem] text-foreground',
+                    'grid w-full cursor-pointer items-center rounded-md border-0 bg-transparent p-0 text-left font-mono text-[0.72rem] text-foreground',
                     'transition-[background-color] outline-none focus-visible:ring-2 focus-visible:ring-ring',
                     related && 'bg-[color-mix(in_oklab,var(--color-primary)_14%,transparent)]',
                     chosen === index &&
                       'bg-[color-mix(in_oklab,var(--color-primary)_26%,transparent)]',
                   )}
                 >
-                  <span className="pr-1 text-right text-muted-foreground tabular-nums">
+                  <span className="col-start-1 row-start-1 pr-1 text-right text-muted-foreground tabular-nums">
                     +{seconds(item.message.at)}
                     <span className="sr-only"> s, </span>
                   </span>
-                  <span className={cn('col-span-3 flex flex-col px-[2.5rem]', tone(item))}>
+                  {laneLines}
+                  <span
+                    className={cn('row-start-1 flex flex-col py-0.5', tone(item))}
+                    style={{
+                      gridColumn: `${laneColumn(Math.min(from, to))} / ${laneColumn(Math.max(from, to)) + 1}`,
+                      paddingInline: `calc(${laneWidth} / 2)`,
+                    }}
+                  >
                     <span className="truncate text-center font-semibold" translate="no">
                       {item.label}
                     </span>
                     <span className="sr-only">
-                      , {right ? labels.flowToBridge : labels.flowToBrowser}
+                      , {laneName[item.from]} {labels.flowTo} {laneName[item.to]}
                     </span>
                     <Arrow right={right} />
                   </span>

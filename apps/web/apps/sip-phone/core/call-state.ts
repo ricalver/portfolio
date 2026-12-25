@@ -66,7 +66,12 @@ export type CallAction =
   | { readonly type: 'microphone-ready' }
   | { readonly type: 'connected' }
   | { readonly type: 'progress' }
-  | { readonly type: 'answered'; readonly at: number }
+  | {
+      readonly type: 'answered';
+      readonly at: number;
+      /** True when the visitor muted before the answer, so the call starts muted. */
+      readonly muted?: boolean;
+    }
   | { readonly type: 'toggle-mute' }
   | { readonly type: 'hang-up' }
   | { readonly type: 'ended'; readonly by: 'you' | 'them' }
@@ -118,7 +123,7 @@ export function callReducer(state: CallState, action: CallAction): CallState {
     case 'calling':
       if (action.type === 'progress') return { status: 'calling', ringing: true };
       if (action.type === 'answered') {
-        return { status: 'in-call', muted: false, answeredAt: action.at };
+        return { status: 'in-call', muted: action.muted === true, answeredAt: action.at };
       }
       if (action.type === 'hang-up') return { status: 'ending' };
       return state;
