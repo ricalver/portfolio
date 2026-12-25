@@ -15,9 +15,18 @@ import {
 } from '@/apps/sip-phone/core/call-state';
 import {
   PhoneError,
+  type MicrophoneChoice,
   type SipAdapter,
   type WebPhoneConfig,
 } from '@/apps/sip-phone/core/sip-adapter';
+
+/** The call before this one: where it went and, if it was answered, how long it lasted. */
+export interface LastCall {
+  /** The address called, as passed to `call`. */
+  readonly target: string;
+  /** Whole seconds from the answer to the end; left out when it was never answered. */
+  readonly seconds?: number;
+}
 
 /** What {@link useWebPhone} gives the phone's UI. */
 export interface WebPhone {
@@ -29,8 +38,13 @@ export interface WebPhone {
   readonly remoteStream: MediaStream | undefined;
   /** The keys sent during the current call, in order; cleared when the next call starts. */
   readonly sentDigits: string;
-  /** Calls `target`, such as `sip:ivr@example.com`. Does nothing unless the phone is idle. */
-  readonly call: (target: string) => void;
+  /** The last call that finished, kept until the next one starts. */
+  readonly lastCall: LastCall | undefined;
+  /**
+   * Calls `target`, such as `sip:ivr@example.com`, with the microphone `choice` names. Does
+   * nothing unless the phone is idle.
+   */
+  readonly call: (target: string, choice?: MicrophoneChoice) => void;
   /** Hangs up, or stops a call that is still connecting. */
   readonly hangUp: () => void;
   /** Mutes or unmutes the microphone during a call. */
@@ -62,6 +76,7 @@ export function useWebPhone(config: WebPhoneConfig, createAdapter: () => SipAdap
   const [microphone, setMicrophone] = useState<MediaStream | undefined>();
   const [remoteStream, setRemoteStream] = useState<MediaStream | undefined>();
   const [sentDigits, setSentDigits] = useState('');
+  const [lastCall, setLastCall] = useState<LastCall | undefined>();
   const adapter = useRef<SipAdapter | undefined>(undefined);
   // The controls are stable callbacks, so they read the latest values through refs.
   const stateRef = useRef(state);
@@ -76,12 +91,21 @@ export function useWebPhone(config: WebPhoneConfig, createAdapter: () => SipAdap
   // An unmounted phone drops its call and releases the microphone.
   useEffect(() => () => adapter.current?.close(), []);
 
-  const call = useCallback((target: string) => {
+  const call = useCallback((target: string, choice: MicrophoneChoice = {}) => {
     // The adapter check also stops a double click before the state reaches the ref.
     if (stateRef.current.status !== 'idle' || adapter.current !== undefined) return;
     dispatch({ type: 'start' });
     setRemoteStream(undefined);
     setSentDigits('');
+    setLastCall(undefined);
+    let answeredAt: number | undefined;
+    const finish = () => {
+      const seconds =
+        answeredAt === undefined
+          ? undefined
+          : Math.max(0, Math.floor((Date.now() - answeredAt) / 1000));
+      setLastCall(seconds === undefined ? { target } : { target, seconds });
+    };
     const current = createRef.current();
     adapter.current = current;
     const isCurrent = () => adapter.current === current;
@@ -90,22 +114,25 @@ export function useWebPhone(config: WebPhoneConfig, createAdapter: () => SipAdap
       adapter.current = undefined;
       current.close();
       setMicrophone(undefined);
+      finish();
       dispatch(failure(error));
     };
     current.subscribe((event) => {
       if (event.type === 'answered') {
+        answeredAt = Date.now();
         setRemoteStream(event.remoteStream);
-        dispatch({ type: 'answered', at: Date.now() });
+        dispatch({ type: 'answered', at: answeredAt });
         return;
       }
       if (event.type === 'ended' || event.type === 'failed') {
         adapter.current = undefined;
         setRemoteStream(undefined);
         setMicrophone(undefined);
+        finish();
       }
       dispatch(event);
     });
-    current.requestMicrophone().then((stream) => {
+    current.requestMicrophone(choice).then((stream) => {
       if (!isCurrent()) return;
       setMicrophone(stream);
       dispatch({ type: 'microphone-ready' });
@@ -135,5 +162,15 @@ export function useWebPhone(config: WebPhoneConfig, createAdapter: () => SipAdap
     setSentDigits((digits) => digits + digit);
   }, []);
 
-  return { state, microphone, remoteStream, sentDigits, call, hangUp, toggleMute, sendDigit };
+  return {
+    state,
+    microphone,
+    remoteStream,
+    sentDigits,
+    lastCall,
+    call,
+    hangUp,
+    toggleMute,
+    sendDigit,
+  };
 }
