@@ -16,7 +16,7 @@
  * @packageDocumentation
  */
 
-import { Mic, MicOff, Minus, Move, Phone, PhoneOff, Settings } from 'lucide-react';
+import { Grip, Mic, MicOff, Minus, Phone, PhoneOff, Settings } from 'lucide-react';
 import {
   useEffect,
   useId,
@@ -506,7 +506,7 @@ export function PhoneWidget({
               aria-label={labels.move}
               onKeyDown={move.onHandleKeyDown}
             >
-              <Move aria-hidden="true" />
+              <Grip aria-hidden="true" />
             </Button>
           ) : null}
           <DropdownMenu>
