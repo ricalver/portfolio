@@ -151,6 +151,7 @@ def sipp_run(
     caller: str = TESTER_USER,
     extra: tuple[str, ...] = (),
     hold: int = 0,
+    timeout: int = _SIPP.getint("timeout"),
 ) -> SippRun:
     """Builds the SIPp call for ``scenario``, tagged with ``test_id`` in an X-Test-Id header.
 
@@ -158,7 +159,7 @@ def sipp_run(
     request from one call can never be matched to the next call's dialog. Scenarios that take
     a ``caller`` key put it in the From header. ``extra`` adds SIPp options, such as more
     ``-key`` values for the scenario. ``hold`` is how many seconds a bare ``<pause/>`` in the
-    scenario lasts.
+    scenario lasts, and ``timeout`` how many until SIPp gives up on the call.
     """
     return SippRun(
         scenario=SCENARIOS / scenario,
@@ -172,7 +173,7 @@ def sipp_run(
             "-cid_str", f"{test_id}-%u@%s",
             "-p", str(port),
             "-d", str(hold * 1000),
-            "-timeout", f"{_SIPP['timeout']}s",
+            "-timeout", f"{timeout}s",
             "-timeout_error",
             "-nostdin",
             *extra,

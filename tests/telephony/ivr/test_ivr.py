@@ -10,7 +10,7 @@ from collections.abc import Callable
 
 import pytest
 
-from telephony_harness.config import TESTS
+from telephony_harness.config import DIALPLAN, TESTS
 from telephony_harness.ivr_stack import (
     TESTER_PASSWORD,
     file_recording,
@@ -101,15 +101,17 @@ def test_an_invalid_digit_returns_to_the_menu(call: Call) -> None:
 def test_no_input_re_prompts_then_says_goodbye(call: Call) -> None:
     code, events, output = call("ivr_no_input.xml")
     assert code == 0, output
-    # MAX_NO_INPUT in extensions.conf: three silences in a row, re-prompting after the first two.
+    # So many silences in a row, re-prompting after each but the last.
+    silences = DIALPLAN.getint("MAX_NO_INPUT")
     assert names(events) == [
         "answer",
-        *["menu", "noinput"] * 3,
+        *["menu", "noinput"] * silences,
         "goodbye",
         "hangup",
     ]
-    assert [event["count"] for event in events if event["event"] == "noinput"] == ["1", "2", "3"]
-    assert menus(events) == ["start", "noinput", "noinput"]
+    counts = [event["count"] for event in events if event["event"] == "noinput"]
+    assert counts == [str(count) for count in range(1, silences + 1)]
+    assert menus(events) == ["start", *["noinput"] * (silences - 1)]
     # 16 is a normal clearing: the IVR hung up on purpose.
     assert events[-1]["cause"] == "16"
 
