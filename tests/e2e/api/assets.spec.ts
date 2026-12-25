@@ -15,7 +15,7 @@
  * @packageDocumentation
  */
 
-import { expect, test } from '../fixtures/api-logging';
+import { expect, test } from '@portfolio/e2e/fixtures/api-logging';
 
 /** The photo address the home page asks the image service for. */
 const photo = encodeURIComponent('https://avatars.githubusercontent.com/u/26770808?s=480');

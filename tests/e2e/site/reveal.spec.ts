@@ -21,7 +21,7 @@
  */
 
 import type { Locator, Page } from '@playwright/test';
-import { expect, test } from '../fixtures';
+import { expect, test } from '@portfolio/e2e/fixtures';
 
 /** The last project on the home page: always far below the fold. */
 function lastProject(page: Page) {

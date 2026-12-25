@@ -7,8 +7,17 @@
  */
 
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
-import { callReducer, initialCallState, type CallAction, type CallState } from '../core/call-state';
-import { PhoneError, type SipAdapter, type WebPhoneConfig } from '../core/sip-adapter';
+import {
+  callReducer,
+  initialCallState,
+  type CallAction,
+  type CallState,
+} from '@/apps/sip-phone/core/call-state';
+import {
+  PhoneError,
+  type SipAdapter,
+  type WebPhoneConfig,
+} from '@/apps/sip-phone/core/sip-adapter';
 
 /** What {@link useWebPhone} gives the phone's UI. */
 export interface WebPhone {

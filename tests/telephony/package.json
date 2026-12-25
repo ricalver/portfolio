@@ -3,6 +3,9 @@
   "version": "1.2.3",
   "private": true,
   "type": "module",
+  "exports": {
+    "./sip/*": "./sip/*.ts"
+  },
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "vitest run",

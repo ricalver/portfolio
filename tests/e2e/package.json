@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./fixtures": "./fixtures/index.ts",
     "./fixtures/*": "./fixtures/*.ts"
   },
   "scripts": {

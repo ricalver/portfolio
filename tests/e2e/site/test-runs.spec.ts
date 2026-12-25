@@ -12,7 +12,7 @@
  */
 
 import type { Page } from '@playwright/test';
-import { expect, newVisitor, test } from '../fixtures';
+import { expect, newVisitor, test } from '@portfolio/e2e/fixtures';
 
 /** Any run's answer from the API, as far as these tests change it. */
 interface RunAnswer {

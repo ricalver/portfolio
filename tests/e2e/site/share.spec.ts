@@ -10,7 +10,7 @@
  * @packageDocumentation
  */
 
-import { expect, test } from '../fixtures';
+import { expect, test } from '@portfolio/e2e/fixtures';
 
 const networks = ['Share on LinkedIn', 'Share on X', 'Share on Facebook', 'Share by email'];
 

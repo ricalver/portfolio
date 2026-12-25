@@ -8,7 +8,7 @@
  */
 
 import type { Page } from '@playwright/test';
-import { expect, test } from '../fixtures';
+import { expect, test } from '@portfolio/e2e/fixtures';
 
 /** The top edge of each of the hero's three numbers, with its label. */
 async function statTops(page: Page) {

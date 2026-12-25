@@ -11,8 +11,8 @@
 
 import { bridgeSettings, tokenSettings, turnSettings } from '@portfolio/config/voice';
 import { decodeJwt } from 'jose';
-import { expect, test } from '../fixtures/api-logging';
-import { newVisitor } from '../fixtures/visitor';
+import { expect, test } from '@portfolio/e2e/fixtures/api-logging';
+import { newVisitor } from '@portfolio/e2e/fixtures/visitor';
 
 test.describe('call tokens @sip', () => {
   /**

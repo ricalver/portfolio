@@ -7,7 +7,11 @@ import { startBridge } from '@portfolio/sip-bridge/bridge';
 import { parseFrame } from '@portfolio/sip-bridge/sip';
 import type { Bridge, BridgeEvent } from '@portfolio/sip-bridge/bridge';
 import { bridgeSettings, tokenSettings } from '@portfolio/config/voice';
-import { disguisedInvites, sipRequest, sipResponse } from '../sip/sip-messages.ts';
+import {
+  disguisedInvites,
+  sipRequest,
+  sipResponse,
+} from '@portfolio/telephony-tests/sip/sip-messages';
 
 const { asteriskConnectSeconds, maxFramesPerWindow, maxRefusedFrames } = bridgeSettings;
 const secret = new TextEncoder().encode('a-test-secret-that-is-long-enough-1234');
