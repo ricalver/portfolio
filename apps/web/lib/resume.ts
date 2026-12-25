@@ -59,7 +59,6 @@ export const experience: readonly Employer[] = [
         end: '2023-09',
         highlights: [
           'Owned end-to-end, integration, unit and regression testing of the CDN and its 10,000+ automated tests in Ruby/RSpec, Python and Bash.',
-          'Built libraries that control HTTP client and origin behavior down to the packet level, including encryption and authorization standards.',
           'Cut more than 10,000 lines of technical debt and updated thousands of tests, so the suite ran faster and failed less often.',
           'Set code standards with custom RuboCop rules and shared IntelliJ settings, and standardized SimpleCov coverage across environments.',
           'Mentored junior engineers on onboarding, QA methodology and career growth, and took part in hiring.',
@@ -71,6 +70,7 @@ export const experience: readonly Employer[] = [
         end: '2022-07',
         highlights: [
           'Designed test frameworks and Linux and Proxmox lab environments for the CDN and its APIs.',
+          'Built libraries that control HTTP client and origin behavior down to the packet level, including encryption and authorization standards.',
           'Automated hundreds of scenarios covering up to 64 permutations of environment, client, origin and CDN configuration.',
           'Kept CDN testing unbroken through the move from the in-house HTTP/2 proxy to Envoy by adapting the harness to cover both.',
           'Built suites for origin health checks, failover, round-robin and IPv6 DNS, and routing changes.',
