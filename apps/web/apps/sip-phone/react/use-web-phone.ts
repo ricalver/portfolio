@@ -58,7 +58,12 @@ export interface WebPhone {
   readonly call: (target: string, choice?: MicrophoneChoice) => void;
   /** Hangs up, or stops a call that is still connecting. */
   readonly hangUp: () => void;
-  /** Mutes or unmutes the microphone during a call. */
+  /**
+   * Whether the microphone is muted: during a call, the call's own state; before one, whether
+   * the next call starts muted. It carries on from one call to the next.
+   */
+  readonly muted: boolean;
+  /** Mutes or unmutes the microphone, during a call or for the next one. */
   readonly toggleMute: () => void;
   /** Sends one DTMF digit during a call. */
   readonly sendDigit: (digit: string) => void;
@@ -106,7 +111,11 @@ export function useWebPhone(
   const createRef = useRef(createAdapter);
   const onCallEndRef = useRef(options.onCallEnd);
   const callCount = useRef(0);
+  // Muted for the next call: set before a call, and kept from the last one.
+  const [mutedNext, setMutedNext] = useState(false);
+  const mutedNextRef = useRef(mutedNext);
   useEffect(() => {
+    mutedNextRef.current = mutedNext;
     stateRef.current = state;
     configRef.current = config;
     createRef.current = createAdapter;
@@ -164,7 +173,9 @@ export function useWebPhone(
       if (event.type === 'answered') {
         answeredAt = Date.now();
         setRemoteStream(event.remoteStream);
-        dispatch({ type: 'answered', at: answeredAt });
+        const muted = mutedNextRef.current;
+        if (muted) current.setMuted(true);
+        dispatch({ type: 'answered', at: answeredAt, muted });
         return;
       }
       if (event.type === 'ended' || event.type === 'failed') {
@@ -202,8 +213,13 @@ export function useWebPhone(
 
   const toggleMute = useCallback(() => {
     const now = stateRef.current;
-    if (now.status !== 'in-call') return;
+    if (now.status !== 'in-call') {
+      // Before an answer there is nothing to mute yet: the call starts as this says.
+      setMutedNext((muted) => !muted);
+      return;
+    }
     adapter.current?.setMuted(!now.muted);
+    setMutedNext(!now.muted);
     dispatch({ type: 'toggle-mute' });
   }, []);
 
@@ -215,6 +231,7 @@ export function useWebPhone(
 
   return {
     state,
+    muted: state.status === 'in-call' ? state.muted : mutedNext,
     microphone,
     remoteStream,
     sentDigits,
