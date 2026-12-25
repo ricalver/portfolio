@@ -694,6 +694,36 @@ describe('PhoneWidget', () => {
     expect(button('Open the phone')).toHaveFocus();
   });
 
+  it('grows out of the corner button when it opens again, the reverse of minimizing', async () => {
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })),
+    );
+    const phone = await setUp();
+    const animation: { onfinish?: () => void } = {};
+    const animate = vi.fn(() => animation);
+    Object.defineProperty(panel(), 'animate', { value: animate, configurable: true });
+    vi.spyOn(panel(), 'getBoundingClientRect').mockReturnValue(
+      DOMRect.fromRect({ x: 100, y: 100, width: 360, height: 400 }),
+    );
+    const corner = button('Open the phone', true).parentElement?.parentElement;
+    if (!corner) throw new Error('no corner');
+    vi.spyOn(corner, 'getBoundingClientRect').mockReturnValue(
+      DOMRect.fromRect({ x: 1008, y: 752, width: 0, height: 0 }),
+    );
+    await phone.user.click(button('Minimize the phone'));
+    act(() => animation.onfinish?.());
+    animate.mockClear();
+    await phone.user.click(button('Open the phone'));
+    expect(animate).toHaveBeenCalledWith(
+      [
+        { transform: 'translate(698px, 422px) scale(0.15)', opacity: 0.2 },
+        { transform: 'none', opacity: 1 },
+      ],
+      expect.objectContaining({ duration: 320 }),
+    );
+  });
+
   it('keeps the keys working after Call is clicked, though the button it was is gone', async () => {
     const phone = await setUp();
     await phone.user.click(button('Call'));

@@ -20,6 +20,7 @@ import { Grip, Mic, MicOff, Minus, Phone, PhoneOff, Settings } from 'lucide-reac
 import {
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   type CSSProperties,
@@ -392,34 +393,59 @@ export function PhoneWidget({
     setClosing(false);
     setOpen(false);
   };
-  const minimize = () => {
+  // The move between the window and the corner button, for minimizing and its reverse.
+  const toCorner = (): string | undefined => {
     const element = panel.current;
     const target = corner.current;
     const still =
       typeof window.matchMedia !== 'function' ||
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (closing) return;
     if (element === null || target === null || typeof element.animate !== 'function' || still) {
-      finishClosing();
-      return;
+      return undefined;
     }
-    setClosing(true);
     const from = element.getBoundingClientRect();
     // The corner holds the button, 60 pixels square, at its bottom-right.
     const to = target.getBoundingClientRect();
     const dx = to.right - launcherSize / 2 - (from.left + from.width / 2);
     const dy = to.bottom - launcherSize / 2 - (from.top + from.height / 2);
     const scale = Math.min(launcherSize / from.width, launcherSize / from.height);
-    const shrink = element.animate(
+    return `translate(${dx}px, ${dy}px) scale(${scale})`;
+  };
+  const minimize = () => {
+    if (closing) return;
+    const corner = toCorner();
+    if (corner === undefined) {
+      finishClosing();
+      return;
+    }
+    setClosing(true);
+    const shrink = panel.current?.animate(
       [
         { transform: 'none', opacity: 1 },
-        { transform: `translate(${dx}px, ${dy}px) scale(${scale})`, opacity: 0.2 },
+        { transform: corner, opacity: 0.2 },
       ],
       { duration: 320, easing: 'cubic-bezier(0.4, 0, 0.6, 1)' },
     );
+    if (shrink === undefined) return finishClosing();
     shrink.onfinish = finishClosing;
     shrink.oncancel = finishClosing;
   };
+  // Opening is the same move in reverse: the window grows out of the corner button.
+  const wasOpen = useRef(false);
+  useLayoutEffect(() => {
+    const opened = open && !wasOpen.current;
+    wasOpen.current = open;
+    if (!opened) return;
+    const corner = toCorner();
+    if (corner === undefined) return;
+    panel.current?.animate(
+      [
+        { transform: corner, opacity: 0.2 },
+        { transform: 'none', opacity: 1 },
+      ],
+      { duration: 320, easing: 'cubic-bezier(0.4, 0, 0.2, 1)' },
+    );
+  });
   // Focus follows the window: into it when it opens, back to the corner button when it closes.
   useEffect(() => {
     if (open && focusOnOpen.current) {
@@ -540,11 +566,7 @@ export function PhoneWidget({
             : logOpen
               ? 'w-[min(560px,calc(100vw-2rem))] rounded-[20px]'
               : 'w-[min(360px,calc(100vw-2rem))] rounded-[20px]',
-          'animate-in fade-in-0 slide-in-from-bottom-12 duration-300 ease-out motion-reduce:animate-none',
           closing && 'pointer-events-none',
-          // duration-* also sets transition-duration, and every property transitions by
-          // default: without this the move would trail the pointer.
-          'transition-none',
           // While a dialog hides the page's scroll bar, keep the window where it was.
           'width-before-scroll-bar',
           // The hidden attribute hides it only without a display class.
