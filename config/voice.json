@@ -5,7 +5,9 @@
     "lifetimeSeconds": 60,
     "maxAgeSeconds": 120,
     "maxRemembered": 10000,
-    "minSecretBytes": 32
+    "minSecretBytes": 32,
+    "maxPerVisitor": 5,
+    "visitorWindowSeconds": 60
   },
   "bridge": {
     "port": 8080,

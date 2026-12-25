@@ -9,6 +9,7 @@
 | `token.maxAgeSeconds`            | The oldest token the bridge accepts, whatever its `exp` says                                                                                  |
 | `token.maxRemembered`            | Used token ids the bridge remembers at once; past it, new tokens are refused, not forgotten                                                   |
 | `token.minSecretBytes`           | The shortest signing secret accepted: HS256 wants 256 bits                                                                                    |
+| `token.maxPerVisitor`            | Tokens the site gives one visitor per `visitorWindowSeconds`                                                                                  |
 | `bridge.port`, `path`            | Where browsers connect                                                                                                                        |
 | `bridge.asteriskUrl`             | Asterisk's SIP WebSocket, as the bridge reaches it on the private network; `ASTERISK_WS_URL` overrides it where the two run on separate hosts |
 | `bridge.extension`               | The only extension a browser may call                                                                                                         |
