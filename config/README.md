@@ -25,4 +25,6 @@
 | `bridge.asteriskConnectSeconds`  | How long the bridge waits for Asterisk's WebSocket                                                                                            |
 | `turn.credentialSeconds`         | How long TURN credentials last: a token's lifetime plus the longest call, plus a margin; coturn's `max-allocate-lifetime` agrees              |
 
+`tests/telephony/ivr/test_config.py` holds the range each number must be in and how the values depend on each other; a new number needs a range there. The `test_limits.py` files check the limits on the running stack.
+
 What only one service uses stays with it: `apps/ivr/ivr_agi/ivr.ini` for the IVR, and Asterisk's and coturn's own config files in `deploy/ivr/` for their ports.

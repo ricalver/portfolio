@@ -47,6 +47,6 @@ The issuer, limits and timeouts were written down again in the site, the bridge 
 - **Shared by several apps:** `config/voice.json`, a workspace package (`@portfolio/config`) read by the site's build, the bridge and the Python tests.
 - **Token issuer and audience:** written out in `config/voice.json`. They are a security contract, so nothing else, such as a package's name, may change them.
 - **Used by one service:** its own config. The IVR's scripts have one settings file and the dialplan has its `[globals]`; Asterisk and coturn keep their ports.
-- **Tests read those same files.** A test checks the few values that two programs must hold in formats of their own, such as coturn's lifetime and the credentials'.
+- **Tests read those same files.** Unit tests check that values which depend on each other agree, that every number is in a sensible range and that every setting is used. The SIP tests go up to each limit on the running stack, and then past it.
 
 Environment variables are for secrets and what differs between hosts.
