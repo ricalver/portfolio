@@ -55,6 +55,9 @@
   /* How visible a block is before it rises, 0 to 1. */
   --reveal-opacity: 0;
 
+  /* How long "More Projects" takes to open or close. */
+  --more-projects-duration: 700ms;
+
   /* Experience timeline: the break in the line just above each employer's circle. */
   --timeline-gap: 12px;
 
@@ -1361,7 +1364,29 @@ a:hover {
 }
 
 .more-projects .project-list {
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* Opens by growing one grid row from nothing to the list's height. */
+.more-projects-content {
+  display: grid;
+  grid-template-rows: 0fr;
+  visibility: hidden;
+}
+
+.more-projects-content[data-state='open'] {
+  grid-template-rows: 1fr;
   margin-top: var(--space-3);
+  visibility: visible;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .more-projects-content {
+    transition-property: grid-template-rows, margin-top, visibility;
+    transition-duration: var(--more-projects-duration);
+    transition-timing-function: ease-in-out;
+  }
 }
 
 .project {
