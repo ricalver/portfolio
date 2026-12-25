@@ -1,0 +1,28 @@
+[project]
+name = "portfolio-telephony-tests"
+version = "1.2.3"
+description = "SIPp scenarios driven by pytest against the Asterisk sample IVR (milestone M2)."
+requires-python = ">=3.12"
+dependencies = [
+    # Calls through the SIP bridge (telephony_harness.bridge_client).
+    "pyjwt>=2.15.1",
+    "websockets>=17.4",
+    # Writes the RFC 4733 events SIPp plays and reads tcpdump's captures.
+    "scapy>=2.6",
+    # FFT and spectra for comparing call recordings.
+    "scipy>=1.16",
+    # TURN allocations against coturn (telephony_harness.turn_client). The harness reads attributes
+    # outside aioice's documented API, so a minor upgrade must be a deliberate change.
+    "aioice~=0.15.1",
+    # Lists the sockets Asterisk listens on, from inside its network (telephony_harness.listeners).
+    "psutil>=7.1",
+    # Reads the compose files, to check which services share a network.
+    "pyyaml>=6.0.3",
+]
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["telephony_harness"]

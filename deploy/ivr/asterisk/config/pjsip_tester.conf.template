@@ -1,4 +1,4 @@
-; The SIPp tester (tests/sip), which can't speak WebSocket: a UDP transport and a password
+; The SIPp tester (tests/telephony), which can't speak WebSocket: a UDP transport and a password
 ; endpoint. pjsip.conf includes this file, and docker-entrypoint.sh writes it from this
 ; template only when SIP_TEST_HOST is set. Without it the file is empty, so a stack started
 ; without test settings has no tester transport, endpoint or password at all.

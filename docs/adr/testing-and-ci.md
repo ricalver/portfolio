@@ -37,3 +37,10 @@ The `/tests` page lets visitors start real Playwright runs on GitHub Actions, in
 - **Results** come from a small artifact with only the fields the page shows, because the HTML report holds commit authors' email addresses. Artifacts from forks are ignored.
 - **Saved runs** in the repo cover older runs and GitHub outages. GitHub deletes artifacts after 90 days, so refresh them with `scripts/pull-test-runs.mjs` around each release.
 - Test suites, and local servers without a token, replay a saved run and say so. Production never simulates.
+
+## 0040 Tests live apart from the code
+
+Every test and test helper is in `tests/`, none beside the code it covers. What ships then holds no test code, and there is one place to look.
+
+- Unit tests of the site and of the telephony apps are two workspace packages with their own dependencies, so the apps' own packages list only what they ship.
+- The site's tests mirror the site's folders. Telephony tests are grouped by topic (SIP, IVR, speech, bridge, tokens, relay, phone), Python and TypeScript side by side, since one topic often spans both.

@@ -78,6 +78,8 @@ jobs:
               - 'apps/sip-bridge/**'
               - 'tests/e2e/**'
               - 'tests/security/**'
+              - 'tests/telephony/**'
+              - 'tests/web/**'
               - 'deploy/aws/**'
               - 'deploy/dmz/**'
               - 'scripts/**'
@@ -91,26 +93,24 @@ jobs:
             python:
               - 'pyproject.toml'
               - 'uv.lock'
-              - 'tests/sip/**'
+              - 'tests/telephony/**'
               - 'apps/sip-bridge/**'
-              - 'apps/call-mailer/**'
               - 'apps/ivr/**'
               - '.github/workflows/ci.yml'
             ivr:
               - 'pyproject.toml'
               - 'uv.lock'
-              - 'apps/call-mailer/**'
               - 'apps/ivr/**'
               - 'apps/sip-bridge/**'
               - 'deploy/ivr/**'
-              - 'tests/sip/**'
+              - 'tests/telephony/**'
               - 'compose.yaml'
               - 'compose.test.yaml'
               - '.github/workflows/ci.yml'
             calls:
               - 'apps/ivr/**'
               - 'apps/sip-bridge/**'
-              - 'apps/web/sip-phone/**'
+              - 'apps/web/apps/sip-phone/**'
               - 'apps/web/components/features/phone/**'
               - 'apps/web/lib/voice/**'
               - 'apps/web/app/api/voice/**'
@@ -178,8 +178,10 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: coverage-web
-          path: apps/web/coverage
+          name: coverage
+          path: |
+            tests/web/coverage
+            tests/telephony/coverage
           if-no-files-found: ignore
           retention-days: 14
 
@@ -278,7 +280,7 @@ jobs:
       - name: pytest
         run: uv run --locked pytest
       - name: API docs (pdoc)
-        run: uv run --locked pdoc -o docs/api-python sip_harness ivr_agi call_mailer tests/sip/tests/test_ivr.py
+        run: uv run --locked pdoc -o docs/api-python telephony_harness ivr_agi call_apps tests/telephony/ivr/test_ivr.py
 
   ivr:
     name: IVR (Asterisk, Piper, Vosk, SIPp calls)
@@ -292,7 +294,7 @@ jobs:
       - uses: actions/checkout@v7
       # Asterisk's uid inside the image isn't the runner's, so let it write the recordings.
       - name: Make the recordings folder writable
-        run: chmod 0777 tests/sip/recordings
+        run: chmod 0777 tests/telephony/recordings
       # Asterisk brings the SIP bridge, Piper, Vosk, the call mailer and its test inbox; ivr-listeners lists Asterisk's sockets.
       # tcpdump (ivr-capture) runs only during the SIP calls, started and stopped by `pnpm ivr:test:sip`.
       - name: Start the SIP bridge, Asterisk, Piper, Vosk, coturn and the listener list

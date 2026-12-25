@@ -155,7 +155,7 @@ services:
     build:
       context: deploy/ivr/call-mailer
       additional_contexts:
-        call-mailer: apps/call-mailer
+        ivr-app: apps/ivr
     environment:
       CALL_MAIL_FOLDER: /var/spool/calls
       CALL_MAIL_TO: ${CALL_MAIL_TO:-owner@portfolio.test}

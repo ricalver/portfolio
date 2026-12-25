@@ -25,9 +25,3 @@ Token-checked WebSocket bridge to Asterisk ([ADR 0029](adr/voice-network.md#0029
 ## Asterisk sample IVR (M2)
 
 Asterisk 22 LTS with a PJSIP WebRTC endpoint ([ADR 0026](adr/ivr-and-phone.md#0026-asterisk-from-ubuntu-prompts-by-piper)). Menu: 1 plays a prompt, 2 reads back DTMF digits, 3 is an echo test, invalid input re-prompts, silence hangs up. Callers press a key or say the choice, which a Vosk container, reachable only from Asterisk, hears ([ADR 0035](adr/ivr-and-phone.md#0035-menu-choices-heard-by-vosk)). Prompts are text, spoken at call time by a Piper container that only Asterisk can reach. The IVR app (dialplan, prompts, TTS script) is in `apps/ivr/`; the containers that run it are in `deploy/ivr/`.
-
-Every browser call is recorded, and the call mailer (`apps/call-mailer/`) emails the recording to the owner when the call ends, then deletes it. It shares a folder with Asterisk, not a network ([ADR 0037](adr/ivr-and-phone.md#0037-browser-calls-emailed-to-the-owner)).
-
-## Deploy (M1)
-
-GHCR images, GitHub OIDC, Systems Manager Run Command. See [ADR 0003](adr/hosting.md#0003-deploys-through-ghcr-oidc-and-systems-manager), [ADR 0015](adr/hosting.md#0015-the-host-runs-pinned-files) and [Deploys](aws-setup.md#deploys).

@@ -18,6 +18,8 @@ const volumes = [
   'apps/web/node_modules',
   'apps/web/.next',
   'tests/e2e/node_modules',
+  'tests/telephony/node_modules',
+  'tests/web/node_modules',
 ].flatMap((path) => ['-v', `portfolio-e2e-${path.replaceAll(/[/.]/g, '-')}:/work/${path}`]);
 
 const script = [

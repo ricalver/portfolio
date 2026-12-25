@@ -21,13 +21,16 @@ RUN apt-get update \
 
 COPY --chown=asterisk:asterisk config/ /etc/asterisk/
 # The IVR app: its dialplan, its prompts, and the scripts that speak them and hear the caller.
-# Asterisk runs the scripts in agi-bin; Python finds the ivr_agi package beside them.
+# Asterisk runs the scripts in agi-bin; Python finds the ivr_agi and
+# call_apps packages beside them.
 # hadolint ignore=DL3022
-COPY --from=ivr-app --chown=asterisk:asterisk extensions.conf dtmf-echo.conf prompts.ini /etc/asterisk/
+COPY --from=ivr-app --chown=asterisk:asterisk extensions.conf call_apps/dtmf-echo.conf prompts.ini /etc/asterisk/
 # hadolint ignore=DL3022
 COPY --from=ivr-app --chmod=755 agi-bin/ /usr/share/asterisk/agi-bin/
 # hadolint ignore=DL3022
 COPY --from=ivr-app ivr_agi/ /usr/share/asterisk/agi-bin/ivr_agi/
+# hadolint ignore=DL3022
+COPY --from=ivr-app call_apps/ /usr/share/asterisk/agi-bin/call_apps/
 COPY --chmod=755 docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 
 RUN mkdir -p /var/cache/asterisk/tts /var/run/asterisk /var/log/ivr \
@@ -73,17 +76,15 @@ WORKDIR /repo
 # hadolint ignore=DL3022
 COPY --from=repo pyproject.toml uv.lock ./
 # hadolint ignore=DL3022
-COPY --from=repo apps/call-mailer/pyproject.toml apps/call-mailer/
-# hadolint ignore=DL3022
-COPY --from=repo apps/call-mailer/call_mailer apps/call-mailer/call_mailer
-# hadolint ignore=DL3022
 COPY --from=repo apps/ivr/pyproject.toml apps/ivr/
 # hadolint ignore=DL3022
 COPY --from=repo apps/ivr/ivr_agi apps/ivr/ivr_agi
 # hadolint ignore=DL3022
-COPY --from=repo tests/sip/pyproject.toml tests/sip/
+COPY --from=repo apps/ivr/call_apps apps/ivr/call_apps
 # hadolint ignore=DL3022
-COPY --from=repo tests/sip/sip_harness tests/sip/sip_harness
+COPY --from=repo tests/telephony/pyproject.toml tests/telephony/
+# hadolint ignore=DL3022
+COPY --from=repo tests/telephony/telephony_harness tests/telephony/telephony_harness
 # /listeners: where ivr-listeners writes Asterisk's sockets; a new volume takes its owner.
 RUN uv sync --locked --no-cache \
  && chown -R asterisk:asterisk /opt/venv \

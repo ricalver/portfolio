@@ -5,8 +5,6 @@ const nextConfig: NextConfig = {
   // Standalone output gives a small self-contained server for the container image.
   output: 'standalone',
   poweredByHeader: false,
-  // Type-check app code only; tests are checked by `pnpm typecheck` and need files outside apps/web.
-  typescript: { tsconfigPath: 'tsconfig.build.json' },
   reactStrictMode: true,
   experimental: {
     // The no-JavaScript contact form posts through a server action; hold it to the same
