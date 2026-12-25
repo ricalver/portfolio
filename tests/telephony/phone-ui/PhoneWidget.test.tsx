@@ -191,19 +191,21 @@ describe('PhoneWidget', () => {
     expect(button('Open the phone')).toHaveFocus();
   });
 
-  it('slides the hint out once a visit, after a wait, and back in', () => {
+  it('slides the hint out after each page load, after a wait, and back in', () => {
     vi.useFakeTimers();
     const hint = () => screen.getByText('Try my IVR from your browser');
-    const view = render(
-      <PhoneWidget
-        config={{ getSession: () => Promise.resolve(session) }}
-        createAdapter={() => new FakeAdapter()}
-        apps={apps}
-        title="IVR Demo"
-        about={null}
-        help={null}
-      />,
-    );
+    const page = () =>
+      render(
+        <PhoneWidget
+          config={{ getSession: () => Promise.resolve(session) }}
+          createAdapter={() => new FakeAdapter()}
+          apps={apps}
+          title="IVR Demo"
+          about={null}
+          help={null}
+        />,
+      );
+    const view = page();
     expect(hint()).toHaveAttribute('data-shown', 'false');
     act(() => vi.advanceTimersByTime(hintDelayMs));
     expect(hint()).toHaveAttribute('data-shown', 'true');
@@ -211,8 +213,14 @@ describe('PhoneWidget', () => {
     act(() => vi.advanceTimersByTime(hintShownMs));
     expect(hint()).toHaveAttribute('data-shown', 'false');
 
-    // The next page of the same visit leaves it in.
+    // A reload runs it again.
     view.unmount();
+    page();
+    act(() => vi.advanceTimersByTime(hintDelayMs));
+    expect(hint()).toHaveAttribute('data-shown', 'true');
+  });
+
+  it('slides the hint out while the pointer is on the corner button or the hint', () => {
     render(
       <PhoneWidget
         config={{ getSession: () => Promise.resolve(session) }}
@@ -223,8 +231,13 @@ describe('PhoneWidget', () => {
         help={null}
       />,
     );
-    act(() => vi.advanceTimersByTime(hintDelayMs));
-    expect(hint()).toHaveAttribute('data-shown', 'false');
+    const hint = screen.getByText('Try my IVR from your browser');
+    const pill = hint.parentElement;
+    if (pill === null) throw new Error('no hint pill');
+    fireEvent.pointerEnter(button('Open the phone'));
+    expect(hint).toHaveAttribute('data-shown', 'true');
+    fireEvent.pointerLeave(pill);
+    expect(hint).toHaveAttribute('data-shown', 'false');
   });
 
   it('is ready to call the first app, with sip: before the field and no dial pad yet', async () => {

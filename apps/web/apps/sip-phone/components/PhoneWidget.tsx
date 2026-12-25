@@ -191,7 +191,6 @@ export const volumeStep = 5;
 type MenuDialog = 'about' | 'settings' | 'help';
 
 /** Where the settings are kept between visits. */
-const hintsKey = 'sip-phone:hints';
 const movableKey = 'sip-phone:movable';
 
 /** Whole seconds since `since`, updated every second while `since` is set. */
@@ -301,7 +300,6 @@ export function PhoneWidget({
   const [volume, setVolume] = useState(80);
   const [soundMuted, setSoundMuted] = useState(false);
   const [dialog, setDialog] = useState<MenuDialog | undefined>();
-  const [hints, setHints] = useStoredSetting(hintsKey, true);
   const [movableSetting, setMovable] = useStoredSetting(movableKey, false);
   const [settingsAllow, setSettingsAllow] = useState<AllowResult | undefined>();
   // The failed state whose microphone alert the visitor closed with Done.
@@ -824,7 +822,6 @@ export function PhoneWidget({
           callSeconds={inCall && !open ? seconds : undefined}
           busy={!idle}
           problem={microphoneTrouble !== undefined || problem !== undefined}
-          hintOn={hints}
           labels={labels}
         />
       </div>
@@ -855,14 +852,6 @@ export function PhoneWidget({
           ) : (
             <div className="flex flex-col gap-5">
               <SettingsGroup title={labels.windowSettings}>
-                <div className="flex items-center gap-3">
-                  <Checkbox
-                    id={`${panelId}-hints`}
-                    checked={hints}
-                    onCheckedChange={(checked) => setHints(checked === true)}
-                  />
-                  <Label htmlFor={`${panelId}-hints`}>{labels.showHints}</Label>
-                </div>
                 <div className="flex flex-col gap-1">
                   <div className="flex items-center gap-3">
                     <Checkbox

@@ -58,8 +58,6 @@ export interface PhoneLabels {
   readonly settings: string;
   /** Menu item and dialog title: how to use the phone. */
   readonly help: string;
-  /** The setting that shows or hides the hint beside the corner button. */
-  readonly showHints: string;
   /** The Settings dialog's heading over the window's settings. */
   readonly windowSettings: string;
   /** The Settings dialog's heading over the microphone and speaker. */
@@ -152,7 +150,6 @@ export const defaultLabels: PhoneLabels = {
   about: 'About',
   settings: 'Settings',
   help: 'Help',
-  showHints: 'Show the “Try my IVR” tip beside the phone button once a visit',
   windowSettings: 'Window',
   audioSettings: 'Microphone and speaker',
   movable: 'Let me move the phone',
