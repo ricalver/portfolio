@@ -1,0 +1,255 @@
+'use client';
+
+/**
+ * The phone's recent calls, newest first: one listing per call with its address, how it went,
+ * and a redial button. Opening a listing rolls a drawer out under it, pushing the calls below
+ * down, while the drawer that was open rolls back up; the list keeps its order. The drawer's
+ * tabs show the call's details: its SIP log, and the same messages drawn as a ladder.
+ *
+ * @packageDocumentation
+ */
+
+import { Fragment, useId, useState } from 'react';
+import { ChevronDown } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { cn } from '@/lib/utils';
+import type { CallRecord, CallResult, LoggedMessage } from '@/apps/sip-phone/core/call-history';
+import type { FlowRoute } from '@/apps/sip-phone/core/sip-flow';
+import { CallFlow } from './CallFlow';
+import { formatDuration, type PhoneLabels } from './labels';
+import styles from './phone.module.css';
+import { RedialIcon } from './RedialIcon';
+
+/** Props of {@link CallHistory}. */
+export interface CallHistoryProps {
+  /** The calls, newest first. */
+  readonly calls: readonly CallRecord[];
+  /** Whether a call can be placed now; the redial buttons are off otherwise. */
+  readonly canCall: boolean;
+  /** Calls `target` again. */
+  readonly onRedial: (target: string) => void;
+  /**
+   * Told which call's drawer is open, or `undefined` when none is, such as to widen the window
+   * for its log.
+   */
+  readonly onDrawerChange?: (id: string | undefined) => void;
+  /** The words to use. */
+  readonly labels: PhoneLabels;
+}
+
+/** A listing's short result: the call's length, or why it has none. */
+export function resultText(result: CallResult, labels: PhoneLabels): string {
+  if (result.kind === 'answered') return formatDuration(result.seconds);
+  return result.kind === 'failed' ? labels.failed : labels.notAnswered;
+}
+
+/** The address without its `sip:` scheme, as the listing shows it. */
+const shortAddress = (target: string) => target.replace(/^sips?:/i, '');
+
+/**
+ * A call's SIP log as plain text: each message under a line with its time from the start of
+ * the call and its direction, with a blank line between messages.
+ *
+ * @param log - The call's messages.
+ * @param labels - The words for each direction.
+ * @returns The text, or an empty string when there are no messages.
+ */
+export function formatLog(log: readonly LoggedMessage[], labels: PhoneLabels): string {
+  return log.map((message) => `${logHeading(message, labels)}\n${message.text}`).join('\n\n');
+}
+
+/** The line above a message in the log: its time from the start of the call and its direction. */
+function logHeading({ at, direction, status }: LoggedMessage, labels: PhoneLabels): string {
+  const seconds = new Intl.NumberFormat('en-US', {
+    minimumFractionDigits: 3,
+    maximumFractionDigits: 3,
+  }).format(at / 1000);
+  const which = {
+    sent: `→ ${labels.sent}`,
+    received: `← ${labels.received}`,
+    forwarded: `⇢ ${labels.forwarded}`,
+    refused: `✕ ${labels.refused}${status === undefined ? '' : ` (${status})`}`,
+  }[direction];
+  return `+${seconds} s  ${which}`;
+}
+
+/** The open listing's drawer: tabs with the call's details. */
+function CallDrawer({
+  id,
+  call,
+  labels,
+}: {
+  readonly id: string;
+  readonly call: CallRecord;
+  readonly labels: PhoneLabels;
+}) {
+  const route: FlowRoute = call.direct === true ? { kind: 'direct' } : { kind: 'bridge' };
+  return (
+    <div id={id} className="px-1 pt-2 pb-1">
+      <Tabs defaultValue="logs">
+        <TabsList className={cn(styles.well, 'h-8')}>
+          <TabsTrigger value="logs" className="text-xs">
+            {labels.logs}
+          </TabsTrigger>
+          <TabsTrigger value="flow" className="text-xs">
+            {labels.flow}
+          </TabsTrigger>
+        </TabsList>
+        <TabsContent value="logs">
+          {call.log.length === 0 ? (
+            <p className="m-0 text-sm text-muted-foreground">{labels.emptyLog}</p>
+          ) : (
+            <pre
+              // Scrolls with the keyboard too; the phone leaves its arrow keys alone here.
+              tabIndex={0}
+              data-call-log=""
+              aria-label={labels.logOf.replace('{address}', shortAddress(call.target))}
+              translate="no"
+              className={cn(
+                styles.well,
+                'm-0 max-h-60 overflow-auto rounded-lg p-2.5 font-mono text-[0.72rem] leading-snug whitespace-pre-wrap text-foreground [overflow-wrap:anywhere]',
+              )}
+            >
+              {/* The same text as formatLog, with each message's heading picked out. */}
+              {call.log.map((message, index) => (
+                <Fragment key={index}>
+                  {index === 0 ? '' : '\n\n'}
+                  <span
+                    className={cn(
+                      'font-semibold',
+                      {
+                        sent: 'text-[#8fd3ff]',
+                        received: 'text-[#9ee6b8]',
+                        forwarded: 'text-[#c9b8ff]',
+                        refused: 'text-[#ff9ba4]',
+                      }[message.direction],
+                    )}
+                  >
+                    {logHeading(message, labels)}
+                  </span>
+                  {`\n${message.text}`}
+                </Fragment>
+              ))}
+            </pre>
+          )}
+        </TabsContent>
+        <TabsContent value="flow">
+          <CallFlow
+            log={call.log}
+            address={shortAddress(call.target)}
+            route={route}
+            labels={labels}
+          />
+        </TabsContent>
+      </Tabs>
+    </div>
+  );
+}
+
+/** The recent calls, with redial buttons and a drawer of details under the open one. */
+export function CallHistory({
+  calls,
+  canCall,
+  onRedial,
+  onDrawerChange,
+  labels,
+}: CallHistoryProps) {
+  const [openId, setOpenId] = useState<string | undefined>();
+  const [listOpen, setListOpen] = useState(true);
+  const headingId = useId();
+  const drawerIds = useId();
+
+  if (calls.length === 0) return null;
+  return (
+    <Collapsible open={listOpen} onOpenChange={setListOpen} asChild>
+      <section aria-labelledby={headingId} className="flex flex-col gap-1.5">
+        <h3 id={headingId} className="m-0 text-sm font-semibold text-muted-foreground">
+          <CollapsibleTrigger className="flex w-full cursor-pointer items-center gap-1.5 rounded-md bg-transparent px-0.5 py-0.5 text-left text-inherit">
+            <ChevronDown
+              aria-hidden="true"
+              className={cn(
+                'size-4 transition-transform motion-reduce:transition-none',
+                !listOpen && '-rotate-90',
+              )}
+            />
+            {labels.recentCalls}
+          </CollapsibleTrigger>
+        </h3>
+        <CollapsibleContent>
+          {/* Two calls tall, then it scrolls; an open drawer gets room for its log. */}
+          <ul
+            className={cn(
+              'm-0 flex list-none flex-col gap-1 overflow-y-auto p-0.5',
+              openId === undefined ? 'max-h-[5.5rem]' : 'max-h-[24rem]',
+            )}
+          >
+            {calls.map((call) => {
+              const expanded = call.id === openId;
+              const address = shortAddress(call.target);
+              const drawerId = `${drawerIds}-${call.id}`;
+              return (
+                <li key={call.id} className={cn('rounded-[10px]', expanded && styles.key)}>
+                  <div className="flex items-center gap-1">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      aria-expanded={expanded}
+                      aria-controls={drawerId}
+                      className="h-10 min-w-0 flex-1 justify-between gap-3 rounded-[10px] px-2.5 font-normal text-foreground"
+                      onClick={(event) => {
+                        const next = expanded ? undefined : call.id;
+                        setOpenId(next);
+                        onDrawerChange?.(next);
+                        // Keep the opened call in view in the short list.
+                        const listing = event.currentTarget.closest('li');
+                        requestAnimationFrame(() =>
+                          listing?.scrollIntoView?.({ block: 'nearest' }),
+                        );
+                      }}
+                    >
+                      <span className="min-w-0 truncate font-mono text-sm" translate="no">
+                        {address}
+                      </span>
+                      <span
+                        className={cn(
+                          'shrink-0 text-sm tabular-nums',
+                          call.result.kind === 'failed'
+                            ? 'text-[#ff9ba4]'
+                            : 'text-muted-foreground',
+                        )}
+                      >
+                        {resultText(call.result, labels)}
+                      </span>
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="size-10 shrink-0 rounded-[10px] text-foreground"
+                      aria-label={labels.redial.replace('{address}', address)}
+                      disabled={!canCall}
+                      onClick={() => onRedial(call.target)}
+                    >
+                      <RedialIcon aria-hidden="true" className="size-[18px]" />
+                    </Button>
+                  </div>
+                  {/* Rolls out and back like the dial pad, so one closes while the next opens. */}
+                  <div
+                    className={styles.roll}
+                    data-open={expanded}
+                    aria-hidden={!expanded}
+                    inert={!expanded}
+                  >
+                    <CallDrawer id={drawerId} call={call} labels={labels} />
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </CollapsibleContent>
+      </section>
+    </Collapsible>
+  );
+}

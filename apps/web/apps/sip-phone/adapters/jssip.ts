@@ -10,13 +10,16 @@
 
 import type * as JsSip from 'jssip';
 import type { RTCSession } from 'jssip/lib/RTCSession';
+import type { Socket } from 'jssip/lib/Socket';
 import type { UA } from 'jssip/lib/UA';
 import type { CallProblem } from '@/apps/sip-phone/core/call-state';
 import {
   PhoneError,
+  type MicrophoneChoice,
   type PhoneSession,
   type SipAdapter,
   type SipAdapterEvent,
+  type SipTraffic,
 } from '@/apps/sip-phone/core/sip-adapter';
 
 /** The parts of JsSIP the adapter uses; tests pass a fake. */
@@ -28,6 +31,8 @@ export interface JsSipAdapterOptions {
   readonly loadJsSip?: () => Promise<JsSipModule>;
   /** Asks for the microphone. Defaults to `navigator.mediaDevices.getUserMedia`. */
   readonly getUserMedia?: (constraints: MediaStreamConstraints) => Promise<MediaStream>;
+  /** Makes the silent stream for a call without a microphone. Defaults to {@link silence}. */
+  readonly makeSilence?: () => SilentStream;
   /** How long an answered call may wait for its audio to connect, in milliseconds. */
   readonly audioTimeoutMs?: number;
   /** How long a call may wait for its first relay address before the INVITE, in milliseconds. */
@@ -42,6 +47,31 @@ export const defaultAudioTimeoutMs = 10_000;
 
 /** Sent as the From user; the bridge identifies the caller by its call token, not by this. */
 const fromUser = 'visitor';
+
+/** A stream of silence, and a way to let go of what makes it. */
+export interface SilentStream {
+  /** One audio track of silence. */
+  readonly stream: MediaStream;
+  /** Stops the track and what makes it. */
+  readonly stop: () => void;
+}
+
+/**
+ * Makes one audio track of silence with the Web Audio API: a stream destination with nothing
+ * playing into it. A call without a microphone sends it, so it still has an audio sender for
+ * the dial pad's RFC 4733 keys.
+ */
+export function silence(): SilentStream {
+  const context = new AudioContext();
+  const { stream } = context.createMediaStreamDestination();
+  return {
+    stream,
+    stop: () => {
+      for (const track of stream.getTracks()) track.stop();
+      void context.close();
+    },
+  };
+}
 
 /** Maps a `getUserMedia` failure to a problem the visitor can act on. */
 export function microphoneProblem(error: unknown): CallProblem {
@@ -74,11 +104,123 @@ export function causeProblem(cause: string, causes: JsSipModule['C']['causes']):
   }
 }
 
+/**
+ * Reads one of the bridge's copy frames (ADR 0042): `{"copy":"forwarded","text":…}` or
+ * `{"copy":"refused","status":403}`. Anything else, including any SIP, is not one.
+ *
+ * @param frame - A text frame from the WebSocket.
+ * @returns The copy as traffic, or undefined.
+ */
+export function readBridgeCopy(frame: string): SipTraffic | undefined {
+  // SIP starts with a method or `SIP/2.0`; only a copy starts with a brace.
+  if (!frame.startsWith('{')) return undefined;
+  let value: unknown;
+  try {
+    value = JSON.parse(frame);
+  } catch {
+    return undefined;
+  }
+  if (typeof value !== 'object' || value === null) return undefined;
+  const { copy, text, status } = value as Record<string, unknown>;
+  if (copy === 'forwarded' && typeof text === 'string') return { direction: 'forwarded', text };
+  if (copy !== 'refused') return undefined;
+  if (status === undefined) return { direction: 'refused', text: '' };
+  return Number.isInteger(status) && Number(status) >= 300 && Number(status) <= 699
+    ? { direction: 'refused', text: '', status: Number(status) }
+    : undefined;
+}
+
+/**
+ * A JsSIP socket that reports every message it sends or receives, around JsSIP's own
+ * `WebSocketInterface`. JsSIP sets `ondata` and the other callbacks on the socket it is given
+ * after it is made, so a subclass can't catch them; this passes each one through instead.
+ */
+export class TrafficSocket implements Socket {
+  /** Set by JsSIP: called once the WebSocket is open. */
+  onconnect: () => void = () => undefined;
+  /** Set by JsSIP: called when the WebSocket closes or fails. */
+  ondisconnect: (error: boolean, code?: number, reason?: string) => void = () => undefined;
+  /** Set by JsSIP: called with each message received. */
+  ondata: (data: string | ArrayBuffer) => void = () => undefined;
+
+  /**
+   * @param inner - JsSIP's WebSocket socket, which does the work.
+   * @param report - Called with each message, before JsSIP sees it or after it is sent.
+   * @param copies - True when the bridge sends its copy of its own leg (ADR 0042): those
+   * frames are reported, and JsSIP never sees them.
+   */
+  constructor(
+    private readonly inner: Socket,
+    private readonly report: (traffic: SipTraffic) => void,
+    copies = false,
+  ) {
+    inner.onconnect = () => this.onconnect();
+    inner.ondisconnect = (error, code, reason) => this.ondisconnect(error, code, reason);
+    inner.ondata = (data) => {
+      if (typeof data === 'string') {
+        const copy = copies ? readBridgeCopy(data) : undefined;
+        if (copy !== undefined) return this.report(copy);
+        this.report({ direction: 'received', text: data });
+      }
+      this.ondata(data);
+    };
+  }
+
+  /** The WebSocket's URL. */
+  get url(): string {
+    return this.inner.url;
+  }
+
+  /** The socket's SIP URI. */
+  get sip_uri(): string {
+    return this.inner.sip_uri;
+  }
+
+  /** The transport named in Via headers, such as `WSS`. */
+  get via_transport(): string {
+    return this.inner.via_transport;
+  }
+
+  set via_transport(value: string) {
+    this.inner.via_transport = value;
+  }
+
+  /** Opens the WebSocket. */
+  connect(): void {
+    this.inner.connect();
+  }
+
+  /** Closes the WebSocket. */
+  disconnect(): void {
+    this.inner.disconnect();
+  }
+
+  /** Sends one message and reports it. */
+  send(message: string | BufferSource | Blob): boolean {
+    const sent = this.inner.send(message);
+    if (sent && typeof message === 'string') this.report({ direction: 'sent', text: message });
+    return sent;
+  }
+
+  /** Whether the WebSocket is open. */
+  isConnected(): boolean {
+    return this.inner.isConnected();
+  }
+
+  /** Whether the WebSocket is opening. */
+  isConnecting(): boolean {
+    return this.inner.isConnecting();
+  }
+}
+
 /** One call on JsSIP. Make a new adapter for each call. */
 export class JsSipAdapter implements SipAdapter {
   private readonly listeners = new Set<(event: SipAdapterEvent) => void>();
+  private readonly trafficListeners = new Set<(traffic: SipTraffic) => void>();
   private readonly loadJsSip: () => Promise<JsSipModule>;
   private readonly getUserMedia: (constraints: MediaStreamConstraints) => Promise<MediaStream>;
+  private readonly makeSilence: () => SilentStream;
+  private silent: SilentStream | undefined;
   private readonly audioTimeoutMs: number;
   private readonly relayTimeoutMs: number;
   private relayTimer: ReturnType<typeof setTimeout> | undefined;
@@ -97,16 +239,26 @@ export class JsSipAdapter implements SipAdapter {
     this.loadJsSip = options.loadJsSip ?? (() => import('jssip'));
     this.getUserMedia =
       options.getUserMedia ?? ((constraints) => navigator.mediaDevices.getUserMedia(constraints));
+    this.makeSilence = options.makeSilence ?? silence;
     this.audioTimeoutMs = options.audioTimeoutMs ?? defaultAudioTimeoutMs;
     this.relayTimeoutMs = options.relayTimeoutMs ?? defaultRelayTimeoutMs;
   }
 
-  /** Asks the browser for the microphone; rejects with a PhoneError when it isn't granted. */
-  async requestMicrophone(): Promise<MediaStream> {
+  /**
+   * Asks the browser for the chosen microphone, or the default one; rejects with a PhoneError
+   * when it isn't granted. With `none`, it asks nothing and resolves with silence.
+   */
+  async requestMicrophone(choice: MicrophoneChoice = {}): Promise<MediaStream> {
     if (this.microphone !== undefined) return this.microphone;
+    if (choice.none === true) {
+      this.silent = this.makeSilence();
+      this.microphone = this.silent.stream;
+      return this.microphone;
+    }
+    const audio = choice.deviceId === undefined ? true : { deviceId: { exact: choice.deviceId } };
     let stream: MediaStream;
     try {
-      stream = await this.getUserMedia({ audio: true, video: false });
+      stream = await this.getUserMedia({ audio, video: false });
     } catch (error) {
       throw new PhoneError(microphoneProblem(error));
     }
@@ -123,6 +275,12 @@ export class JsSipAdapter implements SipAdapter {
   subscribe(listener: (event: SipAdapterEvent) => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
+  }
+
+  /** Subscribes to the call's SIP messages; returns a function that unsubscribes. */
+  subscribeTraffic(listener: (traffic: SipTraffic) => void): () => void {
+    this.trafficListeners.add(listener);
+    return () => this.trafficListeners.delete(listener);
   }
 
   /** Connects with the session and places its call. */
@@ -163,6 +321,7 @@ export class JsSipAdapter implements SipAdapter {
   close(): void {
     this.finished = true;
     this.listeners.clear();
+    this.trafficListeners.clear();
     this.release();
   }
 
@@ -185,7 +344,15 @@ export class JsSipAdapter implements SipAdapter {
 
     const host = new URL(session.webSocketUrl).hostname;
     const ua = new jssip.UA({
-      sockets: [new jssip.WebSocketInterface(session.webSocketUrl)],
+      sockets: [
+        new TrafficSocket(
+          new jssip.WebSocketInterface(session.webSocketUrl),
+          (traffic) => {
+            for (const listener of this.trafficListeners) listener(traffic);
+          },
+          session.bridgeCopies === true,
+        ),
+      ],
       uri: `sip:${fromUser}@${host}`,
       register: false,
       // The bridge carries one INVITE per call, so no session refreshes.
@@ -229,6 +396,11 @@ export class JsSipAdapter implements SipAdapter {
       eventHandlers: {
         progress: () => this.emit({ type: 'progress' }),
         peerconnection: ({ peerconnection }) => this.watchAudio(peerconnection),
+        // JsSIP then fails the call with only "Bad Media Description", so keep the browser's
+        // own reason for whoever looks at the console, such as a test that failed.
+        'peerconnection:setremotedescriptionfailed': (error) => {
+          console.warn(`The browser refused the answer: ${String(error)}`);
+        },
         icecandidate: ({ candidate, ready }) => {
           sendOffer = () => {
             offered = true;
@@ -251,7 +423,11 @@ export class JsSipAdapter implements SipAdapter {
           if (this.hungUp || event.cause === jssip.C.causes.CANCELED) {
             return this.finish({ type: 'ended', by: 'you' });
           }
-          this.finish({ type: 'failed', problem: causeProblem(event.cause, jssip.C.causes) });
+          const problem = causeProblem(event.cause, jssip.C.causes);
+          // The plain "failed" problem says nothing more, so leave JsSIP's cause for whoever
+          // looks at the console, such as a test that failed.
+          if (problem === 'failed') console.warn(`The call failed: ${event.cause}`);
+          this.finish({ type: 'failed', problem });
         },
       },
     });
@@ -317,6 +493,8 @@ export class JsSipAdapter implements SipAdapter {
     this.clearRelayTimer();
     for (const track of this.microphone?.getTracks() ?? []) track.stop();
     this.microphone = undefined;
+    this.silent?.stop();
+    this.silent = undefined;
     const ua = this.ua;
     this.ua = undefined;
     if (ua !== undefined) {

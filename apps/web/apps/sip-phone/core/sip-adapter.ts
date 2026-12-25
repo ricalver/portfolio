@@ -20,6 +20,12 @@ export interface PhoneSession {
    * app's bridge. A WebSocket that never opens then means the far end takes no WebRTC calls.
    */
   readonly direct?: boolean;
+  /**
+   * True when the bridge was asked for its copy of its own leg (ADR 0042): JSON frames that
+   * say what it forwarded to the server and what it refused. The adapter takes them out of the
+   * SIP it hands its library and reports them as traffic.
+   */
+  readonly bridgeCopies?: boolean;
   /** SIP URI to call, such as `sip:ivr@example.com`. */
   readonly target: string;
 }
@@ -53,6 +59,22 @@ export class PhoneError extends Error {
   }
 }
 
+/** Which microphone to ask for. */
+export interface MicrophoneChoice {
+  /** A `deviceId` from `navigator.mediaDevices.enumerateDevices()`; the default when left out. */
+  readonly deviceId?: string;
+  /**
+   * True to call without a microphone: the browser isn't asked, and the call sends silence, so
+   * the far end still gets an audio stream and the dial pad's keys.
+   */
+  readonly none?: boolean;
+  /**
+   * True to call with silence if the browser refuses the microphone, instead of failing. The
+   * phone's hook does this, by asking again with `none`; adapters can ignore it.
+   */
+  readonly orSilence?: boolean;
+}
+
 /** Events an adapter reports back to the phone. */
 export type SipAdapterEvent =
   /** Connected, and the call is placed. */
@@ -66,14 +88,28 @@ export type SipAdapterEvent =
   /** The call could not be placed, or was cut off. */
   | { readonly type: 'failed'; readonly problem: CallProblem };
 
+/** One SIP message the adapter sent or received over its WebSocket, as text. */
+export interface SipTraffic {
+  /**
+   * Which way it went: `sent` by the browser, or `received` from the bridge or server. With
+   * the bridge's copy, also `forwarded`, what the bridge sent the server for the browser's last
+   * message, or `refused`, when the bridge kept that message back.
+   */
+  readonly direction: 'sent' | 'received' | 'forwarded' | 'refused';
+  /** The whole message, start line, headers and body; empty for `refused`. */
+  readonly text: string;
+  /** For `refused`, the status code of the bridge's own answer, if it sent one. */
+  readonly status?: number;
+}
+
 /** What a SIP library adapter must provide. Each adapter object carries at most one call. */
 export interface SipAdapter {
   /**
-   * Asks the browser for the microphone. Resolves with its stream once it is granted, so the UI
-   * can show its level; rejects with a {@link PhoneError} (`microphone-blocked`,
-   * `no-microphone`) when it isn't.
+   * Asks the browser for the microphone, the one `choice` names or else the default. Resolves
+   * with its stream once it is granted, so the UI can show its level; rejects with a
+   * {@link PhoneError} (`microphone-blocked`, `no-microphone`) when it isn't.
    */
-  requestMicrophone(): Promise<MediaStream>;
+  requestMicrophone(choice?: MicrophoneChoice): Promise<MediaStream>;
   /** Connects with `session` and places its call. Progress arrives as events. */
   start(session: PhoneSession): void;
   /** Sends one DTMF digit (`0`-`9`, `*`, `#`, `A`-`D`) on the call. */
@@ -86,4 +122,9 @@ export interface SipAdapter {
   close(): void;
   /** Subscribes to adapter events. Returns a function that unsubscribes. */
   subscribe(listener: (event: SipAdapterEvent) => void): () => void;
+  /**
+   * Subscribes to the SIP messages of the call, for its log. Optional: without it, calls get
+   * no log. Returns a function that unsubscribes.
+   */
+  subscribeTraffic?(listener: (traffic: SipTraffic) => void): () => void;
 }

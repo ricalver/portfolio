@@ -24,6 +24,7 @@
 | `bridge.maxHandshakeHeaderBytes` | Largest head of that request                                                                                                                  |
 | `bridge.asteriskConnectSeconds`  | How long the bridge waits for Asterisk's WebSocket                                                                                            |
 | `turn.credentialSeconds`         | How long TURN credentials last: a token's lifetime plus the longest call, plus a margin; coturn's `max-allocate-lifetime` agrees              |
+| `phone.historyMinutes`           | How long a call stays in the browser phone's recent calls after it ends, at most; the list also ends with the browser session                 |
 
 `tests/telephony/ivr/test_config.py` holds the range each number must be in and how the values depend on each other; a new number needs a range there. The `test_limits.py` files check the limits on the running stack.
 

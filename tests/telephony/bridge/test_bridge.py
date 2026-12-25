@@ -6,6 +6,7 @@ open its WebSocket with call tokens they sign themselves, then send SIP over it.
 
 from __future__ import annotations
 
+import json
 import re
 import time
 from collections.abc import Iterator
@@ -83,6 +84,20 @@ def test_the_bridge_refuses_a_call_to_any_other_extension(test_id: str) -> None:
     assert refused.startswith("SIP/2.0 403 "), refused
     assert header(refused, "Server") == "portfolio-sip-bridge"
     assert ivr_events(test_id, until="answer", wait=2) == []
+
+
+def test_the_bridge_copies_its_own_leg_when_asked(test_id: str) -> None:
+    """ADR 0042: what it sent to Asterisk, and the status of what it refused, as JSON."""
+    with bridge(call_token(), copies=True) as socket:
+        socket.send(invite(test_id, extension="100"))
+        assert json.loads(socket.recv(timeout=5)) == {"copy": "refused", "status": 403}
+        assert final_response(socket).startswith("SIP/2.0 403 ")
+    with bridge(call_token(), copies=True) as socket:
+        socket.send(invite(test_id, call_id=f"{test_id}@bridge-copy"))
+        copy = json.loads(socket.recv(timeout=5))
+        assert copy["copy"] == "forwarded"
+        assert copy["text"].startswith("INVITE sip:ivr@")
+        assert f"X-Test-Id: {test_id}" in copy["text"]
 
 
 def test_the_bridge_refuses_a_register(test_id: str) -> None:

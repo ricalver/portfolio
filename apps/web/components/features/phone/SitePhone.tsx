@@ -22,6 +22,7 @@ import {
   type PhoneSession,
 } from '@/apps/sip-phone';
 import { z } from '@/lib/zod';
+import { phoneSettings } from '@portfolio/config/voice';
 
 /** The parts of a `POST /api/voice/token` answer the phone uses. */
 const tokenReply = z.object({
@@ -80,8 +81,11 @@ export async function fetchCallSession(
   const { token, bridgeUrl, iceServers } = parsed.data;
   const url = new URL(bridgeUrl);
   url.searchParams.set('token', token);
+  // ADR 0042: the bridge's copy of its own leg, for each call's ladder diagram.
+  url.searchParams.set('copy', '1');
   return {
     webSocketUrl: url.toString(),
+    bridgeCopies: true,
     iceServers: iceServers.map(({ urls, username, credential }) => ({
       urls,
       ...(username === undefined ? {} : { username }),
@@ -157,6 +161,10 @@ export async function sessionFor(
 
 const createAdapter = () => new JsSipAdapter();
 
+/** Where the site's sticky header ends, so the phone grows and moves only below it. */
+export const headerBottom = () =>
+  document.querySelector('.site-header')?.getBoundingClientRect().bottom ?? 0;
+
 /** Where to read about browser calls to SIP: the standard, the media side, and a server's setup. */
 const webRtcDocs = [
   {
@@ -223,7 +231,9 @@ export function SitePhone({ bridgeHost }: SitePhoneProps) {
       config={{ getSession: (target) => sessionFor(target, bridgeHost) }}
       createAdapter={createAdapter}
       apps={demoAppList(bridgeHost)}
-      title="IVR demo"
+      historyMinutes={phoneSettings.historyMinutes}
+      topInset={headerBottom}
+      title="IVR Demo"
       about={
         <>
           <p className="m-0">

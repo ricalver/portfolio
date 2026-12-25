@@ -47,12 +47,13 @@ async function failure(promise: Promise<unknown>): Promise<PhoneError> {
 }
 
 describe('fetchCallSession', () => {
-  it('asks for a token by POST and puts it on the bridge URL', async () => {
+  it('asks for a token by POST and puts it on the bridge URL, with the copy asked for', async () => {
     const fetcher = answering(200, ok);
     const session = await fetchCallSession('ivr', fetcher);
     expect(fetcher).toHaveBeenCalledWith('/api/voice/token', { method: 'POST' });
     expect(session).toEqual({
-      webSocketUrl: 'wss://rcalvert.dev/sip?token=a.b.c',
+      webSocketUrl: 'wss://rcalvert.dev/sip?token=a.b.c&copy=1',
+      bridgeCopies: true,
       iceServers: ok.iceServers,
       relayOnly: true,
       target: 'sip:ivr@rcalvert.dev',
@@ -140,7 +141,9 @@ describe('SitePhone', () => {
     render(<SitePhone bridgeHost="rcalvert.dev" />);
     await user.click(screen.getByRole('button', { name: 'Open the phone' }));
     expect(screen.getByRole('button', { name: 'Call' })).toBeInTheDocument();
-    expect(screen.getByRole('combobox', { name: 'Call' })).toHaveValue('sip:ivr@rcalvert.dev');
+    // `sip:` sits before the field, so the field holds the rest.
+    expect(screen.getByRole('combobox', { name: 'Address' })).toHaveValue('ivr@rcalvert.dev');
+    expect(screen.getByRole('region', { name: 'IVR Demo' })).toBeInTheDocument();
     expect(screen.getByText(/Calls are recorded/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'privacy notice' })).toHaveAttribute(
       'href',
