@@ -879,7 +879,10 @@ export function PhoneWidget({
             <DialogDescription className="sr-only">{title}</DialogDescription>
           </DialogHeader>
           {dialog === 'about' ? (
-            <div className="flex flex-col gap-3 text-sm [&_a]:underline">{about}</div>
+            <div className="flex flex-col gap-3 text-sm [&_a]:underline">
+              {about}
+              {footer}
+            </div>
           ) : dialog === 'help' ? (
             <div className="flex flex-col gap-3 text-sm [&_a]:underline">
               {help}

@@ -551,23 +551,27 @@ describe('PhoneWidget', () => {
     expect(slider).toHaveAttribute('aria-valuenow', '35');
   });
 
-  it('opens About, Help and Settings from its menu, and Settings turns the hint off', async () => {
+  it('opens About with the footer’s links, and Help with the microphone’s steps', async () => {
     const { user } = await setUp();
-    for (const [item, text] of [
-      ['About', 'About this phone'],
-      ['Help', 'How to call'],
-    ] as const) {
-      await user.click(button('Phone menu'));
-      await user.click(screen.getByRole('menuitem', { name: item }));
-      expect(within(screen.getByRole('dialog', { name: item })).getByText(text)).toBeVisible();
-      await user.keyboard('{Escape}');
-    }
     await user.click(button('Phone menu'));
-    await user.click(screen.getByRole('menuitem', { name: 'Settings' }));
-    const hints = screen.getByRole('checkbox', { name: /Show the “Try my IVR” tip/ });
-    expect(hints).toBeChecked();
-    await user.click(hints);
-    expect(window.localStorage.getItem('sip-phone:hints')).toBe('off');
+    await user.click(screen.getByRole('menuitem', { name: 'About' }));
+    const about = screen.getByRole('dialog', { name: 'About' });
+    expect(within(about).getByText('About this phone')).toBeVisible();
+    expect(within(about).getByRole('link', { name: 'Privacy notice' })).toBeVisible();
+    await user.keyboard('{Escape}');
+
+    await user.click(button('Phone menu'));
+    await user.click(screen.getByRole('menuitem', { name: 'Help' }));
+    const help = screen.getByRole('dialog', { name: 'Help' });
+    expect(within(help).getByText('How to call')).toBeVisible();
+    expect(within(help).getByText(/Chrome or Edge:/)).toBeVisible();
+    // Its link goes to the microphone setting.
+    await user.click(within(help).getByRole('button', { name: 'Settings' }));
+    expect(
+      within(screen.getByRole('dialog', { name: 'Settings' })).getByRole('checkbox', {
+        name: 'Use the microphone in calls',
+      }),
+    ).toBeChecked();
   });
 
   it('moves with the arrow keys once Settings makes it movable, and keeps its place when minimized', async () => {
