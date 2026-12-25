@@ -14,6 +14,7 @@ import type { UA } from 'jssip/lib/UA';
 import type { CallProblem } from '@/apps/sip-phone/core/call-state';
 import {
   PhoneError,
+  type MicrophoneChoice,
   type PhoneSession,
   type SipAdapter,
   type SipAdapterEvent,
@@ -101,12 +102,16 @@ export class JsSipAdapter implements SipAdapter {
     this.relayTimeoutMs = options.relayTimeoutMs ?? defaultRelayTimeoutMs;
   }
 
-  /** Asks the browser for the microphone; rejects with a PhoneError when it isn't granted. */
-  async requestMicrophone(): Promise<MediaStream> {
+  /**
+   * Asks the browser for the chosen microphone, or the default one; rejects with a PhoneError
+   * when it isn't granted.
+   */
+  async requestMicrophone(choice: MicrophoneChoice = {}): Promise<MediaStream> {
     if (this.microphone !== undefined) return this.microphone;
+    const audio = choice.deviceId === undefined ? true : { deviceId: { exact: choice.deviceId } };
     let stream: MediaStream;
     try {
-      stream = await this.getUserMedia({ audio: true, video: false });
+      stream = await this.getUserMedia({ audio, video: false });
     } catch (error) {
       throw new PhoneError(microphoneProblem(error));
     }

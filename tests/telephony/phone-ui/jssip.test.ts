@@ -95,7 +95,7 @@ function microphone() {
 /** Lets pending promises in the adapter run. */
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-function setUp(getUserMedia?: () => Promise<MediaStream>) {
+function setUp(getUserMedia?: (constraints: MediaStreamConstraints) => Promise<MediaStream>) {
   const jssip = fakeJsSip();
   const mic = microphone();
   const adapter = new JsSipAdapter({
@@ -295,6 +295,19 @@ describe('problem mapping', () => {
     jssip.made[0]?.ua.on_.connected?.();
     expect(getUserMedia).toHaveBeenCalledOnce();
     expect(jssip.calls[0]?.options.mediaStream).toBe(mic.stream);
+  });
+
+  it('asks for the default microphone, or exactly the one the visitor chose', async () => {
+    const mic = microphone();
+    const getUserMedia = vi.fn((_constraints: MediaStreamConstraints) =>
+      Promise.resolve(mic.stream),
+    );
+    await setUp(getUserMedia).adapter.requestMicrophone();
+    await setUp(getUserMedia).adapter.requestMicrophone({ deviceId: 'usb-headset' });
+    expect(getUserMedia.mock.calls.map(([constraints]) => constraints)).toEqual([
+      { audio: true, video: false },
+      { audio: { deviceId: { exact: 'usb-headset' } }, video: false },
+    ]);
   });
 
   it('rejects the microphone request with the problem', async () => {

@@ -8,6 +8,7 @@
 import type { CallProblem } from '@/apps/sip-phone/core/call-state';
 import {
   PhoneError,
+  type MicrophoneChoice,
   type PhoneSession,
   type SipAdapter,
   type SipAdapterEvent,
@@ -27,6 +28,8 @@ export class FakeAdapter implements SipAdapter {
   closed = false;
   /** How many times the phone asked for the microphone. */
   microphoneRequests = 0;
+  /** The microphone each request asked for. */
+  readonly microphoneChoices: MicrophoneChoice[] = [];
   /** The stream every granted microphone request resolves with. */
   readonly microphone = { getTracks: () => [] } as unknown as MediaStream;
   private readonly listeners = new Set<(event: SipAdapterEvent) => void>();
@@ -39,8 +42,9 @@ export class FakeAdapter implements SipAdapter {
   constructor(private readonly autoGrant = true) {}
 
   /** Asks for the microphone: granted at once, or when the test says. */
-  requestMicrophone(): Promise<MediaStream> {
+  requestMicrophone(choice: MicrophoneChoice = {}): Promise<MediaStream> {
     this.microphoneRequests += 1;
+    this.microphoneChoices.push(choice);
     if (this.autoGrant) return Promise.resolve(this.microphone);
     return new Promise((resolve, reject) => {
       this.answerMicrophone = (problem) =>

@@ -8,4 +8,10 @@
 export { callReducer, initialCallState } from './call-state';
 export type { CallAction, CallOutcome, CallProblem, CallState } from './call-state';
 export { PhoneError } from './sip-adapter';
-export type { PhoneSession, SipAdapter, SipAdapterEvent, WebPhoneConfig } from './sip-adapter';
+export type {
+  MicrophoneChoice,
+  PhoneSession,
+  SipAdapter,
+  SipAdapterEvent,
+  WebPhoneConfig,
+} from './sip-adapter';
