@@ -618,6 +618,21 @@ describe('PhoneWidget', () => {
     expect(panel().style.translate).toMatch(/^0px -194px$/);
   });
 
+  it('animates the minimize, and hides the window once it ends', async () => {
+    const phone = await setUp();
+    // jsdom runs no CSS animations: say one is running, as a browser would.
+    Object.defineProperty(panel(), 'getAnimations', { value: () => [{}], configurable: true });
+    await phone.user.click(button('Minimize the phone'));
+    expect(panel()).toHaveAttribute('data-closing', 'true');
+    expect(panel()).toBeVisible();
+    // jsdom has no AnimationEvent, so React listens for the prefixed name.
+    act(() => {
+      panel().dispatchEvent(new Event('webkitAnimationEnd', { bubbles: true }));
+    });
+    expect(screen.getByRole('heading', { name: 'IVR Demo', hidden: true })).not.toBeVisible();
+    expect(button('Open the phone')).toHaveFocus();
+  });
+
   it('stays docked on phone screens, with the setting greyed out', async () => {
     vi.stubGlobal(
       'matchMedia',

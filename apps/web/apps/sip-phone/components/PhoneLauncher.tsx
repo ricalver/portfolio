@@ -86,7 +86,15 @@ export function PhoneLauncher({
   const live = callSeconds !== undefined;
   const name = labels.open + (busy ? labels.openInCall : '') + (problem ? labels.openProblem : '');
   return (
-    <div className={cn(styles.theme, 'relative size-15', hidden && 'hidden')}>
+    <div
+      className={cn(
+        styles.theme,
+        'relative size-15',
+        // It pops back as the window shrinks into it, so the visitor sees where it went.
+        'animate-in fade-in-0 zoom-in-75 duration-200 transition-none motion-reduce:animate-none',
+        hidden && 'hidden',
+      )}
+    >
       <div
         aria-hidden="true"
         data-shown={hint}
