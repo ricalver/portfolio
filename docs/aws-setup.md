@@ -1,6 +1,6 @@
 # AWS setup
 
-The AWS environment is one CloudFormation stack, defined in [`deploy/aws/portfolio.yaml`](../deploy/aws/portfolio.yaml) (see [ADR 0013](adr/0013-define-aws-infrastructure-in-cloudformation.md)). Secrets live in Parameter Store, and DNS is on Cloudflare (see [ADR 0014](adr/0014-proxy-the-site-through-cloudflare-with-an-origin-certificate.md)).
+The AWS environment is one CloudFormation stack, defined in [`deploy/aws/portfolio.yaml`](../deploy/aws/portfolio.yaml) (see [ADR 0013](adr/hosting.md#0013-aws-resources-in-cloudformation)). Secrets live in Parameter Store, and DNS is on Cloudflare (see [ADR 0014](adr/hosting.md#0014-site-proxied-through-cloudflare)).
 
 Region: `us-east-2` (Ohio), the home Region of the AWS project. Expected cost: about $17.50 a month for the DMZ host, about $24.50 once the Asterisk host is added.
 
@@ -104,7 +104,7 @@ The Parameter Store values and the verified SES identities carry over unchanged,
 
 ## Contact email (SES)
 
-The contact form and the 404 page's broken-link report send mail through SES with the instance role ([ADR 0018](adr/0018-send-contact-mail-through-ses.md)). The server reads `CONTACT_TO` and `CONTACT_FROM`, which `deploy.sh` copies from `/portfolio/contact-to` and `/portfolio/contact-from` on each deploy.
+The contact form and the 404 page's broken-link report send mail through SES with the instance role ([ADR 0018](adr/email.md#0018-sending-through-amazon-ses)). The server reads `CONTACT_TO` and `CONTACT_FROM`, which `deploy.sh` copies from `/portfolio/contact-to` and `/portfolio/contact-from` on each deploy.
 
 1. **Values.** `contact-to` is the owner's private inbox, and `contact-from` is an address at the domain, such as `contact@rcalvert.dev`. Both are stored by `put-parameters.sh`; never leave a placeholder in either. Check them:
 
@@ -168,7 +168,7 @@ Settings:
 - SSL/TLS → Overview: **Full (strict)**.
 - SSL/TLS → Edge Certificates: Always Use HTTPS on, minimum TLS 1.2. HSTS stays off until the site is stable.
 - SSL/TLS → Origin Server: Create Certificate (RSA, `rcalvert.dev` and `*.rcalvert.dev`, 15 years). It is shown once; store it with `put-parameters.sh` and keep no other copy.
-- Authenticated Origin Pulls ([ADR 0034](adr/0034-require-cloudflares-client-certificate-at-the-origin.md)): Caddy refuses any connection without a client certificate signed by our own CA. Set it up in this order, or the site goes down:
+- Authenticated Origin Pulls ([ADR 0034](adr/hosting.md#0034-cloudflares-client-certificate-at-the-origin)): Caddy refuses any connection without a client certificate signed by our own CA. Set it up in this order, or the site goes down:
   1. Upload the client certificate and its key (signed by the CA) as the **zone-level** certificate.
   2. Turn on zone-level Authenticated Origin Pulls. Uploading the certificate does not turn it on.
   3. Store the CA certificate as `/portfolio/aop-ca`, then deploy. Keep the CA's private key offline: never in AWS, on the host or in the repo.
@@ -187,7 +187,7 @@ When Cloudflare changes its IP ranges (rare; see [cloudflare.com/ips-v4](https:/
 - Settings → Environments → `production`: required reviewer = the owner, deployment branches = `main` only.
 - Environment variables (not secrets; none are sensitive): `AWS_REGION=us-east-2`, `AWS_DEPLOY_ROLE_ARN=<DeployRoleArn output>`, `DEPLOY_INSTANCE_TAG=portfolio-dmz`, `SITE_URL=https://rcalvert.dev`.
 - No AWS keys, email addresses or certificates in GitHub.
-- After the first deploy run pushes the image: Profile → Packages → `portfolio-web` → Package settings → Change visibility → **Public**, then re-run the workflow. The host pulls without credentials ([ADR 0015](adr/0015-deploy-the-dmz-host-from-pinned-files-over-ssm.md)).
+- After the first deploy run pushes the image: Profile → Packages → `portfolio-web` → Package settings → Change visibility → **Public**, then re-run the workflow. The host pulls without credentials ([ADR 0015](adr/hosting.md#0015-the-host-runs-pinned-files)).
 
 ## Deploys
 

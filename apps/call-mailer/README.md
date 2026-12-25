@@ -1,6 +1,6 @@
 # Call mailer
 
-Emails the recording of each browser call to the owner when the call ends ([ADR 0037](../../docs/adr/0037-email-recordings-of-browser-calls-to-the-owner.md)). Asterisk records the calls into a shared volume (`extensions.conf` in [apps/ivr](../ivr/)); this container sends each finished file as a WAV attachment and deletes it once the mail server has accepted it.
+Emails the recording of each browser call to the owner when the call ends ([ADR 0037](../../docs/adr/ivr-and-phone.md#0037-browser-calls-emailed-to-the-owner)). Asterisk records the calls into a shared volume (`extensions.conf` in [apps/ivr](../ivr/)); this container sends each finished file as a WAV attachment and deletes it once the mail server has accepted it.
 
 - `call_mailer/mailer.py`: finds finished recordings, builds the email, sends it.
 - `call_mailer/__main__.py`: reads the settings and runs it.

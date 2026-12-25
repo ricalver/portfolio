@@ -309,7 +309,7 @@ test.describe('not found page @smoke', () => {
 
   /**
    * On the live site this goes through Cloudflare and Caddy, which once turned such an address
-   * into a 520 (ADR 0024).
+   * into a 520 (ADR 0039).
    *
    * Steps:
    * 1. Request addresses with a `%` that starts no valid escape.
