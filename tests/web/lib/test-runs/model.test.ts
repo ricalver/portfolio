@@ -12,6 +12,7 @@ import {
   resultsFor,
   runSchema,
   isFullRun,
+  isTelephony,
   runTotals,
   withoutCode,
   type FullRun,
@@ -75,7 +76,11 @@ describe('test run model', () => {
   it('has every saved report match its totals in the history, oldest first', () => {
     expect(detailed.length).toBeGreaterThan(40);
     for (const saved of detailed) {
-      expect(savedRuns.history.find(({ id }) => id === saved.id)).toEqual(runTotals(saved));
+      expect(savedRuns.history.find(({ id }) => id === saved.id)).toEqual({
+        ...runTotals(saved),
+        // A run whose tests all passed can still fail, as in another job.
+        conclusion: expect.stringMatching(/^(success|failure)$/) as string,
+      });
     }
     const times = savedRuns.history.map(({ startedAt }) => startedAt);
     expect(times).toEqual(times.toSorted());
@@ -86,7 +91,9 @@ describe('test run model', () => {
     for (const saved of detailed) {
       for (const test of saved.report.tests) {
         expect(resultsFor(saved, test)).toHaveLength(test.projects.length);
-        expect(saved.report.blocks[saved.report.codeOf[test.id] ?? -1]).toMatch(/\btest\(/);
+        expect(saved.report.blocks[saved.report.codeOf[test.id] ?? -1]).toMatch(
+          isTelephony(test) ? /^def test_/m : /\btest\(/,
+        );
       }
     }
   });

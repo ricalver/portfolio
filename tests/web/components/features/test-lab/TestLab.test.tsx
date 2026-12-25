@@ -270,7 +270,7 @@ describe('TestLab', () => {
     render(<Lab />);
     showAll();
     expect(runCards()).toHaveLength(tested.length);
-    expect(runCards()[0]).toHaveAccessibleName(/^Visitor run/);
+    expect(runCards()[0]).toHaveAccessibleName(new RegExp(`^${tested.at(-1)!.name}(?!\\d)`));
     expect(
       screen.getByRole('radio', { name: /^Run 81.*update\/voxeo-integrations/ }),
     ).toBeEnabled();
@@ -288,7 +288,7 @@ describe('TestLab', () => {
     const older = savedRuns.history.find(({ name }) => name === 'Run 16')!;
     render(<Lab />);
     showAll();
-    fireEvent.click(screen.getByRole('radio', { name: /^Run 16/ }));
+    fireEvent.click(screen.getByRole('radio', { name: /^Run 16(?!\d)/ }));
     expect(screen.getByText('Loading the results…')).toBeInTheDocument();
     await wait(100);
     const { tests } = savedRun(older.id)!.report;
@@ -301,7 +301,7 @@ describe('TestLab', () => {
 
   it('says so when a run kept only its totals, or its results do not load', async () => {
     answers.push((path) =>
-      path.endsWith(savedRuns.history[0]!.id)
+      path.endsWith(tested.find(({ name }) => name === 'Run 16')!.id)
         ? Promise.resolve(Response.json({ status: 'error' }, { status: 503 }))
         : undefined,
     );
@@ -311,7 +311,7 @@ describe('TestLab', () => {
     expect(screen.getByText(/^This run kept only its totals/)).toBeInTheDocument();
     expect(screen.getByText(/^21 passed, 0 failed, 0 skipped/)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('radio', { name: /^Run 16/ }));
+    fireEvent.click(screen.getByRole('radio', { name: /^Run 16(?!\d)/ }));
     await wait(100);
     expect(screen.getByText(/^The results of each test did not load/)).toBeInTheDocument();
   });
