@@ -158,6 +158,10 @@ export async function sessionFor(
 
 const createAdapter = () => new JsSipAdapter();
 
+/** Where the site's sticky header ends, so the phone grows and moves only below it. */
+export const headerBottom = () =>
+  document.querySelector('.site-header')?.getBoundingClientRect().bottom ?? 0;
+
 /** Where to read about browser calls to SIP: the standard, the media side, and a server's setup. */
 const webRtcDocs = [
   {
@@ -225,6 +229,7 @@ export function SitePhone({ bridgeHost }: SitePhoneProps) {
       createAdapter={createAdapter}
       apps={demoAppList(bridgeHost)}
       historyMinutes={phoneSettings.historyMinutes}
+      topInset={headerBottom}
       title="IVR Demo"
       about={
         <>

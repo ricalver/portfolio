@@ -39,6 +39,7 @@ interface SetUpOptions {
   /** Leave each microphone request waiting until the test answers it. */
   readonly holdMicrophone?: boolean;
   readonly fakeTimers?: boolean;
+  readonly topInset?: () => number;
 }
 
 /** Renders the widget, opens it, and hands back the fake adapters it made. */
@@ -46,6 +47,7 @@ async function setUp({
   getSession = () => Promise.resolve(session),
   holdMicrophone = false,
   fakeTimers = false,
+  topInset,
 }: SetUpOptions = {}) {
   const adapters: FakeAdapter[] = [];
   const sessions = vi.fn(getSession);
@@ -63,6 +65,7 @@ async function setUp({
       help={<p>How to call</p>}
       footer={<a href="/privacy">Privacy notice</a>}
       problemHelp={{ 'no-webrtc': <a href="https://example.com/webrtc">WebRTC setup</a> }}
+      {...(topInset === undefined ? {} : { topInset })}
     />,
   );
   const latest = (): FakeAdapter => {
@@ -487,8 +490,10 @@ describe('PhoneWidget', () => {
     act(() => phone.latest().emit({ type: 'ended', by: 'you' }));
     expect(status()).toHaveTextContent('Call ended.');
     expect(within(panel()).getByText('sip:ivr@example.com')).toBeInTheDocument();
-    // Beside the status line; the recent calls list it too.
-    expect(status().parentElement).toHaveTextContent('1:05');
+    // On the address's line; the recent calls list it too.
+    expect(within(panel()).getByText('Last call:').closest('div')).toHaveTextContent(
+      'Last call: sip:ivr@example.comCall length 1:05',
+    );
     expect(screen.queryByRole('group', { name: 'Dial pad' })).not.toBeInTheDocument();
   });
 
@@ -594,13 +599,13 @@ describe('PhoneWidget', () => {
     }
     await user.click(button('Phone menu'));
     await user.click(screen.getByRole('menuitem', { name: 'Settings' }));
-    const hints = screen.getByRole('checkbox', { name: /Show the hint/ });
+    const hints = screen.getByRole('checkbox', { name: /Show the “Try my IVR” tip/ });
     expect(hints).toBeChecked();
     await user.click(hints);
     expect(window.localStorage.getItem('sip-phone:hints')).toBe('off');
   });
 
-  it('moves with the arrow keys once Settings makes it movable, and docks when minimized', async () => {
+  it('moves with the arrow keys once Settings makes it movable, and keeps its place when minimized', async () => {
     const { user } = await setUp();
     expect(screen.queryByRole('button', { name: /Move the phone/ })).toBeNull();
     await user.click(button('Phone menu'));
@@ -623,7 +628,25 @@ describe('PhoneWidget', () => {
     expect(panel().style.translate).toBe('-640px -294px');
     await user.click(button('Minimize the phone'));
     await user.click(button('Open the phone'));
-    expect(panel().style.translate).toMatch(/^0px( 0px)?$/);
+    expect(panel().style.translate).toBe('-640px -294px');
+    // Turning the setting off docks it again.
+    await user.click(button('Phone menu'));
+    await user.click(screen.getByRole('menuitem', { name: 'Settings' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Let me move the phone' }));
+    await user.keyboard('{Escape}');
+    await vi.waitFor(() => expect(panel().style.translate).toMatch(/^0px( 0px)?$/));
+  });
+
+  it('stays below the page’s header, which it is told about', async () => {
+    window.localStorage.setItem('sip-phone:movable', 'on');
+    const { user } = await setUp({ topInset: () => 80 });
+    layOut(panel(), { left: 648, top: 302, width: 360, height: () => 450 });
+    act(() => button(/Move the phone/).focus());
+    await user.keyboard('{Shift>}' + '{ArrowUp}'.repeat(20) + '{/Shift}');
+    // 8 pixels under the header's bottom edge: 80 + 8 - 302.
+    expect(panel().style.translate).toBe('0px -214px');
+    // jsdom reorders the calc() terms.
+    expect(panel().style.maxHeight).toMatch(/^calc\(100dvh - (2rem - 80px|80px - 2rem)\)$/);
   });
 
   it('still opens the menu dialogs once the window is movable and has been moved', async () => {
@@ -785,7 +808,7 @@ describe('PhoneWidget', () => {
     expect(older).toHaveTextContent('ivr@example.com0:00');
   });
 
-  it('opens a call’s log under its listing, moved to the top, with addresses hidden', async () => {
+  it('opens a call’s log under its listing, in place and wider, with addresses hidden', async () => {
     const phone = await setUp();
     await phone.user.click(button('Call'));
     act(() => {
@@ -802,10 +825,13 @@ describe('PhoneWidget', () => {
     const recent = screen.getByRole('region', { name: 'Recent calls' });
     const [, failedCall] = within(recent).getAllByRole('button', { expanded: false });
     if (failedCall === undefined) throw new Error('no second listing');
+    expect(panel().className).toContain('w-[min(360px');
     await phone.user.click(failedCall);
     expect(failedCall).toHaveAttribute('aria-expanded', 'true');
-    const [first] = within(recent).getAllByRole('listitem');
-    expect(first).toContainElement(failedCall);
+    // The list keeps its order: the failed call is still second.
+    const [, second] = within(recent).getAllByRole('listitem');
+    expect(second).toContainElement(failedCall);
+    expect(panel().className).toContain('w-[min(560px');
     expect(within(recent).getByRole('tab', { name: 'Logs' })).toHaveAttribute(
       'aria-selected',
       'true',
@@ -816,8 +842,14 @@ describe('PhoneWidget', () => {
     expect(log).toHaveTextContent('received=[IPv4]');
     expect(log).not.toHaveTextContent('203.0.113.7');
 
-    await phone.user.click(failedCall);
+    // Opening another call closes this one.
+    const [newer] = within(recent).getAllByRole('button', { expanded: false });
+    if (newer === undefined) throw new Error('no first listing');
+    await phone.user.click(newer);
+    expect(newer).toHaveAttribute('aria-expanded', 'true');
     expect(failedCall).toHaveAttribute('aria-expanded', 'false');
+    await phone.user.click(newer);
+    expect(panel().className).toContain('w-[min(360px');
   });
 
   it('says when a call ended before it sent any SIP', async () => {

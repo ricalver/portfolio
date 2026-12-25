@@ -16,7 +16,7 @@
  * @packageDocumentation
  */
 
-import { Mic, MicOff, Minus, Move, Phone, PhoneOff, Settings } from 'lucide-react';
+import { Grip, Mic, MicOff, Minus, Phone, PhoneOff, Settings } from 'lucide-react';
 import {
   useEffect,
   useId,
@@ -69,6 +69,31 @@ export const dialKeys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '*', '0', 
 /** How long the phone waits for the microphone before showing its alert, in milliseconds. */
 export const microphoneNoticeDelayMs = 2000;
 
+/** One topic in the Settings dialog: a heading and its settings. */
+function SettingsGroup({
+  title,
+  children,
+}: {
+  readonly title: string;
+  readonly children: ReactNode;
+}) {
+  const id = useId();
+  return (
+    <section aria-labelledby={id} className="flex flex-col gap-3">
+      <h3
+        id={id}
+        className="m-0 text-xs font-semibold tracking-wide text-muted-foreground uppercase"
+      >
+        {title}
+      </h3>
+      {children}
+    </section>
+  );
+}
+
+/** The default {@link PhoneWidgetProps.topInset}: the page covers none of the screen's top. */
+const noInset = () => 0;
+
 /** Props of {@link PhoneWidget}. */
 export interface PhoneWidgetProps {
   /** Where each call's session comes from. */
@@ -94,6 +119,11 @@ export interface PhoneWidgetProps {
    * also ends with the browser session. Defaults to {@link defaultHistoryMinutes}.
    */
   readonly historyMinutes?: number;
+  /**
+   * How much of the top of the screen the page covers, in pixels, such as a sticky header's
+   * bottom edge. The window grows and moves only below it. None by default.
+   */
+  readonly topInset?: () => number;
 }
 
 /**
@@ -259,6 +289,7 @@ export function PhoneWidget({
   footer,
   problemHelp,
   historyMinutes = defaultHistoryMinutes,
+  topInset = noInset,
 }: PhoneWidgetProps) {
   const labels: PhoneLabels = { ...defaultLabels, ...changes };
   const history = useCallHistory(historyMinutes);
@@ -284,7 +315,19 @@ export function PhoneWidget({
   const corner = useRef<HTMLDivElement>(null);
   const focusOnOpen = useRef(false);
   const returnFocus = useRef(false);
-  const move = useMovable(movable && open, panel);
+  const move = useMovable(movable, panel, topInset);
+  // The page's header, read when the window opens and whenever the screen changes size.
+  const [inset, setInset] = useState(0);
+  useEffect(() => {
+    if (!open) return;
+    const update = () => setInset(Math.max(0, topInset()));
+    queueMicrotask(update);
+    window.addEventListener('resize', update);
+    return () => window.removeEventListener('resize', update);
+  }, [open, topInset]);
+  // A call's log is wider than the phone, so the window widens while one is open.
+  const [logId, setLogId] = useState<string | undefined>();
+  const logOpen = logId !== undefined && history.calls.some((call) => call.id === logId);
   const panelId = useId();
   const headingId = useId();
   const historyId = useId();
@@ -344,7 +387,6 @@ export function PhoneWidget({
   const finishClosing = () => {
     returnFocus.current = true;
     setClosing(false);
-    move.reset();
     setOpen(false);
   };
   const minimize = () => {
@@ -458,8 +500,9 @@ export function PhoneWidget({
   };
 
   const position: CSSProperties = phoneScreen
-    ? { paddingBottom: 'env(safe-area-inset-bottom)' }
+    ? { paddingBottom: 'env(safe-area-inset-bottom)', maxHeight: `calc(100dvh - ${inset}px)` }
     : {
+        maxHeight: `calc(100dvh - 2rem - ${inset}px)`,
         right: 'max(1rem, env(safe-area-inset-right))',
         bottom: 'max(1rem, env(safe-area-inset-bottom))',
         translate: `${move.offset.x}px ${move.offset.y}px`,
@@ -481,10 +524,12 @@ export function PhoneWidget({
           styles.theme,
           styles.panel,
           // A short screen scrolls the window rather than pushing it off the top.
-          'fixed z-40 max-h-[calc(100dvh-2rem)] flex-col overflow-y-auto text-[15px] outline-none',
+          'fixed z-40 flex-col overflow-y-auto text-[15px] outline-none',
           phoneScreen
             ? 'inset-x-0 bottom-0 rounded-t-[20px] border-b-0'
-            : 'w-[min(360px,calc(100vw-2rem))] rounded-[20px]',
+            : logOpen
+              ? 'w-[min(560px,calc(100vw-2rem))] rounded-[20px]'
+              : 'w-[min(360px,calc(100vw-2rem))] rounded-[20px]',
           'animate-in fade-in-0 slide-in-from-bottom-12 duration-300 ease-out motion-reduce:animate-none',
           closing && 'pointer-events-none',
           // duration-* also sets transition-duration, and every property transitions by
@@ -517,7 +562,7 @@ export function PhoneWidget({
               aria-label={labels.move}
               onKeyDown={move.onHandleKeyDown}
             >
-              <Move aria-hidden="true" />
+              <Grip aria-hidden="true" />
             </Button>
           ) : null}
           <DropdownMenu>
@@ -606,12 +651,7 @@ export function PhoneWidget({
                   <span className="sr-only">{labels.callLength} </span>
                   {formatDuration(seconds)}
                 </p>
-              ) : ended?.seconds === undefined ? null : (
-                <p className="m-0 shrink-0 tabular-nums">
-                  <span className="sr-only">{labels.callLength} </span>
-                  {formatDuration(ended.seconds)}
-                </p>
-              )}
+              ) : null}
             </div>
             {microphoneOff && alertTrouble === undefined ? (
               <Button
@@ -624,10 +664,19 @@ export function PhoneWidget({
               </Button>
             ) : null}
             {ended === undefined ? null : (
-              <p className="m-0 truncate font-mono text-sm" translate="no">
-                <span className="sr-only">{labels.lastCall}: </span>
-                {ended.target}
-              </p>
+              // The address and the call's length on one line.
+              <div className="flex items-baseline justify-between gap-3 text-sm">
+                <p className="m-0 min-w-0 truncate font-mono" translate="no">
+                  <span className="sr-only">{labels.lastCall}: </span>
+                  {ended.target}
+                </p>
+                {ended.seconds === undefined ? null : (
+                  <p className="m-0 shrink-0 tabular-nums">
+                    <span className="sr-only">{labels.callLength} </span>
+                    {formatDuration(ended.seconds)}
+                  </p>
+                )}
+              </div>
             )}
           </div>
 
@@ -757,7 +806,13 @@ export function PhoneWidget({
 
           {history.calls.length === 0 ? null : (
             <div className={cn(styles.divider, 'border-t pt-3')}>
-              <CallHistory calls={history.calls} canCall={idle} onRedial={redial} labels={labels} />
+              <CallHistory
+                calls={history.calls}
+                canCall={idle}
+                onRedial={redial}
+                onDrawerChange={setLogId}
+                labels={labels}
+              />
             </div>
           )}
         </form>
@@ -809,52 +864,56 @@ export function PhoneWidget({
           ) : dialog === 'help' ? (
             <div className="flex flex-col gap-3 text-sm [&_a]:underline">{help}</div>
           ) : (
-            <div className="flex flex-col gap-4">
-              <div className="flex items-center gap-3">
-                <Checkbox
-                  id={`${panelId}-hints`}
-                  checked={hints}
-                  onCheckedChange={(checked) => setHints(checked === true)}
-                />
-                <Label htmlFor={`${panelId}-hints`}>{labels.showHints}</Label>
-              </div>
-              <div className="flex flex-col gap-1">
+            <div className="flex flex-col gap-5">
+              <SettingsGroup title={labels.windowSettings}>
                 <div className="flex items-center gap-3">
                   <Checkbox
-                    id={`${panelId}-movable`}
-                    checked={movable}
-                    disabled={phoneScreen}
-                    aria-describedby={phoneScreen ? movableNoteId : undefined}
-                    onCheckedChange={(checked) => setMovable(checked === true)}
+                    id={`${panelId}-hints`}
+                    checked={hints}
+                    onCheckedChange={(checked) => setHints(checked === true)}
                   />
-                  <Label htmlFor={`${panelId}-movable`} className="peer-disabled:opacity-60">
-                    {labels.movable}
-                  </Label>
+                  <Label htmlFor={`${panelId}-hints`}>{labels.showHints}</Label>
                 </div>
-                {phoneScreen ? (
-                  <p id={movableNoteId} className="m-0 pl-7 text-sm text-muted-foreground">
-                    {labels.movableOnPhones}
-                  </p>
-                ) : null}
-              </div>
-              {devices.listed ? (
-                <DevicePicker devices={devices} callMicrophone={microphone} labels={labels} />
-              ) : (
-                <div className="flex flex-col gap-2">
-                  <Button
-                    type="button"
-                    className={cn(styles.askButton, 'h-10 rounded-lg font-semibold')}
-                    onClick={() => void devices.allow().then(setSettingsAllow)}
-                  >
-                    {labels.allowMicrophone}
-                  </Button>
-                  {settingsAllow === undefined || settingsAllow === 'granted' ? null : (
-                    <p role="alert" className="m-0 text-sm">
-                      {labels.problems[settingsAllow]}
+                <div className="flex flex-col gap-1">
+                  <div className="flex items-center gap-3">
+                    <Checkbox
+                      id={`${panelId}-movable`}
+                      checked={movable}
+                      disabled={phoneScreen}
+                      aria-describedby={phoneScreen ? movableNoteId : undefined}
+                      onCheckedChange={(checked) => setMovable(checked === true)}
+                    />
+                    <Label htmlFor={`${panelId}-movable`} className="peer-disabled:opacity-60">
+                      {labels.movable}
+                    </Label>
+                  </div>
+                  {phoneScreen ? (
+                    <p id={movableNoteId} className="m-0 pl-7 text-sm text-muted-foreground">
+                      {labels.movableOnPhones}
                     </p>
-                  )}
+                  ) : null}
                 </div>
-              )}
+              </SettingsGroup>
+              <SettingsGroup title={labels.audioSettings}>
+                {devices.listed ? (
+                  <DevicePicker devices={devices} callMicrophone={microphone} labels={labels} />
+                ) : (
+                  <div className="flex flex-col gap-2">
+                    <Button
+                      type="button"
+                      className={cn(styles.askButton, 'h-10 rounded-lg font-semibold')}
+                      onClick={() => void devices.allow().then(setSettingsAllow)}
+                    >
+                      {labels.allowMicrophone}
+                    </Button>
+                    {settingsAllow === undefined || settingsAllow === 'granted' ? null : (
+                      <p role="alert" className="m-0 text-sm">
+                        {labels.problems[settingsAllow]}
+                      </p>
+                    )}
+                  </div>
+                )}
+              </SettingsGroup>
             </div>
           )}
         </DialogContent>
