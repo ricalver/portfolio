@@ -964,6 +964,27 @@ a:hover {
   font-weight: 650;
 }
 
+/* The hex field, with the eyedropper at the picker's right edge. */
+.color-stop-value {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem;
+  width: 100%;
+}
+
+.color-stop-value hex-input {
+  min-width: 0;
+}
+
+.color-stop-value .eye-dropper {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  color: var(--ink);
+  border-color: var(--rule);
+}
+
 .color-panel-stops:has(> .color-stop + .color-stop) hex-color-picker {
   width: 160px;
   height: 160px;
