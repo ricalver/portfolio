@@ -90,6 +90,10 @@ export interface PhoneLabels {
   readonly microphoneNeeded: string;
   /** Added while the browser's own prompt is up. */
   readonly microphoneWaiting: string;
+  /** Status before a call while the page may not use the microphone. */
+  readonly microphoneOff: string;
+  /** The link beside it that opens the microphone alert. */
+  readonly turnOnMicrophone: string;
   /** The alert's button that brings up the browser's prompt. */
   readonly allowMicrophone: string;
   /** The microphone list. */
@@ -143,6 +147,8 @@ export const defaultLabels: PhoneLabels = {
   microphoneNeeded: 'The phone needs your microphone so the IVR can hear you.',
   microphoneWaiting: 'Choose Allow in your browser’s prompt. The call starts once it does.',
   allowMicrophone: 'Allow mic to list devices',
+  microphoneOff: 'The microphone is off, so the IVR can’t hear you.',
+  turnOnMicrophone: 'Turn on the microphone',
   microphone: 'Microphone',
   speaker: 'Speaker',
   defaultDevice: 'Default',

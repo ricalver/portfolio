@@ -80,7 +80,8 @@ const status = () => {
   if (line === undefined) throw new Error('no status line');
   return line;
 };
-const button = (name: string | RegExp) => screen.getByRole('button', { name });
+const button = (name: string | RegExp, hidden = false) =>
+  screen.getByRole('button', { name, hidden });
 const address = () => screen.getByRole('combobox', { name: 'Address' });
 const panel = () => screen.getByRole('region', { name: 'IVR Demo' });
 const banner = () => screen.getByRole('alert');
@@ -618,19 +619,86 @@ describe('PhoneWidget', () => {
     expect(panel().style.translate).toMatch(/^0px -194px$/);
   });
 
-  it('animates the minimize, and hides the window once it ends', async () => {
+  it('shrinks into the corner button when minimized, then hides', async () => {
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })),
+    );
     const phone = await setUp();
-    // jsdom runs no CSS animations: say one is running, as a browser would.
-    Object.defineProperty(panel(), 'getAnimations', { value: () => [{}], configurable: true });
+    // jsdom has no Web Animations: record the one asked for, and finish it by hand.
+    const shrink: { onfinish?: () => void; oncancel?: () => void } = {};
+    const animate = vi.fn(() => shrink);
+    Object.defineProperty(panel(), 'animate', { value: animate, configurable: true });
+    vi.spyOn(panel(), 'getBoundingClientRect').mockReturnValue(
+      DOMRect.fromRect({ x: 100, y: 100, width: 360, height: 400 }),
+    );
+    const corner = button('Open the phone', true).parentElement?.parentElement;
+    if (!corner) throw new Error('no corner');
+    vi.spyOn(corner, 'getBoundingClientRect').mockReturnValue(
+      DOMRect.fromRect({ x: 1008, y: 752, width: 0, height: 0 }),
+    );
     await phone.user.click(button('Minimize the phone'));
-    expect(panel()).toHaveAttribute('data-closing', 'true');
+    // From the window's center (280, 300) to the button's (978, 722), at 60 / 400 of its size.
+    expect(animate).toHaveBeenCalledWith(
+      [
+        { transform: 'none', opacity: 1 },
+        { transform: 'translate(698px, 422px) scale(0.15)', opacity: 0.2 },
+      ],
+      expect.objectContaining({ duration: 320 }),
+    );
     expect(panel()).toBeVisible();
-    // jsdom has no AnimationEvent, so React listens for the prefixed name.
-    act(() => {
-      panel().dispatchEvent(new Event('webkitAnimationEnd', { bubbles: true }));
-    });
+    act(() => shrink.onfinish?.());
     expect(screen.getByRole('heading', { name: 'IVR Demo', hidden: true })).not.toBeVisible();
     expect(button('Open the phone')).toHaveFocus();
+  });
+
+  it('keeps the keys working after Call is clicked, though the button it was is gone', async () => {
+    const phone = await setUp();
+    await phone.user.click(button('Call'));
+    act(() => phone.latest().emit({ type: 'connected' }));
+    act(() => phone.latest().emit({ type: 'answered', remoteStream: {} as MediaStream }));
+    expect(panel()).toHaveFocus();
+    await phone.user.keyboard('5 ');
+    expect(phone.latest().digits).toEqual(['5']);
+    expect(button('Mute')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('turns the volume with the arrow keys', async () => {
+    const phone = await setUp();
+    const slider = screen.getByRole('slider', { name: 'Volume' });
+    await phone.user.keyboard('{ArrowUp}{ArrowRight}');
+    expect(slider).toHaveAttribute('aria-valuenow', '90');
+    await phone.user.keyboard('{ArrowDown}{ArrowLeft}{ArrowLeft}');
+    expect(slider).toHaveAttribute('aria-valuenow', '75');
+  });
+
+  it('hangs up and minimizes with Escape', async () => {
+    const phone = await setUp();
+    await answer(phone);
+    act(() => panel().focus());
+    await phone.user.keyboard('{Escape}');
+    expect(phone.latest().hangUps).toBe(1);
+    expect(screen.getByRole('heading', { name: 'IVR Demo', hidden: true })).not.toBeVisible();
+  });
+
+  it('warns in red that the microphone is off, with a way to turn it on', async () => {
+    fakeMediaDevices();
+    const permission = { state: 'prompt', addEventListener: vi.fn(), removeEventListener: vi.fn() };
+    Object.defineProperty(navigator, 'permissions', {
+      value: { query: vi.fn(() => Promise.resolve(permission)) },
+      configurable: true,
+    });
+    const phone = await setUp();
+    expect(status()).toHaveTextContent('The microphone is off');
+    expect(status()).not.toHaveTextContent('Ready to call.');
+    await phone.user.click(button('Turn on the microphone'));
+    const alert = screen.getByRole('group', { name: 'Microphone' });
+    await phone.user.click(
+      within(alert).getByRole('button', { name: 'Allow mic to list devices' }),
+    );
+    await phone.user.click(within(alert).getByRole('button', { name: 'Done' }));
+    expect(status()).toHaveTextContent('Ready to call.');
+    Reflect.deleteProperty(navigator, 'permissions');
   });
 
   it('stays docked on phone screens, with the setting greyed out', async () => {

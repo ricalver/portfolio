@@ -26,6 +26,12 @@ export interface MediaDeviceOption {
 /** How asking for the microphone went: granted, or the problem that stopped it. */
 export type AllowResult = 'granted' | Extract<CallProblem, 'microphone-blocked' | 'no-microphone'>;
 
+/**
+ * Whether the page may use the microphone: `granted`, `prompt` (the browser will ask),
+ * `denied`, or `unknown` where the browser won't say.
+ */
+export type MicrophonePermission = PermissionState | 'unknown';
+
 /** What {@link useMediaDevices} gives the phone. */
 export interface MediaDevicesControl {
   /** The microphones, once the browser names them. */
@@ -34,6 +40,8 @@ export interface MediaDevicesControl {
   readonly speakers: readonly MediaDeviceOption[];
   /** True once the browser has named the devices. */
   readonly listed: boolean;
+  /** Whether the page may use the microphone, kept up to date as the visitor changes it. */
+  readonly permission: MicrophonePermission;
   /** Whether the browser lets a page pick the speaker. */
   readonly canPickSpeaker: boolean;
   /** The chosen microphone; `undefined` is the browser's default. */
@@ -75,12 +83,16 @@ export function useMediaDevices(): MediaDevicesControl {
   const [microphoneId, setMicrophoneId] = useState<string | undefined>();
   const [speakerId, setSpeakerId] = useState<string | undefined>();
   const [canPickSpeaker, setCanPickSpeaker] = useState(false);
+  const [permission, setPermission] = useState<MicrophonePermission>('unknown');
 
   const refresh = useCallback(async () => {
     const devices = mediaDevices();
     if (devices === undefined) return;
     const all = await devices.enumerateDevices();
-    setMicrophones(optionsOf(all, 'audioinput'));
+    const named = optionsOf(all, 'audioinput');
+    setMicrophones(named);
+    // Browsers name devices only once the microphone is allowed.
+    if (named.length > 0) setPermission('granted');
     const pick =
       typeof HTMLMediaElement !== 'undefined' && 'setSinkId' in HTMLMediaElement.prototype;
     setCanPickSpeaker(pick);
@@ -93,7 +105,23 @@ export function useMediaDevices(): MediaDevicesControl {
     // Names show up at once when an earlier visit already allowed the microphone.
     queueMicrotask(() => void refresh());
     devices.addEventListener('devicechange', refresh);
-    return () => devices.removeEventListener('devicechange', refresh);
+    // Not every browser can be asked about the microphone; those stay `unknown`.
+    let status: PermissionStatus | undefined;
+    const follow = () => {
+      if (status !== undefined) setPermission(status.state);
+    };
+    navigator.permissions
+      ?.query({ name: 'microphone' as PermissionName })
+      .then((answer) => {
+        status = answer;
+        follow();
+        answer.addEventListener('change', follow);
+      })
+      .catch(() => undefined);
+    return () => {
+      devices.removeEventListener('devicechange', refresh);
+      status?.removeEventListener('change', follow);
+    };
   }, [refresh]);
 
   const allow = useCallback(async (): Promise<AllowResult> => {
@@ -103,8 +131,11 @@ export function useMediaDevices(): MediaDevicesControl {
       const stream = await devices.getUserMedia({ audio: true, video: false });
       for (const track of stream.getTracks()) track.stop();
     } catch (error) {
-      return microphoneProblem(error) === 'no-microphone' ? 'no-microphone' : 'microphone-blocked';
+      if (microphoneProblem(error) === 'no-microphone') return 'no-microphone';
+      setPermission('denied');
+      return 'microphone-blocked';
     }
+    setPermission('granted');
     await refresh();
     return 'granted';
   }, [refresh]);
@@ -113,6 +144,7 @@ export function useMediaDevices(): MediaDevicesControl {
     microphones,
     speakers,
     listed: microphones.length > 0,
+    permission,
     canPickSpeaker,
     microphoneId,
     speakerId,
