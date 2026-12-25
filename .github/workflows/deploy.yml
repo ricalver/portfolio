@@ -153,6 +153,8 @@ jobs:
       options: --ipc=host
     env:
       HOME: /root
+      # For the test that compares the page's run history with GitHub's own list. Read-only.
+      GITHUB_TOKEN: ${{ github.token }}
       BASE_URL: ${{ needs.deploy.outputs.site_url }}
     steps:
       - uses: actions/checkout@v7

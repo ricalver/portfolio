@@ -42,6 +42,8 @@ jobs:
     env:
       # Firefox refuses to start in a container whose HOME belongs to another user.
       HOME: /root
+      # For the test that compares the page's run history with GitHub's own list. Read-only.
+      GITHUB_TOKEN: ${{ github.token }}
     steps:
       - name: Get the live version
         uses: actions/checkout@v7
