@@ -1022,7 +1022,8 @@ a:hover {
 }
 
 .cf-lifeline {
-  stroke: var(--rule);
+  /* A text color, so the lines read on every background a visitor can pick. */
+  stroke: var(--muted);
   stroke-width: 2;
 }
 
