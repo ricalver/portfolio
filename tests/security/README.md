@@ -40,7 +40,7 @@ BASE_URL=https://rcalvert.dev pnpm security -- exposure next --workers 2
 
 ## Security headers
 
-`next/security-headers.spec.ts` checks the headers from [ADR 0033](../../docs/adr/0033-set-security-headers-in-next-config.md) on pages, the 404 page, the API and other files, and that the static pages are still served from the cache. The browser side is in the e2e suite: every test there fails if the page does something the Content-Security-Policy would block.
+`next/security-headers.spec.ts` checks the headers from [ADR 0033](../../docs/adr/website.md#0033-security-headers) on pages, the 404 page, the API and other files, and that the static pages are still served from the cache. The browser side is in the e2e suite: every test there fails if the page does something the Content-Security-Policy would block.
 
 ## The naughty strings list
 
