@@ -233,9 +233,6 @@ importers:
       jose:
         specifier: ^6.3.1
         version: 6.3.1
-      lru-cache:
-        specifier: ^11.6.2
-        version: 11.6.3
       ws:
         specifier: ^8.23.4
         version: 8.23.4
