@@ -374,6 +374,39 @@ test.describe('More Projects', () => {
   });
 });
 
+test.describe('More Projects motion', () => {
+  /**
+   * Steps:
+   * 1. Allow motion, press "More Projects" and hold its animation half way.
+   * 2. Check the list is partly out: its bottom edge is at the bottom of the opening and its top
+   *    is still above it, under the button. So the list itself slides, and isn't just uncovered.
+   */
+  test('the list slides out from under the button', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.goto('/');
+    await page.getByRole('button', { name: 'More Projects' }).click();
+    const list = page.getByRole('list', { name: 'More projects' });
+    const edges = await list.evaluate((element) => {
+      const slide = element.parentElement as HTMLElement;
+      for (const animation of slide.parentElement?.getAnimations() ?? []) {
+        animation.pause();
+        animation.currentTime = Number(animation.effect?.getTiming().duration) / 2;
+      }
+      const inner = element.getBoundingClientRect();
+      const opening = slide.getBoundingClientRect();
+      return {
+        opened: opening.height / inner.height,
+        above: opening.top - inner.top,
+        bottomGap: Math.abs(opening.bottom - inner.bottom),
+      };
+    });
+    expect(edges.opened).toBeGreaterThan(0.1);
+    expect(edges.opened).toBeLessThan(0.9);
+    expect(edges.above).toBeGreaterThan(50);
+    expect(edges.bottomGap).toBeLessThan(1);
+  });
+});
+
 test.describe('scroll reveal with reduced motion', () => {
   /**
    * Steps:

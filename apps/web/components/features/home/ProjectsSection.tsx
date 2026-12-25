@@ -174,11 +174,13 @@ export function ProjectsSection() {
           </Button>
         </CollapsibleTrigger>
         <CollapsibleContent forceMount data-collapsed className="more-projects-content">
-          <ul className="project-list" aria-label="More projects">
-            {moreProjects.map((project) => (
-              <ProjectTile key={project.id} project={project} />
-            ))}
-          </ul>
+          <div className="more-projects-slide">
+            <ul className="project-list" aria-label="More projects">
+              {moreProjects.map((project) => (
+                <ProjectTile key={project.id} project={project} />
+              ))}
+            </ul>
+          </div>
         </CollapsibleContent>
       </Collapsible>
     </section>

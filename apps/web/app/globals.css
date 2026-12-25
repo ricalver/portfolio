@@ -989,6 +989,11 @@ a:hover {
     width: 100%;
   }
 
+  /* Narrow enough to leave a whole hex value readable at 320px. */
+  .color-stop-value .eye-dropper {
+    width: 32px;
+  }
+
   .color-stop {
     justify-items: stretch;
   }
@@ -1401,12 +1406,22 @@ a:hover {
   margin-top: var(--space-4);
 }
 
-.more-projects .project-list {
+/*
+  Opens by growing one grid row from nothing to the list's height. The list keeps its size and
+  stays on the row's bottom edge, so it slides out from under the button and back.
+*/
+.more-projects-slide {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
   min-height: 0;
   overflow: hidden;
 }
 
-/* Opens by growing one grid row from nothing to the list's height. */
+.more-projects-slide > .project-list {
+  flex-shrink: 0;
+}
+
 .more-projects-content {
   display: grid;
   grid-template-rows: 0fr;
