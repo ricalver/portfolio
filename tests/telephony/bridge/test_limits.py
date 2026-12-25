@@ -118,6 +118,7 @@ def test_no_other_path_is_answered() -> None:
     assert raw_handshake(call_token(), path=f"{BRIDGE['path']}2") == "HTTP/1.1 404 Not Found"
 
 
+@pytest.mark.slow
 def test_a_token_is_refused_once_too_old_whatever_its_expiry() -> None:
     """Last here, as run alone it has to wait for the token to age."""
     time.sleep(max(0.0, SIGNED_AT + MAX_AGE + 1 - time.time()))

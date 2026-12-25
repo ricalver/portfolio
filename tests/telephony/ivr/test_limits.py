@@ -8,7 +8,8 @@ One call serves every test here, since the last of them takes a whole call: it r
 3. 2, and no digits at all (``KEYPAD_WAIT``).
 4. 3, the echo test, which would go on for ever: the IVR hangs up when the call's time is up.
 
-`ivr.test_ivr` checks ``MAX_NO_INPUT``.
+It is marked ``slow``, so it runs before a release and not on every PR. `ivr.test_ivr` checks
+``MAX_NO_INPUT``.
 """
 
 from __future__ import annotations
@@ -34,7 +35,7 @@ from telephony_harness.ivr_stack import (
 )
 from telephony_harness.rtp_events import RtpCaller
 
-pytestmark = pytest.mark.sip
+pytestmark = [pytest.mark.sip, pytest.mark.slow]
 
 _WAITS = TESTS["limits"]
 CALLER_RTP_PORT = TESTS.getint("ports", "limits_rtp")

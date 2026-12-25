@@ -26,7 +26,8 @@ Every test runs in the deployed Asterisk image itself: `ivr-tests` in `compose.t
 pnpm ivr:test       # Python unit tests, no stack needed
 pnpm --filter @portfolio/telephony-tests test   # TypeScript unit tests, no stack needed
 pnpm ivr:up         # start the SIP bridge, Asterisk, Piper, coturn and tcpdump
-pnpm ivr:test:sip   # the SIP calls and the recording checks, about four minutes
+pnpm ivr:test:sip   # the SIP calls and the recording checks
+pnpm ivr:test:sip --slow   # those, and the ones that wait minutes for a limit, as before a release
 pnpm ivr:down
 ```
 

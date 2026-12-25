@@ -22,7 +22,7 @@ A first job lists the PR's changed files, and heavy jobs run only when files tha
 ## 0017 The full suite runs once per release
 
 - **Quick tier**, for PRs into `develop`, hotfix PRs and pushes to `main`: lint, types, unit tests, builds, Python, `@smoke` on Chromium and the specs the PR changed.
-- **Full tier**, for manual runs on any branch: every browser, visual and security tests.
+- **Full tier**, for manual runs on any branch: every browser, visual and security tests, and the SIP tests marked `slow`, which wait minutes for a limit.
 - **Lint only**, for release PRs.
 
 `/release` runs the full tier on `develop`, cuts the release branch from that exact commit, and links the run in the release PR. A fix pushed to a release branch needs a new full run. A bug that only another browser or an unchanged spec would catch shows up at release time, a fair trade at this repo's pace.
