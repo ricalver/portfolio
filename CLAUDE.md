@@ -9,6 +9,7 @@ pnpm monorepo. The repo itself is the portfolio piece, so code, tests and histor
 - `apps/web/app/`: Next.js routes (home `page.tsx`, `contact/`, `tests/`, `privacy/`, `terms/`, `badges/`, `api/contact/`, `api/broken-link/`, `api/test-runs/`).
 - `apps/web/components/`: `ui/` (vendored shadcn/ui), `layout/` (header, footer, page-wide behavior), `features/<name>/` (one page area each, such as `contact/`, `test-lab/`), `shared/` (used by several).
 - `apps/web/test/`: Vitest unit tests, in folders that mirror `app/`, `components/` and `lib/`.
+- `apps/web/apps/`: apps inside the site that could stand alone, such as `sip-phone/`, the browser phone.
 - `apps/web/lib/`: site data (`site.ts`, `resume.ts`, `legal.ts`), `contact/`, `broken-link/`, `test-runs/` (GitHub Actions client), color helpers.
 - `apps/sip-bridge/`: the browsers' SIP WebSocket into Asterisk; checks call tokens from `api/voice/token/`. `apps/ivr/`: the sample IVR's dialplan, prompts and speech scripts (Piper speaks, Vosk listens). `apps/call-mailer/`: emails browser call recordings to the owner (Mailpit locally, <http://localhost:8025>).
 - `deploy/ivr/`: the Asterisk, Piper and Vosk containers that run the IVR (`pnpm ivr:up`).

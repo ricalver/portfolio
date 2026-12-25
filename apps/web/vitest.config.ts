@@ -16,7 +16,7 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       reporter: ['text', 'lcov'],
-      include: ['app/**', 'lib/**', 'components/**', 'sip-phone/**'],
+      include: ['app/**', 'lib/**', 'components/**', 'apps/**'],
     },
   },
 });

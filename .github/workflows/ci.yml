@@ -110,7 +110,7 @@ jobs:
             calls:
               - 'apps/ivr/**'
               - 'apps/sip-bridge/**'
-              - 'apps/web/sip-phone/**'
+              - 'apps/web/apps/sip-phone/**'
               - 'apps/web/components/features/phone/**'
               - 'apps/web/lib/voice/**'
               - 'apps/web/app/api/voice/**'

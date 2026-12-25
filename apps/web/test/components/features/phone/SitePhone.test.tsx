@@ -8,7 +8,7 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { usePathname } from 'next/navigation';
-import { PhoneError } from '@/sip-phone';
+import { PhoneError } from '@/apps/sip-phone';
 import {
   SitePhone,
   demoAppList,
