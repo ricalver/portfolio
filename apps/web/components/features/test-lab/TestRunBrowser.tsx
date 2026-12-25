@@ -43,6 +43,7 @@ import {
   filterTests,
   formatDateTime,
   formatDuration,
+  isTelephony,
   overallStatus,
   projectLabel,
   resultsFor,
@@ -195,6 +196,8 @@ function TestRow({
   shown: TestFilter['status'];
 }) {
   const results = resultsFor(run, test);
+  // These run once, against the IVR, so there are no browsers to tell apart.
+  const telephony = isTelephony(test);
   return (
     <AccordionItem value={test.id} asChild>
       <li>
@@ -203,11 +206,11 @@ function TestRow({
           <span className="grid min-w-0 flex-1 gap-0.5">
             <span className="font-semibold group-hover:underline">{test.title}</span>
             <span className="font-mono text-xs font-normal wrap-anywhere text-muted-foreground">
-              {test.describe} · {test.file}:{test.line}
+              {[test.describe, `${test.file}:${test.line}`].filter(Boolean).join(' · ')}
             </span>
           </span>
           <span className="hidden max-w-88 flex-wrap justify-end gap-1 md:flex" aria-hidden="true">
-            {results.map((result) => (
+            {(telephony ? [] : results).map((result) => (
               <Badge
                 key={result.project}
                 variant="outline"
@@ -223,36 +226,48 @@ function TestRow({
             .filter((result) => result.error)
             .map((result) => (
               <div key={result.project}>
-                <h4 className="mt-0 mb-1.5">Why it failed in {projectLabel(result.project)}</h4>
+                <h4 className="mt-0 mb-1.5">
+                  Why it failed{telephony ? '' : ` in ${projectLabel(result.project)}`}
+                </h4>
                 <pre className="failure">{result.error}</pre>
               </div>
             ))}
           <div>
-            <h4 className="mt-0 mb-1.5">Playwright code</h4>
+            <h4 className="mt-0 mb-1.5">{telephony ? 'pytest' : 'Playwright'} code</h4>
             <TestCode test={test} run={run} />
           </div>
-          <Table className="max-w-md" aria-label={`Results of ${test.title}`}>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Project</TableHead>
-                <TableHead>Result</TableHead>
-                <TableHead className="text-right">Time</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {results.map((result) => (
-                <TableRow key={result.project}>
-                  <TableHead scope="row">{projectLabel(result.project)}</TableHead>
-                  <TableCell>
-                    <StatusLabel status={result.status} />
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {formatDuration(result.durationMs)}
-                  </TableCell>
-                </TableRow>
+          {telephony ? (
+            <p className="m-0 text-sm text-muted-foreground">
+              {results.map(({ status, durationMs }) => (
+                <span key={status}>
+                  {statusWords[status]} in {formatDuration(durationMs)}
+                </span>
               ))}
-            </TableBody>
-          </Table>
+            </p>
+          ) : (
+            <Table className="max-w-md" aria-label={`Results of ${test.title}`}>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Project</TableHead>
+                  <TableHead>Result</TableHead>
+                  <TableHead className="text-right">Time</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {results.map((result) => (
+                  <TableRow key={result.project}>
+                    <TableHead scope="row">{projectLabel(result.project)}</TableHead>
+                    <TableCell>
+                      <StatusLabel status={result.status} />
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {formatDuration(result.durationMs)}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
         </AccordionContent>
       </li>
     </AccordionItem>
@@ -365,7 +380,7 @@ function NoResults({ run, failed }: { run: HistoryEntry; failed: boolean }) {
 
 /**
  * Browses test runs: pick a run, see totals per browser project, then filter and search the
- * tests and open one to see its Playwright code, its result in each project and why it failed.
+ * tests and open one to see its code, its result in each project and why it failed.
  * Opens on the first loaded run, and fetches the others when they are picked.
  */
 export function TestRunBrowser({

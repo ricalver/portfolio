@@ -14,7 +14,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { countLabel, projectLabel, type TestCase } from '@/lib/test-runs/model';
-import { smokeTests } from '@/lib/test-runs/selection';
+import { ivrTests, smokeTests } from '@/lib/test-runs/selection';
 import { cn } from '@/lib/utils';
 
 /** A labeled button that opens a menu and shows what is picked. */
@@ -173,6 +173,7 @@ export function TestMenu({
     () => new Set(suite.map((test) => folderOf(test))),
   );
   const smoke = useMemo(() => smokeTests(suite), [suite]);
+  const ivr = useMemo(() => ivrTests(suite), [suite]);
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   const searching = words.length > 0;
   const found = suite.filter((test) => {
@@ -205,9 +206,11 @@ export function TestMenu({
       }),
   });
 
-  const onlySmoke = picked.size === smoke.length && checkedState(smoke, picked) === true;
+  const only = (tests: readonly TestCase[]) =>
+    picked.size === tests.length && checkedState(tests, picked) === true;
   let value = countLabel(picked.size, 'test');
-  if (onlySmoke) value = `Smoke tests (${picked.size})`;
+  if (only(ivr)) value = `IVR tests (${picked.size})`;
+  if (only(smoke)) value = `Smoke tests (${picked.size})`;
   if (picked.size === suite.length) value = `All ${picked.size} tests`;
 
   return (
@@ -245,6 +248,11 @@ export function TestMenu({
               <CheckRow checked={checkedState(smoke, picked)} onToggle={() => toggle(smoke)}>
                 Smoke tests ({smoke.length})
               </CheckRow>
+              {ivr.length > 0 ? (
+                <CheckRow checked={checkedState(ivr, picked)} onToggle={() => toggle(ivr)}>
+                  IVR tests ({ivr.length})
+                </CheckRow>
+              ) : null}
             </div>
           )}
           {found.length === 0 ? (

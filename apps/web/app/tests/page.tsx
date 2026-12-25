@@ -34,9 +34,9 @@ export default async function TestsPage() {
       <header className="page-header">
         <h1>Test runs</h1>
         <p className="lede">
-          Before each release, this site has to pass {count} Playwright tests in three browsers, on
-          two emulated phones and against its API. Pick some and run them, or open a CI run and read
-          the code behind each result.
+          Before each release, this site has to pass {count} tests: in three browsers, on two
+          emulated phones, against its API and by calling its IVR. Pick some and run them, or open a
+          CI run and read the code behind each result.
         </p>
       </header>
       <TestLab

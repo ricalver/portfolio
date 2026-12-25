@@ -24,6 +24,7 @@ import {
 import { savedLive, savedRun, savedRuns } from '@/lib/test-runs/saved';
 import { planRun, starterSelection } from '@/lib/test-runs/selection';
 import { simulatedBackend, simulatedStepMs } from '@/lib/test-runs/simulated';
+import { callTest, runWithCalls, unitTest } from '@portfolio/web-tests/fixtures/telephony-run';
 import { TestLab } from '@/components/features/test-lab/TestLab';
 
 const live = withoutCode(savedLive);
@@ -38,15 +39,17 @@ function Lab({
   newest = live,
   mode = 'simulated',
   history = savedRuns.history,
+  runs = live,
 }: {
   newest?: TestRun;
   mode?: RunnerMode;
   history?: HistoryEntry[];
+  runs?: TestRun;
 }) {
   return (
     <SWRConfig value={{ provider: () => new Map() }}>
       <TestLab
-        live={live}
+        live={runs}
         newest={newest}
         history={history}
         checkedAt={savedRuns.checkedAt}
@@ -153,6 +156,47 @@ describe('TestLab', () => {
     expect(screen.getAllByRole('radio', { name: /Your run 1/ })).toHaveLength(1);
     expect(screen.getByRole('radio', { name: /Your run 1/ })).toBeChecked();
     expect(screen.getByText(`${count} tests match.`)).toBeInTheDocument();
+  });
+
+  it('shows a telephony test without browsers, and its SIP log below its code', async () => {
+    answers.push((path) =>
+      path.endsWith(runWithCalls.id)
+        ? Promise.resolve(Response.json({ status: 'done', steps: [], run: runWithCalls }))
+        : undefined,
+    );
+    // The code's part of the page loads on demand, for real.
+    vi.useRealTimers();
+    render(<Lab newest={withoutCode(runWithCalls)} />);
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search tests' }), {
+      target: { value: 'test_ivr.py' },
+    });
+    const tests = within(screen.getByRole('list', { name: 'Tests' }));
+    const open = (title: string) =>
+      fireEvent.click(tests.getByRole('button', { name: new RegExp(title) }));
+    expect(tests.queryByText(/IVR$/)).toBeNull();
+
+    open(callTest.title);
+    const code = await tests.findByRole('region', { name: `Code of ${callTest.title}` });
+    const log = tests.getByRole('region', { name: `Log of ${callTest.title}` });
+    expect(code).toHaveTextContent('def test_pressing_1');
+    expect(log).toHaveTextContent('INVITE sip:ivr@[IPv4] SIP/2.0');
+    expect(code.compareDocumentPosition(log)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(tests.getByText('Passed in 3.2 s')).toBeInTheDocument();
+    expect(tests.queryByRole('table')).toBeNull();
+
+    open(unitTest.title);
+    expect(await tests.findByRole('region', { name: `Code of ${unitTest.title}` })).toBeVisible();
+    expect(tests.getAllByRole('region', { name: /^Log of/ })).toHaveLength(1);
+  });
+
+  it('picks every IVR test with one checkbox', () => {
+    render(<Lab runs={withoutCode(runWithCalls)} />);
+    fireEvent.click(screen.getByRole('button', { name: /^Tests/ }));
+    const ivr = screen.getByRole('checkbox', { name: 'IVR tests (2)' });
+    expect(ivr).not.toBeChecked();
+    fireEvent.click(ivr);
+    expect(ivr).toBeChecked();
+    expect(screen.getByText(`Run ${count + 2} tests`)).toBeInTheDocument();
   });
 
   it('waits before the next run, and keeps both runs', async () => {

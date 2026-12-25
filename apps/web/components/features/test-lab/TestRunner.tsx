@@ -170,9 +170,9 @@ export function TestRunner({
         {mode === 'github' ? (
           <>
             This starts a real GitHub Actions job: it builds <code>{branch}</code>, the version this
-            site runs, and tests that copy, which takes a minute or more. The live site is never
-            touched. One run goes at a time, and you can start your next one{' '}
-            {waitLabel(runner.waitSeconds)} after yours ends.
+            site runs, and tests that copy, which takes a minute or more, and several with IVR
+            tests. The live site is never touched. One run goes at a time, and you can start your
+            next one {waitLabel(runner.waitSeconds)} after yours ends.
           </>
         ) : mode === 'simulated' ? (
           <>
@@ -216,8 +216,8 @@ export function TestRunner({
       </div>
       <p className="mt-2 mb-0 text-sm text-muted-foreground">
         {count === 0
-          ? 'Nothing to run: pick at least one test, and a browser unless it is an API test.'
-          : 'A test counts once for each browser it runs in. API tests run once, without a browser.'}
+          ? 'Nothing to run: pick at least one test, and a browser unless it is an API or IVR test.'
+          : 'A test counts once for each browser it runs in. API and IVR tests run once, without a browser.'}
       </p>
 
       {started ? (
