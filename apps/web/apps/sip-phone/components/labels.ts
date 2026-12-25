@@ -146,6 +146,18 @@ export interface PhoneLabels {
   readonly flowBrowser: string;
   /** The ladder's lane for the SIP bridge the browser calls through. */
   readonly flowBridge: string;
+  /** The ladder's lane for the server behind the bridge. */
+  readonly flowServer: string;
+  /** The bridge's mark when it kept the browser's message back and didn't answer it. */
+  readonly flowRefused: string;
+  /** The same when it answered; `{status}` is its answer's code, such as 403. */
+  readonly flowRefusedWith: string;
+  /** The details of a refusal. */
+  readonly flowRefusedHelp: string;
+  /** Marks what the bridge sent the server, in the log. */
+  readonly forwarded: string;
+  /** Marks a message the bridge kept back, in the log. */
+  readonly refused: string;
   /** The ladder's lane for the far end's own server, on a call that skips the bridge. */
   readonly flowFarEnd: string;
   /** Read out between an arrow's two lanes, as in "Browser to Bridge". */
@@ -238,6 +250,13 @@ export const defaultLabels: PhoneLabels = {
   flowOf: 'SIP flow of the call to {address}',
   flowBrowser: 'Browser',
   flowBridge: 'Bridge',
+  flowServer: 'Asterisk',
+  flowRefused: 'Refused',
+  flowRefusedWith: 'Refused, {status}',
+  flowRefusedHelp:
+    'The bridge kept the message above back from the server. When it could, it answered with the status shown.',
+  forwarded: 'Forwarded by the bridge',
+  refused: 'Refused by the bridge',
   flowFarEnd: 'Server',
   flowTo: 'to',
   flowChoose: 'Choose a message to see its headers, SDP and raw text.',

@@ -75,7 +75,12 @@ export function logMessage(traffic: SipTraffic, at: number): LoggedMessage {
   const text = scrubSipText(traffic.text.slice(0, maxMessageLength))
     .replace(/\r\n?/g, '\n')
     .trimEnd();
-  return { direction: traffic.direction, text, at: Math.max(0, Math.round(at)) };
+  return {
+    direction: traffic.direction,
+    text,
+    at: Math.max(0, Math.round(at)),
+    ...(traffic.status === undefined ? {} : { status: traffic.status }),
+  };
 }
 
 /** The calls still inside their lifetime at `now`, newest first, at most {@link maxHistoryCalls}. */
@@ -113,11 +118,18 @@ function readResult(value: unknown): CallResult | undefined {
   return undefined;
 }
 
+const directions: readonly SipTraffic['direction'][] = ['sent', 'received', 'forwarded', 'refused'];
+
 function readMessage(value: unknown): LoggedMessage | undefined {
   if (!isRecord(value) || !isTime(value.at) || typeof value.text !== 'string') return undefined;
-  if (value.direction !== 'sent' && value.direction !== 'received') return undefined;
+  const { direction, status } = value;
+  if (!directions.some((known) => known === direction)) return undefined;
+  const code = typeof status === 'number' && Number.isInteger(status) ? { status } : {};
   // Cleaned again: what is stored could come from an older version of the phone.
-  return logMessage({ direction: value.direction, text: value.text }, value.at);
+  return logMessage(
+    { direction: direction as SipTraffic['direction'], text: value.text, ...code },
+    value.at,
+  );
 }
 
 function readCall(value: unknown): CallRecord | undefined {

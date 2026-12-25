@@ -47,12 +47,13 @@ async function failure(promise: Promise<unknown>): Promise<PhoneError> {
 }
 
 describe('fetchCallSession', () => {
-  it('asks for a token by POST and puts it on the bridge URL', async () => {
+  it('asks for a token by POST and puts it on the bridge URL, with the copy asked for', async () => {
     const fetcher = answering(200, ok);
     const session = await fetchCallSession('ivr', fetcher);
     expect(fetcher).toHaveBeenCalledWith('/api/voice/token', { method: 'POST' });
     expect(session).toEqual({
-      webSocketUrl: 'wss://rcalvert.dev/sip?token=a.b.c',
+      webSocketUrl: 'wss://rcalvert.dev/sip?token=a.b.c&copy=1',
+      bridgeCopies: true,
       iceServers: ok.iceServers,
       relayOnly: true,
       target: 'sip:ivr@rcalvert.dev',
