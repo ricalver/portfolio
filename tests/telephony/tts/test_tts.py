@@ -20,7 +20,7 @@ DIALPLAN = REPO / "apps/ivr/extensions.conf"
 
 
 def test_every_prompt_the_dialplan_uses_has_text() -> None:
-    used = set(re.findall(r"Gosub\(tts,s,1\(([\w-]+)\)\)", DIALPLAN.read_text()))
+    used = set(re.findall(r"Gosub\((?:say|tts),s,1\(([\w-]+)\)\)", DIALPLAN.read_text()))
     prompts = CONFIG["prompts"]
     assert used, "the dialplan should speak at least one prompt"
     assert used <= prompts.keys()
