@@ -1,4 +1,9 @@
-import { defaultLabels, formatDuration, statusText } from '@/apps/sip-phone/components/labels';
+import {
+  defaultLabels,
+  formatDuration,
+  outcomeText,
+  statusText,
+} from '@/apps/sip-phone/components/labels';
 
 describe('formatDuration', () => {
   it.each([
@@ -12,19 +17,30 @@ describe('formatDuration', () => {
   });
 });
 
-describe('statusText', () => {
+describe('outcomeText', () => {
   it('leaves out the wait when the server did not say how long', () => {
-    expect(
-      statusText({ status: 'idle', last: { kind: 'failed', problem: 'busy' } }, defaultLabels),
-    ).toBe('The phone is busy.');
+    expect(outcomeText({ kind: 'failed', problem: 'busy' }, defaultLabels)).toBe(
+      'The phone is busy.',
+    );
   });
 
   it('formats the wait', () => {
     expect(
-      statusText(
-        { status: 'idle', last: { kind: 'failed', problem: 'busy', retryAfterSeconds: 1_200 } },
-        defaultLabels,
-      ),
+      outcomeText({ kind: 'failed', problem: 'busy', retryAfterSeconds: 1_200 }, defaultLabels),
     ).toBe('The phone is busy. Try again in 1,200 seconds.');
+  });
+});
+
+describe('statusText', () => {
+  it('says only that the call failed, since the banner says why', () => {
+    expect(
+      statusText({ status: 'idle', last: { kind: 'failed', problem: 'busy' } }, defaultLabels),
+    ).toBe('Call failed.');
+  });
+
+  it('says how the last call ended', () => {
+    expect(statusText({ status: 'idle', last: { kind: 'ended', by: 'you' } }, defaultLabels)).toBe(
+      'Call ended.',
+    );
   });
 });

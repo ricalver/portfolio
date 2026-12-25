@@ -140,7 +140,9 @@ describe('SitePhone', () => {
     render(<SitePhone bridgeHost="rcalvert.dev" />);
     await user.click(screen.getByRole('button', { name: 'Open the phone' }));
     expect(screen.getByRole('button', { name: 'Call' })).toBeInTheDocument();
-    expect(screen.getByRole('combobox', { name: 'Call' })).toHaveValue('sip:ivr@rcalvert.dev');
+    // `sip:` sits before the field, so the field holds the rest.
+    expect(screen.getByRole('combobox', { name: 'Address' })).toHaveValue('ivr@rcalvert.dev');
+    expect(screen.getByRole('region', { name: 'IVR Demo' })).toBeInTheDocument();
     expect(screen.getByText(/Calls are recorded/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'privacy notice' })).toHaveAttribute(
       'href',

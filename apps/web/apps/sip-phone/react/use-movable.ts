@@ -1,0 +1,173 @@
+'use client';
+
+/**
+ * `useMovable`: lets the visitor move the phone's window by its title bar, with the pointer or
+ * the arrow keys, and keeps it on screen.
+ *
+ * Written here rather than taken from a drag library: it moves one element by a transform,
+ * needs keyboard moves (which the popular drag libraries leave to the app), and stays small.
+ *
+ * @packageDocumentation
+ */
+
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type PointerEvent,
+  type RefObject,
+} from 'react';
+
+/** How far one arrow key press moves the window, in pixels; Shift moves it further. */
+export const moveStep = 16;
+/** How far one arrow key press with Shift moves it. */
+export const moveStepLarge = 64;
+/** The gap the window keeps from the screen's edges, in pixels. */
+const edge = 8;
+
+/** A move from the window's docked place, in pixels. */
+export interface Offset {
+  /** Rightward. */
+  readonly x: number;
+  /** Downward. */
+  readonly y: number;
+}
+
+/** What {@link useMovable} gives the window. */
+export interface Movable {
+  /** How far the window is from its docked place. */
+  readonly offset: Offset;
+  /** Puts the window back in its docked place. */
+  readonly reset: () => void;
+  /** Handlers for the part the visitor drags, the title bar. */
+  readonly dragHandlers: {
+    /** Starts a drag, unless it began on one of the title bar's buttons. */
+    readonly onPointerDown: (event: PointerEvent<HTMLElement>) => void;
+    /** Moves the window with the pointer, kept on screen. */
+    readonly onPointerMove: (event: PointerEvent<HTMLElement>) => void;
+    /** Ends the drag. */
+    readonly onPointerUp: (event: PointerEvent<HTMLElement>) => void;
+    /** Ends the drag when the browser takes the pointer away. */
+    readonly onPointerCancel: (event: PointerEvent<HTMLElement>) => void;
+  };
+  /** The key handler for the move handle: the arrow keys move the window. */
+  readonly onHandleKeyDown: (event: KeyboardEvent<HTMLElement>) => void;
+}
+
+const docked: Offset = { x: 0, y: 0 };
+
+/**
+ * `next`, kept so the window stays on screen. The element's box is read at its current
+ * offset, so its docked box is that box less the offset.
+ */
+function onScreen(element: HTMLElement | null, current: Offset, next: Offset): Offset {
+  if (element === null) return next;
+  const box = element.getBoundingClientRect();
+  const left = box.left - current.x;
+  const top = box.top - current.y;
+  const clamp = (value: number, low: number, high: number) =>
+    Math.min(Math.max(value, low), Math.max(low, high));
+  return {
+    x: clamp(next.x, edge - left, window.innerWidth - edge - (left + box.width)),
+    y: clamp(next.y, edge - top, window.innerHeight - edge - (top + box.height)),
+  };
+}
+
+/**
+ * Makes `element` movable while `enabled`. Turning it off puts the window back.
+ *
+ * @param enabled - Whether the visitor may move it now.
+ * @param element - The window.
+ * @returns The offset to apply and the handlers.
+ */
+export function useMovable(enabled: boolean, element: RefObject<HTMLElement | null>): Movable {
+  const [offset, setOffset] = useState<Offset>(docked);
+  const current = useRef(offset);
+  const drag = useRef<{ x: number; y: number; from: Offset } | undefined>(undefined);
+
+  const moveTo = useCallback(
+    (next: Offset) => {
+      const kept = onScreen(element.current, current.current, next);
+      current.current = kept;
+      setOffset(kept);
+    },
+    [element],
+  );
+  const reset = useCallback(() => {
+    current.current = docked;
+    setOffset(docked);
+  }, []);
+
+  useEffect(() => {
+    if (!enabled) {
+      queueMicrotask(reset);
+      return;
+    }
+    // A smaller window may leave the phone off screen: bring it back in.
+    const keep = () => moveTo(current.current);
+    window.addEventListener('resize', keep);
+    return () => window.removeEventListener('resize', keep);
+  }, [enabled, moveTo, reset]);
+
+  const onPointerDown = (event: PointerEvent<HTMLElement>) => {
+    if (!enabled || event.button !== 0) return;
+    // The title bar's buttons stay buttons.
+    if (event.target instanceof Element && event.target.closest('button:not([data-move])')) return;
+    drag.current = { x: event.clientX, y: event.clientY, from: current.current };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+  const onPointerMove = (event: PointerEvent<HTMLElement>) => {
+    const start = drag.current;
+    if (start === undefined) return;
+    moveTo({
+      x: start.from.x + event.clientX - start.x,
+      y: start.from.y + event.clientY - start.y,
+    });
+  };
+  const onPointerUp = () => {
+    drag.current = undefined;
+  };
+
+  const onHandleKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    if (!enabled) return;
+    const step = event.shiftKey ? moveStepLarge : moveStep;
+    const moves: Readonly<Record<string, Offset>> = {
+      ArrowLeft: { x: -step, y: 0 },
+      ArrowRight: { x: step, y: 0 },
+      ArrowUp: { x: 0, y: -step },
+      ArrowDown: { x: 0, y: step },
+    };
+    const move = moves[event.key];
+    if (move === undefined) return;
+    event.preventDefault();
+    event.stopPropagation();
+    moveTo({ x: current.current.x + move.x, y: current.current.y + move.y });
+  };
+
+  return {
+    offset,
+    reset,
+    dragHandlers: { onPointerDown, onPointerMove, onPointerUp, onPointerCancel: onPointerUp },
+    onHandleKeyDown,
+  };
+}
+
+/**
+ * Whether the screen is phone-sized, where the phone fills the width and stays docked.
+ *
+ * @returns True below the `sm` breakpoint, 640 pixels.
+ */
+export function usePhoneScreen(): boolean {
+  const [small, setSmall] = useState(false);
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return;
+    const query = window.matchMedia('(max-width: 639.98px)');
+    const update = () => setSmall(query.matches);
+    queueMicrotask(update);
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, []);
+  return small;
+}

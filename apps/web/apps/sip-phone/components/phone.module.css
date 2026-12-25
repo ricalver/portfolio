@@ -1,0 +1,204 @@
+/*
+  The phone's own look: navy glass, always dark, whatever the page's theme. One even
+  top-to-bottom gradient, a lit top edge, raised keys, inlaid fields, thin dividers and a drop
+  shadow (the approved mockup's `.n` rules).
+
+  `.theme` sets the site tokens that shadcn/ui's colors map to (app/styles.css), so the
+  components inside follow these colors. Popups render outside the panel, so they take
+  `.theme` and `.popup` themselves. These rules are not in a cascade layer, so they win over
+  Tailwind utilities: keep each property either here or in a utility, never both.
+*/
+
+.theme {
+  --surface: #15222f;
+  --ink: #e8f0f7;
+  --muted: #a3b5c6;
+  --rule: #35495e;
+  --signal: #5ec6cf;
+  --signal-strong: #8fdde3;
+  --signal-wash: rgb(200 230 255 / 0.13);
+  --paper-edge: #06222a;
+  --danger: #d23b48;
+  --phone-divider: rgb(170 205 235 / 0.12);
+  --phone-edge: rgb(215 238 255 / 0.42);
+  --phone-well: #060b10;
+  --phone-well-line: rgb(170 205 235 / 0.12);
+  --phone-key: linear-gradient(#34495f, #22344a 48%, #1a2939);
+  --phone-key-shadow: inset 0 1px 0 rgb(215 238 255 / 0.3), 0 1px 3px rgb(0 0 0 / 0.6);
+
+  color-scheme: dark;
+  color: var(--ink);
+}
+
+/* The window: the even gradient, a lit top edge and the drop shadow. */
+.panel {
+  border: 1px solid var(--rule);
+  background: linear-gradient(#24384d, #15222f 60px, #0b131b);
+  box-shadow:
+    inset 0 1px 0 var(--phone-edge),
+    0 2px 6px rgb(0 0 0 / 0.35),
+    0 24px 60px -8px rgb(0 0 0 / 0.55);
+}
+
+.divider {
+  border-color: var(--phone-divider);
+}
+
+/* Inlaid fields: the address, the keys sent and the volume value. */
+.well {
+  background: var(--phone-well);
+  box-shadow:
+    inset 0 2px 5px rgb(0 0 0 / 0.5),
+    inset 0 0 0 1px var(--phone-well-line);
+}
+
+/* Raised keys: the dial pad, mute and Cancel. */
+.key {
+  background: var(--phone-key);
+  box-shadow: var(--phone-key-shadow);
+}
+
+.key:hover:not(:disabled) {
+  filter: brightness(1.18);
+}
+
+.call {
+  background: linear-gradient(#7ae6a8, #43c680 48%, #36b572);
+  color: #06210f;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.55),
+    0 1px 3px rgb(0 0 0 / 0.6);
+}
+
+/* Hang up: white on red at 6:1 or better, in both site themes. */
+.hangUp {
+  background: linear-gradient(#cc3a46, #b32a35 48%, #a3222d);
+  color: #fff;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.35),
+    0 1px 3px rgb(0 0 0 / 0.6);
+}
+
+.call:hover:not(:disabled),
+.hangUp:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+/* Menus, lists and dialogs: a lighter navy with a lit edge, so they stand off the window. */
+.popup {
+  --surface: #2a4058;
+  --signal-wash: rgb(200 230 255 / 0.16);
+
+  border: 1px solid #5b7a98;
+  background: linear-gradient(#314a64, #2a4058 40%);
+  box-shadow:
+    inset 0 1px 0 rgb(215 238 255 / 0.35),
+    0 2px 5px rgb(0 0 0 / 0.5),
+    0 18px 40px rgb(0 0 0 / 0.7);
+}
+
+/* Banners: a problem in dark red, the microphone alert in the popup navy. */
+.banner {
+  border: 1px solid #b0535d;
+  background: linear-gradient(#6b2831, #4d1c23);
+  box-shadow:
+    inset 0 1px 0 rgb(215 238 255 / 0.25),
+    0 12px 28px rgb(0 0 0 / 0.5);
+}
+
+.ask {
+  border: 1px solid #5b7a98;
+  background: linear-gradient(#35506b, #263c52);
+  box-shadow:
+    inset 0 1px 0 rgb(215 238 255 / 0.35),
+    0 12px 28px rgb(0 0 0 / 0.5);
+}
+
+.askButton {
+  background: linear-gradient(#7fdbe2, #4bb3bd);
+  color: #06222a;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.5);
+}
+
+.askButton:hover {
+  background: linear-gradient(#92e4ea, #5cc3cc);
+}
+
+/* The corner button and the hint pill behind it. */
+.launcher {
+  border: 1px solid var(--rule);
+  background: linear-gradient(#2c435b, #15222f 50%, #0b131b);
+  box-shadow:
+    inset 0 1px 0 var(--phone-edge),
+    0 8px 20px rgb(0 0 0 / 0.45);
+}
+
+.launcherLive {
+  border-color: #3f8f63;
+}
+
+/* The keypad rolls out under the status, and back up when the call ends. */
+.roll {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    grid-template-rows 0.3s cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 0.2s,
+    visibility 0s 0.3s;
+}
+
+.roll[data-open='true'] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  visibility: visible;
+  transition-delay: 0s;
+}
+
+.roll > * {
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* The hint slides out from behind the button while the button rolls over. */
+.hint {
+  clip-path: inset(0 0 0 230px round 30px);
+  visibility: hidden;
+  transition:
+    clip-path 0.7s cubic-bezier(0.45, 0, 0.2, 1),
+    visibility 0s 0.7s;
+}
+
+.hint[data-shown='true'] {
+  clip-path: inset(0 0 0 0 round 30px);
+  visibility: visible;
+  transition-delay: 0s;
+}
+
+.rolls {
+  transition:
+    transform 0.7s cubic-bezier(0.45, 0, 0.2, 1),
+    opacity 0.16s;
+}
+
+.rolls[data-rolled='true'] {
+  transform: translateX(-230px);
+}
+
+.rolls > svg {
+  transition: transform 0.7s cubic-bezier(0.45, 0, 0.2, 1);
+}
+
+.rolls[data-rolled='true'] > svg {
+  transform: rotate(-360deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .roll,
+  .hint,
+  .rolls,
+  .rolls > svg {
+    transition: none;
+  }
+}

@@ -223,7 +223,7 @@ export function SitePhone({ bridgeHost }: SitePhoneProps) {
       config={{ getSession: (target) => sessionFor(target, bridgeHost) }}
       createAdapter={createAdapter}
       apps={demoAppList(bridgeHost)}
-      title="IVR demo"
+      title="IVR Demo"
       about={
         <>
           <p className="m-0">
