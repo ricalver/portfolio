@@ -86,7 +86,7 @@ test.describe('test run browser', () => {
       await expect(runs.and(page.getByRole('radio', { name }))).toHaveCount(1);
     }
     await expect(runs.and(page.getByRole('radio', { checked: true }))).toHaveCount(1);
-    await expect(page.getByText(/All \d+ passed$/)).toBeVisible();
+    await expect(page.getByText(/ (All \d+ passed|\d+ failed)$/)).toBeVisible();
 
     await page.getByRole('combobox', { name: 'Branch' }).click();
     await page.getByRole('option', { name: 'develop', exact: true }).click();

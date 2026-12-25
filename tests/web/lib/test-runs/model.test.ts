@@ -69,8 +69,14 @@ describe('test run model', () => {
   });
 
   it('saves no email address but the made-up ones in the tests', () => {
-    const addresses = JSON.stringify(raw).match(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g) ?? [];
-    for (const address of addresses) expect(address).toMatch(/[@.]example(\.com)?$/);
+    // Line breaks go, so a decorator (\n@pytest.mark) isn't read as an address. An email domain ends
+    // in letters, unlike the score in `one@0.2`. SIP logs use the reserved .invalid.
+    const text = JSON.stringify(raw).replaceAll(String.raw`\n`, ' ');
+    const domains = text.match(/(?<=[\w.+-])@(?:[\w-]+\.)+[a-z][\w-]*/gi) ?? [];
+    expect(domains).not.toHaveLength(0);
+    for (const domain of domains) {
+      expect(domain).toMatch(/^@([\w.-]+\.)?(example(\.com)?|invalid)$/);
+    }
   });
 
   it('has every saved report match its totals in the history, oldest first', () => {
@@ -92,7 +98,7 @@ describe('test run model', () => {
       for (const test of saved.report.tests) {
         expect(resultsFor(saved, test)).toHaveLength(test.projects.length);
         expect(saved.report.blocks[saved.report.codeOf[test.id] ?? -1]).toMatch(
-          isTelephony(test) ? /^def test_/m : /\btest\(/,
+          isTelephony(test) ? /^(async )?def test_/m : /\btest\(/,
         );
       }
     }
