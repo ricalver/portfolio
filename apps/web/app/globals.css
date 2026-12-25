@@ -1184,6 +1184,16 @@ a:hover {
   }
 }
 
+/* On paper nothing scrolls, so every block is upright and visible. */
+@media print {
+  [data-reveal] {
+    --reveal-progress: 1 !important;
+
+    opacity: 1;
+    transform: none !important;
+  }
+}
+
 @keyframes reveal-failsafe {
   to {
     opacity: 1;
