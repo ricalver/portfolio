@@ -9,7 +9,6 @@
  * @packageDocumentation
  */
 
-import { PhoneOutgoing } from 'lucide-react';
 import { Fragment, useId, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -17,6 +16,7 @@ import { cn } from '@/lib/utils';
 import type { CallRecord, CallResult, LoggedMessage } from '@/apps/sip-phone/core/call-history';
 import { formatDuration, type PhoneLabels } from './labels';
 import styles from './phone.module.css';
+import { RedialIcon } from './RedialIcon';
 
 /** Props of {@link CallHistory}. */
 export interface CallHistoryProps {
@@ -180,7 +180,7 @@ export function CallHistory({
                   disabled={!canCall}
                   onClick={() => onRedial(call.target)}
                 >
-                  <PhoneOutgoing aria-hidden="true" className="size-4" />
+                  <RedialIcon aria-hidden="true" className="size-[18px]" />
                 </Button>
               </div>
               {/* Rolls out and back like the dial pad, so one closes while the next opens. */}
