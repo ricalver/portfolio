@@ -8,7 +8,8 @@
 import { randomBytes } from 'node:crypto';
 import { bridgeSettings, tokenSettings } from '../../../config/voice.ts';
 
-type Env = Readonly<Record<string, string | undefined>>;
+/** Environment variables, such as `process.env`. */
+export type Env = Readonly<Record<string, string | undefined>>;
 
 /** What the bridge needs to run. */
 export interface BridgeConfig {
