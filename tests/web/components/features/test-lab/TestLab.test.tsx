@@ -446,15 +446,26 @@ describe('TestLab', () => {
     expect(screen.queryByText('Loading more tests…')).toBeNull();
   });
 
-  it('lists a failed test first, open, with the reason', () => {
-    const broken = savedLive.report.tests.at(-1)!;
+  it('lists a failed test first, closed, with one reason below its code', async () => {
+    const broken = savedLive.report.tests.findLast(({ projects }) => projects.includes('webkit'))!;
     const failing: FullRun = structuredClone(savedLive);
-    failing.report.results[broken.id]![broken.projects[0]!] = ['failed', 5, 'Error: boom'];
+    for (const project of ['webkit', 'mobile-safari']) {
+      failing.report.results[broken.id]![project] = ['failed', 5, `Error: boom in ${project}`];
+    }
+    answers = [() => Promise.resolve(Response.json({ status: 'done', steps: [], run: failing }))];
     render(<Lab newest={withoutCode(failing)} />);
-    expect(screen.getByText('1 failed')).toBeInTheDocument();
+    expect(screen.getByText('2 failed')).toBeInTheDocument();
     const first = within(screen.getByRole('list', { name: 'Tests' })).getAllByRole('listitem')[0]!;
     expect(first).toHaveTextContent(broken.title);
-    expect(within(first).getByText('Error: boom')).toBeInTheDocument();
+    const row = within(first);
+    expect(row.queryByText(/^Error: boom/)).toBeNull();
+
+    fireEvent.click(row.getByRole('button'));
+    await wait(100);
+    const code = row.getByRole('region', { name: `Code of ${broken.title}` });
+    const reason = row.getByRole('heading', { name: 'Why it failed on phone and desktop' });
+    expect(row.getAllByText(/^Error: boom/)).toHaveLength(1);
+    expect(code.compareDocumentPosition(reason)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
   it('picks tests from a tree of folders and files', () => {

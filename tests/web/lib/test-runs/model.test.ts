@@ -6,10 +6,12 @@
 
 import {
   countRun,
+  failedOn,
   filterTests,
   formatDuration,
   overallStatus,
   isListed,
+  readableError,
   resultsFor,
   runSchema,
   isFullRun,
@@ -146,6 +148,38 @@ describe('test run model', () => {
     expect(isListed({ ...none, conclusion: 'failure' })).toBe(true);
     expect(isListed({ ...none, conclusion: 'timed_out' })).toBe(true);
     expect(isListed({ ...none, conclusion: 'success', unread: true })).toBe(true);
+  });
+
+  it('says whether a test failed on phone, on desktop or on both', () => {
+    const on = (...projects: string[]) =>
+      failedOn([
+        { project: 'firefox', status: 'passed', durationMs: 0 },
+        ...projects.map((project) => ({ project, status: 'failed' as const, durationMs: 0 })),
+      ]);
+    expect(on('mobile-chrome', 'mobile-safari')).toBe('phone');
+    expect(on('chromium', 'visual-desktop')).toBe('desktop');
+    expect(on('webkit', 'visual-mobile')).toBe('phone and desktop');
+    expect(on('api')).toBe('');
+    expect(on('ivr')).toBe('');
+  });
+
+  it('calls the call log steps, and sets the place in the code apart', () => {
+    const error = [
+      'Error: expect(locator).toBeVisible() failed',
+      ...['', 'Call log:', '  - waiting for the button', '', ''],
+      ...[
+        '> 40 |   await expect(button).toBeVisible();',
+        '     |                        ^',
+        '  41 | });',
+      ],
+      '    at /repo/tests/e2e/site/header.spec.ts:40:28',
+    ];
+    const place = error.pop()!;
+    const lines = error.map((line) => (line === 'Call log:' ? 'Steps:' : line));
+    expect(readableError([...error, place].join('\n'))).toBe([...lines, '', place].join('\n'));
+    // Already apart, or with neither part, it stays as it is.
+    expect(readableError([...lines, '', place].join('\n'))).toBe([...lines, '', place].join('\n'));
+    expect(readableError('Error: boom')).toBe('Error: boom');
   });
 
   it('ranks failed over passed over skipped', () => {

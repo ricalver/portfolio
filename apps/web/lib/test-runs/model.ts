@@ -314,6 +314,35 @@ export function conclusionLabel(conclusion: string): string {
   return conclusionWords[conclusion] ?? conclusion.replaceAll('_', ' ');
 }
 
+const phoneProjects = ['mobile-chrome', 'mobile-safari', 'visual-mobile'];
+const projectsWithoutScreen = ['api', ivrProject];
+
+/**
+ * Where a test failed: `phone`, `desktop`, `phone and desktop`, or empty for a test that has no
+ * screen, such as one of the API.
+ */
+export function failedOn(results: readonly ProjectResult[]): string {
+  const projects = results
+    .filter(
+      ({ status, project }) => status === 'failed' && !projectsWithoutScreen.includes(project),
+    )
+    .map(({ project }) => project);
+  const onPhone = projects.some((project) => phoneProjects.includes(project));
+  const onDesktop = projects.some((project) => !phoneProjects.includes(project));
+  return [onPhone && 'phone', onDesktop && 'desktop'].filter(Boolean).join(' and ');
+}
+
+/**
+ * A test's error as the page shows it. Playwright's "Call log" lists what it tried, not a phone
+ * call, so it reads "Steps" next to the logs of real calls. The place in the code that follows the
+ * quoted lines gets a blank line above it.
+ */
+export function readableError(error: string): string {
+  return error
+    .replace(/^Call log:$/m, 'Steps:')
+    .replace(/^([ \t>]*\d* *\|.*)\n([ \t]+at )/m, '$1\n\n$2');
+}
+
 /** What the visitor narrowed the list to. */
 export interface TestFilter {
   /** Only tests that ended this way in {@link TestFilter.project}, or in any project. */

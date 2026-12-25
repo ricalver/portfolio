@@ -34,7 +34,7 @@ const testButton = (page: Page, title: string) =>
 const brokenTitle = 'a valid message is accepted and the form resets';
 
 /**
- * Finishes a run in which one test failed in WebKit. Saved runs all passed, so this answers the
+ * Finishes a run in which one test failed in WebKit, on desktop and phone. Saved runs all passed, so this answers the
  * page's requests itself, with a full run's real results and that one changed.
  */
 async function finishWithFailure(page: Page) {
@@ -43,9 +43,16 @@ async function finishWithFailure(page: Page) {
   answer.run.id = 'broken';
   const { tests, results } = answer.run.report;
   const broken = tests.find(({ title }) => title === brokenTitle);
+  const error = [
+    'Error: expect(locator).toHaveValue(expected) failed',
+    ...['', 'Call log:', '  - waiting for the form', '', ''],
+    ...['> 40 |   await expect(name).toHaveValue(value);', '  41 | });'],
+    '    at /repo/tests/e2e/contact/form.spec.ts:40:22',
+  ].join('\n');
   results[broken?.id ?? ''] = {
     chromium: ['passed', 900],
-    webkit: ['failed', 5900, 'Error: expect(locator).toHaveValue(expected) failed'],
+    webkit: ['failed', 5900, error],
+    'mobile-safari': ['failed', 5900, error],
   };
   await page.route('**/api/test-runs', (route) =>
     route.fulfill({ status: 202, json: { status: 'started', id: 'broken' } }),
@@ -120,18 +127,31 @@ test.describe('test run browser', () => {
 
   /**
    * Steps:
-   * 1. Finish a run with one failure.
-   * 2. Check the verdict counts it and the failed test is listed first, already open.
-   * 3. Check it shows why it failed in WebKit.
+   * 1. Finish a run in which one test failed on desktop and on phone.
+   * 2. Check the verdict counts both and the failed test is listed first, closed.
+   * 3. Open it and check its code comes first, then why it failed, once, naming both. The steps
+   *    Playwright took are called that, and a blank line sets the file's path apart.
    */
-  test('a failing run lists its failure first, open, with the error', async ({ page }) => {
+  test('a failing run lists its failure first, with one error below the code', async ({ page }) => {
     await finishWithFailure(page);
-    await expect(page.getByText(/\b1 failed$/)).toBeVisible();
+    await expect(page.getByText(/\b2 failed$/)).toBeVisible();
 
     const first = testRows(page).first();
     await expect(first).toContainText(brokenTitle);
-    await expect(first.getByRole('heading', { name: 'Why it failed in WebKit' })).toBeVisible();
-    await expect(first.getByText(/toHaveValue\(expected\) failed/).first()).toBeVisible();
+    const reason = first.getByRole('heading', { name: /^Why it failed/ });
+    await expect(reason).toHaveCount(0);
+
+    await testButton(page, brokenTitle).click();
+    await expect(reason).toHaveText('Why it failed on phone and desktop');
+    const code = first.getByRole('region', { name: `Code of ${brokenTitle}` });
+    const [codeBox, reasonBox] = [await code.boundingBox(), await reason.boundingBox()];
+    expect(reasonBox!.y).toBeGreaterThanOrEqual(codeBox!.y + codeBox!.height);
+
+    const error = first.getByText(/toHaveValue\(expected\) failed/);
+    await expect(error).toHaveCount(1);
+    await expect(error).toContainText('Steps:');
+    await expect(error).not.toContainText('Call log');
+    expect(await error.textContent()).toContain('41 | });\n\n    at /repo/tests/');
   });
 
   /**
@@ -160,7 +180,7 @@ test.describe('test run browser', () => {
     /**
      * Steps (once per color scheme):
      * 1. Set the color scheme, then load the page in it, so no color is mid-transition.
-     * 2. Finish a run with one failure, whose test opens by itself, and wait for its code.
+     * 2. Finish a run with a failed test, open that test and wait for its code.
      * 3. Scroll to the top, run axe and check there are no violations, syntax colors included.
      */
     test(`an open test in ${colorScheme} mode has no accessibility violations`, async ({
@@ -170,6 +190,7 @@ test.describe('test run browser', () => {
       await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
       await page.reload();
       await finishWithFailure(page);
+      await testButton(page, brokenTitle).click();
       await expect(page.getByRole('region', { name: /^Code of/ })).toBeVisible();
       // From the top, so the sticky header does not happen to cover half of a button.
       await page.evaluate(() => window.scrollTo(0, 0));
@@ -192,7 +213,7 @@ test.describe('test run browser', () => {
     };
 
     await page.getByRole('radio', { name: 'Failed', exact: true }).click();
-    await expect(count).toHaveText('1 test matches, with 1 failed result.');
+    await expect(count).toHaveText('1 test matches, with 2 failed results.');
 
     await pickProject('Chromium');
     await expect(count).toHaveText(/^0 tests match/);

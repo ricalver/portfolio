@@ -40,12 +40,14 @@ import { useRunProgress } from '@/lib/test-runs/client';
 import {
   countLabel,
   countRun,
+  failedOn,
   filterTests,
   formatDateTime,
   formatDuration,
   isTelephony,
   overallStatus,
   projectLabel,
+  readableError,
   resultsFor,
   type HistoryEntry,
   type ResultStatus,
@@ -183,7 +185,7 @@ function RunPicker({
 }
 
 /**
- * One test, opening to show why it failed, its code and its result in each project. Its mark is
+ * One test, opening to show its code, why it failed and its result in each project. Its mark is
  * the status filtered by, if any, else its overall status.
  */
 function TestRow({
@@ -198,6 +200,9 @@ function TestRow({
   const results = resultsFor(run, test);
   // These run once, against the IVR, so there are no browsers to tell apart.
   const telephony = isTelephony(test);
+  // One is enough: a test mostly fails the same way everywhere, and the table says where it did.
+  const error = results.find((result) => result.error)?.error;
+  const where = failedOn(results);
   return (
     <AccordionItem value={test.id} asChild>
       <li>
@@ -222,19 +227,16 @@ function TestRow({
           </span>
         </AccordionTrigger>
         <AccordionContent className="grid grid-cols-[minmax(0,1fr)] gap-4 pl-1 md:pl-7">
-          {results
-            .filter((result) => result.error)
-            .map((result) => (
-              <div key={result.project}>
-                <h4 className="mt-0 mb-1.5">
-                  Why it failed{telephony ? '' : ` in ${projectLabel(result.project)}`}
-                </h4>
-                <pre className="failure">{result.error}</pre>
-              </div>
-            ))}
           <div>
             <h4 className="mt-0 mb-1.5">{telephony ? 'pytest' : 'Playwright'} code</h4>
-            <TestCode test={test} run={run} />
+            <TestCode test={test} run={run}>
+              {error ? (
+                <>
+                  <h4 className="mt-4 mb-1.5">Why it failed{where ? ` on ${where}` : ''}</h4>
+                  <pre className="failure">{readableError(error)}</pre>
+                </>
+              ) : null}
+            </TestCode>
           </div>
           {telephony ? (
             <p className="m-0 text-sm text-muted-foreground">
@@ -406,7 +408,7 @@ export function TestRunBrowser({
       </p>
       <RunPicker history={history} selected={runId} onSelect={setRunId} />
       {run ? (
-        // A new key per run, so each starts with its own filters and its own failures open.
+        // A new key per run, so each starts with its own filters and every test closed.
         <RunResults key={run.id} run={run} />
       ) : entry ? (
         <NoResults run={entry} failed={Boolean(error)} />
@@ -441,9 +443,6 @@ function RunResults({ run }: { run: TestRun }) {
     setFilter((current) => ({ ...current, ...change }));
     setLimit(pageSize);
   };
-  const failed = run.report.tests
-    .filter((test) => overallStatus(resultsFor(run, test)) === 'failed')
-    .map((test) => test.id);
 
   return (
     <>
@@ -530,7 +529,7 @@ function RunResults({ run }: { run: TestRun }) {
       </p>
 
       {tests.length > 0 ? (
-        <Accordion type="multiple" defaultValue={failed} asChild>
+        <Accordion type="multiple" asChild>
           <ul aria-label="Tests" className="mt-0 mb-4 list-none border-y p-0">
             {tests.slice(0, limit).map((test) => (
               <TestRow key={test.id} test={test} run={run} shown={filter.status} />
