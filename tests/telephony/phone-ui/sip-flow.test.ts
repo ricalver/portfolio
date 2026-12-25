@@ -6,6 +6,7 @@
 
 import type { LoggedMessage } from '@/apps/sip-phone/core/call-history';
 import {
+  flowLanes,
   flowSteps,
   headerValue,
   splitSipMessage,
@@ -96,6 +97,48 @@ describe('flowSteps', () => {
     expect(flowSteps([message('sent', 'OPTIONS sip:ivr@localhost SIP/2.0')])[0]).not.toHaveProperty(
       'transaction',
     );
+  });
+});
+
+describe('flowSteps with the bridge’s copy', () => {
+  const invite = 'INVITE sip:ivr@localhost SIP/2.0\nCall-ID: a1\nCSeq: 1 INVITE';
+  const log = [
+    message('sent', invite, 10),
+    message('forwarded', invite, 12),
+    message('received', 'SIP/2.0 200 OK\nCall-ID: a1\nCSeq: 1 INVITE', 900),
+    message('sent', 'INVITE sip:911@localhost SIP/2.0\nCall-ID: b2\nCSeq: 1 INVITE', 1000),
+    { direction: 'refused' as const, text: '', at: 1001, status: 403 },
+    message('received', 'SIP/2.0 403 Forbidden\nCall-ID: b2\nCSeq: 1 INVITE', 1002),
+    message('sent', 'ACK sip:911@localhost SIP/2.0\nCall-ID: b2\nCSeq: 1 ACK', 1003),
+    { direction: 'refused' as const, text: '', at: 1004 },
+  ];
+
+  it('adds a lane for the server behind the bridge', () => {
+    expect(flowLanes({ kind: 'bridge' }, log)).toEqual(['browser', 'bridge', 'server']);
+    expect(flowLanes({ kind: 'bridge' }, log.slice(0, 1))).toEqual(['browser', 'bridge']);
+    expect(flowLanes({ kind: 'direct' }, log)).toEqual(['browser', 'server']);
+  });
+
+  it('stops the browser’s messages at the bridge, and shows what went on and came back', () => {
+    expect(
+      flowSteps(log).map(({ from, to, kind, label, status }) => [from, to, kind, label, status]),
+    ).toEqual([
+      ['browser', 'bridge', 'request', 'INVITE', undefined],
+      ['bridge', 'server', 'request', 'INVITE', undefined],
+      ['server', 'browser', 'response', '200 OK', 200],
+      ['browser', 'bridge', 'request', 'INVITE', undefined],
+      ['bridge', 'bridge', 'refusal', '', 403],
+      // The bridge's own answer comes from its lane, not the server's.
+      ['bridge', 'browser', 'response', '403 Forbidden', 403],
+      ['browser', 'bridge', 'request', 'ACK', undefined],
+      ['bridge', 'bridge', 'refusal', '', undefined],
+    ]);
+  });
+
+  it('ties the bridge’s copy to the request it forwarded', () => {
+    const [sent, forwarded, ok] = flowSteps(log);
+    expect(forwarded?.transaction).toBe(sent?.transaction);
+    expect(ok?.transaction).toBe(sent?.transaction);
   });
 });
 

@@ -8,6 +8,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { CallFlow } from '@/apps/sip-phone/components/CallFlow';
 import { defaultLabels } from '@/apps/sip-phone/components/labels';
+import type { LoggedMessage } from '@/apps/sip-phone/core/call-history';
 import type { FlowRoute } from '@/apps/sip-phone/core/sip-flow';
 
 const log = [
@@ -29,7 +30,7 @@ const log = [
   },
 ];
 
-const setUp = (messages = log, route: FlowRoute = { kind: 'bridge' }) => {
+const setUp = (messages: readonly LoggedMessage[] = log, route: FlowRoute = { kind: 'bridge' }) => {
   const user = userEvent.setup();
   render(<CallFlow log={messages} address="ivr@localhost" route={route} labels={defaultLabels} />);
   const ladder = screen.getByRole('list', { name: 'SIP flow of the call to ivr@localhost' });
@@ -98,6 +99,40 @@ describe('CallFlow', () => {
     expect(within(ladder).getAllByRole('button')[0]).toHaveTextContent(
       '+0.2 s, INVITE, Browser to Server',
     );
+  });
+
+  it('draws the bridge’s copy between the bridge and Asterisk, and marks a refusal', async () => {
+    const copied = [
+      log[0]!,
+      { direction: 'forwarded' as const, text: log[0]!.text, at: 212 },
+      log[1]!,
+      { direction: 'sent' as const, text: 'BYE sip:x SIP/2.0\nCall-ID: zz\nCSeq: 2 BYE', at: 3000 },
+      { direction: 'refused' as const, text: '', at: 3001, status: 481 },
+      {
+        direction: 'received' as const,
+        text: 'SIP/2.0 481 Nope\nCall-ID: zz\nCSeq: 2 BYE',
+        at: 3002,
+      },
+    ];
+    const { user, ladder, arrow } = setUp(copied);
+    expect(
+      within(ladder)
+        .getAllByRole('button')
+        .map((button) => button.textContent),
+    ).toEqual([
+      '+0.2 s, INVITE, Browser to Bridge',
+      '+0.2 s, INVITE, Bridge to Asterisk',
+      '+0.3 s, 100 Trying, Asterisk to Browser',
+      '+3.0 s, BYE, Browser to Bridge',
+      '+3.0 s, Refused, 481, Bridge✕',
+      '+3.0 s, 481 Nope, Bridge to Browser',
+    ]);
+    await user.click(arrow(/Refused/));
+    expect(
+      within(screen.getByRole('region', { name: 'Refused, 481 details' })).getByText(
+        defaultLabels.flowRefusedHelp,
+      ),
+    ).toBeInTheDocument();
   });
 
   it('says so when the call sent no SIP', () => {

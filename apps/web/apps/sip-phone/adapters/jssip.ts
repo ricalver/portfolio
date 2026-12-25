@@ -105,6 +105,32 @@ export function causeProblem(cause: string, causes: JsSipModule['C']['causes']):
 }
 
 /**
+ * Reads one of the bridge's copy frames (ADR 0042): `{"copy":"forwarded","text":…}` or
+ * `{"copy":"refused","status":403}`. Anything else, including any SIP, is not one.
+ *
+ * @param frame - A text frame from the WebSocket.
+ * @returns The copy as traffic, or undefined.
+ */
+export function readBridgeCopy(frame: string): SipTraffic | undefined {
+  // SIP starts with a method or `SIP/2.0`; only a copy starts with a brace.
+  if (!frame.startsWith('{')) return undefined;
+  let value: unknown;
+  try {
+    value = JSON.parse(frame);
+  } catch {
+    return undefined;
+  }
+  if (typeof value !== 'object' || value === null) return undefined;
+  const { copy, text, status } = value as Record<string, unknown>;
+  if (copy === 'forwarded' && typeof text === 'string') return { direction: 'forwarded', text };
+  if (copy !== 'refused') return undefined;
+  if (status === undefined) return { direction: 'refused', text: '' };
+  return Number.isInteger(status) && Number(status) >= 300 && Number(status) <= 699
+    ? { direction: 'refused', text: '', status: Number(status) }
+    : undefined;
+}
+
+/**
  * A JsSIP socket that reports every message it sends or receives, around JsSIP's own
  * `WebSocketInterface`. JsSIP sets `ondata` and the other callbacks on the socket it is given
  * after it is made, so a subclass can't catch them; this passes each one through instead.
@@ -120,15 +146,22 @@ export class TrafficSocket implements Socket {
   /**
    * @param inner - JsSIP's WebSocket socket, which does the work.
    * @param report - Called with each message, before JsSIP sees it or after it is sent.
+   * @param copies - True when the bridge sends its copy of its own leg (ADR 0042): those
+   * frames are reported, and JsSIP never sees them.
    */
   constructor(
     private readonly inner: Socket,
     private readonly report: (traffic: SipTraffic) => void,
+    copies = false,
   ) {
     inner.onconnect = () => this.onconnect();
     inner.ondisconnect = (error, code, reason) => this.ondisconnect(error, code, reason);
     inner.ondata = (data) => {
-      if (typeof data === 'string') this.report({ direction: 'received', text: data });
+      if (typeof data === 'string') {
+        const copy = copies ? readBridgeCopy(data) : undefined;
+        if (copy !== undefined) return this.report(copy);
+        this.report({ direction: 'received', text: data });
+      }
       this.ondata(data);
     };
   }
@@ -312,9 +345,13 @@ export class JsSipAdapter implements SipAdapter {
     const host = new URL(session.webSocketUrl).hostname;
     const ua = new jssip.UA({
       sockets: [
-        new TrafficSocket(new jssip.WebSocketInterface(session.webSocketUrl), (traffic) => {
-          for (const listener of this.trafficListeners) listener(traffic);
-        }),
+        new TrafficSocket(
+          new jssip.WebSocketInterface(session.webSocketUrl),
+          (traffic) => {
+            for (const listener of this.trafficListeners) listener(traffic);
+          },
+          session.bridgeCopies === true,
+        ),
       ],
       uri: `sip:${fromUser}@${host}`,
       register: false,
@@ -381,7 +418,11 @@ export class JsSipAdapter implements SipAdapter {
           if (this.hungUp || event.cause === jssip.C.causes.CANCELED) {
             return this.finish({ type: 'ended', by: 'you' });
           }
-          this.finish({ type: 'failed', problem: causeProblem(event.cause, jssip.C.causes) });
+          const problem = causeProblem(event.cause, jssip.C.causes);
+          // The plain "failed" problem says nothing more, so leave JsSIP's cause for whoever
+          // looks at the console, such as a test that failed.
+          if (problem === 'failed') console.warn(`The call failed: ${event.cause}`);
+          this.finish({ type: 'failed', problem });
         },
       },
     });

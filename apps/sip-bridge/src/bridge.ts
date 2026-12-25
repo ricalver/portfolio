@@ -31,7 +31,7 @@ import type { RawData } from 'ws';
 import { bridgeSettings } from '@portfolio/config/voice';
 import type { BridgeConfig } from './config.ts';
 import { CallPolicy } from './policy.ts';
-import { isKeepalive } from './sip.ts';
+import { copyFrame, isKeepalive, type BridgeCopy } from './sip.ts';
 import { TokenGate } from './token.ts';
 
 /** The WebSocket subprotocol for SIP (RFC 7118). */
@@ -166,7 +166,8 @@ export async function startBridge(
       wss.handleUpgrade(request, socket, head, (browser) => {
         sockets.add(browser);
         browser.once('close', () => sockets.delete(browser));
-        connect(browser, config, log);
+        // ADR 0042: the phone asks for a copy of the bridge's own leg, for its ladder diagram.
+        connect(browser, config, log, url.searchParams.get('copy') === '1');
       });
     });
   });
@@ -199,7 +200,7 @@ function isWebSocketUpgrade(request: IncomingMessage): boolean {
 }
 
 /** Joins one browser to its own Asterisk connection until either side closes. */
-function connect(browser: WebSocket, config: BridgeConfig, log: BridgeLog): void {
+function connect(browser: WebSocket, config: BridgeConfig, log: BridgeLog, copies: boolean): void {
   const policy = new CallPolicy(config.extension);
   const asterisk = new WebSocket(config.asteriskUrl, sipProtocol, {
     maxPayload: maxFrameBytes,
@@ -254,8 +255,16 @@ function connect(browser: WebSocket, config: BridgeConfig, log: BridgeLog): void
     // A keep-alive counts toward the frame limit but is neither forwarded nor refused.
     if (isKeepalive(text)) return;
     const verdict = policy.check(text);
+    const copy = (what: BridgeCopy): void => {
+      if (copies && browser.readyState === WebSocket.OPEN) browser.send(copyFrame(what));
+    };
     if (!verdict.forward) {
       log({ event: 'blocked', detail: verdict.reason });
+      copy(
+        verdict.status === undefined
+          ? { copy: 'refused' }
+          : { copy: 'refused', status: verdict.status },
+      );
       if (verdict.reply !== undefined) browser.send(verdict.reply);
       refused += 1;
       if (refused >= maxRefusedFrames) end(1008, 'too many refused frames');
@@ -263,6 +272,7 @@ function connect(browser: WebSocket, config: BridgeConfig, log: BridgeLog): void
     }
     if (asterisk.readyState === WebSocket.OPEN) asterisk.send(verdict.text);
     else waiting.push(verdict.text);
+    copy({ copy: 'forwarded', text: verdict.text });
     afterCall();
   });
   asterisk.on('open', () => {

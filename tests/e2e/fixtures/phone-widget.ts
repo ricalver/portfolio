@@ -24,8 +24,16 @@ export class PhoneWidget {
   private readonly dialPad: Locator;
   private readonly problem: Locator;
 
+  /** The page's console errors, to say why a call failed. */
+  private readonly errors: string[] = [];
+
   /** @param page - The Playwright page to drive. */
   constructor(readonly page: Page) {
+    page.on('console', (message) => {
+      if (message.type() === 'error' || message.type() === 'warning') {
+        this.errors.push(message.text().slice(0, 300));
+      }
+    });
     const panel = page.getByRole('region', { name: 'IVR demo' });
     this.open = page.getByRole('button', { name: 'Open the phone' });
     this.call = panel.getByRole('button', { name: 'Call', exact: true });
@@ -54,7 +62,43 @@ export class PhoneWidget {
       // Say why the phone gave up, which the status alone doesn't.
       const shown = await this.problem.allInnerTexts().catch(() => []);
       const why = shown.length === 0 ? 'no reason shown' : shown.join(' | ');
-      throw new Error(`${String(error)}\nThe phone said: ${why}`, { cause: error });
+      throw new Error(
+        [
+          String(error),
+          `The phone said: ${why}`,
+          `Its SIP, from the call history: ${await this.lastCallSip()}`,
+          `Console errors and warnings: ${this.errors.join(' | ') || 'none'}`,
+        ].join('\n'),
+        { cause: error },
+      );
+    }
+  }
+
+  /**
+   * The first line of each SIP message of the last call, from the phone's call history, which
+   * is already cleaned of addresses and secrets.
+   */
+  private async lastCallSip(): Promise<string> {
+    const stored = await this.page
+      .evaluate(() => sessionStorage.getItem('sip-phone:history'))
+      .catch(() => null);
+    try {
+      const [last] = JSON.parse(stored ?? '[]') as Array<{
+        log: Array<{ direction: string; text: string }>;
+      }>;
+      if (last === undefined) return 'none kept';
+      // Each message's first line, and the SDP lines that decide whether its media fits.
+      const media =
+        /^(m=|a=(rtpmap|setup|group|mid|rtcp-mux|sendrecv|sendonly|recvonly|inactive|ice-options))/;
+      return last.log
+        .map(({ direction, text }) => {
+          const [first = '', ...rest] = text.split('\n');
+          const sdp = rest.filter((line) => media.test(line)).join(' ');
+          return `${direction} ${first}${sdp === '' ? '' : ` [${sdp}]`}`;
+        })
+        .join(' / ');
+    } catch {
+      return 'unreadable';
     }
   }
 

@@ -81,8 +81,11 @@ export async function fetchCallSession(
   const { token, bridgeUrl, iceServers } = parsed.data;
   const url = new URL(bridgeUrl);
   url.searchParams.set('token', token);
+  // ADR 0042: the bridge's copy of its own leg, for each call's ladder diagram.
+  url.searchParams.set('copy', '1');
   return {
     webSocketUrl: url.toString(),
+    bridgeCopies: true,
     iceServers: iceServers.map(({ urls, username, credential }) => ({
       urls,
       ...(username === undefined ? {} : { username }),

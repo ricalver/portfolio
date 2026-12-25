@@ -543,3 +543,23 @@ export function readAsterisk(text: string): AsteriskMessage {
   }
   return { kind: 'other' };
 }
+
+/**
+ * The bridge's copy of what it did with one frame from the browser (ADR 0042), sent only to a
+ * phone that asked with `copy=1`: the text it forwarded to Asterisk, or that it refused the
+ * frame, with its answer's status code.
+ */
+export type BridgeCopy =
+  | { readonly copy: 'forwarded'; readonly text: string }
+  | { readonly copy: 'refused'; readonly status?: number };
+
+/**
+ * Writes a {@link BridgeCopy} as a WebSocket text frame. It is JSON, which never parses as a
+ * SIP message, so a client that didn't ask for copies drops it.
+ *
+ * @param copy - What the bridge did with the frame.
+ * @returns The frame's text.
+ */
+export function copyFrame(copy: BridgeCopy): string {
+  return JSON.stringify(copy);
+}

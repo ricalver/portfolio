@@ -41,6 +41,7 @@ export interface CallFlowProps {
 
 /** The text color of an arrow: requests in blue, responses by their class. */
 const tone = (step: FlowStep): string => {
+  if (step.kind === 'refusal') return 'text-[#ff9ba4]';
   if (step.status === undefined) return 'text-[#8fd3ff]';
   const tones = {
     provisional: 'text-muted-foreground',
@@ -50,6 +51,12 @@ const tone = (step: FlowStep): string => {
   } as const;
   return tones[statusClass(step.status)];
 };
+
+/** What a refusal's mark says: refused, and the bridge's answer if it sent one. */
+const refusalText = (step: FlowStep, labels: PhoneLabels) =>
+  step.status === undefined
+    ? labels.flowRefused
+    : labels.flowRefusedWith.replace('{status}', String(step.status));
 
 /** Seconds from the start of the call, as the ladder's margin shows them. */
 const seconds = (at: number) =>
@@ -92,7 +99,7 @@ const laneColumn = (index: number) => 2 + index * 2;
 
 /** The ladder of one finished call, with the chosen message's details under it. */
 export function CallFlow({ log, address, route, labels }: CallFlowProps) {
-  const lanes = flowLanes(route);
+  const lanes = flowLanes(route, log);
   const { kind } = route;
   const steps = useMemo(() => flowSteps(log, { kind }), [log, kind]);
   const [pointed, setPointed] = useState<number | undefined>();
@@ -104,7 +111,7 @@ export function CallFlow({ log, address, route, labels }: CallFlowProps) {
   const laneName: Record<FlowLane, string> = {
     browser: labels.flowBrowser,
     bridge: labels.flowBridge,
-    server: labels.flowFarEnd,
+    server: route.kind === 'direct' ? labels.flowFarEnd : labels.flowServer,
   };
   const grid = { gridTemplateColumns: columns(lanes.length) };
 
@@ -173,16 +180,28 @@ export function CallFlow({ log, address, route, labels }: CallFlowProps) {
                     className={cn('row-start-1 flex flex-col py-0.5', tone(item))}
                     style={{
                       gridColumn: `${laneColumn(Math.min(from, to))} / ${laneColumn(Math.max(from, to)) + 1}`,
-                      paddingInline: `calc(${laneWidth} / 2)`,
+                      // An arrow runs from lane center to lane center; a refusal sits on its lane.
+                      paddingInline: item.kind === 'refusal' ? 0 : `calc(${laneWidth} / 2)`,
                     }}
                   >
                     <span className="truncate text-center font-semibold" translate="no">
-                      {item.label}
+                      {item.kind === 'refusal' ? refusalText(item, labels) : item.label}
                     </span>
-                    <span className="sr-only">
-                      , {laneName[item.from]} {labels.flowTo} {laneName[item.to]}
-                    </span>
-                    <Arrow right={right} />
+                    {item.kind === 'refusal' ? (
+                      <>
+                        <span className="sr-only">, {laneName.bridge}</span>
+                        <span aria-hidden="true" className="text-center leading-none">
+                          ✕
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <span className="sr-only">
+                          , {laneName[item.from]} {labels.flowTo} {laneName[item.to]}
+                        </span>
+                        <Arrow right={right} />
+                      </>
+                    )}
                   </span>
                 </button>
               </li>
@@ -213,6 +232,13 @@ function MessageDetails({
     styles.well,
     'm-0 max-h-48 overflow-auto rounded-lg p-2.5 font-mono text-[0.72rem] leading-snug whitespace-pre-wrap text-foreground [overflow-wrap:anywhere]',
   );
+  if (step.kind === 'refusal') {
+    return (
+      <section aria-label={labels.flowDetails.replace('{message}', refusalText(step, labels))}>
+        <p className="m-0 text-xs text-muted-foreground">{labels.flowRefusedHelp}</p>
+      </section>
+    );
+  }
   return (
     <section aria-label={labels.flowDetails.replace('{message}', step.label)}>
       <Tabs defaultValue="headers">

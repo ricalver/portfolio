@@ -10,6 +10,7 @@ import type { Socket } from 'jssip/lib/Socket';
 import type { PhoneSession, SipAdapterEvent, SipTraffic } from '@/apps/sip-phone/core/sip-adapter';
 import {
   JsSipAdapter,
+  readBridgeCopy,
   TrafficSocket,
   causeProblem,
   microphoneProblem,
@@ -478,6 +479,29 @@ describe('a call without a microphone', () => {
   });
 });
 
+describe('readBridgeCopy', () => {
+  it.each([
+    ['{"copy":"forwarded","text":"BYE"}', { direction: 'forwarded', text: 'BYE' }],
+    ['{"copy":"refused"}', { direction: 'refused', text: '' }],
+    ['{"copy":"refused","status":486}', { direction: 'refused', text: '', status: 486 }],
+  ] as const)('reads %s', (frame, traffic) => {
+    expect(readBridgeCopy(frame)).toEqual(traffic);
+  });
+
+  it.each([
+    'SIP/2.0 200 OK',
+    '{not json',
+    'null',
+    '{"copy":"forwarded"}',
+    '{"copy":"forwarded","text":3}',
+    '{"copy":"refused","status":200}',
+    '{"copy":"refused","status":"403"}',
+    '{"copy":"other"}',
+  ])('is not fooled by %s', (frame) => {
+    expect(readBridgeCopy(frame)).toBeUndefined();
+  });
+});
+
 describe('TrafficSocket', () => {
   it('reports each message sent and received, and passes everything through', () => {
     const { socket, sent } = innerSocket();
@@ -511,6 +535,34 @@ describe('TrafficSocket', () => {
       socket.sip_uri,
       'WSS',
     ]);
+  });
+
+  it('takes the bridge’s copies out of the SIP, when it asked for them', () => {
+    const { socket } = innerSocket();
+    const traffic: SipTraffic[] = [];
+    const received = vi.fn();
+    const wrapped = new TrafficSocket(socket, (message) => traffic.push(message), true);
+    wrapped.ondata = received;
+    socket.ondata('{"copy":"forwarded","text":"INVITE sip:ivr@x SIP/2.0"}');
+    socket.ondata('{"copy":"refused","status":403}');
+    socket.ondata('SIP/2.0 403 Forbidden');
+    expect(received.mock.calls).toEqual([['SIP/2.0 403 Forbidden']]);
+    expect(traffic).toEqual([
+      { direction: 'forwarded', text: 'INVITE sip:ivr@x SIP/2.0' },
+      { direction: 'refused', text: '', status: 403 },
+      { direction: 'received', text: 'SIP/2.0 403 Forbidden' },
+    ]);
+  });
+
+  it('leaves frames that look like copies to JsSIP when it asked for none', () => {
+    const { socket } = innerSocket();
+    const traffic: SipTraffic[] = [];
+    const received = vi.fn();
+    const wrapped = new TrafficSocket(socket, (message) => traffic.push(message));
+    wrapped.ondata = received;
+    socket.ondata('{"copy":"refused"}');
+    expect(received).toHaveBeenCalledWith('{"copy":"refused"}');
+    expect(traffic).toEqual([{ direction: 'received', text: '{"copy":"refused"}' }]);
   });
 
   it('reports nothing that could not be sent', () => {

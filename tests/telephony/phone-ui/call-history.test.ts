@@ -113,6 +113,22 @@ describe('loadHistory and saveHistory', () => {
     expect(only?.log).toEqual([{ direction: 'sent', text: `c=IN IP4 ${hidden.ipv4}`, at: 1 }]);
   });
 
+  it('keeps the bridge’s copies, and drops a message that went no known way', () => {
+    const stored = {
+      ...call('a', 10 * minute),
+      log: [
+        { direction: 'forwarded', text: 'INVITE sip:ivr@example.com SIP/2.0', at: 3 },
+        { direction: 'refused', text: '', at: 4, status: 403 },
+        { direction: 'sideways', text: 'x', at: 5 },
+      ],
+    };
+    window.sessionStorage.setItem(historyStorageKey, JSON.stringify([stored]));
+    expect(loadHistory(window.sessionStorage, 11 * minute, lifetime)[0]?.log).toEqual([
+      { direction: 'forwarded', text: 'INVITE sip:ivr@example.com SIP/2.0', at: 3 },
+      { direction: 'refused', text: '', at: 4, status: 403 },
+    ]);
+  });
+
   it('starts empty when the stored copy is not JSON', () => {
     window.sessionStorage.setItem(historyStorageKey, '{oops');
     expect(loadHistory(window.sessionStorage, 0, lifetime)).toEqual([]);

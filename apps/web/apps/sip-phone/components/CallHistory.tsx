@@ -61,12 +61,18 @@ export function formatLog(log: readonly LoggedMessage[], labels: PhoneLabels): s
 }
 
 /** The line above a message in the log: its time from the start of the call and its direction. */
-function logHeading({ at, direction }: LoggedMessage, labels: PhoneLabels): string {
+function logHeading({ at, direction, status }: LoggedMessage, labels: PhoneLabels): string {
   const seconds = new Intl.NumberFormat('en-US', {
     minimumFractionDigits: 3,
     maximumFractionDigits: 3,
   }).format(at / 1000);
-  return `+${seconds} s  ${direction === 'sent' ? `→ ${labels.sent}` : `← ${labels.received}`}`;
+  const which = {
+    sent: `→ ${labels.sent}`,
+    received: `← ${labels.received}`,
+    forwarded: `⇢ ${labels.forwarded}`,
+    refused: `✕ ${labels.refused}${status === undefined ? '' : ` (${status})`}`,
+  }[direction];
+  return `+${seconds} s  ${which}`;
 }
 
 /** The open listing's drawer: tabs with the call's details. */
@@ -113,7 +119,12 @@ function CallDrawer({
                   <span
                     className={cn(
                       'font-semibold',
-                      message.direction === 'sent' ? 'text-[#8fd3ff]' : 'text-[#9ee6b8]',
+                      {
+                        sent: 'text-[#8fd3ff]',
+                        received: 'text-[#9ee6b8]',
+                        forwarded: 'text-[#c9b8ff]',
+                        refused: 'text-[#ff9ba4]',
+                      }[message.direction],
                     )}
                   >
                     {logHeading(message, labels)}
