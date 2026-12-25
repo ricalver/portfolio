@@ -212,6 +212,14 @@ function typingIn(target: EventTarget): boolean {
   );
 }
 
+/** Whether a key press comes from a menu or list, which moves through itself with arrows. */
+function inList(target: EventTarget): boolean {
+  return (
+    target instanceof Element &&
+    target.closest('[role="menu"], [role="menuitem"], [role="listbox"], [role="option"]') !== null
+  );
+}
+
 /** Whether a key press comes from a control, where Enter and Space press that control. */
 function onControl(target: EventTarget): boolean {
   return (
@@ -344,6 +352,15 @@ export function PhoneWidget({
     }
   }, [open]);
 
+  // When the focused button goes away (Call turns into Cancel, then Hang up), focus would drop
+  // out of the phone and its keys would stop working: keep it in the window.
+  useEffect(() => {
+    if (!open || closing) return;
+    const focused = document.activeElement;
+    if (focused === null || focused === document.body)
+      panel.current?.focus({ preventScroll: true });
+  }, [open, closing, state.status]);
+
   const placeCall = () => {
     if (!idle || address.trim() === '') return;
     const choice = devices.microphoneId === undefined ? {} : { deviceId: devices.microphoneId };
@@ -354,15 +371,35 @@ export function PhoneWidget({
     placeCall();
   };
 
+  const changeVolume = (by: number) => {
+    setVolume((now) => Math.min(100, Math.max(0, (soundMuted ? 0 : now) + by)));
+    setSoundMuted(false);
+  };
+
   // While the window has focus: the number keys press the dial pad, Enter calls or hangs up,
-  // and Space mutes. In a field keys type, and on a button Enter and Space press it.
+  // Space mutes, the arrow keys change the volume, and Escape hangs up and minimizes. In a
+  // field keys type, and on a button Enter and Space press it.
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.defaultPrevented) return;
     if (event.key === 'Escape') {
+      if (!idle) phone.hangUp();
       minimize();
       return;
     }
     if (event.altKey || event.ctrlKey || event.metaKey || typingIn(event.target)) return;
+    const arrows: Readonly<Record<string, number>> = {
+      ArrowUp: volumeStep,
+      ArrowRight: volumeStep,
+      ArrowDown: -volumeStep,
+      ArrowLeft: -volumeStep,
+    };
+    const arrow = arrows[event.key];
+    // Menus and lists use the arrows themselves.
+    if (arrow !== undefined && !inList(event.target)) {
+      event.preventDefault();
+      changeVolume(arrow);
+      return;
+    }
     if ((dialKeys as readonly string[]).includes(event.key)) {
       if (!inCall) return;
       event.preventDefault();
@@ -424,7 +461,7 @@ export function PhoneWidget({
           className={cn(
             styles.divider,
             'flex items-center gap-1 border-b py-2.5 pr-2.5 pl-[18px]',
-            movable && 'cursor-move touch-none',
+            movable && 'cursor-move touch-none select-none',
           )}
         >
           <h2 id={headingId} className="m-0 min-w-0 flex-1 truncate text-base font-semibold">
