@@ -168,12 +168,15 @@ def settings(text: str) -> ConfigParser:
     return config
 
 
-def test_load_grammar_reads_the_phrases_and_the_ignored_ones() -> None:
+def test_load_grammar_reads_the_phrases_and_the_ignored_ones(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     config = settings(
         "[asr]\nconfidence = 0.5\n[prompt-echo]\nquiet = -45\n[speech]\nignored = um, Hold  on\n"
         "[speech:menu]\n1 = One,  sample   prompt,\n2 = two\n"
     )
-    assert listen.load_grammar("menu", config) == listen.Grammar(
+    monkeypatch.setattr(listen, "CONFIG", config)
+    assert listen.load_grammar("menu") == listen.Grammar(
         {"one": "1", "sample prompt": "1", "two": "2"}, ("um", "hold on"), 0.5, -45
     )
 
@@ -186,9 +189,12 @@ def test_load_grammar_reads_the_phrases_and_the_ignored_ones() -> None:
         ("[speech]\nignored = a\n[speech:menu]\n1 = a\n", "both a choice and ignored: a"),
     ],
 )
-def test_load_grammar_says_what_is_wrong(text: str, problem: str) -> None:
+def test_load_grammar_says_what_is_wrong(
+    text: str, problem: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(listen, "CONFIG", settings(text))
     with pytest.raises(listen.ListenError, match=problem):
-        listen.load_grammar("menu", settings(text))
+        listen.load_grammar("menu")
 
 
 def test_every_phrase_in_the_ivr_stands_for_a_key_on_its_menu() -> None:

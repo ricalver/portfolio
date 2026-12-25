@@ -31,7 +31,6 @@ import re
 import signal
 import sys
 from collections.abc import AsyncIterator, Mapping, Sequence
-from configparser import ConfigParser
 from dataclasses import dataclass, replace
 from pathlib import Path
 from subprocess import SubprocessError
@@ -136,28 +135,28 @@ def split_phrases(value: str) -> list[str]:
     return [phrase for part in value.split(",") if (phrase := " ".join(part.lower().split()))]
 
 
-def load_grammar(menu: str, config: ConfigParser = CONFIG) -> Grammar:
+def load_grammar(menu: str) -> Grammar:
     """Returns what callers may say at ``menu``.
 
     Raises:
         ListenError: the menu has no phrases, or one phrase has two meanings.
     """
     section = f"speech:{menu}"
-    if not config.has_section(section):
+    if not CONFIG.has_section(section):
         raise ListenError(f"no [{section}] section in the settings")
     phrases: dict[str, str] = {}
-    for key, value in config[section].items():
+    for key, value in CONFIG[section].items():
         for phrase in split_phrases(value):
             if phrases.setdefault(phrase, key) != key:
                 raise ListenError(f"{phrase!r} stands for both {phrases[phrase]} and {key}")
-    ignored = tuple(split_phrases(config.get("speech", "ignored", fallback="")))
+    ignored = tuple(split_phrases(CONFIG.get("speech", "ignored", fallback="")))
     if both := phrases.keys() & set(ignored):
         raise ListenError(f"both a choice and ignored: {', '.join(sorted(both))}")
     return Grammar(
         phrases,
         ignored,
-        config.getfloat("asr", "confidence"),
-        config.getfloat("prompt-echo", "quiet"),
+        CONFIG.getfloat("asr", "confidence"),
+        CONFIG.getfloat("prompt-echo", "quiet"),
     )
 
 
