@@ -110,6 +110,24 @@ export interface PhoneLabels {
   readonly done: string;
   /** The message that slides out beside the corner button, once a visit. */
   readonly hint: string;
+  /** The call history's heading. */
+  readonly recentCalls: string;
+  /** A history listing's redial button; `{address}` is replaced. */
+  readonly redial: string;
+  /** A history listing's result for a call nobody answered. */
+  readonly notAnswered: string;
+  /** A history listing's result for a call that failed. */
+  readonly failed: string;
+  /** The tab with a call's SIP log. */
+  readonly logs: string;
+  /** The log's accessible name; `{address}` is replaced. */
+  readonly logOf: string;
+  /** Marks a message the browser sent, in the log. */
+  readonly sent: string;
+  /** Marks a message the browser received, in the log. */
+  readonly received: string;
+  /** Instead of the log when a call sent no SIP at all. */
+  readonly emptyLog: string;
   /** What to tell the visitor for each problem. `{seconds}` is replaced when known. */
   readonly problems: Readonly<Record<CallProblem, string>>;
 }
@@ -167,6 +185,15 @@ export const defaultLabels: PhoneLabels = {
   endedByThem: 'The other side hung up.',
   callFailed: 'Call failed.',
   lastCall: 'Last call',
+  recentCalls: 'Recent calls',
+  redial: 'Call {address} again',
+  notAnswered: 'Not answered',
+  failed: 'Failed',
+  logs: 'Logs',
+  logOf: 'SIP log of the call to {address}',
+  sent: 'Sent',
+  received: 'Received',
+  emptyLog: 'No SIP messages: the call ended before it was placed.',
   problems: {
     'microphone-blocked':
       'The microphone is blocked. Allow it for this site in your browser, then call again.',

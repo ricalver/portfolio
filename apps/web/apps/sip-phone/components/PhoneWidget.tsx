@@ -47,11 +47,14 @@ import { Toggle } from '@/components/ui/toggle';
 import { cn } from '@/lib/utils';
 import type { CallProblem, CallState } from '@/apps/sip-phone/core/call-state';
 import type { SipAdapter, WebPhoneConfig } from '@/apps/sip-phone/core/sip-adapter';
+import { defaultHistoryMinutes } from '@/apps/sip-phone/core/call-history';
 import { useAudioLevel } from '@/apps/sip-phone/react/use-audio-level';
 import { useMediaDevices, type AllowResult } from '@/apps/sip-phone/react/use-media-devices';
+import { useCallHistory } from '@/apps/sip-phone/react/use-call-history';
 import { useMovable, usePhoneScreen } from '@/apps/sip-phone/react/use-movable';
 import { useWebPhone } from '@/apps/sip-phone/react/use-web-phone';
 import { AddressField, withoutScheme, withScheme, type PhoneApp } from './AddressField';
+import { CallHistory } from './CallHistory';
 import { DevicePicker } from './DeviceFields';
 import { defaultLabels, formatDuration, outcomeText, statusText, type PhoneLabels } from './labels';
 import { MicrophoneAlert, type MicrophoneTrouble } from './MicrophoneAlert';
@@ -85,6 +88,11 @@ export interface PhoneWidgetProps {
   readonly footer?: ReactNode;
   /** More help to show in the banner after a call fails with a problem, such as links. */
   readonly problemHelp?: Partial<Readonly<Record<CallProblem, ReactNode>>>;
+  /**
+   * How many minutes each call stays in the recent calls after it ends, at most; the list
+   * also ends with the browser session. Defaults to {@link defaultHistoryMinutes}.
+   */
+  readonly historyMinutes?: number;
 }
 
 /**
@@ -212,11 +220,16 @@ function typingIn(target: EventTarget): boolean {
   );
 }
 
-/** Whether a key press comes from a menu or list, which moves through itself with arrows. */
+/**
+ * Whether a key press comes from a menu, list or tab list, which moves through itself with
+ * arrows, or from a call log, which scrolls with them.
+ */
 function inList(target: EventTarget): boolean {
   return (
     target instanceof Element &&
-    target.closest('[role="menu"], [role="menuitem"], [role="listbox"], [role="option"]') !== null
+    target.closest(
+      '[role="menu"], [role="menuitem"], [role="listbox"], [role="option"], [role="tablist"], [data-call-log]',
+    ) !== null
   );
 }
 
@@ -244,9 +257,11 @@ export function PhoneWidget({
   labels: changes,
   footer,
   problemHelp,
+  historyMinutes = defaultHistoryMinutes,
 }: PhoneWidgetProps) {
   const labels: PhoneLabels = { ...defaultLabels, ...changes };
-  const phone = useWebPhone(config, createAdapter);
+  const history = useCallHistory(historyMinutes);
+  const phone = useWebPhone(config, createAdapter, { onCallEnd: history.add });
   const { state, microphone, remoteStream, sentDigits, lastCall } = phone;
   const micLevel = useAudioLevel(microphone);
   const devices = useMediaDevices();
@@ -370,10 +385,15 @@ export function PhoneWidget({
       panel.current?.focus({ preventScroll: true });
   }, [open, closing, state.status]);
 
-  const placeCall = () => {
-    if (!idle || address.trim() === '') return;
+  const callAddress = (text: string) => {
+    if (!idle || text.trim() === '') return;
     const choice = devices.microphoneId === undefined ? {} : { deviceId: devices.microphoneId };
-    phone.call(withScheme(address), choice);
+    phone.call(withScheme(text), choice);
+  };
+  const placeCall = () => callAddress(address);
+  const redial = (target: string) => {
+    setAddress(withoutScheme(target));
+    callAddress(target);
   };
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
@@ -721,6 +741,12 @@ export function PhoneWidget({
           {footer === undefined ? null : (
             <div className="-mt-1 text-xs text-muted-foreground [&_a]:text-foreground [&_a]:underline">
               {footer}
+            </div>
+          )}
+
+          {history.calls.length === 0 ? null : (
+            <div className={cn(styles.divider, 'border-t pt-3')}>
+              <CallHistory calls={history.calls} canCall={idle} onRedial={redial} labels={labels} />
             </div>
           )}
         </form>

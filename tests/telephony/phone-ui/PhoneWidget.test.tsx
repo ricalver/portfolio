@@ -156,6 +156,11 @@ function fakeMediaDevices(allow: () => Promise<void> = () => Promise.resolve()) 
   return { devices, stop };
 }
 
+/** Waits until the phone has asked for `count` sessions. */
+async function waitForSession(phone: Awaited<ReturnType<typeof setUp>>, count: number) {
+  await vi.waitFor(() => expect(phone.sessions).toHaveBeenCalledTimes(count));
+}
+
 /** Places a call and answers it. */
 async function answer(phone: Awaited<ReturnType<typeof setUp>>) {
   await phone.user.click(button('Call'));
@@ -438,7 +443,8 @@ describe('PhoneWidget', () => {
     act(() => phone.latest().emit({ type: 'ended', by: 'you' }));
     expect(status()).toHaveTextContent('Call ended.');
     expect(within(panel()).getByText('sip:ivr@example.com')).toBeInTheDocument();
-    expect(within(panel()).getByText('1:05')).toBeInTheDocument();
+    // Beside the status line; the recent calls list it too.
+    expect(status().parentElement).toHaveTextContent('1:05');
     expect(screen.queryByRole('group', { name: 'Dial pad' })).not.toBeInTheDocument();
   });
 
@@ -718,6 +724,92 @@ describe('PhoneWidget', () => {
     const movable = screen.getByRole('checkbox', { name: 'Let me move the phone' });
     expect(movable).toBeDisabled();
     expect(movable).toHaveAccessibleDescription(/phone screens/);
+  });
+
+  it('lists each finished call with its length, or how it went, newest first', async () => {
+    const phone = await setUp();
+    expect(screen.queryByRole('region', { name: 'Recent calls' })).not.toBeInTheDocument();
+    await answer(phone);
+    await phone.user.click(button('Hang up'));
+    act(() => phone.latest().emit({ type: 'ended', by: 'you' }));
+    await phone.user.click(button('Call'));
+    act(() => phone.latest().emit({ type: 'failed', problem: 'busy' }));
+    const recent = screen.getByRole('region', { name: 'Recent calls' });
+    const [newest, older, ...rest] = within(recent).getAllByRole('listitem');
+    expect(rest).toEqual([]);
+    expect(newest).toHaveTextContent('ivr@example.comFailed');
+    expect(older).toHaveTextContent('ivr@example.com0:00');
+  });
+
+  it('opens a call’s log under its listing, moved to the top, with addresses hidden', async () => {
+    const phone = await setUp();
+    await phone.user.click(button('Call'));
+    act(() => {
+      phone.latest().sip({ direction: 'sent', text: 'INVITE sip:ivr@example.com SIP/2.0\r\n' });
+      phone.latest().sip({
+        direction: 'received',
+        text: 'SIP/2.0 486 Busy Here\r\nVia: SIP/2.0/WSS x;received=203.0.113.7',
+      });
+      phone.latest().emit({ type: 'failed', problem: 'busy' });
+    });
+    await phone.user.click(button('Call'));
+    act(() => phone.latest().emit({ type: 'ended', by: 'you' }));
+
+    const recent = screen.getByRole('region', { name: 'Recent calls' });
+    const [, failedCall] = within(recent).getAllByRole('button', { expanded: false });
+    if (failedCall === undefined) throw new Error('no second listing');
+    await phone.user.click(failedCall);
+    expect(failedCall).toHaveAttribute('aria-expanded', 'true');
+    const [first] = within(recent).getAllByRole('listitem');
+    expect(first).toContainElement(failedCall);
+    expect(within(recent).getByRole('tab', { name: 'Logs' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    const log = within(recent).getByLabelText('SIP log of the call to ivr@example.com');
+    expect(log.textContent).toMatch(/^\+0\.\d{3} s {2}→ Sent\nINVITE sip:ivr@example.com/);
+    expect(log).toHaveTextContent('← Received');
+    expect(log).toHaveTextContent('received=[IPv4]');
+    expect(log).not.toHaveTextContent('203.0.113.7');
+
+    await phone.user.click(failedCall);
+    expect(failedCall).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('says when a call ended before it sent any SIP', async () => {
+    const phone = await setUp({ getSession: () => Promise.reject(new PhoneError('busy')) });
+    await phone.user.click(button('Call'));
+    await phone.user.click(button(/^ivr@example.com/));
+    expect(screen.getByText(/the call ended before it was placed/)).toBeInTheDocument();
+  });
+
+  it('calls a listing’s address again from its redial button, only while idle', async () => {
+    const phone = await setUp();
+    await phone.user.click(button('Call'));
+    act(() => phone.latest().emit({ type: 'ended', by: 'you' }));
+    fireEvent.change(address(), { target: { value: 'echo@example.com' } });
+    expect(address()).toHaveValue('echo@example.com');
+    await phone.user.click(button('Call ivr@example.com again'));
+    expect(phone.adapters).toHaveLength(2);
+    expect(address()).toHaveValue('ivr@example.com');
+    expect(button('Call ivr@example.com again')).toBeDisabled();
+    await waitForSession(phone, 2);
+    expect(phone.sessions).toHaveBeenLastCalledWith('sip:ivr@example.com');
+  });
+
+  it('keeps the calls for the session, and forgets each one 30 minutes after it ends', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const phone = await setUp({ fakeTimers: true });
+    await phone.user.click(button('Call'));
+    act(() => phone.latest().emit({ type: 'ended', by: 'you' }));
+    phone.unmount();
+
+    const again = await setUp({ fakeTimers: true });
+    expect(screen.getByRole('region', { name: 'Recent calls' })).toBeInTheDocument();
+    act(() => vi.advanceTimersByTime(30 * 60_000));
+    expect(screen.queryByRole('region', { name: 'Recent calls' })).not.toBeInTheDocument();
+    expect(window.sessionStorage.length).toBe(0);
+    again.unmount();
   });
 
   it('drops the call when it goes away', async () => {
