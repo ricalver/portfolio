@@ -45,7 +45,7 @@ On the owner's laptop, run Playwright with few workers (`--workers=2`): a full p
 - **PR text:** don't name the owner (say "the owner"), no "Requested by" line, no chat or session links.
 - **Language:** American English everywhere: copy, code, branches, commits, docs, PRs.
 - **Privacy:** never add the owner's email or phone. The site links GitHub and LinkedIn only.
-- **TypeScript:** strict, including `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes`. `@/` maps to `apps/web/`. Every export has TSDoc; `pnpm docs:api` fails on gaps.
+- **TypeScript:** strict, including `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes`. `@/` maps to `apps/web/`. Import another workspace package by its name (`@portfolio/config/voice`), never by a relative path; ESLint checks it. Every export has TSDoc; `pnpm docs:api` fails on gaps.
 - **Formatting:** Prettier (100 cols, single quotes), Ruff for Python, LF line endings only.
 - **Tests:** all of them live in `tests/`, never beside the code. Never skip, delete or weaken a failing test. Every bug fix gets a test that fails first. Playwright uses role locators, no fixed sleeps, tags `@smoke` and `@sip`.
 - **Libraries over homemade code:** build UI from shadcn/ui (`apps/web/components/ui/`, add more with `pnpm dlx shadcn@latest add <name>` in `apps/web`) wherever a component fits. For anything else, reach for a popular, maintained library before writing your own, and name it to the owner when you propose it. Hand-written code needs a reason.

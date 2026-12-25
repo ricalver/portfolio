@@ -1,11 +1,10 @@
 # Voice settings
 
-`voice.json` holds the voice settings that more than one part of the project uses, each defined once. The site's build and the SIP bridge read it through `voice.ts`, and the Python tests through `telephony_harness.config`, so a test always expects what the apps use.
-
-The issuer and audience of call tokens aren't written down anywhere: they are the package names of the site (`apps/web/package.json`) and of the bridge (`apps/sip-bridge/package.json`), read when the site is built and the bridge starts.
+`voice.json` holds the voice settings that more than one part of the project uses, each defined once. The site's build and the SIP bridge read it through `voice.ts`, as the workspace package `@portfolio/config`, and the Python tests through `telephony_harness.config`, so a test always expects what the apps use.
 
 | Setting                          | What it is                                                                                                                       |
 | -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `token.issuer`, `token.audience` | The `iss` and `aud` of call tokens; the site and the bridge must agree, so deploy them together after a change                   |
 | `token.lifetimeSeconds`          | How long a call token may wait before the browser uses it                                                                        |
 | `token.maxAgeSeconds`            | The oldest token the bridge accepts, whatever its `exp` says                                                                     |
 | `token.maxRemembered`            | Used token ids the bridge remembers at once; past it, new tokens are refused, not forgotten                                      |

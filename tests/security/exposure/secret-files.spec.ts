@@ -12,7 +12,7 @@
  * @packageDocumentation
  */
 
-import { expect, test } from '../../e2e/fixtures/api-logging';
+import { expect, test } from '@portfolio/e2e/fixtures/api-logging';
 
 /** `.env` name variants, requested at the site root. */
 const envNames = [

@@ -3,10 +3,10 @@ import type { AddressInfo } from 'node:net';
 import { SignJWT } from 'jose';
 import { afterEach, describe, expect, it } from 'vitest';
 import { WebSocket, WebSocketServer } from 'ws';
-import { startBridge } from '../../../apps/sip-bridge/src/bridge.ts';
-import { parseFrame } from '../../../apps/sip-bridge/src/sip.ts';
-import type { Bridge, BridgeEvent } from '../../../apps/sip-bridge/src/bridge.ts';
-import { bridgeSettings, tokenAudience, tokenIssuer } from '../../../config/voice.ts';
+import { startBridge } from '@portfolio/sip-bridge/bridge';
+import { parseFrame } from '@portfolio/sip-bridge/sip';
+import type { Bridge, BridgeEvent } from '@portfolio/sip-bridge/bridge';
+import { bridgeSettings, tokenSettings } from '@portfolio/config/voice';
 import { disguisedInvites, sipRequest, sipResponse } from '../sip/sip-messages.ts';
 
 const { maxFramesPerWindow, maxRefusedFrames } = bridgeSettings;
@@ -19,8 +19,8 @@ function token(visitor?: string): Promise<string> {
   if (visitor) jwt.setSubject(visitor);
   return jwt
     .setProtectedHeader({ alg: 'HS256' })
-    .setIssuer(tokenIssuer)
-    .setAudience(tokenAudience)
+    .setIssuer(tokenSettings.issuer)
+    .setAudience(tokenSettings.audience)
     .setIssuedAt()
     .setExpirationTime('1m')
     .setJti(`call-${ids}`)

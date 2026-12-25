@@ -7,8 +7,6 @@ import re
 import jwt
 
 from telephony_harness.bridge_client import (
-    TOKEN_AUDIENCE,
-    TOKEN_ISSUER,
     TOKEN_SECRET,
     body,
     call_token,
@@ -17,6 +15,7 @@ from telephony_harness.bridge_client import (
     request,
     sdp_answer,
 )
+from telephony_harness.config import VOICE
 
 
 def test_call_token_has_the_claims_the_bridge_checks() -> None:
@@ -24,8 +23,8 @@ def test_call_token_has_the_claims_the_bridge_checks() -> None:
         call_token(issued=1_000, lifetime=60),
         TOKEN_SECRET,
         algorithms=["HS256"],
-        audience=TOKEN_AUDIENCE,
-        issuer=TOKEN_ISSUER,
+        audience=VOICE["token"]["audience"],
+        issuer=VOICE["token"]["issuer"],
         options={"verify_exp": False, "verify_iat": False},
     )
     assert claims["iat"] == 1_000

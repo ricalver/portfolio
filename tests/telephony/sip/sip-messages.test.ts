@@ -8,8 +8,8 @@ import {
   replyTo,
   serializeFrame,
   uriUser,
-} from '../../../apps/sip-bridge/src/sip.ts';
-import type { Parsed, Transaction } from '../../../apps/sip-bridge/src/sip.ts';
+} from '@portfolio/sip-bridge/sip';
+import type { Parsed, Transaction } from '@portfolio/sip-bridge/sip';
 import { sipRequest, sipResponse } from './sip-messages.ts';
 
 /** The reason a frame was refused, or `ok`. */

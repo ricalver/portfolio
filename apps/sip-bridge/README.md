@@ -63,9 +63,9 @@ The site reads `VOICE_ENABLED` (`true` turns the token endpoint on), `VOICE_TOKE
 ## Run and test
 
 ```sh
-pnpm --filter @portfolio/sip-bridge test   # unit tests, with a fake Asterisk
-pnpm ivr:up                                # the bridge, Asterisk and Piper, test settings
-pnpm ivr:test:sip                          # SIP calls, including tests/telephony/bridge/test_bridge.py
+pnpm --filter @portfolio/telephony-tests test   # unit tests, with a fake Asterisk
+pnpm ivr:up                                     # the bridge, Asterisk and Piper, test settings
+pnpm ivr:test:sip                               # SIP calls, including tests/telephony/bridge/test_bridge.py
 ```
 
 Node runs the TypeScript in `src/` as it is (type stripping), so there is no build step. The image is `apps/sip-bridge/Dockerfile`, built from the repo root. Locally the bridge listens on `127.0.0.1:8081`.

@@ -3,9 +3,8 @@
  * shares with the SIP bridge (`apps/sip-bridge`); the browser hands it to the bridge when it
  * opens the call's WebSocket, and the bridge admits each token once.
  *
- * The bridge checks these claims, which `config/voice.ts` defines for both: `iss` `tokenIssuer`, `aud`
- * `tokenAudience`, `iat`, `exp`, a unique `jti`, and `sub`, which names the visitor
- * without their IP address (see {@link visitorSubject}) so the bridge can hold each visitor to
+ * The bridge checks these claims: `iss` and `aud` as set for both in `config/voice.json`, `iat`,
+ * `exp`, a unique `jti`, and `sub`, which names the visitor without their IP address (see {@link visitorSubject}) so the bridge can hold each visitor to
  * one call at a time.
  *
  * @packageDocumentation
@@ -13,11 +12,11 @@
 
 import { createHmac, randomUUID } from 'node:crypto';
 import { SignJWT } from 'jose';
-import { tokenAudience, tokenIssuer, tokenSettings } from '../../../../config/voice';
+import { tokenSettings } from '@portfolio/config/voice';
 import { turnUrls } from './turn';
 import { bridgeUrl } from './bridge';
 
-const { lifetimeSeconds, minSecretBytes } = tokenSettings;
+const { issuer, audience, lifetimeSeconds, minSecretBytes } = tokenSettings;
 
 /** Where the browser phone's audio is relayed, and the secret its credentials are signed with. */
 export interface TurnSettings {
@@ -102,8 +101,8 @@ export async function signCallToken(
   const expires = issuedAt + lifetimeSeconds;
   const token = await new SignJWT({})
     .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
-    .setIssuer(tokenIssuer)
-    .setAudience(tokenAudience)
+    .setIssuer(issuer)
+    .setAudience(audience)
     .setIssuedAt(issuedAt)
     .setExpirationTime(expires)
     .setJti(randomUUID())

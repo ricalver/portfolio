@@ -6,7 +6,7 @@
  */
 
 import { randomBytes } from 'node:crypto';
-import { bridgeSettings, tokenSettings } from '../../../config/voice.ts';
+import { bridgeSettings, tokenSettings } from '@portfolio/config/voice';
 
 /** Environment variables, such as `process.env`. */
 export type Env = Readonly<Record<string, string | undefined>>;

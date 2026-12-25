@@ -20,7 +20,7 @@ from urllib.parse import urlsplit
 import jwt
 from websockets.sync.client import ClientConnection, connect
 
-from telephony_harness.config import TOKEN_AUDIENCE, TOKEN_ISSUER, VOICE
+from telephony_harness.config import VOICE
 
 BRIDGE_URL = os.environ.get("BRIDGE_URL", "ws://sip-bridge:8080/sip")
 """The bridge's WebSocket for browsers; ``compose.test.yaml`` sets it."""
@@ -37,8 +37,8 @@ def call_token(
     """Signs a call token as the site does; ``claims`` override the standard ones."""
     now = int(time.time() if issued is None else issued)
     payload: dict[str, str | int] = {
-        "iss": TOKEN_ISSUER,
-        "aud": TOKEN_AUDIENCE,
+        "iss": VOICE["token"]["issuer"],
+        "aud": VOICE["token"]["audience"],
         "iat": now,
         "exp": now + lifetime,
         "jti": uuid.uuid4().hex,

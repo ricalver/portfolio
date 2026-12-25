@@ -28,7 +28,7 @@ import type { IncomingMessage, Server } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { WebSocket, WebSocketServer } from 'ws';
 import type { RawData } from 'ws';
-import { bridgeSettings } from '../../../config/voice.ts';
+import { bridgeSettings } from '@portfolio/config/voice';
 import type { BridgeConfig } from './config.ts';
 import { CallPolicy } from './policy.ts';
 import { isKeepalive } from './sip.ts';

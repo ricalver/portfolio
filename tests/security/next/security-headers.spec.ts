@@ -5,7 +5,7 @@
  * @packageDocumentation
  */
 
-import { expect, test } from '../../e2e/fixtures/api-logging';
+import { expect, test } from '@portfolio/e2e/fixtures/api-logging';
 
 /** One address of each kind; `/api/test-runs` answers GET with a 405. */
 const paths = [

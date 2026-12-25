@@ -1,5 +1,6 @@
 packages:
   - apps/*
+  - config
   - tests/e2e
   - tests/security
   - tests/telephony

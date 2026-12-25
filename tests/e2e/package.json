@@ -3,6 +3,9 @@
   "version": "1.2.3",
   "private": true,
   "type": "module",
+  "exports": {
+    "./fixtures/*": "./fixtures/*.ts"
+  },
   "scripts": {
     "e2e": "playwright test",
     "typecheck": "tsc --noEmit"

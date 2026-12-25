@@ -44,8 +44,8 @@ Asterisk's own UDP SIP is on loopback. The SIPp tester's endpoint exists only wh
 
 The issuer, limits and timeouts were written down again in the site, the bridge and the tests, and could drift apart.
 
-- **Shared by several apps:** `config/voice.json`, read by the site's build, the bridge and the Python tests.
-- **Token issuer and audience:** the package names of the site and the bridge, read at build or start, so nobody writes them down.
+- **Shared by several apps:** `config/voice.json`, a workspace package (`@portfolio/config`) read by the site's build, the bridge and the Python tests.
+- **Token issuer and audience:** written out in `config/voice.json`. They are a security contract, so nothing else, such as a package's name, may change them.
 - **Used by one service:** its own config. The IVR's scripts have one settings file and the dialplan has its `[globals]`; Asterisk and coturn keep their ports.
 - **Tests read those same files.** A test checks the few values that two programs must hold in formats of their own, such as coturn's lifetime and the credentials'.
 

@@ -230,6 +230,9 @@ importers:
 
   apps/sip-bridge:
     dependencies:
+      '@portfolio/config':
+        specifier: workspace:*
+        version: link:../../config
       jose:
         specifier: ^6.3.1
         version: 6.3.1
@@ -267,6 +270,9 @@ importers:
       '@octokit/rest':
         specifier: ^22.0.1
         version: 22.0.1
+      '@portfolio/config':
+        specifier: workspace:*
+        version: link:../../config
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
@@ -362,6 +368,8 @@ importers:
         specifier: ~6.0.3
         version: 6.0.3
 
+  config: {}
+
   tests/e2e:
     devDependencies:
       '@axe-core/playwright':
@@ -382,6 +390,9 @@ importers:
       '@playwright/test':
         specifier: 1.66.0
         version: 1.66.0
+      '@portfolio/e2e':
+        specifier: workspace:*
+        version: link:../e2e
       '@types/node':
         specifier: ^24.19.5
         version: 24.19.5
@@ -391,6 +402,15 @@ importers:
 
   tests/telephony:
     devDependencies:
+      '@portfolio/config':
+        specifier: workspace:*
+        version: link:../../config
+      '@portfolio/sip-bridge':
+        specifier: workspace:*
+        version: link:../../apps/sip-bridge
+      '@portfolio/web-tests':
+        specifier: workspace:*
+        version: link:../web
       '@testing-library/dom':
         specifier: ^10.4.1
         version: 10.4.2
@@ -457,6 +477,9 @@ importers:
       '@aws-sdk/client-sesv2':
         specifier: ^3.1194.0
         version: 3.1194.0
+      '@portfolio/security':
+        specifier: workspace:*
+        version: link:../security
       '@testing-library/dom':
         specifier: ^10.4.1
         version: 10.4.2

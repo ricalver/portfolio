@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { defaultTurnUrls, turnIceServer, turnUrls } from '@/lib/voice/turn';
-import { bridgeSettings, tokenSettings, turnSettings } from '../../../config/voice.ts';
+import { bridgeSettings, tokenSettings, turnSettings } from '@portfolio/config/voice';
 
 const secret = new TextEncoder().encode('x'.repeat(32));
 const visitor = '0123456789abcdef0123456789abcdef';

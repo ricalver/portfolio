@@ -11,7 +11,7 @@
  */
 
 import { createHmac } from 'node:crypto';
-import { turnSettings } from '../../../../config/voice';
+import { turnSettings } from '@portfolio/config/voice';
 
 // A call token's lifetime, plus the bridge's longest call, plus a margin. coturn also ends every
 // allocation by then (`max-allocate-lifetime`).

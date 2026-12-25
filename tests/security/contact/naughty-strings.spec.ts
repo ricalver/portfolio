@@ -20,8 +20,8 @@
  * @packageDocumentation
  */
 
-import { expect, test } from '../../e2e/fixtures/api-logging';
-import { newVisitor } from '../../e2e/fixtures/visitor';
+import { expect, test } from '@portfolio/e2e/fixtures/api-logging';
+import { newVisitor } from '@portfolio/e2e/fixtures/visitor';
 import type { APIRequestContext } from '@playwright/test';
 import naughtyStrings from '../data/naughty-strings.json' with { type: 'json' };
 

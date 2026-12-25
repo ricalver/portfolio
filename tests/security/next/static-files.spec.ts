@@ -6,7 +6,7 @@
  * @packageDocumentation
  */
 
-import { expect, test } from '../../e2e/fixtures/api-logging';
+import { expect, test } from '@portfolio/e2e/fixtures/api-logging';
 
 /** 404 from the site, or 403 when Cloudflare blocks the probe before it reaches the site. */
 const notServed = [403, 404];

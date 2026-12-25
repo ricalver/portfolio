@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { readConfig } from '../../../apps/sip-bridge/src/config.ts';
-import { bridgeSettings, tokenSettings } from '../../../config/voice.ts';
+import { readConfig } from '@portfolio/sip-bridge/config';
+import { bridgeSettings, tokenSettings } from '@portfolio/config/voice';
 
 const { minSecretBytes } = tokenSettings;
 const secret = 'x'.repeat(minSecretBytes);

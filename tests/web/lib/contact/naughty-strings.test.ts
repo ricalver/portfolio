@@ -25,7 +25,7 @@
  */
 
 import isFQDN from 'validator/es/lib/isFQDN';
-import naughtyStrings from '../../../security/data/naughty-strings.json';
+import naughtyStrings from '@portfolio/security/data/naughty-strings.json';
 import { contactFields, parseContact } from '@/lib/contact/schema';
 import type { ContactField, ContactInput } from '@/lib/contact/schema';
 

@@ -34,17 +34,8 @@ def asterisk_config(name: str) -> ConfigParser:
     return read_ini(REPO / "deploy/ivr/asterisk/config" / name)
 
 
-def package_name(app: str) -> str:
-    """Returns the package name of the app in ``apps/<app>``."""
-    return json.loads((REPO / "apps" / app / "package.json").read_text(encoding="utf-8"))["name"]
-
-
 VOICE = json.loads((REPO / "config/voice.json").read_text(encoding="utf-8"))
 """The settings the site and the SIP bridge share."""
-TOKEN_ISSUER = package_name("web")
-"""The ``iss`` of call tokens: the site, as in ``config/voice.ts``."""
-TOKEN_AUDIENCE = package_name("sip-bridge")
-"""The ``aud`` of call tokens: the SIP bridge."""
 
 DIALPLAN: SectionProxy = read_ini(REPO / "apps/ivr/extensions.conf")["globals"]
 """The dialplan's waits and limits."""

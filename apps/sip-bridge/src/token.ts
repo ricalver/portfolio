@@ -3,19 +3,19 @@
  * secret it shares with the bridge; the browser sends it in the WebSocket URL, and the bridge
  * checks it here before any SIP reaches Asterisk. Each token opens one connection only.
  *
- * The claims are the contract between the two apps, defined in `config/voice.ts`: `iss` `tokenIssuer`, `aud`
- * `tokenAudience`, `iat`, `exp`, a unique `jti`, and `sub`, a hash of the visitor's IP
+ * The claims are the contract between the two apps: `iss` and `aud` as set in
+ * `config/voice.json`, `iat`, `exp`, a unique `jti`, and `sub`, a hash of the visitor's IP
  * address, which lets the bridge hold each visitor to one call at a time.
  *
  * @packageDocumentation
  */
 
 import { errors, jwtVerify } from 'jose';
-import { tokenAudience, tokenIssuer, tokenSettings } from '../../../config/voice.ts';
+import { tokenSettings } from '@portfolio/config/voice';
 
 // The oldest token accepted, whatever its `exp` says, and the most used ids remembered at once:
 // past it, new tokens are refused, not forgotten.
-const { maxAgeSeconds, maxRemembered } = tokenSettings;
+const { issuer, audience, maxAgeSeconds, maxRemembered } = tokenSettings;
 
 /**
  * Why a token was turned away. `stale` means it was signed before the bridge started, when its
@@ -73,8 +73,8 @@ export class TokenGate {
     try {
       const { payload } = await jwtVerify(token, this.#secret, {
         algorithms: ['HS256'],
-        issuer: tokenIssuer,
-        audience: tokenAudience,
+        issuer,
+        audience,
         maxTokenAge: maxAgeSeconds,
         requiredClaims: ['exp', 'iat', 'jti'],
         currentDate: now,

@@ -1,5 +1,7 @@
 {
   "token": {
+    "issuer": "portfolio-web",
+    "audience": "sip-bridge",
     "lifetimeSeconds": 60,
     "maxAgeSeconds": 120,
     "maxRemembered": 10000,

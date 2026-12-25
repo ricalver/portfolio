@@ -6,7 +6,7 @@
  * @packageDocumentation
  */
 
-import { expect, test } from '../../e2e/fixtures/api-logging';
+import { expect, test } from '@portfolio/e2e/fixtures/api-logging';
 
 /** Malformed escapes, on a dynamic route and on plain pages. */
 const paths = [
