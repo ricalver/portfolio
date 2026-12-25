@@ -81,7 +81,7 @@ describe('home page sections', () => {
     for (const time of times) expect(time.getAttribute('datetime')).toMatch(/^\d{4}-\d{2}$/);
   });
 
-  it('lists only finished projects, each with its status in words', () => {
+  it('leads the projects with this site, marked live, and lists nothing unfinished', () => {
     render(<HomePage />);
     const projects = screen.getByRole('region', { name: 'Projects' });
     expect(
