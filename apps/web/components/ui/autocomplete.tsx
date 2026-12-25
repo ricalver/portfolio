@@ -12,6 +12,7 @@ import {
   InputGroupAddon,
   InputGroupButton,
   InputGroupInput,
+  InputGroupText,
 } from '@/components/ui/input-group';
 
 const Autocomplete = AutocompletePrimitive.Root;
@@ -21,10 +22,24 @@ function AutocompleteInput({
   disabled = false,
   showTrigger = true,
   triggerLabel = 'Show suggestions',
+  leading,
+  groupRef,
   ...props
-}: AutocompletePrimitive.Input.Props & { showTrigger?: boolean; triggerLabel?: string }) {
+}: AutocompletePrimitive.Input.Props & {
+  showTrigger?: boolean;
+  triggerLabel?: string;
+  // Added here: fixed text before the input, such as a URI scheme the field leaves out.
+  leading?: React.ReactNode;
+  // Added here: the whole field, so the list can line up with it rather than the input.
+  groupRef?: React.Ref<HTMLDivElement>;
+}) {
   return (
-    <InputGroup className={cn('w-auto', className)} data-disabled={disabled}>
+    <InputGroup ref={groupRef} className={cn('w-auto', className)} data-disabled={disabled}>
+      {leading === undefined ? null : (
+        <InputGroupAddon align="inline-start">
+          <InputGroupText>{leading}</InputGroupText>
+        </InputGroupAddon>
+      )}
       <AutocompletePrimitive.Input render={<InputGroupInput disabled={disabled} />} {...props} />
       {showTrigger && (
         <InputGroupAddon align="inline-end">
@@ -50,12 +65,14 @@ function AutocompleteContent({
   side = 'bottom',
   sideOffset = 6,
   align = 'start',
+  anchor,
   ...props
 }: AutocompletePrimitive.Popup.Props &
-  Pick<AutocompletePrimitive.Positioner.Props, 'side' | 'align' | 'sideOffset'>) {
+  Pick<AutocompletePrimitive.Positioner.Props, 'side' | 'align' | 'sideOffset' | 'anchor'>) {
   return (
     <AutocompletePrimitive.Portal>
       <AutocompletePrimitive.Positioner
+        {...(anchor === undefined ? {} : { anchor })}
         side={side}
         sideOffset={sideOffset}
         align={align}
