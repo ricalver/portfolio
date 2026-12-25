@@ -10,7 +10,7 @@ import { ChevronRightIcon } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
-import { formatDateTime, hasResults, type HistoryEntry } from '@/lib/test-runs/model';
+import { formatDateTime, type HistoryEntry } from '@/lib/test-runs/model';
 import { RunHistoryTable } from './RunHistoryTable';
 
 // Recharts is big and draws only in the browser, so it loads after the page.
@@ -24,22 +24,21 @@ export function RunHistory({
   history,
   checkedAt,
 }: {
-  /** Every run, oldest first. */
+  /** The runs to show, oldest first. */
   history: HistoryEntry[];
   /** When GitHub was last asked for its runs. */
   checkedAt: string;
 }) {
   if (history.length === 0) return null;
-  const tested = history.filter(hasResults).length;
   return (
     <section className="run-card run-history" aria-labelledby="history-title">
       <h2 id="history-title">Run history</h2>
       <p className="run-note">
-        All {history.length} runs GitHub Actions finished for this site, by CI on any branch and by
-        visitors, as of <time dateTime={checkedAt}>{formatDateTime(checkedAt)}</time>. {tested} ran
-        tests. A dash marks the rest, which only checked other files or were canceled. Short bars
-        are visitors&apos; picks and pull requests, which run fewer tests. Select a bar or a point
-        to open its run on GitHub.
+        The {history.length} runs on GitHub Actions that ran this site&apos;s tests or failed, by CI
+        on any branch and by visitors, as of{' '}
+        <time dateTime={checkedAt}>{formatDateTime(checkedAt)}</time>. A dash marks a run that
+        failed with no test results. Short bars are visitors&apos; picks and pull requests, which
+        run fewer tests. Select a bar or a point to open its run on GitHub.
       </p>
 
       <RunHistoryCharts history={history} />

@@ -9,6 +9,7 @@ import {
   filterTests,
   formatDuration,
   overallStatus,
+  isListed,
   resultsFor,
   runSchema,
   isFullRun,
@@ -132,6 +133,19 @@ describe('test run model', () => {
       durationMs: 900,
       error: 'Error: boom',
     });
+  });
+
+  it('lists runs that ran tests or failed, but never a canceled one', () => {
+    const tested = savedRuns.history.find(({ passed }) => passed > 0)!;
+    const none = { ...tested, passed: 0, failed: 0, skipped: 0 };
+    expect(isListed({ ...tested, conclusion: 'success' })).toBe(true);
+    expect(isListed({ ...tested, conclusion: 'cancelled' })).toBe(false);
+    expect(isListed({ ...none, conclusion: 'success' })).toBe(false);
+    expect(isListed({ ...none, conclusion: 'skipped' })).toBe(false);
+    expect(isListed({ ...none, conclusion: 'cancelled' })).toBe(false);
+    expect(isListed({ ...none, conclusion: 'failure' })).toBe(true);
+    expect(isListed({ ...none, conclusion: 'timed_out' })).toBe(true);
+    expect(isListed({ ...none, conclusion: 'success', unread: true })).toBe(true);
   });
 
   it('ranks failed over passed over skipped', () => {

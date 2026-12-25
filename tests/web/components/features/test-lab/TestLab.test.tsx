@@ -14,6 +14,7 @@ import {
 import { SWRConfig } from 'swr';
 import {
   hasResults,
+  isListed,
   withoutCode,
   type FullRun,
   type HistoryEntry,
@@ -217,19 +218,24 @@ describe('TestLab', () => {
     expect(runCards()[0]).toHaveAccessibleName(/^Your run 2/);
   });
 
-  it('lists runs without test results in the history, but not among those to browse', () => {
+  it('leaves canceled runs and runs without tests out of the history, unless they failed', () => {
     const entry = (id: string, conclusion: string): HistoryEntry => ({
       ...{ id, name: `Run ${id}`, branch: 'develop', commit: 'abc1234', conclusion },
       ...{ startedAt: '2027-01-01T00:00:00.000Z', durationMs: 0, detailed: false },
       ...{ passed: 0, failed: 0, skipped: 0 },
     });
-    const history = [...tested, entry('901', 'cancelled'), { ...entry('902', ''), unread: true }];
+    const history = [
+      ...tested,
+      ...[entry('901', 'cancelled'), { ...entry('902', 'cancelled'), passed: 3 }],
+      ...[entry('903', 'success'), entry('904', 'failure')],
+      { ...entry('905', ''), unread: true },
+    ];
     render(<Lab history={history} />);
     fireEvent.click(screen.getByRole('button', { name: 'Show as a table' }));
     const rows = within(screen.getByRole('table', { name: 'Run history' })).getAllByRole('row');
-    expect(rows).toHaveLength(history.length + 1);
-    expect(screen.getByRole('row', { name: /^Run 901 .*Canceled.*None/ })).toBeVisible();
-    expect(screen.getByRole('row', { name: /^Run 902 .*Not loaded yet/ })).toBeVisible();
+    expect(rows).toHaveLength(tested.length + 3);
+    expect(screen.getByRole('row', { name: /^Run 904 .*Failed.*None/ })).toBeVisible();
+    expect(screen.getByRole('row', { name: /^Run 905 .*Not loaded yet/ })).toBeVisible();
     showAll();
     expect(runCards()).toHaveLength(tested.length);
   });
@@ -398,7 +404,9 @@ describe('TestLab', () => {
     render(<Lab />);
     fireEvent.click(screen.getByRole('button', { name: 'Show as a table' }));
     const table = screen.getByRole('table', { name: 'Run history' });
-    expect(within(table).getAllByRole('row')).toHaveLength(savedRuns.history.length + 1);
+    expect(within(table).getAllByRole('row')).toHaveLength(
+      savedRuns.history.filter(isListed).length + 1,
+    );
     expect(
       within(table).getByRole('row', { name: /Run 63 .*develop .* 600 0 8 7 min 7 s$/ }),
     ).toBeVisible();

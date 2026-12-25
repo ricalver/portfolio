@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   hasResults,
+  isListed,
   runTotals,
   withoutCode,
   type FullRun,
@@ -60,7 +61,7 @@ export function TestLab({
   const all = useMemo(() => {
     const mine = finished.map(runTotals).reverse();
     const ids = new Set(mine.map(({ id }) => id));
-    return [...history.filter(({ id }) => !ids.has(id)), ...mine];
+    return [...history.filter((run) => isListed(run) && !ids.has(run.id)), ...mine];
   }, [history, finished]);
   return (
     <>

@@ -1,5 +1,6 @@
 /**
- * The run history on `/tests` against GitHub itself: the page has to list every run GitHub has.
+ * The run history on `/tests` against GitHub itself: the page has to list
+ * every run that ran tests or failed, and no other.
  *
  * The page says when its server last asked GitHub, so the test compares the runs that had
  * finished by then. That holds for the live site, which asks every few minutes, and for the
@@ -42,25 +43,49 @@ interface GitHubRun {
   head_repository: { full_name: string } | null;
 }
 
-/** GitHub's finished runs of one workflow, every page of them. */
-async function finishedRuns(request: APIRequestContext, file: string): Promise<GitHubRun[]> {
+/** One page, of 100, of a list in GitHub's Actions API. */
+async function askGitHub<T>(
+  request: APIRequestContext,
+  path: string,
+  params: Record<string, string | number>,
+): Promise<T> {
   // Without a token GitHub allows 60 requests an hour, enough on a laptop. CI passes its own.
   const token = process.env.GITHUB_TOKEN;
+  const response = await request.get(`https://api.github.com/repos/${repository}/actions/${path}`, {
+    params: { per_page: 100, ...params },
+    headers: token ? { authorization: `Bearer ${token}` } : {},
+  });
+  expect(response.ok(), `GitHub answered ${response.status()}: ${await response.text()}`).toBe(
+    true,
+  );
+  return (await response.json()) as T;
+}
+
+/** GitHub's finished runs of one workflow, every page of them. */
+async function finishedRuns(request: APIRequestContext, file: string): Promise<GitHubRun[]> {
   const runs: GitHubRun[] = [];
   for (let page = 1; ; page += 1) {
-    const response = await request.get(
-      `https://api.github.com/repos/${repository}/actions/workflows/${file}/runs`,
-      {
-        params: { status: 'completed', per_page: 100, page },
-        headers: token ? { authorization: `Bearer ${token}` } : {},
-      },
+    const { workflow_runs: found } = await askGitHub<{ workflow_runs: GitHubRun[] }>(
+      request,
+      `workflows/${file}/runs`,
+      { status: 'completed', page },
     );
-    expect(response.ok(), `GitHub answered ${response.status()}: ${await response.text()}`).toBe(
-      true,
-    );
-    const { workflow_runs: found } = (await response.json()) as { workflow_runs: GitHubRun[] };
     runs.push(...found);
     if (found.length < 100) return runs;
+  }
+}
+
+/** The ids of the runs that ran tests: those that kept results for the page. */
+async function testedRuns(request: APIRequestContext): Promise<Set<string>> {
+  const ids = new Set<string>();
+  for (let page = 1; ; page += 1) {
+    const { artifacts } = await askGitHub<{ artifacts: { workflow_run: { id: number } }[] }>(
+      request,
+      'artifacts',
+      { name: 'test-results', page },
+    );
+    for (const artifact of artifacts) ids.add(String(artifact.workflow_run.id));
+    if (artifacts.length < 100) return ids;
   }
 }
 
@@ -88,17 +113,20 @@ test.describe('run history', () => {
    * Steps:
    * 1. Read when the page's server last asked GitHub.
    * 2. Ask GitHub for every finished run of CI and of visitors, and keep those done by then.
-   * 3. Open the table and check it has exactly those runs, each with its name, link, date and
-   *    outcome.
-   * 4. Check the charts have as many runs as the table.
+   * 3. Open the table and check each run in it is one of those, with the same name, link, date
+   *    and outcome.
+   * 4. Check every failed run is in it, no canceled one is, and any other run left out kept no
+   *    test results on GitHub.
+   * 5. Check the charts have as many runs as the table.
    */
-  test('has every CI and visitor run on GitHub @smoke', async ({ page, request }) => {
+  test('has every run on GitHub that ran tests or failed @smoke', async ({ page, request }) => {
     const history = page.getByRole('region', { name: 'Run history' });
     const checkedAt = await history.getByRole('time').first().getAttribute('datetime');
     // GitHub's list can lag a run's end by a moment, so the last two minutes are left out.
     const settled = new Date(Date.parse(checkedAt!) - 120_000).toISOString();
 
     const onGitHub = new Map<string, string>();
+    const conclusions = new Map<string, string>();
     const unsettled = new Set<string>();
     for (const { file, prefix } of workflows) {
       for (const run of await finishedRuns(request, file)) {
@@ -107,6 +135,7 @@ test.describe('run history', () => {
         const created = new Date(run.created_at).toISOString();
         const outcome = outcomes[run.conclusion] ?? run.conclusion;
         onGitHub.set(run.html_url, `${prefix} ${run.run_number}, ${created}, ${outcome}`);
+        conclusions.set(run.html_url, run.conclusion);
         if (new Date(run.updated_at).toISOString() > settled) unsettled.add(run.html_url);
       }
     }
@@ -125,7 +154,22 @@ test.describe('run history', () => {
       onPage.delete(url);
     }
     expect(onGitHub.size).toBeGreaterThan(50);
-    expect(Object.fromEntries(onPage)).toEqual(Object.fromEntries(onGitHub));
+    const canceled = (url: string) => conclusions.get(url) === 'cancelled';
+    expect([...onPage.keys()].filter(canceled)).toEqual([]);
+    const untested = rows.filter((row) => row.some((cell) => cell.endsWith('None')));
+    for (const [, , name, , , outcome] of untested) {
+      expect(outcome, `${name} ran no tests`).toMatch(/^(Failed|Timed out|startup failure)$/);
+    }
+
+    // GitHub says which runs failed, and by the results they kept, which ran tests. Runs from
+    // before the site kept results count only if the page has them.
+    const tested = await testedRuns(request);
+    const expected = [...onGitHub].filter(([url]) => {
+      if (canceled(url)) return false;
+      const failed = ['failure', 'timed_out', 'startup_failure'].includes(conclusions.get(url)!);
+      return failed || tested.has(url.split('/').at(-1)!) || onPage.has(url);
+    });
+    expect(Object.fromEntries(onPage)).toEqual(Object.fromEntries(expected));
 
     for (const chart of ['Results per run', 'Total time per run']) {
       await expect(

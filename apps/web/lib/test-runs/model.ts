@@ -285,9 +285,20 @@ export function runTotals(run: TestRun): HistoryEntry {
   return { ...about, passed, failed, skipped, detailed: true };
 }
 
-/** Whether a run has test results. Those that only linted, or were cancelled, have none. */
+/** Whether a run has test results. Those that only linted, or were canceled, have none. */
 export function hasResults({ passed, failed, skipped }: HistoryEntry): boolean {
   return passed + failed + skipped > 0;
+}
+
+const failedConclusions = ['failure', 'timed_out', 'startup_failure'];
+
+/**
+ * Whether the page lists a run: any that ran tests or failed, but none that was canceled. One whose
+ * results are not read yet is listed until they are.
+ */
+export function isListed(run: HistoryEntry): boolean {
+  if (run.conclusion === 'cancelled') return false;
+  return hasResults(run) || Boolean(run.unread) || failedConclusions.includes(run.conclusion);
 }
 
 const conclusionWords: Record<string, string> = {
