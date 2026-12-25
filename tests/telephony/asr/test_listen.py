@@ -16,6 +16,7 @@ from websockets.asyncio.server import ServerConnection, serve
 
 from call_apps.prompt_echo import Prompt, Word
 from ivr_agi import listen
+from ivr_agi.agi import INTERRUPTED, Agi, Hangup
 
 GRAMMAR = listen.Grammar(
     {"one": "1", "sample prompt": "1", "echo test": "3"}, ("um", "repeat", "repeat that"), 0.6
@@ -52,7 +53,7 @@ class Asterisk(io.StringIO):
             else:
                 self._reply(ord(self._during_wait) if self._during_wait else 0)
         elif text.startswith("GET FULL VARIABLE"):
-            self.replies.feed_data(f"200 result=1 ({listen.INTERRUPTED})\n".encode())
+            self.replies.feed_data(f"200 result=1 ({INTERRUPTED})\n".encode())
         else:
             self._reply(0)
         return len(text)
@@ -123,7 +124,7 @@ async def ask(asterisk: Asterisk, url: str, prompt: Prompt = PROMPT) -> listen.C
     talking = asyncio.create_task(talk())
     try:
         async with asyncio.timeout(5):
-            agi = listen.Agi(asterisk.replies, asterisk)
+            agi = Agi(asterisk.replies, asterisk)
             return await listen.ask(agi, audio, GRAMMAR, "/cache/menu", 8, learning, url)
     finally:
         talking.cancel()
@@ -204,7 +205,7 @@ async def test_a_spoken_phrase_stops_the_prompt() -> None:
     async with vosk(result("[unk]", 0.1), result("sample prompt", 1.0)) as (url, configs):
         choice = await ask(asterisk, url)
     assert choice == listen.Choice("1", "speech", "prompt", "sample prompt", 1.0)
-    assert asterisk.commands[1:] == [f'GET FULL VARIABLE "{listen.INTERRUPTED}"']
+    assert asterisk.commands[1:] == [f'GET FULL VARIABLE "{INTERRUPTED}"']
     assert configs == [
         {"sample_rate": 16000, "phrase_list": [*GRAMMAR.phrases, *GRAMMAR.ignored, "[unk]"]}
     ]
@@ -313,7 +314,7 @@ async def test_a_hangup_while_listening_stops_the_script() -> None:
     asterisk = Asterisk(during_wait=None)
     asyncio.get_running_loop().call_later(0.2, asterisk.hang_up)
     async with vosk() as (url, _):
-        with pytest.raises(listen.Hangup):
+        with pytest.raises(Hangup):
             await ask(asterisk, url)
 
 

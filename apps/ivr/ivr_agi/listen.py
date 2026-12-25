@@ -52,7 +52,7 @@ from call_apps.prompt_echo import (
     spoken_phrases,
     words_of,
 )
-from ivr_agi.agi import agi_quote, read_agi_env
+from ivr_agi.agi import Agi, Hangup, agi_quote, read_agi_env
 from ivr_agi.tts import load_prompts
 
 PROMPTS_FILE = Path(os.environ.get("TTS_PROMPTS", "/etc/asterisk/prompts.ini"))
@@ -69,22 +69,15 @@ CONNECT_SECONDS = 3.0
 """How long to wait for Vosk to accept the connection."""
 FINAL_SECONDS = 2.0
 """How long to wait for Vosk's last result after the caller's time is up."""
-INTERRUPTED = "interrupted"
-"""A word Asterisk is asked to repeat, to know that the command before it has ended."""
 
 END_OF_AUDIO = '{"eof" : 1}'
 """Tells Vosk to send its last result. Its server compares the text, spaces included."""
 
 _log = logging.getLogger(__name__)
-_RESULT = re.compile(r"^200 result=(-?\d+)")
 
 
 class ListenError(Exception):
     """The menu's phrases can't be used. The message says why. Keys still work."""
-
-
-class Hangup(Exception):
-    """The caller hung up."""
 
 
 @dataclass(frozen=True)
@@ -170,52 +163,6 @@ def load_grammar(menu: str, path: Path = PROMPTS_FILE) -> Grammar:
         parser.getfloat("speech", "confidence", fallback=0.0),
         parser.getfloat("speech", "quiet", fallback=-math.inf),
     )
-
-
-class Agi:
-    """Sends AGI commands and reads their results while other tasks run."""
-
-    def __init__(self, replies: asyncio.StreamReader, out: TextIO) -> None:
-        """Reads Asterisk's replies from ``replies`` and writes commands to ``out``."""
-        self._replies = replies
-        self._out = out
-
-    def send(self, command: str) -> None:
-        """Sends ``command`` without waiting for its reply."""
-        self._out.write(command + "\n")
-        self._out.flush()
-
-    async def result(self) -> int:
-        """Returns the number in Asterisk's next reply.
-
-        Raises:
-            Hangup: the call is over.
-        """
-        reply = _RESULT.match((await self._replies.readline()).decode())
-        if reply is None or int(reply[1]) < 0:
-            raise Hangup
-        return int(reply[1])
-
-    async def key(self, command: str) -> str:
-        """Runs a command that a key can end; returns the key, or an empty string if none."""
-        self.send(command)
-        code = await self.result()
-        return chr(code) if code else ""
-
-    async def interrupt(self) -> None:
-        """Ends the running command, whose result no one waits for any more.
-
-        Any new command does that. An interrupted ``WAIT FOR DIGIT`` still sends its result and
-        ``STREAM FILE`` doesn't, so this reads on until the new command's own reply.
-
-        Raises:
-            Hangup: the call is over.
-        """
-        self.send(f"GET FULL VARIABLE {agi_quote(INTERRUPTED)}")
-        while f"({INTERRUPTED})" not in (reply := (await self._replies.readline()).decode()):
-            result = _RESULT.match(reply)
-            if result is None or int(result[1]) < 0:
-                raise Hangup
 
 
 async def wait_for_key(agi: Agi, prompt: str, seconds: float) -> Choice:
