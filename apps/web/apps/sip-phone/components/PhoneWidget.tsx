@@ -369,6 +369,9 @@ export function PhoneWidget({
             ? 'inset-x-0 bottom-0 rounded-t-[20px] border-b-0'
             : 'w-[min(360px,calc(100vw-2rem))] rounded-[20px]',
           'animate-in fade-in-0 slide-in-from-bottom-12 duration-300 ease-out motion-reduce:animate-none',
+          // duration-* also sets transition-duration, and every property transitions by
+          // default: without this the move would trail the pointer.
+          'transition-none',
           // The hidden attribute hides it only without a display class.
           open && 'flex',
         )}

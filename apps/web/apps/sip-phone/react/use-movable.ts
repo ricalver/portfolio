@@ -59,14 +59,15 @@ export interface Movable {
 const docked: Offset = { x: 0, y: 0 };
 
 /**
- * `next`, kept so the window stays on screen. The element's box is read at its current
- * offset, so its docked box is that box less the offset.
+ * `next`, kept so the window stays on screen. The docked box is read from layout
+ * (`offsetLeft` and friends), which leaves out the offset and any opening animation, so
+ * neither a fast drag nor the slide-in can throw it off.
  */
-function onScreen(element: HTMLElement | null, current: Offset, next: Offset): Offset {
+function onScreen(element: HTMLElement | null, next: Offset): Offset {
   if (element === null) return next;
-  const box = element.getBoundingClientRect();
-  const left = box.left - current.x;
-  const top = box.top - current.y;
+  const left = element.offsetLeft;
+  const top = element.offsetTop;
+  const box = { width: element.offsetWidth, height: element.offsetHeight };
   const clamp = (value: number, low: number, high: number) =>
     Math.min(Math.max(value, low), Math.max(low, high));
   return {
@@ -89,7 +90,7 @@ export function useMovable(enabled: boolean, element: RefObject<HTMLElement | nu
 
   const moveTo = useCallback(
     (next: Offset) => {
-      const kept = onScreen(element.current, current.current, next);
+      const kept = onScreen(element.current, next);
       current.current = kept;
       setOffset(kept);
     },
@@ -105,14 +106,23 @@ export function useMovable(enabled: boolean, element: RefObject<HTMLElement | nu
       queueMicrotask(reset);
       return;
     }
-    // A smaller window may leave the phone off screen: bring it back in.
+    // A smaller screen, or the window growing as the dial pad rolls out, may put part of it
+    // off screen: it pushes against the edge, so a window at the top grows downward.
     const keep = () => moveTo(current.current);
     window.addEventListener('resize', keep);
-    return () => window.removeEventListener('resize', keep);
-  }, [enabled, moveTo, reset]);
+    const growth = element.current === null ? undefined : new ResizeObserver(keep);
+    if (element.current !== null) growth?.observe(element.current);
+    return () => {
+      window.removeEventListener('resize', keep);
+      growth?.disconnect();
+    };
+  }, [enabled, moveTo, reset, element]);
 
   const onPointerDown = (event: PointerEvent<HTMLElement>) => {
     if (!enabled || event.button !== 0) return;
+    // Menus render elsewhere in the page but sit inside the title bar in React, so their
+    // events arrive here too. Only a press on the title bar itself starts a drag.
+    if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target)) return;
     // The title bar's buttons stay buttons.
     if (event.target instanceof Element && event.target.closest('button:not([data-move])')) return;
     drag.current = { x: event.clientX, y: event.clientY, from: current.current };

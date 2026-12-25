@@ -85,6 +85,51 @@ const address = () => screen.getByRole('combobox', { name: 'Address' });
 const panel = () => screen.getByRole('region', { name: 'IVR Demo' });
 const banner = () => screen.getByRole('alert');
 
+/** Gives `element` a layout box, which jsdom leaves at zero. */
+function layOut(
+  element: HTMLElement,
+  box: {
+    left: number;
+    top: number | (() => number);
+    width: number;
+    height: () => number;
+  },
+) {
+  const value = (part: number | (() => number)) => (typeof part === 'number' ? part : part());
+  Object.defineProperties(element, {
+    offsetLeft: { get: () => box.left, configurable: true },
+    offsetTop: { get: () => value(box.top), configurable: true },
+    offsetWidth: { get: () => box.width, configurable: true },
+    offsetHeight: { get: box.height, configurable: true },
+  });
+}
+
+/** A `ResizeObserver` the test triggers by hand, since jsdom lays nothing out. */
+class ResizeObserverFake {
+  static readonly all = new Set<ResizeObserverFake>();
+  private readonly watched = new Set<Element>();
+  constructor(private readonly callback: ResizeObserverCallback) {
+    ResizeObserverFake.all.add(this);
+  }
+  observe(element: Element) {
+    this.watched.add(element);
+  }
+  unobserve(element: Element) {
+    this.watched.delete(element);
+  }
+  disconnect() {
+    this.watched.clear();
+    ResizeObserverFake.all.delete(this);
+  }
+  /** Reports that `element` changed size to everything watching it. */
+  static resize(element: Element) {
+    for (const observer of ResizeObserverFake.all) {
+      if (observer.watched.has(element))
+        observer.callback([], observer as unknown as ResizeObserver);
+    }
+  }
+}
+
 /** A fake `navigator.mediaDevices`: one microphone and one speaker, named once allowed. */
 function fakeMediaDevices(allow: () => Promise<void> = () => Promise.resolve()) {
   let allowed = false;
@@ -118,6 +163,7 @@ async function answer(phone: Awaited<ReturnType<typeof setUp>>) {
 }
 
 describe('PhoneWidget', () => {
+  beforeEach(() => vi.stubGlobal('ResizeObserver', ResizeObserverFake));
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
@@ -513,15 +559,7 @@ describe('PhoneWidget', () => {
     await user.keyboard('{Escape}');
 
     // jsdom lays nothing out: dock the window in a 1024 by 768 screen's corner by hand.
-    const docked = { left: 648, top: 302, width: 360, height: 450 };
-    vi.spyOn(panel(), 'getBoundingClientRect').mockImplementation(() => {
-      const [x = 0, y = 0] = panel()
-        .style.translate.split(' ')
-        .map((part) => parseFloat(part));
-      const left = docked.left + x;
-      const top = docked.top + y;
-      return DOMRect.fromRect({ x: left, y: top, width: docked.width, height: docked.height });
-    });
+    layOut(panel(), { left: 648, top: 302, width: 360, height: () => 450 });
     act(() => button(/Move the phone/).focus());
     await user.keyboard('{ArrowUp}{ArrowUp}{ArrowLeft}');
     expect(panel().style.translate).toBe(`${-moveStep}px ${-2 * moveStep}px`);
@@ -535,6 +573,49 @@ describe('PhoneWidget', () => {
     await user.click(button('Minimize the phone'));
     await user.click(button('Open the phone'));
     expect(panel().style.translate).toMatch(/^0px( 0px)?$/);
+  });
+
+  it('still opens the menu dialogs once the window is movable and has been moved', async () => {
+    window.localStorage.setItem('sip-phone:movable', 'on');
+    const { user } = await setUp();
+    const title = screen.getByRole('heading', { name: 'IVR Demo' });
+    await user.pointer([
+      { keys: '[MouseLeft>]', target: title, coords: { clientX: 700, clientY: 320 } },
+      { target: title, coords: { clientX: 500, clientY: 200 } },
+      { keys: '[/MouseLeft]', target: title },
+    ]);
+    // The menu renders outside the title bar but is inside it in React, so its clicks reach
+    // the title bar's drag handler. A drag that started there would capture the pointer and
+    // swallow the menu item's click in a browser (jsdom delivers the click anyway).
+    const capture = vi.fn();
+    Object.defineProperty(HTMLElement.prototype, 'setPointerCapture', {
+      value: capture,
+      configurable: true,
+    });
+    for (const item of ['Settings', 'Help', 'About']) {
+      await user.click(button('Phone menu'));
+      await user.click(screen.getByRole('menuitem', { name: item }));
+      expect(screen.getByRole('dialog', { name: item })).toBeVisible();
+      await user.keyboard('{Escape}');
+    }
+    expect(capture).not.toHaveBeenCalled();
+    Reflect.deleteProperty(HTMLElement.prototype, 'setPointerCapture');
+  });
+
+  it('slides back down when the window grows past the top of the screen', async () => {
+    window.localStorage.setItem('sip-phone:movable', 'on');
+    const phone = await setUp();
+    // A 1024 by 768 screen; the window is moved up until its top is 8 pixels from the edge.
+    let height = 300;
+    layOut(panel(), { left: 648, top: () => 752 - height, width: 360, height: () => height });
+    act(() => button(/Move the phone/).focus());
+    await phone.user.keyboard('{Shift>}' + '{ArrowUp}'.repeat(10) + '{/Shift}');
+    expect(panel().style.translate).toMatch(/^0px -444px$/);
+    // The call is answered and the dial pad rolls out: the window grows by 250 pixels.
+    height = 550;
+    await answer(phone);
+    act(() => ResizeObserverFake.resize(panel()));
+    expect(panel().style.translate).toMatch(/^0px -194px$/);
   });
 
   it('stays docked on phone screens, with the setting greyed out', async () => {
