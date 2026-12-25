@@ -4,7 +4,7 @@
  * The phone's recent calls, newest first: one listing per call with its address, how it went,
  * and a redial button. Opening a listing rolls a drawer out under it, pushing the calls below
  * down, while the drawer that was open rolls back up; the list keeps its order. The drawer's
- * tabs show the call's details (its SIP log, for now).
+ * tabs show the call's details: its SIP log, and the same messages drawn as a ladder.
  *
  * @packageDocumentation
  */
@@ -16,6 +16,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
 import type { CallRecord, CallResult, LoggedMessage } from '@/apps/sip-phone/core/call-history';
+import { CallFlow } from './CallFlow';
 import { formatDuration, type PhoneLabels } from './labels';
 import styles from './phone.module.css';
 import { RedialIcon } from './RedialIcon';
@@ -84,6 +85,9 @@ function CallDrawer({
           <TabsTrigger value="logs" className="text-xs">
             {labels.logs}
           </TabsTrigger>
+          <TabsTrigger value="flow" className="text-xs">
+            {labels.flow}
+          </TabsTrigger>
         </TabsList>
         <TabsContent value="logs">
           {call.log.length === 0 ? (
@@ -117,6 +121,9 @@ function CallDrawer({
               ))}
             </pre>
           )}
+        </TabsContent>
+        <TabsContent value="flow">
+          <CallFlow log={call.log} address={shortAddress(call.target)} labels={labels} />
         </TabsContent>
       </Tabs>
     </div>

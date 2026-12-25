@@ -1,0 +1,149 @@
+/**
+ * Turns a call's SIP log into the steps of a ladder diagram: who sent each message to whom,
+ * what it was (INVITE, 100 Trying), and which request each response answers.
+ *
+ * The log is already cleaned (addresses read `[IPv4]`, secrets `[hidden]`), so it is no longer
+ * valid SIP, and a strict SIP parser such as JsSIP's would refuse it. These messages are only
+ * shown, never acted on, so a plain split into start line, headers and body is enough.
+ *
+ * Framework-free: the phone's Flow tab draws what it returns.
+ *
+ * @packageDocumentation
+ */
+
+import type { LoggedMessage } from './call-history';
+
+/** One header line of a SIP message, as it was written. */
+export interface SipHeader {
+  /** The header's name, such as `Via` or `CSeq`. */
+  readonly name: string;
+  /** Everything after the colon, trimmed. */
+  readonly value: string;
+}
+
+/** A SIP message split for showing: its first line, its headers, and its body. */
+export interface SipParts {
+  /** The request line or status line, such as `INVITE sip:ivr@localhost SIP/2.0`. */
+  readonly startLine: string;
+  /** The headers in order, folded lines joined. */
+  readonly headers: readonly SipHeader[];
+  /** The body, such as an SDP offer; empty when there is none. */
+  readonly body: string;
+}
+
+/** Long names for SIP's compact header forms (RFC 3261 section 7.3.3, and RFC 3515's `r`). */
+const compactNames: Readonly<Record<string, string>> = {
+  c: 'Content-Type',
+  e: 'Content-Encoding',
+  f: 'From',
+  i: 'Call-ID',
+  k: 'Supported',
+  l: 'Content-Length',
+  m: 'Contact',
+  r: 'Refer-To',
+  s: 'Subject',
+  t: 'To',
+  v: 'Via',
+};
+
+/**
+ * Splits a SIP message into its start line, headers and body.
+ *
+ * @param text - The message, with lines ending in `\n` or `\r\n`.
+ * @returns Its parts. A message with no blank line has no body.
+ */
+export function splitSipMessage(text: string): SipParts {
+  const lines = text.replace(/\r\n?/g, '\n').split('\n');
+  const blank = lines.indexOf('');
+  const head = blank === -1 ? lines : lines.slice(0, blank);
+  const body = blank === -1 ? '' : lines.slice(blank + 1).join('\n');
+  const [startLine = '', ...headerLines] = head;
+  const headers: SipHeader[] = [];
+  for (const line of headerLines) {
+    const last = headers.at(-1);
+    // A line that starts with white space continues the header above it.
+    if (/^[ \t]/.test(line) && last !== undefined) {
+      headers[headers.length - 1] = { name: last.name, value: `${last.value} ${line.trim()}` };
+      continue;
+    }
+    const colon = line.indexOf(':');
+    if (colon <= 0) continue;
+    const name = line.slice(0, colon).trim();
+    headers.push({
+      name: compactNames[name.toLowerCase()] ?? name,
+      value: line.slice(colon + 1).trim(),
+    });
+  }
+  return { startLine: startLine.trim(), headers, body };
+}
+
+/** The first value of a header, found by name in any case. */
+export function headerValue(parts: SipParts, name: string): string | undefined {
+  const lower = name.toLowerCase();
+  return parts.headers.find((header) => header.name.toLowerCase() === lower)?.value;
+}
+
+/** One arrow of the ladder. */
+export interface FlowStep {
+  /** The logged message it stands for. */
+  readonly message: LoggedMessage;
+  /** The message split into parts, for its details card. */
+  readonly parts: SipParts;
+  /** A request (`INVITE`) or a response (`200 OK`). */
+  readonly kind: 'request' | 'response';
+  /** The arrow's label: the method, or the status code and reason. */
+  readonly label: string;
+  /** The status code of a response, such as 180. */
+  readonly status?: number;
+  /**
+   * Ties a request to its responses: the Call-ID with the CSeq number and method, the same for
+   * an INVITE and the 100, 180 and 200 that answer it. An ACK has its own, since it's a new
+   * request. Undefined when the message lacks those headers.
+   */
+  readonly transaction?: string;
+}
+
+/**
+ * The ladder's steps for a call's log, in the order the browser saw them.
+ *
+ * @param log - The call's cleaned SIP messages.
+ * @returns One step per message.
+ */
+export function flowSteps(log: readonly LoggedMessage[]): FlowStep[] {
+  return log.map((message) => {
+    const parts = splitSipMessage(message.text);
+    const status = /^SIP\/2\.0\s+(\d{3})\s*(.*)$/i.exec(parts.startLine);
+    const callId = headerValue(parts, 'Call-ID');
+    const cseq = headerValue(parts, 'CSeq')?.replace(/\s+/g, ' ').toUpperCase();
+    const transaction =
+      callId === undefined || cseq === undefined ? undefined : `${callId} ${cseq}`;
+    const step = {
+      message,
+      parts,
+      ...(transaction === undefined ? {} : { transaction }),
+    };
+    if (status !== null) {
+      const code = Number(status[1]);
+      const reason = status[2]?.trim() ?? '';
+      return {
+        ...step,
+        kind: 'response',
+        status: code,
+        label: reason === '' ? String(code) : `${code} ${reason}`,
+      };
+    }
+    const method = /^([A-Z]+)\s/i.exec(parts.startLine)?.[1]?.toUpperCase();
+    return { ...step, kind: 'request', label: method ?? (parts.startLine || '?') };
+  });
+}
+
+/**
+ * Which kind of response a status code is, for the arrow's color: 1xx provisional, 2xx success,
+ * 3xx redirection, 4xx to 6xx failure.
+ */
+export function statusClass(status: number): 'provisional' | 'success' | 'redirect' | 'failure' {
+  if (status < 200) return 'provisional';
+  if (status < 300) return 'success';
+  if (status < 400) return 'redirect';
+  return 'failure';
+}

@@ -284,6 +284,21 @@ describe('PhoneWidget', () => {
     expect(hint).toHaveAttribute('data-shown', 'false');
   });
 
+  it('dims the mute button while it is off, so it does not look like it ignores a click', async () => {
+    // It was off before a call was answered, but drawn at full strength, so a click on it
+    // looked broken. jsdom applies no styles, so this checks the classes that dim it.
+    const phone = await setUp();
+    const mute = button('Mute');
+    expect(mute).toBeDisabled();
+    expect(mute.className).not.toContain('disabled:opacity-100');
+    expect(mute.className).toContain('disabled:opacity-50');
+    await phone.user.click(button('Call'));
+    act(() => phone.latest().emit({ type: 'connected' }));
+    expect(button('Mute')).toBeDisabled();
+    act(() => phone.latest().emit({ type: 'answered', remoteStream: {} as MediaStream }));
+    expect(button('Mute')).toBeEnabled();
+  });
+
   it('is ready to call the first app, with sip: before the field and no dial pad yet', async () => {
     await setUp();
     expect(status()).toHaveTextContent('Ready to call.');
@@ -940,6 +955,13 @@ describe('PhoneWidget', () => {
     expect(log).toHaveTextContent('← Received');
     expect(log).toHaveTextContent('received=[IPv4]');
     expect(log).not.toHaveTextContent('203.0.113.7');
+    // The Flow tab beside it draws the same messages as a ladder.
+    await phone.user.click(within(recent).getByRole('tab', { name: 'Flow' }));
+    const ladder = within(recent).getByRole('list', {
+      name: 'SIP flow of the call to ivr@example.com',
+    });
+    expect(within(ladder).getAllByRole('button')[0]).toHaveTextContent(/INVITE, browser to bridge/);
+    await phone.user.click(within(recent).getByRole('tab', { name: 'Logs' }));
 
     // Opening another call closes this one.
     const [newer] = within(recent).getAllByRole('button', { expanded: false });
