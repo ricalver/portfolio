@@ -90,6 +90,9 @@ function SettingsGroup({
   );
 }
 
+/** The default {@link PhoneWidgetProps.topInset}: the page covers none of the screen's top. */
+const noInset = () => 0;
+
 /** Props of {@link PhoneWidget}. */
 export interface PhoneWidgetProps {
   /** Where each call's session comes from. */
@@ -115,6 +118,11 @@ export interface PhoneWidgetProps {
    * also ends with the browser session. Defaults to {@link defaultHistoryMinutes}.
    */
   readonly historyMinutes?: number;
+  /**
+   * How much of the top of the screen the page covers, in pixels, such as a sticky header's
+   * bottom edge. The window grows and moves only below it. None by default.
+   */
+  readonly topInset?: () => number;
 }
 
 /**
@@ -280,6 +288,7 @@ export function PhoneWidget({
   footer,
   problemHelp,
   historyMinutes = defaultHistoryMinutes,
+  topInset = noInset,
 }: PhoneWidgetProps) {
   const labels: PhoneLabels = { ...defaultLabels, ...changes };
   const history = useCallHistory(historyMinutes);
@@ -305,7 +314,16 @@ export function PhoneWidget({
   const corner = useRef<HTMLDivElement>(null);
   const focusOnOpen = useRef(false);
   const returnFocus = useRef(false);
-  const move = useMovable(movable && open, panel);
+  const move = useMovable(movable, panel, topInset);
+  // The page's header, read when the window opens and whenever the screen changes size.
+  const [inset, setInset] = useState(0);
+  useEffect(() => {
+    if (!open) return;
+    const update = () => setInset(Math.max(0, topInset()));
+    queueMicrotask(update);
+    window.addEventListener('resize', update);
+    return () => window.removeEventListener('resize', update);
+  }, [open, topInset]);
   const panelId = useId();
   const headingId = useId();
   const historyId = useId();
@@ -355,7 +373,6 @@ export function PhoneWidget({
   const finishClosing = () => {
     returnFocus.current = true;
     setClosing(false);
-    move.reset();
     setOpen(false);
   };
   const minimize = () => {
@@ -469,8 +486,9 @@ export function PhoneWidget({
   };
 
   const position: CSSProperties = phoneScreen
-    ? { paddingBottom: 'env(safe-area-inset-bottom)' }
+    ? { paddingBottom: 'env(safe-area-inset-bottom)', maxHeight: `calc(100dvh - ${inset}px)` }
     : {
+        maxHeight: `calc(100dvh - 2rem - ${inset}px)`,
         right: 'max(1rem, env(safe-area-inset-right))',
         bottom: 'max(1rem, env(safe-area-inset-bottom))',
         translate: `${move.offset.x}px ${move.offset.y}px`,
@@ -492,7 +510,7 @@ export function PhoneWidget({
           styles.theme,
           styles.panel,
           // A short screen scrolls the window rather than pushing it off the top.
-          'fixed z-40 max-h-[calc(100dvh-2rem)] flex-col overflow-y-auto text-[15px] outline-none',
+          'fixed z-40 flex-col overflow-y-auto text-[15px] outline-none',
           phoneScreen
             ? 'inset-x-0 bottom-0 rounded-t-[20px] border-b-0'
             : 'w-[min(360px,calc(100vw-2rem))] rounded-[20px]',

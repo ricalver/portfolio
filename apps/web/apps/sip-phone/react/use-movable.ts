@@ -63,34 +63,46 @@ const docked: Offset = { x: 0, y: 0 };
  * (`offsetLeft` and friends), which leaves out the offset and any opening animation, so
  * neither a fast drag nor the slide-in can throw it off.
  */
-function onScreen(element: HTMLElement | null, next: Offset): Offset {
-  if (element === null) return next;
+function onScreen(element: HTMLElement | null, next: Offset, top: number): Offset {
+  // A hidden window has no box to keep on screen; it keeps its place for when it opens.
+  if (element === null || element.hidden) return next;
   const left = element.offsetLeft;
-  const top = element.offsetTop;
+  const boxTop = element.offsetTop;
   const box = { width: element.offsetWidth, height: element.offsetHeight };
   const clamp = (value: number, low: number, high: number) =>
     Math.min(Math.max(value, low), Math.max(low, high));
   return {
     x: clamp(next.x, edge - left, window.innerWidth - edge - (left + box.width)),
-    y: clamp(next.y, edge - top, window.innerHeight - edge - (top + box.height)),
+    y: clamp(next.y, top + edge - boxTop, window.innerHeight - edge - (boxTop + box.height)),
   };
 }
 
 /**
- * Makes `element` movable while `enabled`. Turning it off puts the window back.
+ * Makes `element` movable while `enabled`. Turning it off puts the window back. Hiding the
+ * window keeps its place, so it opens where the visitor left it.
  *
- * @param enabled - Whether the visitor may move it now.
+ * @param enabled - Whether the visitor may move it.
  * @param element - The window.
+ * @param topInset - How much of the top of the screen the page covers, in pixels, such as a
+ * sticky header's bottom edge: the window stays below it.
  * @returns The offset to apply and the handlers.
  */
-export function useMovable(enabled: boolean, element: RefObject<HTMLElement | null>): Movable {
+export function useMovable(
+  enabled: boolean,
+  element: RefObject<HTMLElement | null>,
+  topInset: () => number = () => 0,
+): Movable {
   const [offset, setOffset] = useState<Offset>(docked);
   const current = useRef(offset);
   const drag = useRef<{ x: number; y: number; from: Offset } | undefined>(undefined);
+  const insetRef = useRef(topInset);
+  useEffect(() => {
+    insetRef.current = topInset;
+  });
 
   const moveTo = useCallback(
     (next: Offset) => {
-      const kept = onScreen(element.current, next);
+      const kept = onScreen(element.current, next, insetRef.current());
       current.current = kept;
       setOffset(kept);
     },
