@@ -1,8 +1,9 @@
 /**
  * The scroll-linked reveal: each `[data-reveal]` block lies back, hinged at its bottom edge,
- * and stands up as it scrolls into view. On wide screens it is upright once its bottom edge has
- * entered; on small ones, once its top edge is 85% of the way down the window, and it starts at
- * 0.3 opacity instead of hidden. Its angle follows the
+ * and stands up as it scrolls into view. It is upright once its bottom edge has entered.
+ * On small screens a job's bullet list is upright once its top edge is 85% of the way down the
+ * window, and starts at 0.3 opacity instead of hidden. A company box is upright together with its
+ * first role. Its angle follows the
  * scroll position, so it holds when scrolling stops and lies back down when scrolling reverses.
  *
  * How these tests see the animation: there is no timed animation to catch. The script sets
@@ -55,21 +56,18 @@ function risen(locator: Locator) {
  * Scrolls so the block is `share` of the way through its rise: 0 puts its top edge on the
  * start line (`--reveal-start`), 1 puts its bottom edge (its top edge on
  * small screens, see `--reveal-end-edge`) on the end line (`--reveal-end`).
- * Mirrors the site's own formula, including the cap for blocks too tall to fit, and a block
- * with a hinge child (a company box) is measured by its hinge, as the site does. Uses layout
+ * Mirrors the site's own formula, including the cap for blocks too tall to fit. Uses layout
  * offsets, which ignore the block's tilt.
  */
 async function enter(block: Locator, share: number) {
   await block.evaluate((element, by) => {
-    const target =
-      element.querySelector<HTMLElement>(':scope > [data-reveal-hinge]') ??
-      (element as HTMLElement);
+    const target = element as HTMLElement;
     let top = 0;
     for (let node: HTMLElement | null = target; node;) {
       top += node.offsetTop;
       node = node.offsetParent as HTMLElement | null;
     }
-    const style = getComputedStyle(document.documentElement);
+    const style = getComputedStyle(element);
     const line = (name: string) => (parseFloat(style.getPropertyValue(name)) / 100) * innerHeight;
     const rise =
       style.getPropertyValue('--reveal-end-edge').trim() === 'top' ? 0 : target.offsetHeight;
@@ -146,28 +144,34 @@ test.describe('scroll reveal', () => {
 
   /**
    * Steps (on the first company box, StackPath):
-   * 1. Scroll so the company name and summary (the box's hinge) are half way in.
-   * 2. Check the whole box is half way up, while the name inside has no tilt of its own
-   *    (opacity 1): the name rides on the box instead of rising separately.
-   * 3. Check the tilted box does not make the page wider than the window.
-   * 4. Scroll the name all the way in and check the box is upright.
+   * 1. Scroll its first role half way in; check the box has started to rise and is not upright.
+   * 2. Check the tilted box does not make the page wider than the window.
+   * 3. Scroll the role to just short of upright; check the box is not upright yet either.
+   * 4. Scroll the role all the way in and check the box is upright with it.
    */
-  test('a company box stands up with its name', async ({ page }) => {
+  test('a company box stands up together with its first role', async ({ page }) => {
     const box = firstCompanyBox(page);
-    const name = box.getByRole('heading', { level: 3 });
+    const role = box.getByRole('article').first();
+    const progress = () =>
+      box.evaluate((element) =>
+        Number(getComputedStyle(element).getPropertyValue('--reveal-progress')),
+      );
 
-    await enter(box, 0.5);
-    await expect.poll(() => risen(box)).toBeCloseTo(0.5, 1);
-    expect(await opacity(name)).toBe(1);
-
-    // The tilted box must not spill past the sides of the window (it once did on Pixel 7,
-    // when it pivoted on the name and the rest of the box swung out towards the viewer).
+    await enter(role, 0.5);
+    await expect.poll(() => risen(role)).toBeCloseTo(0.5, 1);
+    expect(await progress()).toBeGreaterThan(0.4);
+    expect(await progress()).toBeLessThan(1);
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
     ).toBe(true);
 
-    await enter(box, 1);
-    await expect.poll(() => risen(box)).toBeCloseTo(1, 2);
+    await enter(role, 0.95);
+    await expect.poll(() => risen(role)).toBeCloseTo(0.95, 1);
+    expect(await progress()).toBeLessThan(1);
+
+    await enter(role, 1);
+    await expect.poll(progress).toBeCloseTo(1, 2);
+    await expect.poll(() => risen(role)).toBeCloseTo(1, 2);
   });
 
   /**
@@ -175,6 +179,9 @@ test.describe('scroll reveal', () => {
    * 1. Scroll the StackPath role half way in and check it is half way up.
    * 2. Do nothing for two frames.
    * 3. Check it is still half way up: with no scrolling, nothing moves.
+   *
+   * Regression: WebKit's scroll anchoring took the company box rising around the role for a
+   * layout shift and moved the page by 82px.
    */
   test('a block holds its angle when scrolling stops part way', async ({ page }) => {
     const block = stackPathRole(page);
@@ -216,7 +223,8 @@ test.describe('scroll reveal', () => {
    */
   test('--reveal-start and --reveal-end move where it starts and stops', async ({ page }) => {
     await page.addStyleTag({
-      content: ':root { --reveal-start: 90%; --reveal-end: 70%; --reveal-end-edge: bottom; }',
+      content:
+        ':root, .role { --reveal-start: 90%; --reveal-end: 70%; --reveal-end-edge: bottom; }',
     });
     const block = stackPathRole(page);
     const linePosition = (fraction: number, edge: 'top' | 'bottom') =>
@@ -251,9 +259,10 @@ test.describe('scroll reveal', () => {
    * 2. Put its top edge 85% of the way down; check it is fully opaque and has no tilt.
    *
    * The role is taller than a phone's window, so waiting for its bottom edge would leave it
-   * tilted and faint while it is being read.
+   * tilted and faint while it is being read. Only these lists do this: other blocks still start
+   * hidden.
    */
-  test('on a small screen a block is upright once its top is 85% down', async ({ page }) => {
+  test('on a small screen a bullet list is upright once its top is 85% down', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 800 });
     const block = stackPathRole(page);
     const topAt = (fraction: number) =>
@@ -266,6 +275,7 @@ test.describe('scroll reveal', () => {
         window.scrollTo({ top: top - innerHeight * at, behavior: 'instant' });
       }, fraction);
 
+    expect(await opacity(lastProject(page))).toBe(0);
     await topAt(1);
     await expect.poll(() => opacity(block)).toBeCloseTo(0.3, 1);
     await topAt(0.85);
@@ -314,6 +324,53 @@ test.describe('scroll reveal', () => {
     await expect(page.getByRole('contentinfo')).toBeInViewport();
     await nextFrames(page);
     expect(await risen(block)).toBe(1);
+  });
+});
+
+test.describe('scroll reveal in print', () => {
+  /**
+   * Steps:
+   * 1. Open the home page at the top, with the blocks below the fold lying back.
+   * 2. Switch to print and check every block, company boxes and their names included, is opaque
+   *    and has no tilt.
+   */
+  test('every block is upright on paper', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.goto('/');
+    expect(await opacity(lastProject(page))).toBe(0);
+
+    await page.emulateMedia({ media: 'print', reducedMotion: 'no-preference' });
+    const styles = await page.locator('[data-reveal], .employer-intro').evaluateAll((elements) =>
+      elements.map((element) => {
+        const { opacity, transform } = getComputedStyle(element);
+        return `${opacity} ${transform}`;
+      }),
+    );
+    expect(styles.length).toBeGreaterThan(10);
+    expect(new Set(styles)).toEqual(new Set(['1 none']));
+  });
+});
+
+test.describe('More Projects', () => {
+  /**
+   * Steps:
+   * 1. Check the older projects are hidden, then press "More Projects".
+   * 2. Check they show without the scroll tilt, and that pressing again hides them.
+   */
+  test('opens and closes the older projects, which do not tilt', async ({ page }) => {
+    await page.goto('/');
+    const older = page.getByRole('heading', { level: 3, name: 'Member Selector' });
+    const button = page.getByRole('button', { name: 'More Projects' });
+    await expect(older).toBeHidden();
+
+    await button.click();
+    await expect(older).toBeVisible();
+    await expect(
+      page.getByRole('list', { name: 'More projects' }).locator('[data-reveal]'),
+    ).toHaveCount(0);
+
+    await button.click();
+    await expect(older).toBeHidden();
   });
 });
 

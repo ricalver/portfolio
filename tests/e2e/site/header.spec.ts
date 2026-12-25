@@ -273,11 +273,13 @@ test.describe('header', () => {
 
   /**
    * Steps:
-   * 1. Check the header has no company box picker.
+   * 1. Ask for reduced motion, so the boxes are painted without scrolling to them, and check the
+   *    header has no company box picker.
    * 2. Choose #fdf2e9 as the background center color through the hex field.
    * 3. Check the first and last company boxes on the timeline now have that background.
    */
   test('the company boxes follow the background center color', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     await expect(page.getByRole('button', { name: 'Company box color' })).toHaveCount(0);
     await chooseColor(page, 'center', 'fdf2e9');
     const boxes = page.locator('.employer-card');
