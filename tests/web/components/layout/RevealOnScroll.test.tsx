@@ -74,7 +74,7 @@ describe('revealProgress', () => {
   });
 
   describe('with the lines moved up (start 90%, end 70%)', () => {
-    const lines = { start: 0.9, end: 0.7 };
+    const lines = { start: 0.9, end: 0.7, endEdge: 'bottom' } as const;
 
     it.each([
       { top: 720, expected: 0, why: 'top edge on the start line (720px)' },
@@ -83,6 +83,14 @@ describe('revealProgress', () => {
     ])('is $expected when the $why', ({ top, expected }) => {
       expect(revealProgress(top, 200, viewportHeight, lines)).toBeCloseTo(expected, 5);
     });
+  });
+
+  // The small-screen setting: every block rises as its top edge goes from 100% to 85%.
+  it.each([200, 2000])('finishes a %ipx block by its top edge when told to', (height) => {
+    const lines = { start: 1, end: 0.85, endEdge: 'top' } as const;
+    expect(revealProgress(800, height, viewportHeight, lines)).toBe(0);
+    expect(revealProgress(740, height, viewportHeight, lines)).toBeCloseTo(0.5, 5);
+    expect(revealProgress(680, height, viewportHeight, lines)).toBe(1);
   });
 
   it('counts a block within a pixel of the end as upright', () => {
@@ -99,18 +107,24 @@ describe('readRevealLines', () => {
   afterEach(() => {
     document.documentElement.style.removeProperty('--reveal-start');
     document.documentElement.style.removeProperty('--reveal-end');
+    document.documentElement.style.removeProperty('--reveal-end-edge');
   });
 
   it('reads both lines as fractions', () => {
     document.documentElement.style.setProperty('--reveal-start', '90%');
     document.documentElement.style.setProperty('--reveal-end', '70%');
-    expect(readRevealLines()).toEqual({ start: 0.9, end: 0.7 });
+    expect(readRevealLines()).toEqual({ start: 0.9, end: 0.7, endEdge: 'bottom' });
+  });
+
+  it('reads which edge the end line is for', () => {
+    document.documentElement.style.setProperty('--reveal-end-edge', 'top');
+    expect(readRevealLines().endEdge).toBe('top');
   });
 
   it.each(['', '150%', '12px', 'bottom'])('falls back to the bottom edge for %j', (value) => {
     document.documentElement.style.setProperty('--reveal-start', value);
     document.documentElement.style.setProperty('--reveal-end', value);
-    expect(readRevealLines()).toEqual({ start: 1, end: 1 });
+    expect(readRevealLines()).toEqual({ start: 1, end: 1, endEdge: 'bottom' });
   });
 });
 

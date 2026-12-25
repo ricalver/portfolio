@@ -10,23 +10,28 @@ import { useEffect } from 'react';
 
 /**
  * Where the reveal starts and stops, as fractions of the viewport height from its top.
- * Set in globals.css as `--reveal-start` and `--reveal-end`.
+ * Set in globals.css as `--reveal-start`, `--reveal-end` and `--reveal-end-edge`.
  */
 export interface RevealLines {
   /** The line the block's top edge crosses as it starts to rise. 1 is the viewport bottom. */
   start: number;
-  /** The line the block's bottom edge reaches when it is upright. 1 is the viewport bottom. */
+  /** The line the block's `endEdge` reaches when it is upright. 1 is the viewport bottom. */
   end: number;
+  /**
+   * Which edge the end line is for. With `bottom`, taller blocks rise over a longer scroll;
+   * with `top`, every block rises over the same short one, whatever its height.
+   */
+  endEdge: 'top' | 'bottom';
 }
 
 /** The default lines: start as the top edge enters, finish as the bottom edge enters. */
-export const defaultRevealLines: RevealLines = { start: 1, end: 1 };
+export const defaultRevealLines: RevealLines = { start: 1, end: 1, endEdge: 'bottom' };
 
 /**
  * How far a block has stood up, from 0 (lying flat) to 1 (upright), for where it sits now.
  *
  * The block starts to rise when its top edge crosses the start line and is upright when its
- * bottom edge reaches the end line, so the angle follows the scroll position: stop scrolling
+ * bottom edge (or its top edge, see `endEdge`) reaches the end line, so the angle follows the scroll position: stop scrolling
  * and it holds, scroll back and it lies back down. A block too tall to get its bottom edge to
  * the end line before its top leaves the viewport finishes when its top reaches the top
  * instead, so it is never still tilted while it fills the screen.
@@ -46,8 +51,9 @@ export function revealProgress(
 ): number {
   const startY = lines.start * viewportHeight;
   const endY = lines.end * viewportHeight;
-  // Scroll distance from "top edge on the start line" to "bottom edge on the end line".
-  const distance = Math.max(1, Math.min(startY - endY + blockHeight, startY));
+  // Scroll distance from "top edge on the start line" to "end edge on the end line".
+  const toEdge = lines.endEdge === 'top' ? 0 : blockHeight;
+  const distance = Math.max(1, Math.min(startY - endY + toEdge, startY));
   const risen = startY - blockTop;
   // Within a pixel of the end counts as upright: the lines sit at fractions of the window
   // height, and a block left a fraction of a degree off upright renders its text blurred.
@@ -56,9 +62,10 @@ export function revealProgress(
 }
 
 /**
- * Reads `--reveal-start` and `--reveal-end` from the root element, such as `100%` and `80%`.
+ * Reads `--reveal-start` and `--reveal-end` from the root element, such as `100%` and `80%`,
+ * and `--reveal-end-edge`, `top` or `bottom`.
  *
- * @returns The lines as fractions; a missing or invalid value falls back to its default.
+ * @returns The lines, as fractions; a missing or invalid value falls back to its default.
  */
 export function readRevealLines(): RevealLines {
   const style = getComputedStyle(document.documentElement);
@@ -70,13 +77,15 @@ export function readRevealLines(): RevealLines {
   return {
     start: read('--reveal-start', defaultRevealLines.start),
     end: read('--reveal-end', defaultRevealLines.end),
+    endEdge: style.getPropertyValue('--reveal-end-edge').trim() === 'top' ? 'top' : 'bottom',
   };
 }
 
 /**
  * Sets `--reveal-progress` on each `[data-reveal]` block on every scroll frame; globals.css
  * turns it into the block's tilt and opacity (`--reveal-tilt` sets how far back it starts,
- * `--reveal-start` and `--reveal-end` where it starts and stops rising).
+ * `--reveal-start`, `--reveal-end` and `--reveal-end-edge` where it starts and stops rising,
+ * `--reveal-opacity` how faint it starts).
  * Marks <html> with `reveal-ready` so the CSS failsafe knows the script is running.
  *
  * A block can name a hinge: a direct child marked `data-reveal-hinge`. The block then rises

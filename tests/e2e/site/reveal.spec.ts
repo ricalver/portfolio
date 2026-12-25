@@ -1,13 +1,14 @@
 /**
  * The scroll-linked reveal: each `[data-reveal]` block lies back, hinged at its bottom edge,
- * and stands up as it scrolls into view. It starts rising when its top edge enters the bottom
- * of the viewport and is upright once its bottom edge has entered too. Its angle follows the
+ * and stands up as it scrolls into view. On wide screens it is upright once its bottom edge has
+ * entered; on small ones, once its top edge is 85% of the way down the window, and it starts at
+ * 0.3 opacity instead of hidden. Its angle follows the
  * scroll position, so it holds when scrolling stops and lies back down when scrolling reverses.
  *
  * How these tests see the animation: there is no timed animation to catch. The script sets
  * `--reveal-progress` (0 to 1) on each block, and the CSS turns it into both the tilt and the
  * opacity. So a test scrolls to an exact position and reads the block's computed opacity,
- * which is what a visitor sees, and expects it to match how far the block has entered.
+ * which is what a visitor sees, and works back to the share of the rise (see `risen`).
  *
  * Scrolling is done with `window.scrollTo`, set to `instant`, so each step lands on an exact
  * position instead of easing there with the page's smooth scrolling. The lines sit at a
@@ -23,9 +24,11 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from '@portfolio/e2e/fixtures';
 
-/** The last project on the home page: always far below the fold. */
+/** The last project shown on the home page before "More Projects": far below the fold. */
 function lastProject(page: Page) {
-  return page.getByRole('region', { name: 'Projects' }).getByRole('listitem').last();
+  return page.getByRole('listitem').filter({
+    has: page.getByRole('heading', { level: 3, name: 'DOA CI/CD Smoke Test' }),
+  });
 }
 
 /** The StackPath "QA Automation Engineer" role, a tall block in the middle of the page. */
@@ -39,9 +42,19 @@ function opacity(locator: Locator) {
   return locator.evaluate((element) => Number(getComputedStyle(element).opacity));
 }
 
+/** How far the block has risen, 0 to 1: its opacity, less what it starts with. */
+function risen(locator: Locator) {
+  return locator.evaluate((element) => {
+    const style = getComputedStyle(element);
+    const least = Number(style.getPropertyValue('--reveal-opacity'));
+    return (Number(style.opacity) - least) / (1 - least);
+  });
+}
+
 /**
  * Scrolls so the block is `share` of the way through its rise: 0 puts its top edge on the
- * start line (`--reveal-start`), 1 puts its bottom edge on the end line (`--reveal-end`).
+ * start line (`--reveal-start`), 1 puts its bottom edge (its top edge on
+ * small screens, see `--reveal-end-edge`) on the end line (`--reveal-end`).
  * Mirrors the site's own formula, including the cap for blocks too tall to fit, and a block
  * with a hinge child (a company box) is measured by its hinge, as the site does. Uses layout
  * offsets, which ignore the block's tilt.
@@ -58,9 +71,11 @@ async function enter(block: Locator, share: number) {
     }
     const style = getComputedStyle(document.documentElement);
     const line = (name: string) => (parseFloat(style.getPropertyValue(name)) / 100) * innerHeight;
+    const rise =
+      style.getPropertyValue('--reveal-end-edge').trim() === 'top' ? 0 : target.offsetHeight;
     const startY = line('--reveal-start');
     const endY = line('--reveal-end');
-    const distance = Math.min(startY - endY + target.offsetHeight, startY);
+    const distance = Math.min(startY - endY + rise, startY);
     window.scrollTo({ top: top - startY + distance * by, behavior: 'instant' });
   }, share);
 }
@@ -89,10 +104,10 @@ test.describe('scroll reveal', () => {
   /**
    * Steps:
    * 1. Open the home page at the top.
-   * 2. Check the last project, far below the fold, is lying flat and invisible (opacity 0).
+   * 2. Check the last project, far below the fold, is lying flat, as faint as it gets.
    */
   test('a block below the fold starts lying flat', async ({ page }) => {
-    expect(await opacity(lastProject(page))).toBe(0);
+    expect(await risen(lastProject(page))).toBe(0);
   });
 
   /**
@@ -106,7 +121,7 @@ test.describe('scroll reveal', () => {
     for (const share of [0.25, 0.5, 1]) {
       await test.step(`${share * 100}% in`, async () => {
         await enter(block, share);
-        await expect.poll(() => opacity(block)).toBeCloseTo(share, 1);
+        await expect.poll(() => risen(block)).toBeCloseTo(share, 1);
       });
     }
   });
@@ -142,7 +157,7 @@ test.describe('scroll reveal', () => {
     const name = box.getByRole('heading', { level: 3 });
 
     await enter(box, 0.5);
-    await expect.poll(() => opacity(box)).toBeCloseTo(0.5, 1);
+    await expect.poll(() => risen(box)).toBeCloseTo(0.5, 1);
     expect(await opacity(name)).toBe(1);
 
     // The tilted box must not spill past the sides of the window (it once did on Pixel 7,
@@ -152,7 +167,7 @@ test.describe('scroll reveal', () => {
     ).toBe(true);
 
     await enter(box, 1);
-    await expect.poll(() => opacity(box)).toBeCloseTo(1, 2);
+    await expect.poll(() => risen(box)).toBeCloseTo(1, 2);
   });
 
   /**
@@ -164,10 +179,10 @@ test.describe('scroll reveal', () => {
   test('a block holds its angle when scrolling stops part way', async ({ page }) => {
     const block = stackPathRole(page);
     await enter(block, 0.5);
-    await expect.poll(() => opacity(block)).toBeCloseTo(0.5, 1);
+    await expect.poll(() => risen(block)).toBeCloseTo(0.5, 1);
 
     await nextFrames(page);
-    expect(await opacity(block)).toBeCloseTo(0.5, 1);
+    expect(await risen(block)).toBeCloseTo(0.5, 1);
   });
 
   /**
@@ -179,15 +194,15 @@ test.describe('scroll reveal', () => {
   test('scrolling back up lays a block down in step', async ({ page }) => {
     const block = stackPathRole(page);
     await enter(block, 1);
-    await expect.poll(() => opacity(block)).toBeCloseTo(1, 2);
+    await expect.poll(() => risen(block)).toBeCloseTo(1, 2);
 
     await test.step('back to half way', async () => {
       await enter(block, 0.5);
-      await expect.poll(() => opacity(block)).toBeCloseTo(0.5, 1);
+      await expect.poll(() => risen(block)).toBeCloseTo(0.5, 1);
     });
     await test.step('back to the bottom edge', async () => {
       await enter(block, 0);
-      await expect.poll(() => opacity(block)).toBeCloseTo(0, 2);
+      await expect.poll(() => risen(block)).toBeCloseTo(0, 2);
     });
   });
 
@@ -200,7 +215,9 @@ test.describe('scroll reveal', () => {
    * Proves the two variables really move where the animation starts and stops.
    */
   test('--reveal-start and --reveal-end move where it starts and stops', async ({ page }) => {
-    await page.addStyleTag({ content: ':root { --reveal-start: 90%; --reveal-end: 70%; }' });
+    await page.addStyleTag({
+      content: ':root { --reveal-start: 90%; --reveal-end: 70%; --reveal-end-edge: bottom; }',
+    });
     const block = stackPathRole(page);
     const linePosition = (fraction: number, edge: 'top' | 'bottom') =>
       block.evaluate(
@@ -220,12 +237,44 @@ test.describe('scroll reveal', () => {
     await test.step('top edge on the 90% line: still flat', async () => {
       await linePosition(0.9, 'top');
       // A line at a fraction of the window height can fall between pixels, hence close to.
-      await expect.poll(() => opacity(block)).toBeCloseTo(0, 2);
+      await expect.poll(() => risen(block)).toBeCloseTo(0, 2);
     });
     await test.step('bottom edge on the 70% line: upright', async () => {
       await linePosition(0.7, 'bottom');
-      await expect.poll(() => opacity(block)).toBeCloseTo(1, 2);
+      await expect.poll(() => risen(block)).toBeCloseTo(1, 2);
     });
+  });
+
+  /**
+   * Steps (small screens only, at the site's own settings):
+   * 1. Put the StackPath role's top edge at the bottom of the window; check it shows at 0.3.
+   * 2. Put its top edge 85% of the way down; check it is fully opaque and has no tilt.
+   *
+   * The role is taller than a phone's window, so waiting for its bottom edge would leave it
+   * tilted and faint while it is being read.
+   */
+  test('on a small screen a block is upright once its top is 85% down', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 800 });
+    const block = stackPathRole(page);
+    const topAt = (fraction: number) =>
+      block.evaluate((element, at) => {
+        let top = 0;
+        for (let node = element as HTMLElement | null; node;) {
+          top += node.offsetTop;
+          node = node.offsetParent as HTMLElement | null;
+        }
+        window.scrollTo({ top: top - innerHeight * at, behavior: 'instant' });
+      }, fraction);
+
+    await topAt(1);
+    await expect.poll(() => opacity(block)).toBeCloseTo(0.3, 1);
+    await topAt(0.85);
+    await expect.poll(() => opacity(block)).toBe(1);
+    const tilt = await block.evaluate((element) => {
+      const matrix = new DOMMatrix(getComputedStyle(element).transform);
+      return Math.abs(matrix.m23);
+    });
+    expect(tilt).toBeCloseTo(0, 5);
   });
 
   /**
@@ -244,7 +293,7 @@ test.describe('scroll reveal', () => {
       const block = blocks.nth(index);
       await test.step(`block ${index + 1} of ${count}`, async () => {
         await enter(block, 1);
-        await expect.poll(() => opacity(block)).toBeCloseTo(1, 2);
+        await expect.poll(() => risen(block)).toBeCloseTo(1, 2);
         await expect(block).toBeInViewport();
       });
     }
@@ -259,12 +308,12 @@ test.describe('scroll reveal', () => {
   test('scrolling on down past a block leaves it standing', async ({ page }) => {
     const block = stackPathRole(page);
     await enter(block, 1);
-    await expect.poll(() => opacity(block)).toBeCloseTo(1, 2);
+    await expect.poll(() => risen(block)).toBeCloseTo(1, 2);
 
     await page.getByRole('contentinfo').scrollIntoViewIfNeeded();
     await expect(page.getByRole('contentinfo')).toBeInViewport();
     await nextFrames(page);
-    expect(await opacity(block)).toBe(1);
+    expect(await risen(block)).toBe(1);
   });
 });
 

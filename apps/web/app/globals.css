@@ -50,6 +50,10 @@
   /* Where it is upright: the line the block's bottom edge has reached. Lower it (say 80%)
      to finish rising further up the screen; it should not be more than --reveal-start. */
   --reveal-end: 85%;
+  /* Which edge that is: bottom, or top to finish sooner on tall blocks. */
+  --reveal-end-edge: bottom;
+  /* How visible a block is before it rises, 0 to 1. */
+  --reveal-opacity: 0;
 
   /* Experience timeline: the break in the line just above each employer's circle. */
   --timeline-gap: 12px;
@@ -1146,7 +1150,7 @@ a:hover {
 */
 @media (prefers-reduced-motion: no-preference) {
   [data-reveal] {
-    opacity: var(--reveal-progress, 0);
+    opacity: calc(var(--reveal-opacity) + (1 - var(--reveal-opacity)) * var(--reveal-progress, 0));
     transform: perspective(900px)
       rotateX(calc(var(--reveal-tilt) * (1 - var(--reveal-progress, 0))));
     transform-origin: 50% 100%;
@@ -1635,6 +1639,12 @@ a:hover {
 
   :root {
     --header-height: 6.25rem;
+    /* Most blocks are taller than the screen here, so each one rises as its top edge comes in,
+       from the bottom of the window to 85% of the way down, and is never fully hidden. */
+    --reveal-start: 100%;
+    --reveal-end: 85%;
+    --reveal-end-edge: top;
+    --reveal-opacity: 0.3;
   }
 
   .employer {
