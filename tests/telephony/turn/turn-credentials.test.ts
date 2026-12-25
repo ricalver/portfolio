@@ -1,5 +1,6 @@
 // @vitest-environment node
-import { defaultTurnUrls, turnCredentialSeconds, turnIceServer, turnUrls } from '@/lib/voice/turn';
+import { defaultTurnUrls, turnIceServer, turnUrls } from '@/lib/voice/turn';
+import { bridgeSettings, tokenSettings, turnSettings } from '../../../config/voice.ts';
 
 const secret = new TextEncoder().encode('x'.repeat(32));
 const visitor = '0123456789abcdef0123456789abcdef';
@@ -8,7 +9,7 @@ describe('turnIceServer', () => {
   it('makes credentials in the TURN REST API scheme coturn checks', () => {
     const now = new Date('2026-12-21T12:00:00Z');
     const server = turnIceServer(secret, defaultTurnUrls, visitor, now);
-    const expiry = now.getTime() / 1000 + turnCredentialSeconds;
+    const expiry = now.getTime() / 1000 + turnSettings.credentialSeconds;
     expect(server).toEqual({
       urls: defaultTurnUrls,
       username: `${expiry}:${visitor}`,
@@ -18,7 +19,9 @@ describe('turnIceServer', () => {
   });
 
   it('lasts long enough for a call token to wait and the longest call', () => {
-    expect(turnCredentialSeconds).toBeGreaterThanOrEqual(60 + 190);
+    expect(turnSettings.credentialSeconds).toBeGreaterThanOrEqual(
+      tokenSettings.lifetimeSeconds + bridgeSettings.maxCallSeconds,
+    );
   });
 });
 

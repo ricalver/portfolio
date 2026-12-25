@@ -1,14 +1,9 @@
 // @vitest-environment node
 import { decodeJwt, decodeProtectedHeader, jwtVerify } from 'jose';
-import {
-  minSecretBytes,
-  signCallToken,
-  tokenAudience,
-  tokenIssuer,
-  tokenLifetimeSeconds,
-  visitorSubject,
-  voiceSettings,
-} from '@/lib/voice/token';
+import { signCallToken, visitorSubject, voiceSettings } from '@/lib/voice/token';
+import { tokenAudience, tokenIssuer, tokenSettings } from '../../../config/voice.ts';
+
+const { lifetimeSeconds, minSecretBytes } = tokenSettings;
 
 const secret = 'x'.repeat(minSecretBytes);
 
@@ -62,7 +57,7 @@ describe('signCallToken', () => {
       sub: visitorSubject(key, '203.0.113.7'),
     });
     expect(JSON.stringify(claims)).not.toContain('203.0.113.7');
-    expect((claims.exp ?? 0) - (claims.iat ?? 0)).toBe(tokenLifetimeSeconds);
+    expect((claims.exp ?? 0) - (claims.iat ?? 0)).toBe(lifetimeSeconds);
     expect(expiresAt).toBe('2026-12-21T12:01:00.000Z');
     await expect(
       jwtVerify(token, key, { issuer: tokenIssuer, audience: tokenAudience, currentDate: now }),

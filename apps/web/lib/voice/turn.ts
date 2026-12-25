@@ -11,12 +11,11 @@
  */
 
 import { createHmac } from 'node:crypto';
+import { turnSettings } from '../../../../config/voice';
 
-/**
- * How long TURN credentials last, in seconds: a call token's 60 seconds, plus the bridge's
- * longest call (190 seconds), plus a margin. coturn also ends every allocation by then.
- */
-export const turnCredentialSeconds = 300;
+// A call token's lifetime, plus the bridge's longest call, plus a margin. coturn also ends every
+// allocation by then (`max-allocate-lifetime`).
+const { credentialSeconds } = turnSettings;
 
 /**
  * The relay's addresses when `VOICE_TURN_URLS` is unset: the local stack, UDP then TCP. By IP,
@@ -52,7 +51,7 @@ export function turnUrls(value: string | undefined): readonly string[] {
 }
 
 /**
- * Makes TURN credentials for one visitor, good for {@link turnCredentialSeconds}.
+ * Makes TURN credentials for one visitor, good for `credentialSeconds` (`config/voice.json`).
  *
  * @param secret - The secret shared with coturn.
  * @param urls - The relay's addresses.
@@ -65,7 +64,7 @@ export function turnIceServer(
   visitor: string,
   now: Date = new Date(),
 ): IceServer {
-  const expiry = Math.floor(now.getTime() / 1000) + turnCredentialSeconds;
+  const expiry = Math.floor(now.getTime() / 1000) + credentialSeconds;
   const username = `${expiry}:${visitor}`;
   const credential = createHmac('sha1', secret).update(username).digest('base64');
   return { urls, username, credential };

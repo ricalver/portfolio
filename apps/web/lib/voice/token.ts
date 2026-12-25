@@ -3,8 +3,8 @@
  * shares with the SIP bridge (`apps/sip-bridge`); the browser hands it to the bridge when it
  * opens the call's WebSocket, and the bridge admits each token once.
  *
- * The claims must match `apps/sip-bridge/src/token.ts`: `iss` {@link tokenIssuer}, `aud`
- * {@link tokenAudience}, `iat`, `exp`, a unique `jti`, and `sub`, which names the visitor
+ * The bridge checks these claims, which `config/voice.ts` defines for both: `iss` `tokenIssuer`, `aud`
+ * `tokenAudience`, `iat`, `exp`, a unique `jti`, and `sub`, which names the visitor
  * without their IP address (see {@link visitorSubject}) so the bridge can hold each visitor to
  * one call at a time.
  *
@@ -13,17 +13,11 @@
 
 import { createHmac, randomUUID } from 'node:crypto';
 import { SignJWT } from 'jose';
+import { tokenAudience, tokenIssuer, tokenSettings } from '../../../../config/voice';
 import { turnUrls } from './turn';
 import { bridgeUrl } from './bridge';
 
-/** Who signs call tokens: this site. */
-export const tokenIssuer = 'portfolio-web';
-/** Who call tokens are for: the SIP bridge. */
-export const tokenAudience = 'sip-bridge';
-/** How long a token may wait before the browser uses it, in seconds. */
-export const tokenLifetimeSeconds = 60;
-/** The shortest secret accepted, in bytes: HS256 wants at least 256 bits. */
-export const minSecretBytes = 32;
+const { lifetimeSeconds, minSecretBytes } = tokenSettings;
 
 /** Where the browser phone's audio is relayed, and the secret its credentials are signed with. */
 export interface TurnSettings {
@@ -105,7 +99,7 @@ export async function signCallToken(
   now: Date = new Date(),
 ): Promise<CallToken> {
   const issuedAt = Math.floor(now.getTime() / 1000);
-  const expires = issuedAt + tokenLifetimeSeconds;
+  const expires = issuedAt + lifetimeSeconds;
   const token = await new SignJWT({})
     .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
     .setIssuer(tokenIssuer)

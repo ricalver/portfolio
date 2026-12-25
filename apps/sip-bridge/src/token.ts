@@ -3,24 +3,19 @@
  * secret it shares with the bridge; the browser sends it in the WebSocket URL, and the bridge
  * checks it here before any SIP reaches Asterisk. Each token opens one connection only.
  *
- * The claims are the contract between the two apps: `iss` {@link tokenIssuer}, `aud`
- * {@link tokenAudience}, `iat`, `exp`, a unique `jti`, and `sub`, a hash of the visitor's IP
+ * The claims are the contract between the two apps, defined in `config/voice.ts`: `iss` `tokenIssuer`, `aud`
+ * `tokenAudience`, `iat`, `exp`, a unique `jti`, and `sub`, a hash of the visitor's IP
  * address, which lets the bridge hold each visitor to one call at a time.
  *
  * @packageDocumentation
  */
 
 import { errors, jwtVerify } from 'jose';
+import { tokenAudience, tokenIssuer, tokenSettings } from '../../../config/voice.ts';
 
-/** Who signs call tokens: the site. */
-export const tokenIssuer = 'portfolio-web';
-/** Who call tokens are for: this bridge. */
-export const tokenAudience = 'sip-bridge';
-/** The oldest token accepted, in seconds, whatever its `exp` says. */
-export const maxTokenAgeSeconds = 120;
-
-/** The most used token ids remembered at once; past it, new tokens are refused, not forgotten. */
-export const maxRememberedTokens = 10_000;
+// The oldest token accepted, whatever its `exp` says, and the most used ids remembered at once:
+// past it, new tokens are refused, not forgotten.
+const { maxAgeSeconds, maxRemembered } = tokenSettings;
 
 /**
  * Why a token was turned away. `stale` means it was signed before the bridge started, when its
@@ -57,11 +52,7 @@ export class TokenGate {
    * @param startedAt - When the bridge started.
    * @param capacity - The most token ids to remember at once.
    */
-  constructor(
-    secret: Uint8Array,
-    startedAt: Date = new Date(),
-    capacity: number = maxRememberedTokens,
-  ) {
+  constructor(secret: Uint8Array, startedAt: Date = new Date(), capacity: number = maxRemembered) {
     this.#secret = secret;
     this.#startedAt = Math.floor(startedAt.getTime() / 1000);
     this.#capacity = capacity;
@@ -84,7 +75,7 @@ export class TokenGate {
         algorithms: ['HS256'],
         issuer: tokenIssuer,
         audience: tokenAudience,
-        maxTokenAge: maxTokenAgeSeconds,
+        maxTokenAge: maxAgeSeconds,
         requiredClaims: ['exp', 'iat', 'jti'],
         currentDate: now,
       });
@@ -99,7 +90,7 @@ export class TokenGate {
     this.#forgetExpired(now.getTime());
     if (this.#used.has(id)) return { ok: false, problem: 'used' };
     if (this.#used.size >= this.#capacity) return { ok: false, problem: 'busy' };
-    this.#used.set(id, (issuedAt + maxTokenAgeSeconds) * 1000);
+    this.#used.set(id, (issuedAt + maxAgeSeconds) * 1000);
     return { ok: true, id, ...(visitor === undefined ? {} : { visitor }) };
   }
 

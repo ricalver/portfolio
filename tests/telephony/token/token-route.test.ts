@@ -7,6 +7,7 @@
 
 import { decodeJwt } from 'jose';
 import { POST, tokensPerWindow } from '@/app/api/voice/token/route';
+import { tokenAudience } from '../../../config/voice.ts';
 
 const site = 'http://localhost:3000';
 let visitors = 0;
@@ -46,7 +47,7 @@ describe('POST /api/voice/token', () => {
       const body = await response.json();
       expect(body).toMatchObject({ status: 'ok', bridgeUrl: 'ws://localhost:8081/sip' });
       const claims = decodeJwt(body.token);
-      expect(claims.aud).toBe('sip-bridge');
+      expect(claims.aud).toBe(tokenAudience);
       // The visitor is named by a hash, never by their address.
       expect(claims.sub).toMatch(/^[0-9a-f]{32}$/);
     });

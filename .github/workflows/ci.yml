@@ -76,6 +76,7 @@ jobs:
             web:
               - 'apps/web/**'
               - 'apps/sip-bridge/**'
+              - 'config/**'
               - 'tests/e2e/**'
               - 'tests/security/**'
               - 'tests/telephony/**'
@@ -96,12 +97,14 @@ jobs:
               - 'tests/telephony/**'
               - 'apps/sip-bridge/**'
               - 'apps/ivr/**'
+              - 'config/**'
               - '.github/workflows/ci.yml'
             ivr:
               - 'pyproject.toml'
               - 'uv.lock'
               - 'apps/ivr/**'
               - 'apps/sip-bridge/**'
+              - 'config/**'
               - 'deploy/ivr/**'
               - 'tests/telephony/**'
               - 'compose.yaml'
@@ -110,6 +113,7 @@ jobs:
             calls:
               - 'apps/ivr/**'
               - 'apps/sip-bridge/**'
+              - 'config/**'
               - 'apps/web/apps/sip-phone/**'
               - 'apps/web/components/features/phone/**'
               - 'apps/web/lib/voice/**'

@@ -17,6 +17,9 @@ COPY --from=deps /repo/node_modules ./node_modules
 COPY --from=deps /repo/apps/sip-bridge/node_modules ./apps/sip-bridge/node_modules
 COPY apps/sip-bridge/package.json apps/sip-bridge/
 COPY apps/sip-bridge/src apps/sip-bridge/src
+# The voice settings shared with the site, whose package name is the token issuer.
+COPY config config
+COPY apps/web/package.json apps/web/
 WORKDIR /repo/apps/sip-bridge
 USER 1000:1000
 EXPOSE 8080

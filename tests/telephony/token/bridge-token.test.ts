@@ -1,6 +1,7 @@
 import { SignJWT } from 'jose';
 import { describe, expect, it } from 'vitest';
-import { TokenGate, tokenAudience, tokenIssuer } from '../../../apps/sip-bridge/src/token.ts';
+import { TokenGate } from '../../../apps/sip-bridge/src/token.ts';
+import { tokenAudience, tokenIssuer } from '../../../config/voice.ts';
 
 const secret = new TextEncoder().encode('a-test-secret-that-is-long-enough-1234');
 const now = new Date('2026-12-21T12:00:00Z');

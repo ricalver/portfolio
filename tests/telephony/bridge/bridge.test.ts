@@ -3,16 +3,13 @@ import type { AddressInfo } from 'node:net';
 import { SignJWT } from 'jose';
 import { afterEach, describe, expect, it } from 'vitest';
 import { WebSocket, WebSocketServer } from 'ws';
-import {
-  maxFramesPerWindow,
-  maxRefusedFrames,
-  startBridge,
-} from '../../../apps/sip-bridge/src/bridge.ts';
+import { startBridge } from '../../../apps/sip-bridge/src/bridge.ts';
 import { parseFrame } from '../../../apps/sip-bridge/src/sip.ts';
 import type { Bridge, BridgeEvent } from '../../../apps/sip-bridge/src/bridge.ts';
-import { tokenAudience, tokenIssuer } from '../../../apps/sip-bridge/src/token.ts';
+import { bridgeSettings, tokenAudience, tokenIssuer } from '../../../config/voice.ts';
 import { disguisedInvites, sipRequest, sipResponse } from '../sip/sip-messages.ts';
 
+const { maxFramesPerWindow, maxRefusedFrames } = bridgeSettings;
 const secret = new TextEncoder().encode('a-test-secret-that-is-long-enough-1234');
 let ids = 0;
 
