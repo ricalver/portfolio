@@ -18,7 +18,7 @@ import { site } from '@/lib/site';
 vi.mock('@/app/contact/actions', () => ({ sendMessage: vi.fn() }));
 
 describe.each([
-  ['home', HomePage, /^Senior QA Automation Engineer \| SDET$/],
+  ['home', HomePage, /^Senior QA Automation Engineer \| and SDET$/],
   ['contact', ContactPage, /^Let’s talk$/],
   ['not found', NotFound, /^404 Not Found$/],
   ['terms', TermsPage, /^Terms of use$/],
@@ -92,6 +92,13 @@ describe('home page sections', () => {
     expect(
       within(projects).getByRole('link', { name: 'See the code and CI runs' }),
     ).toHaveAttribute('href', site.repoUrl);
+  });
+
+  it('names the heading with "and", not the bar, for screen readers', () => {
+    render(<HomePage />);
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Senior QA Automation Engineer and SDET' }),
+    ).toBeVisible();
   });
 
   it('leads the hero with the contact and resume buttons and the profile links', () => {

@@ -69,7 +69,10 @@ export default function HomePage() {
             <p>{site.name}</p>
             <ProfileLinks />
           </div>
-          <h1 id="hero-title">Senior QA Automation Engineer | SDET</h1>
+          <h1 id="hero-title">
+            Senior QA Automation Engineer <span aria-hidden="true">|</span>{' '}
+            <span className="sr-only">and</span> SDET
+          </h1>
           <p className="hero-tagline">
             Building test frameworks for voice, messaging and CDN platforms.
           </p>
