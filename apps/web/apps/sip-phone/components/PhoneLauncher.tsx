@@ -3,9 +3,10 @@
 /**
  * `PhoneLauncher`: the round button in the window's corner that opens the phone.
  *
- * After each page load, after a short wait, a hint slides out from behind it while the button
- * rolls over with it, then slides back. It also slides out while the pointer is on the button. During a call the button shows the call's timer, and a red
- * mark on its upper left says a problem needs the visitor.
+ * After each page load, after a short wait, a hint rolls out to the button's left while the
+ * phone icon spins in place, then rolls back. It also rolls out while the pointer is on the button.
+ * During a call the button shows the call's timer, and a red mark on its upper left says a problem
+ * needs the visitor.
  *
  * @packageDocumentation
  */
@@ -91,7 +92,7 @@ export function PhoneLauncher({
   const live = callSeconds !== undefined;
   const name = labels.open + (busy ? labels.openInCall : '') + (problem ? labels.openProblem : '');
   return (
-    // The pointer stays "on" while it is over the hint too, as the button rolls away under it.
+    // The pointer stays "on" while it is over the hint too.
     <div
       onPointerEnter={hint.onPointerEnter}
       onPointerLeave={hint.onPointerLeave}
@@ -109,7 +110,7 @@ export function PhoneLauncher({
         className={cn(
           styles.launcher,
           styles.hint,
-          'absolute right-0 bottom-0 flex h-15 w-[290px] items-center rounded-full pr-5 pl-[72px] text-[0.95rem] whitespace-nowrap',
+          'absolute right-0 bottom-0 flex h-15 w-max items-center rounded-full pr-[76px] pl-6 text-[0.95rem] whitespace-nowrap',
         )}
       >
         {labels.hint}
@@ -121,10 +122,10 @@ export function PhoneLauncher({
         aria-controls={controls}
         aria-expanded={hidden}
         onClick={onOpen}
-        data-rolled={hint.shown}
+        data-spins={hint.shown}
         className={cn(
           styles.launcher,
-          styles.rolls,
+          styles.spins,
           live && styles.launcherLive,
           'absolute right-0 bottom-0 flex h-15 min-w-15 cursor-pointer items-center justify-center gap-2.5 rounded-full text-foreground',
           'focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-ring',
