@@ -101,6 +101,22 @@ describe('home page sections', () => {
     ).toBeVisible();
   });
 
+  it('offers the phone and the IVR tests only where the site shows the phone', () => {
+    const { unmount } = render(<HomePage />);
+    expect(screen.queryByRole('button', { name: 'Call the test IVR' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'See the tests that run against it' })).toBeNull();
+    unmount();
+
+    vi.stubEnv('VOICE_ENABLED', 'true');
+    render(<HomePage />);
+    expect(screen.getByRole('button', { name: 'Call the test IVR' })).toBeVisible();
+    expect(screen.getByRole('link', { name: 'See the tests that run against it' })).toHaveAttribute(
+      'href',
+      `${site.repoUrl}/tree/main/tests/telephony`,
+    );
+    vi.unstubAllEnvs();
+  });
+
   it('leads the hero with the contact and resume buttons and the profile links', () => {
     render(<HomePage />);
     const hero = screen.getByRole('region', { name: /Senior QA Automation Engineer/ });

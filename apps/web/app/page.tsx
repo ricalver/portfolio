@@ -8,12 +8,14 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { FileDown } from 'lucide-react';
 import { CallFlow } from '@/components/features/home/CallFlow';
+import { CallIvr } from '@/components/features/home/CallIvr';
 import { ExperienceSection } from '@/components/features/home/ExperienceSection';
 import { ProfileLinks } from '@/components/shared/ProfileLinks';
 import { ProjectsSection } from '@/components/features/home/ProjectsSection';
 import { ShareMenu } from '@/components/features/home/ShareMenu';
 import { Button } from '@/components/ui/button';
 import { site } from '@/lib/site';
+import { phoneBridgeHost } from '@/lib/voice/bridge';
 
 /** The "How I work" points, each backed by something from the resume. */
 const practices = [
@@ -47,7 +49,8 @@ const highlights = [
 
 /**
  * The home page: the hero with the call ladder, How I work, Experience and Projects.
- * Every block below the hero is marked `data-reveal` for the scroll animation.
+ * Every block below the hero is marked `data-reveal` for the scroll animation. The button that
+ * opens the phone is there only where the root layout shows the phone.
  */
 export default function HomePage() {
   return (
@@ -100,7 +103,10 @@ export default function HomePage() {
             </Button>
           </div>
         </div>
-        <CallFlow />
+        <div className="hero-call">
+          <CallFlow />
+          {phoneBridgeHost() === undefined ? null : <CallIvr />}
+        </div>
       </section>
 
       <section className="shell band section" aria-labelledby="practice-title">

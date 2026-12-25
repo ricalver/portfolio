@@ -1022,6 +1022,21 @@ a:hover {
   font-size: var(--step--1);
 }
 
+.call-ivr {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  max-width: 28rem;
+  margin: var(--space-2) auto 0;
+}
+
+.call-ivr a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
 .cf-party text {
   font-family: var(--font-sans);
   font-weight: 700;
@@ -1635,6 +1650,16 @@ a:hover {
 
   /* The SIP call diagram needs width to read; on phones and small screens it is left out. */
   .call-flow {
+    display: none;
+  }
+
+  .call-ivr {
+    max-width: none;
+    margin-top: 0;
+  }
+
+  /* Without the diagram and the phone's button there is nothing left to space out. */
+  .hero-call:not(:has(.call-ivr)) {
     display: none;
   }
 
