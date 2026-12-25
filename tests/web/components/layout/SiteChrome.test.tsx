@@ -22,7 +22,7 @@ describe('SiteHeader', () => {
       within(nav)
         .getAllByRole('link')
         .map((link) => link.textContent),
-    ).toEqual(['Experience', 'Projects', 'Test me!']);
+    ).toEqual(['Experience', 'Projects', 'Live test lab']);
   });
 
   it('has no image: the site icon is the favicon, not part of the page', () => {

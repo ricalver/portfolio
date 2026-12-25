@@ -33,6 +33,16 @@ export const site = {
   resumeUrl: '/Richard-Calvert-Resume.pdf',
 } as const;
 
+/** One link in the main navigation. */
+export interface NavItem {
+  /** Where the link goes. */
+  readonly href: string;
+  /** The visible link text. */
+  readonly label: string;
+  /** Underlined at rest, so it stands out from the section links. */
+  readonly underlined?: boolean;
+}
+
 /**
  * Main navigation, in display order. Experience and Projects are sections of the home page, so
  * their links carry a fragment; Tests is a page of its own. Contact is left to the hero button
@@ -41,5 +51,5 @@ export const site = {
 export const nav = [
   { href: '/#experience', label: 'Experience' },
   { href: '/#projects', label: 'Projects' },
-  { href: '/tests', label: 'Test me!' },
-] as const;
+  { href: '/tests', label: 'Live test lab', underlined: true },
+] as const satisfies readonly NavItem[];
