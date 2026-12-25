@@ -550,7 +550,7 @@ describe('PhoneWidget', () => {
     }
     await user.click(button('Phone menu'));
     await user.click(screen.getByRole('menuitem', { name: 'Settings' }));
-    const hints = screen.getByRole('checkbox', { name: /Show the hint/ });
+    const hints = screen.getByRole('checkbox', { name: /Show the “Try my IVR” tip/ });
     expect(hints).toBeChecked();
     await user.click(hints);
     expect(window.localStorage.getItem('sip-phone:hints')).toBe('off');

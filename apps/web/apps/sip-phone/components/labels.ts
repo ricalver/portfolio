@@ -60,6 +60,10 @@ export interface PhoneLabels {
   readonly help: string;
   /** The setting that shows or hides the hint beside the corner button. */
   readonly showHints: string;
+  /** The Settings dialog's heading over the window's settings. */
+  readonly windowSettings: string;
+  /** The Settings dialog's heading over the microphone and speaker. */
+  readonly audioSettings: string;
   /** The setting that lets the visitor move the window. */
   readonly movable: string;
   /** Why that setting is off on phone screens. */
@@ -148,7 +152,9 @@ export const defaultLabels: PhoneLabels = {
   about: 'About',
   settings: 'Settings',
   help: 'Help',
-  showHints: 'Show the hint beside the phone button',
+  showHints: 'Show the “Try my IVR” tip beside the phone button once a visit',
+  windowSettings: 'Window',
+  audioSettings: 'Microphone and speaker',
   movable: 'Let me move the phone',
   movableOnPhones: 'On phone screens the phone stays docked at the bottom.',
   move: 'Move the phone. Drag it, or use the arrow keys.',

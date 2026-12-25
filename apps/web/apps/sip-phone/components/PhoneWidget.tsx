@@ -68,6 +68,28 @@ export const dialKeys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '*', '0', 
 /** How long the phone waits for the microphone before showing its alert, in milliseconds. */
 export const microphoneNoticeDelayMs = 2000;
 
+/** One topic in the Settings dialog: a heading and its settings. */
+function SettingsGroup({
+  title,
+  children,
+}: {
+  readonly title: string;
+  readonly children: ReactNode;
+}) {
+  const id = useId();
+  return (
+    <section aria-labelledby={id} className="flex flex-col gap-3">
+      <h3
+        id={id}
+        className="m-0 text-xs font-semibold tracking-wide text-muted-foreground uppercase"
+      >
+        {title}
+      </h3>
+      {children}
+    </section>
+  );
+}
+
 /** Props of {@link PhoneWidget}. */
 export interface PhoneWidgetProps {
   /** Where each call's session comes from. */
@@ -798,52 +820,56 @@ export function PhoneWidget({
           ) : dialog === 'help' ? (
             <div className="flex flex-col gap-3 text-sm [&_a]:underline">{help}</div>
           ) : (
-            <div className="flex flex-col gap-4">
-              <div className="flex items-center gap-3">
-                <Checkbox
-                  id={`${panelId}-hints`}
-                  checked={hints}
-                  onCheckedChange={(checked) => setHints(checked === true)}
-                />
-                <Label htmlFor={`${panelId}-hints`}>{labels.showHints}</Label>
-              </div>
-              <div className="flex flex-col gap-1">
+            <div className="flex flex-col gap-5">
+              <SettingsGroup title={labels.windowSettings}>
                 <div className="flex items-center gap-3">
                   <Checkbox
-                    id={`${panelId}-movable`}
-                    checked={movable}
-                    disabled={phoneScreen}
-                    aria-describedby={phoneScreen ? movableNoteId : undefined}
-                    onCheckedChange={(checked) => setMovable(checked === true)}
+                    id={`${panelId}-hints`}
+                    checked={hints}
+                    onCheckedChange={(checked) => setHints(checked === true)}
                   />
-                  <Label htmlFor={`${panelId}-movable`} className="peer-disabled:opacity-60">
-                    {labels.movable}
-                  </Label>
+                  <Label htmlFor={`${panelId}-hints`}>{labels.showHints}</Label>
                 </div>
-                {phoneScreen ? (
-                  <p id={movableNoteId} className="m-0 pl-7 text-sm text-muted-foreground">
-                    {labels.movableOnPhones}
-                  </p>
-                ) : null}
-              </div>
-              {devices.listed ? (
-                <DevicePicker devices={devices} callMicrophone={microphone} labels={labels} />
-              ) : (
-                <div className="flex flex-col gap-2">
-                  <Button
-                    type="button"
-                    className={cn(styles.askButton, 'h-10 rounded-lg font-semibold')}
-                    onClick={() => void devices.allow().then(setSettingsAllow)}
-                  >
-                    {labels.allowMicrophone}
-                  </Button>
-                  {settingsAllow === undefined || settingsAllow === 'granted' ? null : (
-                    <p role="alert" className="m-0 text-sm">
-                      {labels.problems[settingsAllow]}
+                <div className="flex flex-col gap-1">
+                  <div className="flex items-center gap-3">
+                    <Checkbox
+                      id={`${panelId}-movable`}
+                      checked={movable}
+                      disabled={phoneScreen}
+                      aria-describedby={phoneScreen ? movableNoteId : undefined}
+                      onCheckedChange={(checked) => setMovable(checked === true)}
+                    />
+                    <Label htmlFor={`${panelId}-movable`} className="peer-disabled:opacity-60">
+                      {labels.movable}
+                    </Label>
+                  </div>
+                  {phoneScreen ? (
+                    <p id={movableNoteId} className="m-0 pl-7 text-sm text-muted-foreground">
+                      {labels.movableOnPhones}
                     </p>
-                  )}
+                  ) : null}
                 </div>
-              )}
+              </SettingsGroup>
+              <SettingsGroup title={labels.audioSettings}>
+                {devices.listed ? (
+                  <DevicePicker devices={devices} callMicrophone={microphone} labels={labels} />
+                ) : (
+                  <div className="flex flex-col gap-2">
+                    <Button
+                      type="button"
+                      className={cn(styles.askButton, 'h-10 rounded-lg font-semibold')}
+                      onClick={() => void devices.allow().then(setSettingsAllow)}
+                    >
+                      {labels.allowMicrophone}
+                    </Button>
+                    {settingsAllow === undefined || settingsAllow === 'granted' ? null : (
+                      <p role="alert" className="m-0 text-sm">
+                        {labels.problems[settingsAllow]}
+                      </p>
+                    )}
+                  </div>
+                )}
+              </SettingsGroup>
             </div>
           )}
         </DialogContent>
