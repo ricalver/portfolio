@@ -10,7 +10,7 @@ describe('readConfig', () => {
     const config = readConfig({ VOICE_TOKEN_SECRET: secret });
     expect(config).toMatchObject({
       port: bridgeSettings.port,
-      asteriskUrl: 'ws://asterisk:8088/ws',
+      asteriskUrl: bridgeSettings.asteriskUrl,
       extension: bridgeSettings.extension,
       maxCalls: bridgeSettings.maxCalls,
       maxCallSeconds: bridgeSettings.maxCallSeconds,

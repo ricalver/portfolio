@@ -49,7 +49,7 @@ export function readConfig(env: Env = process.env): BridgeConfig {
   }
   return {
     port: positiveInt(env, 'BRIDGE_PORT', bridgeSettings.port),
-    asteriskUrl: env.ASTERISK_WS_URL || 'ws://asterisk:8088/ws',
+    asteriskUrl: env.ASTERISK_WS_URL || bridgeSettings.asteriskUrl,
     tokenSecret,
     extension: env.IVR_EXTENSION || bridgeSettings.extension,
     maxCalls: positiveInt(env, 'BRIDGE_MAX_CALLS', bridgeSettings.maxCalls),

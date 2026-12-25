@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import pytest
 
@@ -19,6 +20,7 @@ from telephony_harness.config import (
     RTP_PORTS,
     SIP_PORT,
     VOICE,
+    WEBSOCKET_PORT,
 )
 
 ASTERISK_RATES = {"slin": 8000, "slin16": 16000}
@@ -41,6 +43,11 @@ def test_asterisk_gives_the_script_audio_at_the_rate_it_tells_vosk() -> None:
 
 def test_the_ivr_ends_a_long_call_before_the_bridge_does() -> None:
     assert DIALPLAN.getint("MAX_CALL_SECONDS") < VOICE["bridge"]["maxCallSeconds"]
+
+
+def test_the_bridge_dials_the_port_asterisk_listens_on() -> None:
+    url = urlsplit(VOICE["bridge"]["asteriskUrl"])
+    assert (url.scheme, url.port, url.path) == ("ws", WEBSOCKET_PORT, "/ws")
 
 
 def test_a_relay_lasts_as_long_as_the_sites_credentials() -> None:

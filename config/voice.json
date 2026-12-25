@@ -10,6 +10,7 @@
   "bridge": {
     "port": 8080,
     "path": "/sip",
+    "asteriskUrl": "ws://asterisk:8088/ws",
     "extension": "ivr",
     "maxCalls": 3,
     "maxCallSeconds": 190,

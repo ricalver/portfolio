@@ -43,7 +43,6 @@ services:
     environment:
       # Shared with the site, which signs the tokens. Unset means a random secret: no token works.
       VOICE_TOKEN_SECRET: ${VOICE_TOKEN_SECRET:-}
-      ASTERISK_WS_URL: ws://asterisk:8088/ws
     ports:
       - '127.0.0.1:8081:8080'
     networks:
