@@ -48,6 +48,7 @@ import { cn } from '@/lib/utils';
 import type { CallProblem, CallState } from '@/apps/sip-phone/core/call-state';
 import type { SipAdapter, WebPhoneConfig } from '@/apps/sip-phone/core/sip-adapter';
 import { defaultHistoryMinutes } from '@/apps/sip-phone/core/call-history';
+import { onPhoneOpenRequest } from '@/apps/sip-phone/core/open-request';
 import { useAudioLevel } from '@/apps/sip-phone/react/use-audio-level';
 import { useMediaDevices, type AllowResult } from '@/apps/sip-phone/react/use-media-devices';
 import { useCallHistory } from '@/apps/sip-phone/react/use-call-history';
@@ -327,6 +328,16 @@ export function PhoneWidget({
     focusOnOpen.current = true;
     setOpen(true);
   };
+  // A button elsewhere on the page can open the phone too; if it is open, it gets the focus.
+  useEffect(
+    () =>
+      onPhoneOpenRequest(() => {
+        focusOnOpen.current = true;
+        setOpen(true);
+        panel.current?.focus();
+      }),
+    [],
+  );
   // Minimizing shrinks the window into the corner button, then hides it. Where nothing can
   // animate (reduced motion, or no Web Animations), it hides at once.
   const [closing, setClosing] = useState(false);

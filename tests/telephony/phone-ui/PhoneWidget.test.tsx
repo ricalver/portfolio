@@ -19,6 +19,7 @@ import {
   dialKeys,
   microphoneNoticeDelayMs,
 } from '@/apps/sip-phone/components/PhoneWidget';
+import { requestPhoneOpen } from '@/apps/sip-phone/core/open-request';
 import { moveStep } from '@/apps/sip-phone/react/use-movable';
 
 const session: PhoneSession = {
@@ -167,6 +168,49 @@ async function answer(phone: Awaited<ReturnType<typeof setUp>>) {
   act(() => phone.latest().emit({ type: 'connected' }));
   act(() => phone.latest().emit({ type: 'answered', remoteStream: {} as MediaStream }));
 }
+
+describe('requestPhoneOpen', () => {
+  const widget = (
+    <PhoneWidget
+      config={{ getSession: () => Promise.resolve(session) }}
+      createAdapter={() => new FakeAdapter()}
+      apps={apps}
+      title="IVR Demo"
+      about={null}
+      help={null}
+    />
+  );
+
+  it('opens the phone from anywhere on the page and moves the focus into it', () => {
+    render(widget);
+    expect(screen.queryByRole('region', { name: 'IVR Demo' })).toBeNull();
+    act(() => requestPhoneOpen());
+    expect(panel()).toBeVisible();
+    expect(panel()).toHaveFocus();
+  });
+
+  it('opens a phone that loads after the request, once', () => {
+    requestPhoneOpen();
+    const first = render(widget);
+    expect(panel()).toBeVisible();
+    first.unmount();
+    render(widget);
+    expect(screen.queryByRole('region', { name: 'IVR Demo' })).toBeNull();
+  });
+
+  it('gives the focus back to a phone that is already open', () => {
+    render(
+      <>
+        <button type="button">Elsewhere</button>
+        {widget}
+      </>,
+    );
+    act(() => requestPhoneOpen());
+    act(() => button('Elsewhere').focus());
+    act(() => requestPhoneOpen());
+    expect(panel()).toHaveFocus();
+  });
+});
 
 describe('PhoneWidget', () => {
   beforeEach(() => vi.stubGlobal('ResizeObserver', ResizeObserverFake));
