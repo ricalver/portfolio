@@ -28,6 +28,9 @@ logs/
 __pycache__/
 *.pyc
 .venv/
+# The repo's Python uses uv (pyproject.toml, uv.lock); a Pipfile is only ever a local one
+Pipfile
+Pipfile.lock
 
 # claude-bughunter working files and private findings (/bug-hunt)
 /findings/
@@ -41,7 +44,6 @@ __pycache__/
 
 # Editors and OS
 .vscode/*
-!.vscode/extensions.json
 .idea/
 .DS_Store
 Thumbs.db
