@@ -16,6 +16,7 @@ import os
 import re
 import shutil
 import subprocess
+import tempfile
 import time
 import uuid
 from pathlib import Path
@@ -178,6 +179,7 @@ def sipp_run(
             "-nostdin",
             *extra,
         ),
+        messages=Path(tempfile.gettempdir()) / f"{test_id}-sip.log",
     )  # fmt: skip
 
 
@@ -192,6 +194,7 @@ def run_sipp(run: SippRun, cwd: Path = Path("/tmp")) -> subprocess.CompletedProc
         check=False,
     )
     log_failure(run, result.returncode)
+    log_messages(run)
     return result
 
 
@@ -202,6 +205,17 @@ def log_failure(run: SippRun, code: int) -> None:
     """
     if code != 0:
         _log.warning("SIPp exited with %s: %s", code, run.command())
+
+
+def log_messages(run: SippRun) -> None:
+    """Logs the SIP messages of a call that ended, and deletes SIPp's file of them.
+
+    The site's ``/tests`` page shows them with the test (`telephony_harness.site_report`).
+    """
+    if run.messages is None or not run.messages.exists():
+        return
+    _log.info("SIP messages, as SIPp sent and got them:\n%s", run.messages.read_text().strip())
+    run.messages.unlink()
 
 
 def start_sipp(run: SippRun, cwd: Path = Path("/tmp")) -> subprocess.Popen[str]:
@@ -215,6 +229,7 @@ def finish_sipp(run: SippRun, sipp: subprocess.Popen[str], wait: float) -> str:
     """Waits up to ``wait`` seconds for a started SIPp to end; returns its output."""
     output, _ = sipp.communicate(timeout=wait)
     log_failure(run, sipp.returncode)
+    log_messages(run)
     return output
 
 
@@ -254,6 +269,11 @@ def parse_notices(log: str) -> list[dict[str, str]]:
     return notices
 
 
+def notice_lines(log: str, test_id: str) -> list[str]:
+    """Returns the lines of Asterisk's log about call ``test_id``, as Asterisk wrote them."""
+    return [line for line in log.splitlines() if f"test={test_id}" in line]
+
+
 def parse_ivr_events(log: str, test_id: str, app: str | None = None) -> list[dict[str, str]]:
     """Returns the notices for ``test_id`` from Asterisk's log, oldest first.
 
@@ -288,8 +308,10 @@ def ivr_events(
     """
     deadline = time.monotonic() + wait
     while True:
-        events = parse_ivr_events(read_log(), test_id, app)
+        log = read_log()
+        events = parse_ivr_events(log, test_id, app)
         if any(event.get("event") == until for event in events) or time.monotonic() > deadline:
+            _log.info("Asterisk's log of the call:\n%s", "\n".join(notice_lines(log, test_id)))
             return events
         time.sleep(0.5)
 

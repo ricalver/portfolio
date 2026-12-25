@@ -8,6 +8,7 @@ check what the bridge lets through, not the audio, which the browser tests cover
 
 from __future__ import annotations
 
+import logging
 import os
 import re
 import socket
@@ -15,6 +16,7 @@ import time
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
+from typing import Any
 from urllib.parse import urlsplit
 
 import jwt
@@ -22,6 +24,8 @@ from websockets.exceptions import InvalidStatus
 from websockets.sync.client import ClientConnection, connect
 
 from telephony_harness.config import VOICE
+
+_log = logging.getLogger(__name__)
 
 BRIDGE_URL = os.environ.get(
     "BRIDGE_URL", f"ws://sip-bridge:{VOICE['bridge']['port']}{VOICE['bridge']['path']}"
@@ -50,6 +54,24 @@ def call_token(
     return jwt.encode(payload, secret, algorithm="HS256")
 
 
+class LoggedConnection(ClientConnection):
+    """A WebSocket that logs every SIP message, for the site's ``/tests`` page."""
+
+    def send(self, message: Any, *, text: bool | None = None) -> None:
+        """Logs and sends ``message``."""
+        if isinstance(message, str):
+            _log.info("WebSocket message sent:\n%s", message.strip())
+        super().send(message, text=text)
+
+    def recv(self, timeout: float | None = None, decode: bool | None = None) -> Any:
+        """Returns the next message, logged unless it is a keep-alive."""
+        message = super().recv(timeout, decode)
+        text = message if isinstance(message, str) else message.decode(errors="replace")
+        if text.strip():
+            _log.info("WebSocket message received:\n%s", text.strip())
+        return message
+
+
 @contextmanager
 def bridge(token: str | None) -> Iterator[ClientConnection]:
     """Opens the bridge's WebSocket with ``token``, as JsSIP does, with the ``sip`` subprotocol.
@@ -58,7 +80,13 @@ def bridge(token: str | None) -> Iterator[ClientConnection]:
     """
     url = BRIDGE_URL if token is None else f"{BRIDGE_URL}?token={token}"
     # The bridge is on the compose network, so never go through a proxy from the environment.
-    with connect(url, subprotocols=["sip"], open_timeout=10, proxy=None) as socket:  # type: ignore[list-item]
+    with connect(
+        url,
+        subprotocols=["sip"],  # type: ignore[list-item]
+        open_timeout=10,
+        proxy=None,
+        create_connection=LoggedConnection,
+    ) as socket:
         yield socket
 
 

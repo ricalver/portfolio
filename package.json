@@ -44,6 +44,7 @@
     "@commitlint/cli": "^21.3.0",
     "@commitlint/config-conventional": "^21.3.0",
     "@eslint/js": "^9.39.5",
+    "@portfolio/web": "workspace:*",
     "eslint": "^9.39.5",
     "eslint-config-next": "16.5.3",
     "eslint-config-prettier": "^10.1.8",
