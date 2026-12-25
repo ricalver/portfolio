@@ -1,19 +1,16 @@
 'use client';
 
 /**
- * The phone's recent calls: one listing per call with its address, how it went, and a redial
- * button. Opening a listing slides it to the top of the list with a drawer under it, which
- * pushes the newer calls down; the drawer's tabs show the call's details (its SIP log, for now).
- *
- * The slide is Motion's layout animation, moving each listing by transform only. Reduced
- * motion turns it off.
+ * The phone's recent calls, newest first: one listing per call with its address, how it went,
+ * and a redial button. Opening a listing rolls a drawer out under it, pushing the calls below
+ * down, while the drawer that was open rolls back up; the list keeps its order. The drawer's
+ * tabs show the call's details (its SIP log, for now).
  *
  * @packageDocumentation
  */
 
 import { PhoneOutgoing } from 'lucide-react';
-import { AnimatePresence, MotionConfig, motion } from 'motion/react';
-import { Fragment, useId, useRef, useState } from 'react';
+import { Fragment, useId, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
@@ -29,6 +26,11 @@ export interface CallHistoryProps {
   readonly canCall: boolean;
   /** Calls `target` again. */
   readonly onRedial: (target: string) => void;
+  /**
+   * Told which call's drawer is open, or `undefined` when none is, such as to widen the window
+   * for its log.
+   */
+  readonly onDrawerChange?: (id: string | undefined) => void;
   /** The words to use. */
   readonly labels: PhoneLabels;
 }
@@ -74,14 +76,7 @@ function CallDrawer({
   readonly labels: PhoneLabels;
 }) {
   return (
-    <motion.div
-      id={id}
-      initial={{ opacity: 0, y: -8 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -8 }}
-      transition={{ duration: 0.18 }}
-      className="px-1 pt-2 pb-1"
-    >
+    <div id={id} className="px-1 pt-2 pb-1">
       <Tabs defaultValue="logs">
         <TabsList className={cn(styles.well, 'h-8')}>
           <TabsTrigger value="logs" className="text-xs">
@@ -122,84 +117,85 @@ function CallDrawer({
           )}
         </TabsContent>
       </Tabs>
-    </motion.div>
+    </div>
   );
 }
 
 /** The recent calls, with redial buttons and a drawer of details under the open one. */
-export function CallHistory({ calls, canCall, onRedial, labels }: CallHistoryProps) {
+export function CallHistory({
+  calls,
+  canCall,
+  onRedial,
+  onDrawerChange,
+  labels,
+}: CallHistoryProps) {
   const [openId, setOpenId] = useState<string | undefined>();
-  const list = useRef<HTMLUListElement>(null);
   const headingId = useId();
-  const drawerId = useId();
-  const open = calls.find((call) => call.id === openId);
-  // The open call moves to the top; the rest keep their order, newest first.
-  const ordered = open === undefined ? calls : [open, ...calls.filter((call) => call !== open)];
+  const drawerIds = useId();
 
   if (calls.length === 0) return null;
   return (
-    <MotionConfig reducedMotion="user">
-      <section aria-labelledby={headingId} className="flex flex-col gap-1.5">
-        <h3 id={headingId} className="m-0 px-0.5 text-sm font-semibold text-muted-foreground">
-          {labels.recentCalls}
-        </h3>
-        <ul ref={list} className="m-0 flex max-h-80 list-none flex-col gap-1 overflow-y-auto p-0.5">
-          {ordered.map((call) => {
-            const expanded = call === open;
-            const address = shortAddress(call.target);
-            return (
-              <motion.li
-                key={call.id}
-                layout="position"
-                transition={{ duration: 0.25, ease: [0.4, 0, 0.2, 1] }}
-                className={cn('rounded-[10px]', expanded && styles.key)}
+    <section aria-labelledby={headingId} className="flex flex-col gap-1.5">
+      <h3 id={headingId} className="m-0 px-0.5 text-sm font-semibold text-muted-foreground">
+        {labels.recentCalls}
+      </h3>
+      <ul className="m-0 flex max-h-96 list-none flex-col gap-1 overflow-y-auto p-0.5">
+        {calls.map((call) => {
+          const expanded = call.id === openId;
+          const address = shortAddress(call.target);
+          const drawerId = `${drawerIds}-${call.id}`;
+          return (
+            <li key={call.id} className={cn('rounded-[10px]', expanded && styles.key)}>
+              <div className="flex items-center gap-1">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  aria-expanded={expanded}
+                  aria-controls={drawerId}
+                  className="h-10 min-w-0 flex-1 justify-between gap-3 rounded-[10px] px-2.5 font-normal text-foreground"
+                  onClick={() => {
+                    const next = expanded ? undefined : call.id;
+                    setOpenId(next);
+                    onDrawerChange?.(next);
+                  }}
+                >
+                  <span className="min-w-0 truncate font-mono text-sm" translate="no">
+                    {address}
+                  </span>
+                  <span
+                    className={cn(
+                      'shrink-0 text-sm tabular-nums',
+                      call.result.kind === 'failed' ? 'text-[#ff9ba4]' : 'text-muted-foreground',
+                    )}
+                  >
+                    {resultText(call.result, labels)}
+                  </span>
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="size-10 shrink-0 rounded-[10px] text-foreground"
+                  aria-label={labels.redial.replace('{address}', address)}
+                  disabled={!canCall}
+                  onClick={() => onRedial(call.target)}
+                >
+                  <PhoneOutgoing aria-hidden="true" className="size-4" />
+                </Button>
+              </div>
+              {/* Rolls out and back like the dial pad, so one closes while the next opens. */}
+              <div
+                className={styles.roll}
+                data-open={expanded}
+                aria-hidden={!expanded}
+                inert={!expanded}
               >
-                <div className="flex items-center gap-1">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    aria-expanded={expanded}
-                    aria-controls={expanded ? drawerId : undefined}
-                    className="h-10 min-w-0 flex-1 justify-between gap-3 rounded-[10px] px-2.5 font-normal text-foreground"
-                    onClick={() => {
-                      setOpenId(expanded ? undefined : call.id);
-                      list.current?.scrollTo?.({ top: 0 });
-                    }}
-                  >
-                    <span className="min-w-0 truncate font-mono text-sm" translate="no">
-                      {address}
-                    </span>
-                    <span
-                      className={cn(
-                        'shrink-0 text-sm tabular-nums',
-                        call.result.kind === 'failed' ? 'text-[#ff9ba4]' : 'text-muted-foreground',
-                      )}
-                    >
-                      {resultText(call.result, labels)}
-                    </span>
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="size-10 shrink-0 rounded-[10px] text-foreground"
-                    aria-label={labels.redial.replace('{address}', address)}
-                    disabled={!canCall}
-                    onClick={() => onRedial(call.target)}
-                  >
-                    <PhoneOutgoing aria-hidden="true" className="size-4" />
-                  </Button>
-                </div>
-                <AnimatePresence initial={false}>
-                  {expanded ? (
-                    <CallDrawer key={call.id} id={drawerId} call={call} labels={labels} />
-                  ) : null}
-                </AnimatePresence>
-              </motion.li>
-            );
-          })}
-        </ul>
-      </section>
-    </MotionConfig>
+                <CallDrawer id={drawerId} call={call} labels={labels} />
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }

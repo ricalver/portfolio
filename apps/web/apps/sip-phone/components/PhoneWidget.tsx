@@ -324,6 +324,9 @@ export function PhoneWidget({
     window.addEventListener('resize', update);
     return () => window.removeEventListener('resize', update);
   }, [open, topInset]);
+  // A call's log is wider than the phone, so the window widens while one is open.
+  const [logId, setLogId] = useState<string | undefined>();
+  const logOpen = logId !== undefined && history.calls.some((call) => call.id === logId);
   const panelId = useId();
   const headingId = useId();
   const historyId = useId();
@@ -513,7 +516,9 @@ export function PhoneWidget({
           'fixed z-40 flex-col overflow-y-auto text-[15px] outline-none',
           phoneScreen
             ? 'inset-x-0 bottom-0 rounded-t-[20px] border-b-0'
-            : 'w-[min(360px,calc(100vw-2rem))] rounded-[20px]',
+            : logOpen
+              ? 'w-[min(560px,calc(100vw-2rem))] rounded-[20px]'
+              : 'w-[min(360px,calc(100vw-2rem))] rounded-[20px]',
           'animate-in fade-in-0 slide-in-from-bottom-12 duration-300 ease-out motion-reduce:animate-none',
           closing && 'pointer-events-none',
           // duration-* also sets transition-duration, and every property transitions by
@@ -790,7 +795,13 @@ export function PhoneWidget({
 
           {history.calls.length === 0 ? null : (
             <div className={cn(styles.divider, 'border-t pt-3')}>
-              <CallHistory calls={history.calls} canCall={idle} onRedial={redial} labels={labels} />
+              <CallHistory
+                calls={history.calls}
+                canCall={idle}
+                onRedial={redial}
+                onDrawerChange={setLogId}
+                labels={labels}
+              />
             </div>
           )}
         </form>

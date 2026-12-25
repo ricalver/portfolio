@@ -764,7 +764,7 @@ describe('PhoneWidget', () => {
     expect(older).toHaveTextContent('ivr@example.com0:00');
   });
 
-  it('opens a call’s log under its listing, moved to the top, with addresses hidden', async () => {
+  it('opens a call’s log under its listing, in place and wider, with addresses hidden', async () => {
     const phone = await setUp();
     await phone.user.click(button('Call'));
     act(() => {
@@ -781,10 +781,13 @@ describe('PhoneWidget', () => {
     const recent = screen.getByRole('region', { name: 'Recent calls' });
     const [, failedCall] = within(recent).getAllByRole('button', { expanded: false });
     if (failedCall === undefined) throw new Error('no second listing');
+    expect(panel().className).toContain('w-[min(360px');
     await phone.user.click(failedCall);
     expect(failedCall).toHaveAttribute('aria-expanded', 'true');
-    const [first] = within(recent).getAllByRole('listitem');
-    expect(first).toContainElement(failedCall);
+    // The list keeps its order: the failed call is still second.
+    const [, second] = within(recent).getAllByRole('listitem');
+    expect(second).toContainElement(failedCall);
+    expect(panel().className).toContain('w-[min(560px');
     expect(within(recent).getByRole('tab', { name: 'Logs' })).toHaveAttribute(
       'aria-selected',
       'true',
@@ -795,8 +798,14 @@ describe('PhoneWidget', () => {
     expect(log).toHaveTextContent('received=[IPv4]');
     expect(log).not.toHaveTextContent('203.0.113.7');
 
-    await phone.user.click(failedCall);
+    // Opening another call closes this one.
+    const [newer] = within(recent).getAllByRole('button', { expanded: false });
+    if (newer === undefined) throw new Error('no first listing');
+    await phone.user.click(newer);
+    expect(newer).toHaveAttribute('aria-expanded', 'true');
     expect(failedCall).toHaveAttribute('aria-expanded', 'false');
+    await phone.user.click(newer);
+    expect(panel().className).toContain('w-[min(360px');
   });
 
   it('says when a call ended before it sent any SIP', async () => {
