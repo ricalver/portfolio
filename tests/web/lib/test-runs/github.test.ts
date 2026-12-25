@@ -33,6 +33,8 @@ interface FakeGitHub {
   status: string;
   steps: { name: string; status: string; conclusion: string | null }[];
   down: boolean;
+  /** Zips reports without compressing them, which is slow, for a test that reads many. */
+  stored: boolean;
 }
 
 function setUp(
@@ -48,6 +50,7 @@ function setUp(
     status: 'queued',
     steps: [],
     down: false,
+    stored: false,
     ...changes,
   };
   const calls: { method: string; path: string; body: unknown; auth: string | null }[] = [];
@@ -114,7 +117,10 @@ function setUp(
           commit: `c${id}`,
           startedAt,
         });
-        const zip = zipSync({ 'test-results.json': strToU8(json) });
+        const zip = zipSync(
+          { 'test-results.json': strToU8(json) },
+          { level: github.stored ? 0 : 6 },
+        );
         return Promise.resolve(
           new Response(zip.slice().buffer, { headers: { 'content-type': 'application/zip' } }),
         );
@@ -285,7 +291,7 @@ describe('GitHub Actions backend', () => {
     const ci = ids.map((id) => ({
       ...{ id, run_number: id, event: 'push', head_branch: 'develop' },
     }));
-    const { backend, calls } = setUp({ ci, reports: ids });
+    const { backend, calls } = setUp({ ci, reports: ids, stored: true });
     await backend.list();
     const asked = calls.length;
     for (let round = 0; round < 3; round += 1) {
