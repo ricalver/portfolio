@@ -22,6 +22,7 @@ import {
   type PhoneSession,
 } from '@/apps/sip-phone';
 import { z } from '@/lib/zod';
+import { phoneSettings } from '@portfolio/config/voice';
 
 /** The parts of a `POST /api/voice/token` answer the phone uses. */
 const tokenReply = z.object({
@@ -223,6 +224,7 @@ export function SitePhone({ bridgeHost }: SitePhoneProps) {
       config={{ getSession: (target) => sessionFor(target, bridgeHost) }}
       createAdapter={createAdapter}
       apps={demoAppList(bridgeHost)}
+      historyMinutes={phoneSettings.historyMinutes}
       title="IVR Demo"
       about={
         <>
