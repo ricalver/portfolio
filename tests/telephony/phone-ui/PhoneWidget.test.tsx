@@ -747,6 +747,19 @@ describe('PhoneWidget', () => {
     );
   });
 
+  it('draws a call that skipped the bridge between the browser and the far end’s server', async () => {
+    const phone = await setUp({ getSession: () => Promise.resolve({ ...session, direct: true }) });
+    await phone.user.click(button('Call'));
+    act(() => phone.latest().sip({ direction: 'sent', text: 'INVITE sip:a@b SIP/2.0' }));
+    act(() => phone.latest().emit({ type: 'ended', by: 'you' }));
+    const recent = screen.getByRole('region', { name: 'Recent calls' });
+    await phone.user.click(within(recent).getAllByRole('button', { expanded: false })[0]!);
+    await phone.user.click(within(recent).getByRole('tab', { name: 'Flow' }));
+    expect(within(recent).getByRole('button', { name: /INVITE/ })).toHaveTextContent(
+      'Browser to Server',
+    );
+  });
+
   it('folds the recent calls away and back', async () => {
     const phone = await setUp();
     await phone.user.click(button('Call'));
@@ -924,7 +937,7 @@ describe('PhoneWidget', () => {
     const ladder = within(recent).getByRole('list', {
       name: 'SIP flow of the call to ivr@example.com',
     });
-    expect(within(ladder).getAllByRole('button')[0]).toHaveTextContent(/INVITE, browser to bridge/);
+    expect(within(ladder).getAllByRole('button')[0]).toHaveTextContent(/INVITE, Browser to Bridge/);
     await phone.user.click(within(recent).getByRole('tab', { name: 'Logs' }));
 
     // Opening another call closes this one.

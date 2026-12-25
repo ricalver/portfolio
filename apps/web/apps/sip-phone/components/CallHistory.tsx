@@ -16,6 +16,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
 import type { CallRecord, CallResult, LoggedMessage } from '@/apps/sip-phone/core/call-history';
+import type { FlowRoute } from '@/apps/sip-phone/core/sip-flow';
 import { CallFlow } from './CallFlow';
 import { formatDuration, type PhoneLabels } from './labels';
 import styles from './phone.module.css';
@@ -78,6 +79,7 @@ function CallDrawer({
   readonly call: CallRecord;
   readonly labels: PhoneLabels;
 }) {
+  const route: FlowRoute = call.direct === true ? { kind: 'direct' } : { kind: 'bridge' };
   return (
     <div id={id} className="px-1 pt-2 pb-1">
       <Tabs defaultValue="logs">
@@ -123,7 +125,12 @@ function CallDrawer({
           )}
         </TabsContent>
         <TabsContent value="flow">
-          <CallFlow log={call.log} address={shortAddress(call.target)} labels={labels} />
+          <CallFlow
+            log={call.log}
+            address={shortAddress(call.target)}
+            route={route}
+            labels={labels}
+          />
         </TabsContent>
       </Tabs>
     </div>

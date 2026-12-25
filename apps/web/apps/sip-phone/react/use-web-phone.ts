@@ -135,6 +135,8 @@ export function useWebPhone(
     let answeredAt: number | undefined;
     const startedAt = Date.now();
     const log: LoggedMessage[] = [];
+    // Set once the session says the call skips the bridge.
+    let direct = false;
     callCount.current += 1;
     const id = `${startedAt}-${callCount.current}`;
     const finish = (problem?: CallProblem) => {
@@ -150,7 +152,15 @@ export function useWebPhone(
           : seconds === undefined
             ? { kind: 'not-answered' }
             : { kind: 'answered', seconds };
-      onCallEndRef.current?.({ id, target, startedAt, endedAt, result, log: [...log] });
+      onCallEndRef.current?.({
+        id,
+        target,
+        startedAt,
+        endedAt,
+        result,
+        log: [...log],
+        ...(direct ? { direct: true } : {}),
+      });
     };
     const current = createRef.current();
     adapter.current = current;
@@ -199,6 +209,7 @@ export function useWebPhone(
       if (!silent) setMicrophone(stream);
       dispatch({ type: 'microphone-ready' });
       configRef.current.getSession(target).then((session) => {
+        direct = session.direct === true;
         if (isCurrent()) current.start(session);
       }, giveUp);
     }, giveUp);

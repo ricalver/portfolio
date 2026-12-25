@@ -8,6 +8,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { CallFlow } from '@/apps/sip-phone/components/CallFlow';
 import { defaultLabels } from '@/apps/sip-phone/components/labels';
+import type { FlowRoute } from '@/apps/sip-phone/core/sip-flow';
 
 const log = [
   {
@@ -28,9 +29,9 @@ const log = [
   },
 ];
 
-const setUp = (messages = log) => {
+const setUp = (messages = log, route: FlowRoute = { kind: 'bridge' }) => {
   const user = userEvent.setup();
-  render(<CallFlow log={messages} address="ivr@localhost" labels={defaultLabels} />);
+  render(<CallFlow log={messages} address="ivr@localhost" route={route} labels={defaultLabels} />);
   const ladder = screen.getByRole('list', { name: 'SIP flow of the call to ivr@localhost' });
   const arrow = (name: RegExp) => within(ladder).getByRole('button', { name });
   return { user, ladder, arrow };
@@ -44,10 +45,10 @@ describe('CallFlow', () => {
         .getAllByRole('button')
         .map((button) => button.textContent),
     ).toEqual([
-      '+0.2 s, INVITE, browser to bridge',
-      '+0.3 s, 100 Trying, bridge to browser',
-      '+1.4 s, 200 OK, bridge to browser',
-      '+1.4 s, ACK, browser to bridge',
+      '+0.2 s, INVITE, Browser to Bridge',
+      '+0.3 s, 100 Trying, Bridge to Browser',
+      '+1.4 s, 200 OK, Bridge to Browser',
+      '+1.4 s, ACK, Browser to Bridge',
     ]);
   });
 
@@ -92,8 +93,22 @@ describe('CallFlow', () => {
     expect(screen.getByRole('region', { name: 'INVITE details' })).toBeInTheDocument();
   });
 
+  it('names the far end’s own server on a call that skipped the bridge', () => {
+    const { ladder } = setUp(log, { kind: 'direct' });
+    expect(within(ladder).getAllByRole('button')[0]).toHaveTextContent(
+      '+0.2 s, INVITE, Browser to Server',
+    );
+  });
+
   it('says so when the call sent no SIP', () => {
-    render(<CallFlow log={[]} address="ivr@localhost" labels={defaultLabels} />);
+    render(
+      <CallFlow
+        log={[]}
+        address="ivr@localhost"
+        route={{ kind: 'bridge' }}
+        labels={defaultLabels}
+      />,
+    );
     expect(screen.getByText(defaultLabels.emptyLog)).toBeInTheDocument();
     expect(screen.queryByRole('list')).toBeNull();
   });

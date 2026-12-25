@@ -81,8 +81,8 @@ describe('nextExpiry', () => {
 describe('loadHistory and saveHistory', () => {
   afterEach(() => window.sessionStorage.clear());
 
-  it('reads back what it stored', () => {
-    const calls = [call('a', 10 * minute)];
+  it('reads back what it stored, including a call that skipped the bridge', () => {
+    const calls = [call('a', 10 * minute), { ...call('b', 9 * minute), direct: true as const }];
     saveHistory(window.sessionStorage, calls);
     expect(loadHistory(window.sessionStorage, 11 * minute, lifetime)).toEqual(calls);
   });

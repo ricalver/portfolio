@@ -56,6 +56,11 @@ export interface CallRecord {
   readonly result: CallResult;
   /** Its SIP messages in order, cleaned. */
   readonly log: readonly LoggedMessage[];
+  /**
+   * True when the browser called the far end's own server directly, not through the host
+   * app's bridge, so its ladder has no bridge lane.
+   */
+  readonly direct?: true;
 }
 
 /**
@@ -127,7 +132,15 @@ function readCall(value: unknown): CallRecord | undefined {
     .slice(0, maxLogMessages)
     .map(readMessage)
     .filter((message) => message !== undefined);
-  return { id, target, startedAt, endedAt, result, log: messages };
+  return {
+    id,
+    target,
+    startedAt,
+    endedAt,
+    result,
+    log: messages,
+    ...(value.direct === true ? { direct: true } : {}),
+  };
 }
 
 /**

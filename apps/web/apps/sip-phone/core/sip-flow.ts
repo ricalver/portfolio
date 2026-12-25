@@ -83,8 +83,31 @@ export function headerValue(parts: SipParts, name: string): string | undefined {
   return parts.headers.find((header) => header.name.toLowerCase() === lower)?.value;
 }
 
+/**
+ * A lane of the ladder: the visitor's browser, the bridge that admits its calls, and the server
+ * that answers them (Asterisk, through the bridge, or the far end's own server when the
+ * browser calls it directly).
+ */
+export type FlowLane = 'browser' | 'bridge' | 'server';
+
+/** How the call reached the far end, which decides the ladder's lanes. */
+export type FlowRoute =
+  /** Straight to the far end's server: lanes for the browser and that server. */
+  | { readonly kind: 'direct' }
+  /** Through the host app's bridge: lanes for the browser and the bridge. */
+  | { readonly kind: 'bridge' };
+
+/** The ladder's lanes for a route, from left to right. */
+export function flowLanes(route: FlowRoute): readonly FlowLane[] {
+  return route.kind === 'direct' ? ['browser', 'server'] : ['browser', 'bridge'];
+}
+
 /** One arrow of the ladder. */
 export interface FlowStep {
+  /** The lane the message left from. */
+  readonly from: FlowLane;
+  /** The lane it reached. */
+  readonly to: FlowLane;
   /** The logged message it stands for. */
   readonly message: LoggedMessage;
   /** The message split into parts, for its details card. */
@@ -106,18 +129,30 @@ export interface FlowStep {
 /**
  * The ladder's steps for a call's log, in the order the browser saw them.
  *
+ * The browser sees only its own leg: each message goes between it and the far lane.
+ *
  * @param log - The call's cleaned SIP messages.
+ * @param route - How the call reached the far end; through the bridge if left out.
  * @returns One step per message.
  */
-export function flowSteps(log: readonly LoggedMessage[]): FlowStep[] {
+export function flowSteps(
+  log: readonly LoggedMessage[],
+  route: FlowRoute = { kind: 'bridge' },
+): FlowStep[] {
+  const far = flowLanes(route).at(-1) ?? 'server';
   return log.map((message) => {
     const parts = splitSipMessage(message.text);
+    const ends =
+      message.direction === 'sent'
+        ? { from: 'browser' as const, to: far }
+        : { from: far, to: 'browser' as const };
     const status = /^SIP\/2\.0\s+(\d{3})\s*(.*)$/i.exec(parts.startLine);
     const callId = headerValue(parts, 'Call-ID');
     const cseq = headerValue(parts, 'CSeq')?.replace(/\s+/g, ' ').toUpperCase();
     const transaction =
       callId === undefined || cseq === undefined ? undefined : `${callId} ${cseq}`;
     const step = {
+      ...ends,
       message,
       parts,
       ...(transaction === undefined ? {} : { transaction }),
