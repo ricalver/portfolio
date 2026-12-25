@@ -724,6 +724,20 @@ describe('PhoneWidget', () => {
     );
   });
 
+  it('folds the recent calls away and back', async () => {
+    const phone = await setUp();
+    await phone.user.click(button('Call'));
+    act(() => phone.latest().emit({ type: 'ended', by: 'you' }));
+    const toggle = button('Recent calls');
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('list')).toBeInTheDocument();
+    await phone.user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('list')).toBeNull();
+    await phone.user.click(toggle);
+    expect(screen.getByRole('list')).toBeInTheDocument();
+  });
+
   it('keeps the keys working after Call is clicked, though the button it was is gone', async () => {
     const phone = await setUp();
     await phone.user.click(button('Call'));
