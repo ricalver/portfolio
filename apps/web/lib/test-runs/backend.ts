@@ -26,10 +26,11 @@ export type StartResult =
 /** A source of test runs. */
 export interface TestRunsBackend extends Runner {
   /**
-   * The newest full run of a commit on `main`, whose tests visitors pick from, and the totals of
-   * every run, oldest first: CI's on any branch, and visitors'.
+   * The newest full run of a commit on `main`, whose tests visitors pick from, and every finished
+   * run on GitHub, oldest first: CI's on any branch, and visitors'. `checkedAt` is when GitHub was
+   * asked: runs that finished later may be missing.
    */
-  list(): Promise<{ live: FullRun; history: HistoryEntry[] }>;
+  list(): Promise<{ live: FullRun; history: HistoryEntry[]; checkedAt: string }>;
   /**
    * Starts a run.
    *

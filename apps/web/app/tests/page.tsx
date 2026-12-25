@@ -24,7 +24,7 @@ export const metadata: Metadata = {
 export default async function TestsPage() {
   const backend = testRunsBackend();
   const { mode, branch, waitSeconds } = backend;
-  const { live, history } = await backend.list();
+  const { live, history, checkedAt } = await backend.list();
   // The run the page opens on. The rest are fetched when picked.
   const newestId = history.findLast(({ detailed }) => detailed)?.id;
   const newest = newestId ? (await backend.progress(newestId).catch(() => null))?.run : undefined;
@@ -43,6 +43,7 @@ export default async function TestsPage() {
         live={withoutCode(live)}
         newest={withoutCode(newest ?? live)}
         history={history}
+        checkedAt={checkedAt}
         runner={{ mode, branch, waitSeconds }}
       />
     </div>

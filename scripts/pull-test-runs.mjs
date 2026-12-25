@@ -4,7 +4,7 @@
 // The page reads newer runs from GitHub itself. These are for runs from before CI uploaded
 // `test-results`, and for when GitHub cannot be reached.
 //
-// Needs the GitHub CLI signed in (`gh auth status`). GitHub deletes HTML reports after 14 days, and
+// Needs the GitHub CLI signed in. GitHub deletes HTML reports after 14 days, and
 // logs and `test-results` after 90, so runs already saved are kept.
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -72,6 +72,9 @@ function download(ciRun) {
   );
 }
 
+/** Whether a run is from before ADR 0022, when CI's reports could miss a test step. */
+const oldReport = ({ startedAt }) => startedAt < '2026-12-20';
+
 const toMs = { ms: 1, s: 1000, m: 60_000, h: 3_600_000 };
 
 /**
@@ -113,13 +116,28 @@ function logTotals({ databaseId }) {
   return totals.passed + totals.failed ? totals : null;
 }
 
-const list = (workflow) =>
-  JSON.parse(
-    run('gh', [
-      ...['run', 'list', '--workflow', workflow, '--limit', '1000'],
-      ...['--json', 'databaseId,number,event,conclusion,headBranch,headSha,url'],
-    ]),
-  ).filter(({ conclusion }) => ['success', 'failure'].includes(conclusion));
+/** Every finished run of a workflow, but those of forks, as the page lists them. */
+function list(workflow) {
+  const runs = [];
+  for (let page = 1; ; page += 1) {
+    const query = `status=completed&per_page=100&page=${page}`;
+    const path = `repos/{owner}/{repo}/actions/workflows/${workflow}/runs?${query}`;
+    const { workflow_runs: found } = JSON.parse(run('gh', ['api', path]));
+    runs.push(...found);
+    if (found.length < 100) break;
+  }
+  return runs
+    .filter((each) => each.head_repository?.full_name === each.repository.full_name)
+    .map((each) => ({
+      databaseId: each.id,
+      number: each.run_number,
+      conclusion: each.conclusion,
+      headBranch: each.head_branch,
+      headSha: each.head_sha,
+      url: each.html_url,
+      startedAt: new Date(each.created_at).toISOString(),
+    }));
+}
 
 // Every report holds much the same tests and code, so the file lists each of those once.
 const saved = existsSync(out)
@@ -140,36 +158,51 @@ const pack = ({ projects, tests, results, blocks, codeOf }) => ({
   ]),
 });
 
+// Asked before listing, so a run that finishes meanwhile is not claimed to be here.
+saved.checkedAt = new Date().toISOString();
 for (const [workflow, prefix] of [
   ['ci.yml', 'Run'],
   ['visitor-tests.yml', 'Visitor run'],
 ]) {
   for (const ciRun of list(workflow)) {
     const id = String(ciRun.databaseId);
-    const name = `${prefix} ${ciRun.number}`;
+    const { startedAt, conclusion } = ciRun;
     const known = saved.history.find((entry) => entry.id === id);
-    if (known && saved.reports[id]) continue;
+    if (known) {
+      Object.assign(known, { startedAt, conclusion });
+      continue;
+    }
+    const entry = {
+      ...{ id, name: `${prefix} ${ciRun.number}`, url: ciRun.url, branch: ciRun.headBranch },
+      ...{ commit: ciRun.headSha.slice(0, 7), startedAt, conclusion },
+      ...{ durationMs: 0, passed: 0, failed: 0, skipped: 0 },
+    };
+    saved.history.push(entry);
+    // Only a run that finished has results.
+    if (!['success', 'failure'].includes(conclusion)) continue;
     const report = download(ciRun);
     const inReport = report && countResults(report);
     // A visitor run has one test step and always a report; CI's older reports can miss a step.
     const totals =
-      known ?? (workflow === 'ci.yml' ? logTotals(ciRun) : report && { ...report, ...inReport });
+      inReport && !oldReport(ciRun)
+        ? { ...report, ...inReport }
+        : workflow === 'ci.yml'
+          ? logTotals(ciRun)
+          : null;
     if (!totals || totals.passed + totals.failed === 0) {
-      console.log(`${name} ran no Playwright tests`);
+      console.log(`${entry.name} ran no tests the page shows`);
       continue;
     }
     const complete =
       report && ['passed', 'failed', 'skipped'].every((key) => inReport[key] === totals[key]);
     if (complete) saved.reports[id] = pack(report);
-    else console.log(`${name} has totals but no complete report`);
-    if (known) continue;
+    else console.log(`${entry.name} has totals but no complete report`);
     // The report is exact; the log rounds its time to six seconds.
-    const { startedAt, durationMs } = complete ? report : totals;
     const { passed, failed, skipped } = totals;
-    const commit = (report?.commit ?? ciRun.headSha).slice(0, 7);
-    const branch = report?.branch ?? ciRun.headBranch;
-    const entry = { id, name, url: ciRun.url, branch, commit, startedAt, durationMs };
-    saved.history.push({ ...entry, passed, failed, skipped });
+    const { durationMs } = complete ? report : totals;
+    Object.assign(entry, { durationMs, passed, failed, skipped });
+    if (report) Object.assign(entry, { commit: report.commit.slice(0, 7) });
+    if (report?.branch) Object.assign(entry, { branch: report.branch });
   }
 }
 saved.history.sort((a, b) => a.startedAt.localeCompare(b.startedAt));
@@ -198,9 +231,9 @@ saved.live = saved.history.findLast(
   ({ id, commit }) => released.has(commit) && saved.reports[id] && isFull(saved.reports[id]),
 ).id;
 
-const { live, history, reports, tests, blocks } = saved;
+const { live, checkedAt, history, reports, tests, blocks } = saved;
 // One line per part, so a diff shows which parts changed.
-const parts = Object.entries({ live, history, reports, tests, blocks }).map(
+const parts = Object.entries({ live, checkedAt, history, reports, tests, blocks }).map(
   ([key, value]) => `${JSON.stringify(key)}:${JSON.stringify(value)}`,
 );
 writeFileSync(out, `{\n${parts.join(',\n')}\n}\n`);

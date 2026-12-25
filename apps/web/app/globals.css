@@ -1524,6 +1524,19 @@ a:hover {
   margin-top: var(--space-5);
 }
 
+/* Hundreds of rows, so they scroll under their headings. */
+.run-history-table [data-slot='table-container'] {
+  max-height: 32rem;
+  overflow-y: auto;
+}
+
+.run-history-table thead th {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  background: var(--card);
+}
+
 .run-browser h3 {
   margin: 0;
 }

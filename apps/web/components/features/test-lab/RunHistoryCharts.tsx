@@ -15,9 +15,11 @@ import {
   type ChartConfig,
 } from '@/components/ui/chart';
 import {
+  conclusionLabel,
   formatDateTime,
   formatDay,
   formatDuration,
+  hasResults,
   type HistoryEntry,
 } from '@/lib/test-runs/model';
 
@@ -37,8 +39,12 @@ const barSpace = 16;
 const tooltipClass = 'bg-(--card)';
 const tick = { fill: 'var(--muted)' };
 
+/** Why a run has no bar. */
+const emptyLabel = ({ unread, conclusion }: Pick<HistoryEntry, 'unread' | 'conclusion'>) =>
+  unread ? 'results not loaded yet' : `no tests, ${conclusionLabel(conclusion).toLowerCase()}`;
+
 /** Opens a run's page on GitHub in a new tab. A simulated run has no page. */
-function openRun(run: HistoryEntry | undefined) {
+function openRun(run: Pick<HistoryEntry, 'url'> | undefined) {
   if (run?.url) window.open(run.url, '_blank', 'noopener');
 }
 
@@ -49,7 +55,7 @@ function RunTick({
   y,
   linked,
 }: {
-  run: HistoryEntry | undefined;
+  run: Pick<HistoryEntry, 'name' | 'url' | 'startedAt'> | undefined;
   x: number;
   y: number;
   linked: boolean;
@@ -79,14 +85,19 @@ function RunTick({
  * or number opens it on GitHub.
  */
 export default function RunHistoryCharts({ history }: { history: readonly HistoryEntry[] }) {
-  // Failures are too few to see among hundreds of passes, so they get a mark above the bar.
+  // Failures are too few to see among hundreds of passes, so they get a mark above the bar. Runs
+  // that ran no tests have no bar, only a mark.
   const data = history.map((run) => ({
     ...run,
-    mark: run.failed ? `✕\u00a0${run.failed}` : '',
+    durationMs: hasResults(run) ? run.durationMs : null,
+    mark: run.failed ? `✕\u00a0${run.failed}` : hasResults(run) ? '' : '–',
   }));
-  const heading = (_: unknown, items: readonly { payload?: HistoryEntry }[]) => {
+  type Point = (typeof data)[number];
+  const heading = (_: unknown, items: readonly { payload?: Point }[]) => {
     const run = items[0]?.payload;
-    return run ? `${run.name} · ${run.branch} · ${formatDateTime(run.startedAt)}` : null;
+    if (!run) return null;
+    const outcome = hasResults({ ...run, durationMs: 0 }) ? '' : ` · ${emptyLabel(run)}`;
+    return `${run.name} · ${run.branch} · ${formatDateTime(run.startedAt)}${outcome}`;
   };
   const xAxis = (linked: boolean) => (
     <XAxis
@@ -118,7 +129,7 @@ export default function RunHistoryCharts({ history }: { history: readonly Histor
   return (
     <div ref={scroller} className="mt-4 overflow-x-auto">
       <div className="grid gap-6" style={{ minWidth: `${history.length * barSpace + 56}px` }}>
-        <div>
+        <div role="group" aria-label={`Results per run, ${history.length} runs`}>
           <h3 className="sticky left-0 m-0 w-fit text-sm font-semibold">Results per run</h3>
           {/* Not in the chart, where it would scroll out of view on a phone. */}
           <ul className="sticky left-0 mt-1 mb-0 flex w-fit list-none gap-4 p-0 text-xs">
@@ -149,7 +160,7 @@ export default function RunHistoryCharts({ history }: { history: readonly Histor
                   dataKey={status}
                   stackId="results"
                   maxBarSize={24}
-                  minPointSize={status === 'passed' ? 3 : 0}
+                  minPointSize={(value) => (status === 'passed' && value ? 3 : 0)}
                   fill={`var(--color-${status})`}
                   isAnimationActive={false}
                   className="cursor-pointer"
@@ -167,7 +178,7 @@ export default function RunHistoryCharts({ history }: { history: readonly Histor
             </BarChart>
           </ChartContainer>
         </div>
-        <div>
+        <div role="group" aria-label={`Total time per run, ${history.length} runs`}>
           <h3 className="sticky left-0 m-0 w-fit text-sm font-semibold">Total time per run</h3>
           <ChartContainer config={config} className="aspect-auto h-44 w-full">
             <LineChart data={data} margin={margin} syncId="run-history" title="Total time per run">
@@ -194,6 +205,7 @@ export default function RunHistoryCharts({ history }: { history: readonly Histor
               />
               <Line
                 dataKey="durationMs"
+                connectNulls
                 stroke="var(--color-durationMs)"
                 strokeWidth={2}
                 dot={{ r: 4, fill: 'var(--color-durationMs)' }}

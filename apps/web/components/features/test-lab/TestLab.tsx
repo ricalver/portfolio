@@ -6,8 +6,9 @@
  * @packageDocumentation
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  hasResults,
   runTotals,
   withoutCode,
   type FullRun,
@@ -28,14 +29,17 @@ export function TestLab({
   live,
   newest,
   history,
+  checkedAt,
   runner,
 }: {
   /** The newest full run of `main`, whose tests are the ones to pick from. */
   live: TestRun;
   /** The run to open on. */
   newest: TestRun;
-  /** Totals of every run, oldest first. */
+  /** Every run, oldest first. */
   history: readonly HistoryEntry[];
+  /** When GitHub was last asked for its runs. */
+  checkedAt: string;
   /** Who runs the tests a visitor picks, and on what terms. */
   runner: Runner;
 }) {
@@ -53,17 +57,19 @@ export function TestLab({
     if (finished.length > 0) document.getElementById('browser-title')?.scrollIntoView();
   }, [finished.length]);
 
-  const mine = finished.map(runTotals).reverse();
-  const ids = new Set(mine.map(({ id }) => id));
-  const all = [...history.filter(({ id }) => !ids.has(id)), ...mine];
+  const all = useMemo(() => {
+    const mine = finished.map(runTotals).reverse();
+    const ids = new Set(mine.map(({ id }) => id));
+    return [...history.filter(({ id }) => !ids.has(id)), ...mine];
+  }, [history, finished]);
   return (
     <>
       <TestRunner latest={live} runner={runner} onFinish={onFinish} />
-      <RunHistory history={all} />
+      <RunHistory history={all} checkedAt={checkedAt} />
       {/* A new key starts the browser afresh on the newest run. */}
       <TestRunBrowser
         key={finished.length}
-        history={all.toReversed()}
+        history={all.filter(hasResults).toReversed()}
         loaded={[...finished, newest]}
       />
     </>

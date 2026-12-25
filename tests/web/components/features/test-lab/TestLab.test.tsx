@@ -13,8 +13,10 @@ import {
 } from 'react-intersection-observer/test-utils';
 import { SWRConfig } from 'swr';
 import {
+  hasResults,
   withoutCode,
   type FullRun,
+  type HistoryEntry,
   type RunnerMode,
   type RunProgress,
   type TestRun,
@@ -26,17 +28,28 @@ import { TestLab } from '@/components/features/test-lab/TestLab';
 
 const live = withoutCode(savedLive);
 const { count } = planRun(live, starterSelection(live));
+/** The runs to browse. */
+const tested = savedRuns.history.filter(hasResults);
 /** Long enough for a simulated run to end and the page to notice. */
 const runTime = simulatedStepMs * 4 + 1000;
 
 /** The page's parts with the saved runs, unless told otherwise, and an empty request cache. */
-function Lab({ newest = live, mode = 'simulated' }: { newest?: TestRun; mode?: RunnerMode }) {
+function Lab({
+  newest = live,
+  mode = 'simulated',
+  history = savedRuns.history,
+}: {
+  newest?: TestRun;
+  mode?: RunnerMode;
+  history?: HistoryEntry[];
+}) {
   return (
     <SWRConfig value={{ provider: () => new Map() }}>
       <TestLab
         live={live}
         newest={newest}
-        history={savedRuns.history}
+        history={history}
+        checkedAt={savedRuns.checkedAt}
         runner={{ mode, branch: 'main', waitSeconds: 10 }}
       />
     </SWRConfig>
@@ -160,10 +173,47 @@ describe('TestLab', () => {
     expect(runCards()[0]).toHaveAccessibleName(/^Your run 2/);
   });
 
+  it('lists runs without test results in the history, but not among those to browse', () => {
+    const entry = (id: string, conclusion: string): HistoryEntry => ({
+      ...{ id, name: `Run ${id}`, branch: 'develop', commit: 'abc1234', conclusion },
+      ...{ startedAt: '2027-01-01T00:00:00.000Z', durationMs: 0, detailed: false },
+      ...{ passed: 0, failed: 0, skipped: 0 },
+    });
+    const history = [...tested, entry('901', 'cancelled'), { ...entry('902', ''), unread: true }];
+    render(<Lab history={history} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Show as a table' }));
+    const rows = within(screen.getByRole('table', { name: 'Run history' })).getAllByRole('row');
+    expect(rows).toHaveLength(history.length + 1);
+    expect(screen.getByRole('row', { name: /^Run 901 .*Canceled.*None/ })).toBeVisible();
+    expect(screen.getByRole('row', { name: /^Run 902 .*Not loaded yet/ })).toBeVisible();
+    showAll();
+    expect(runCards()).toHaveLength(tested.length);
+  });
+
+  it('sorts the history table by date first, then by the column picked, runs by number', () => {
+    render(<Lab />);
+    fireEvent.click(screen.getByRole('button', { name: 'Show as a table' }));
+    const table = within(screen.getByRole('table', { name: 'Run history' }));
+    const names = () => table.getAllByRole('rowheader').map((cell) => cell.textContent);
+    const dates = () => table.getAllByRole('time').map((cell) => cell.getAttribute('dateTime')!);
+    const heading = (name: string) => table.getByRole('columnheader', { name });
+
+    expect(heading('Date')).toHaveAttribute('aria-sort', 'descending');
+    expect(dates()).toEqual(dates().toSorted().toReversed());
+    fireEvent.click(within(heading('Date')).getByRole('button'));
+    expect(heading('Date')).toHaveAttribute('aria-sort', 'ascending');
+    expect(dates()).toEqual(dates().toSorted());
+
+    fireEvent.click(within(heading('Run')).getByRole('button'));
+    expect(heading('Date')).toHaveAttribute('aria-sort', 'none');
+    const byNumber = new Intl.Collator('en', { numeric: true });
+    expect(names()).toEqual(names().toSorted(byNumber.compare));
+  });
+
   it('shows the three newest runs, then all of them, and back', () => {
     render(<Lab />);
     expect(runCards()).toHaveLength(3);
-    const total = savedRuns.history.length;
+    const total = tested.length;
     const more = screen.getByRole('button', { name: `Show all ${total}` });
     expect(more).toHaveAttribute('aria-expanded', 'false');
     fireEvent.click(more);
@@ -175,7 +225,7 @@ describe('TestLab', () => {
   it('lists every run on every branch, newest first, and narrows them to one branch', () => {
     render(<Lab />);
     showAll();
-    expect(runCards()).toHaveLength(savedRuns.history.length);
+    expect(runCards()).toHaveLength(tested.length);
     expect(runCards()[0]).toHaveAccessibleName(/^Visitor run/);
     expect(
       screen.getByRole('radio', { name: /^Run 81.*update\/voxeo-integrations/ }),
@@ -183,7 +233,7 @@ describe('TestLab', () => {
 
     fireEvent.keyDown(screen.getByRole('combobox', { name: 'Branch' }), { key: 'Enter' });
     fireEvent.keyDown(screen.getByRole('option', { name: 'develop' }), { key: 'Enter' });
-    const onDevelop = savedRuns.history.filter(({ branch }) => branch === 'develop');
+    const onDevelop = tested.filter(({ branch }) => branch === 'develop');
     expect(runCards()).toHaveLength(onDevelop.length);
     fireEvent.click(screen.getByRole('button', { name: 'Show fewer' }));
     expect(runCards()).toHaveLength(3);
@@ -321,7 +371,7 @@ describe('TestLab', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Show as a table' }));
     const table = screen.getByRole('table', { name: 'Run history' });
     expect(within(table).getAllByRole('row')[1]).toHaveTextContent(
-      new RegExp(`^Your run 1main.*UTC${count}00`),
+      new RegExp(`^Your run 1main.*UTCPassed${count}00`),
     );
   });
 

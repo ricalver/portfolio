@@ -372,7 +372,7 @@ export function TestRunBrowser({
   history,
   loaded,
 }: {
-  /** Totals of every run, newest first. */
+  /** Every run that has test results, newest first. */
   history: readonly HistoryEntry[];
   /** The runs whose results the page already has. */
   loaded: readonly TestRun[];
@@ -386,8 +386,8 @@ export function TestRunBrowser({
     <section className="run-browser" aria-labelledby="browser-title">
       <h2 id="browser-title">Browse a CI run</h2>
       <p className="run-note">
-        Every run on every branch, newest first, and the runs visitors started. Each test&apos;s
-        code is shown as it was then.
+        Every run that ran tests, on every branch, newest first, and the runs visitors started. Each
+        test&apos;s code is shown as it was then.
       </p>
       <RunPicker history={history} selected={runId} onSelect={setRunId} />
       {run ? (

@@ -10,7 +10,7 @@ import raw from './saved-runs.json';
 
 const saved = savedRunsSchema.parse(raw);
 
-/** Totals of every saved run, oldest first. */
+/** Every saved run, oldest first. */
 export const savedHistory: HistoryEntry[] = saved.history.map((run) => ({
   ...run,
   detailed: run.id in saved.reports,
@@ -43,4 +43,8 @@ export function savedRun(id: string): FullRun | null {
 export const savedLive: FullRun = savedRun(saved.live)!;
 
 /** What the saved runs alone have to show. */
-export const savedRuns = { live: savedLive, history: savedHistory };
+export const savedRuns = {
+  live: savedLive,
+  history: savedHistory,
+  checkedAt: saved.checkedAt,
+};

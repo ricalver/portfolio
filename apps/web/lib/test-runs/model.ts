@@ -63,28 +63,36 @@ export const runSchema = z.object({
   report: reportSchema,
 });
 
-/** One run's totals, which outlive its detailed results. */
+/** One finished run on GitHub, with its totals, which outlive its detailed results. */
 export const historySchema = z.object({
   id: z.string(),
   name: z.string(),
   url: z.url().optional(),
   branch: z.string(),
   commit: z.string(),
+  /** When GitHub created the run. */
   startedAt: z.iso.datetime(),
+  /** How the whole run ended, in GitHub's words, such as `success`, `failure` or `cancelled`. */
+  conclusion: z.string(),
+  /** How long its tests took. A run that ran none has no time and no counts. */
   durationMs: z.number().int().nonnegative(),
   passed: z.number().int().nonnegative(),
   failed: z.number().int().nonnegative(),
   skipped: z.number().int().nonnegative(),
   /** Whether each test's result is known, not only the totals. */
   detailed: z.boolean(),
+  /** Set while the server knows the run but has not read its results yet. */
+  unread: z.boolean().optional(),
 });
 
 /** The runs saved in the repo, `saved-runs.json`. */
 export const savedRunsSchema = z.object({
   /** Id of the newest full run of a commit on `main`, whose tests visitors pick from. */
   live: z.string(),
-  /** Totals of every run that ran Playwright tests, on any branch, oldest first. */
-  history: z.array(historySchema.omit({ detailed: true })),
+  /** When GitHub was asked for its runs. Every run that had finished by then is in `history`. */
+  checkedAt: z.iso.datetime(),
+  /** Every finished run of CI on any branch, and of visitors, oldest first. */
+  history: z.array(historySchema.omit({ detailed: true, unread: true })),
   /** What each run's report adds to its totals, by run id. */
   reports: z.record(
     z.string(),
@@ -114,7 +122,7 @@ export type FullRun = z.infer<typeof runSchema>;
 /** A run as the page holds it: everything but the code, which is fetched when a test is opened. */
 export type TestRun = Omit<FullRun, 'report'> & { report: Omit<Report, 'blocks' | 'codeOf'> };
 
-/** One past run's date, totals and run time. */
+/** One past run's date, outcome, totals and run time. */
 export type HistoryEntry = z.infer<typeof historySchema>;
 
 /** One step of a run's job on GitHub. */
@@ -256,10 +264,29 @@ export function countRun(run: TestRun): { overall: Counts; byProject: Map<string
 /** A run's totals, as the history chart and the list of runs show them. */
 export function runTotals(run: TestRun): HistoryEntry {
   const { passed, failed, skipped } = countRun(run).overall;
+  const conclusion = failed ? 'failure' : 'success';
   const { id, name, url, branch } = run;
   const { commit, startedAt, durationMs } = run.report;
-  const about = { id, name, url, branch, commit, startedAt, durationMs };
+  const about = { id, name, url, branch, commit, startedAt, conclusion, durationMs };
   return { ...about, passed, failed, skipped, detailed: true };
+}
+
+/** Whether a run has test results. Those that only linted, or were cancelled, have none. */
+export function hasResults({ passed, failed, skipped }: HistoryEntry): boolean {
+  return passed + failed + skipped > 0;
+}
+
+const conclusionWords: Record<string, string> = {
+  success: 'Passed',
+  failure: 'Failed',
+  cancelled: 'Canceled',
+  skipped: 'Skipped',
+  timed_out: 'Timed out',
+};
+
+/** How a run ended, as the page says it: `Passed`, `Canceled`. */
+export function conclusionLabel(conclusion: string): string {
+  return conclusionWords[conclusion] ?? conclusion.replaceAll('_', ' ');
 }
 
 /** What the visitor narrowed the list to. */
