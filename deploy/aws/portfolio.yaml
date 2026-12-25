@@ -3,7 +3,7 @@ Description: >-
   Portfolio site (rcalvert.dev): VPC with a public DMZ subnet and an empty
   private subnet, HTTPS from Cloudflare only, the DMZ host with an Elastic IP,
   its instance role, the GitHub Actions deploy role and the SES identity.
-  See docs/aws-setup.md and docs/adr/0013.
+  See docs/aws-setup.md and docs/adr/hosting.md (ADR 0013).
 
 Metadata:
   AWS::CloudFormation::Interface:

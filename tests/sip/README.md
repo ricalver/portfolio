@@ -1,6 +1,6 @@
 # SIP tests
 
-SIPp scenarios driven by pytest (see [ADR 0005](../../docs/adr/0005-python-and-pytest-for-sip-tests.md)). Each scenario calls the sample IVR ([apps/ivr](../../apps/ivr/)) on the compose stack, and the test reads Asterisk's log to see which branch ran. SIPp speaks no WebSocket, so the calls through the SIP bridge ([apps/sip-bridge](../../apps/sip-bridge/)) send their SIP with the `websockets` library instead.
+SIPp scenarios driven by pytest (see [ADR 0005](../../docs/adr/telephony-tests.md#0005-sipp-driven-by-pytest)). Each scenario calls the sample IVR ([apps/ivr](../../apps/ivr/)) on the compose stack, and the test reads Asterisk's log to see which branch ran. SIPp speaks no WebSocket, so the calls through the SIP bridge ([apps/sip-bridge](../../apps/sip-bridge/)) send their SIP with the `websockets` library instead.
 
 | File                               | Holds                                                              |
 | ---------------------------------- | ------------------------------------------------------------------ |
@@ -94,7 +94,7 @@ The helpers in `sip_harness` read these; `compose.test.yaml` sets them in `ivr-t
 
 ## Editor setup
 
-For your editor, and for `pnpm py:lint` and `pnpm py:docs`, the repo's Python is one uv workspace. The root `pyproject.toml` lists `tests/sip` and `apps/ivr` as members and holds the pytest and Ruff settings ([ADR 0027](../../docs/adr/0027-manage-the-repos-python-as-one-uv-workspace.md)). From the repo root:
+For your editor, and for `pnpm py:lint` and `pnpm py:docs`, the repo's Python is one uv workspace. The root `pyproject.toml` lists `tests/sip` and `apps/ivr` as members and holds the pytest and Ruff settings ([ADR 0027](../../docs/adr/telephony-tests.md#0027-one-uv-workspace-for-python)). From the repo root:
 
 ```sh
 uv sync             # creates .venv at the repo root and installs both packages, editable

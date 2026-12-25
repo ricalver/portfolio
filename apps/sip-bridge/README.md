@@ -1,6 +1,6 @@
 # SIP bridge
 
-WebSocket bridge from the browser phone to Asterisk ([ADR 0004](../../docs/adr/0004-dmz-sip-bridge-and-coturn-locked-to-asterisk.md), [ADR 0029](../../docs/adr/0029-admit-browser-calls-with-a-one-time-token-at-the-bridge.md)). It sits in the DMZ, the only service on both the `dmz` and `private` networks besides coturn ([ADR 0031](../../docs/adr/0031-relay-browser-audio-through-coturn-locked-to-asterisk.md)).
+WebSocket bridge from the browser phone to Asterisk ([ADR 0004](../../docs/adr/voice-network.md#0004-asterisk-is-reached-only-through-the-dmz), [ADR 0029](../../docs/adr/voice-network.md#0029-sip-bridge-and-one-time-call-tokens)). It sits in the DMZ, the only service on both the `dmz` and `private` networks besides coturn ([ADR 0031](../../docs/adr/voice-network.md#0031-turn-relay-locked-to-asterisk)).
 
 A browser connects to `/sip?token=<call token>` with the `sip` subprotocol (RFC 7118). The token comes from the site's `POST /api/voice/token`. With a good token the bridge opens its own WebSocket to Asterisk and passes SIP both ways. Every frame from the browser is sanitized, must hold exactly one message (its `Content-Length` matches the body), and may carry only the headers in the allowlist below, each as often as it says and each value checked against its own schema (`headerSchemas` in `src/sip.ts`). A body must be SDP. Asterisk gets each passing frame rebuilt from what was checked, with standard header names, never the browser's own text.
 
