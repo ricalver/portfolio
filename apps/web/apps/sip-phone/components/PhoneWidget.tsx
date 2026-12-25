@@ -809,7 +809,7 @@ export function PhoneWidget({
             <Toggle
               className={cn(
                 styles.key,
-                'size-12 rounded-xl text-foreground data-[state=on]:text-[#ffb4bb] disabled:opacity-100',
+                'size-12 rounded-xl text-foreground data-[state=on]:text-[#ffb4bb] disabled:opacity-50',
                 microphoneOff && 'text-muted-foreground',
               )}
               aria-label={microphoneOff ? labels.microphoneIsOff : labels.mute}

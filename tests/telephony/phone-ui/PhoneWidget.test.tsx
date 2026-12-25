@@ -240,6 +240,21 @@ describe('PhoneWidget', () => {
     expect(hint).toHaveAttribute('data-shown', 'false');
   });
 
+  it('dims the mute button while it is off, so it does not look like it ignores a click', async () => {
+    // It was off before a call was answered, but drawn at full strength, so a click on it
+    // looked broken. jsdom applies no styles, so this checks the classes that dim it.
+    const phone = await setUp();
+    const mute = button('Mute');
+    expect(mute).toBeDisabled();
+    expect(mute.className).not.toContain('disabled:opacity-100');
+    expect(mute.className).toContain('disabled:opacity-50');
+    await phone.user.click(button('Call'));
+    act(() => phone.latest().emit({ type: 'connected' }));
+    expect(button('Mute')).toBeDisabled();
+    act(() => phone.latest().emit({ type: 'answered', remoteStream: {} as MediaStream }));
+    expect(button('Mute')).toBeEnabled();
+  });
+
   it('is ready to call the first app, with sip: before the field and no dial pad yet', async () => {
     await setUp();
     expect(status()).toHaveTextContent('Ready to call.');
