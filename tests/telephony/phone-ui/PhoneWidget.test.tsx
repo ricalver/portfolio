@@ -911,6 +911,13 @@ describe('PhoneWidget', () => {
     expect(log).toHaveTextContent('← Received');
     expect(log).toHaveTextContent('received=[IPv4]');
     expect(log).not.toHaveTextContent('203.0.113.7');
+    // The Flow tab beside it draws the same messages as a ladder.
+    await phone.user.click(within(recent).getByRole('tab', { name: 'Flow' }));
+    const ladder = within(recent).getByRole('list', {
+      name: 'SIP flow of the call to ivr@example.com',
+    });
+    expect(within(ladder).getAllByRole('button')[0]).toHaveTextContent(/INVITE, browser to bridge/);
+    await phone.user.click(within(recent).getByRole('tab', { name: 'Logs' }));
 
     // Opening another call closes this one.
     const [newer] = within(recent).getAllByRole('button', { expanded: false });

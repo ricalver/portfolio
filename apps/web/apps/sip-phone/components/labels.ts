@@ -138,6 +138,30 @@ export interface PhoneLabels {
   readonly received: string;
   /** Instead of the log when a call sent no SIP at all. */
   readonly emptyLog: string;
+  /** The drawer's tab with the call's ladder diagram. */
+  readonly flow: string;
+  /** The ladder's name; `{address}` is the address called. */
+  readonly flowOf: string;
+  /** The ladder's lane for the visitor's browser. */
+  readonly flowBrowser: string;
+  /** The ladder's lane for the SIP bridge the browser calls through. */
+  readonly flowBridge: string;
+  /** Read out with an arrow from the browser to the bridge. */
+  readonly flowToBridge: string;
+  /** Read out with an arrow from the bridge to the browser. */
+  readonly flowToBrowser: string;
+  /** Under the ladder until a message is chosen. */
+  readonly flowChoose: string;
+  /** The name of a chosen message's details; `{message}` is its label, such as `INVITE`. */
+  readonly flowDetails: string;
+  /** The details tab with the message's headers. */
+  readonly flowHeaders: string;
+  /** The details tab with the message's SDP. */
+  readonly flowSdp: string;
+  /** The details tab with the message as it was sent. */
+  readonly flowRaw: string;
+  /** Instead of the SDP when a message has none. */
+  readonly flowNoSdp: string;
   /** What to tell the visitor for each problem. `{seconds}` is replaced when known. */
   readonly problems: Readonly<Record<CallProblem, string>>;
 }
@@ -210,6 +234,18 @@ export const defaultLabels: PhoneLabels = {
   sent: 'Sent',
   received: 'Received',
   emptyLog: 'No SIP messages: the call ended before it was placed.',
+  flow: 'Flow',
+  flowOf: 'SIP flow of the call to {address}',
+  flowBrowser: 'Browser',
+  flowBridge: 'Bridge',
+  flowToBridge: 'browser to bridge',
+  flowToBrowser: 'bridge to browser',
+  flowChoose: 'Choose a message to see its headers, SDP and raw text.',
+  flowDetails: '{message} details',
+  flowHeaders: 'Headers',
+  flowSdp: 'SDP',
+  flowRaw: 'Raw',
+  flowNoSdp: 'No SDP in this message.',
   problems: {
     'microphone-blocked':
       'The microphone is blocked. Allow it for this site in your browser, then call again.',
