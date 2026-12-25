@@ -617,12 +617,7 @@ export function PhoneWidget({
                   <span className="sr-only">{labels.callLength} </span>
                   {formatDuration(seconds)}
                 </p>
-              ) : ended?.seconds === undefined ? null : (
-                <p className="m-0 shrink-0 tabular-nums">
-                  <span className="sr-only">{labels.callLength} </span>
-                  {formatDuration(ended.seconds)}
-                </p>
-              )}
+              ) : null}
             </div>
             {microphoneOff && alertTrouble === undefined ? (
               <Button
@@ -635,10 +630,19 @@ export function PhoneWidget({
               </Button>
             ) : null}
             {ended === undefined ? null : (
-              <p className="m-0 truncate font-mono text-sm" translate="no">
-                <span className="sr-only">{labels.lastCall}: </span>
-                {ended.target}
-              </p>
+              // The address and the call's length on one line.
+              <div className="flex items-baseline justify-between gap-3 text-sm">
+                <p className="m-0 min-w-0 truncate font-mono" translate="no">
+                  <span className="sr-only">{labels.lastCall}: </span>
+                  {ended.target}
+                </p>
+                {ended.seconds === undefined ? null : (
+                  <p className="m-0 shrink-0 tabular-nums">
+                    <span className="sr-only">{labels.callLength} </span>
+                    {formatDuration(ended.seconds)}
+                  </p>
+                )}
+              </div>
             )}
           </div>
 

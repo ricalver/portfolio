@@ -443,8 +443,10 @@ describe('PhoneWidget', () => {
     act(() => phone.latest().emit({ type: 'ended', by: 'you' }));
     expect(status()).toHaveTextContent('Call ended.');
     expect(within(panel()).getByText('sip:ivr@example.com')).toBeInTheDocument();
-    // Beside the status line; the recent calls list it too.
-    expect(status().parentElement).toHaveTextContent('1:05');
+    // On the address's line; the recent calls list it too.
+    expect(within(panel()).getByText('Last call:').closest('div')).toHaveTextContent(
+      'Last call: sip:ivr@example.comCall length 1:05',
+    );
     expect(screen.queryByRole('group', { name: 'Dial pad' })).not.toBeInTheDocument();
   });
 
