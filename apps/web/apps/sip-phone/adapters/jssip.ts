@@ -396,6 +396,11 @@ export class JsSipAdapter implements SipAdapter {
       eventHandlers: {
         progress: () => this.emit({ type: 'progress' }),
         peerconnection: ({ peerconnection }) => this.watchAudio(peerconnection),
+        // JsSIP then fails the call with only "Bad Media Description", so keep the browser's
+        // own reason for whoever looks at the console, such as a test that failed.
+        'peerconnection:setremotedescriptionfailed': (error) => {
+          console.warn(`The browser refused the answer: ${String(error)}`);
+        },
         icecandidate: ({ candidate, ready }) => {
           sendOffer = () => {
             offered = true;

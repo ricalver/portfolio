@@ -238,6 +238,18 @@ describe('JsSipAdapter', () => {
     expect(events.at(-1)).toEqual({ type: 'failed', problem: 'busy' });
   });
 
+  it('leaves the browser’s reason for refusing the answer in the console', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { call } = await placed();
+    const refused = call.session.handlers['peerconnection:setremotedescriptionfailed'] as
+      ((error: unknown) => void) | undefined;
+    refused?.(new DOMException('Unsupported media line', 'OperationError'));
+    expect(warn).toHaveBeenCalledWith(
+      'The browser refused the answer: OperationError: Unsupported media line',
+    );
+    warn.mockRestore();
+  });
+
   it('reports nothing after the call is over', async () => {
     const { call, events, jssip } = await placed();
     call.session.fire('ended', 'local', C.causes.BYE);
