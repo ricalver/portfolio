@@ -35,7 +35,7 @@ Below the table, add the exact request or steps to reproduce each one. Then ask 
 
 For each picked ID, on its own `bugfix/<short-name>` branch off `develop`, with its own PR:
 
-1. Write the regression test first and see it fail against the current code. Put it where the bug lives: `tests/security/` for anything a request can reach, `tests/e2e/` for browser behavior, or a Vitest test in `apps/web/test/`. Start its title with the area, not the tool, and add a comment `// Regression: BugHunter <ID>`.
+1. Write the regression test first and see it fail against the current code. Put it where the bug lives: `tests/security/` for anything a request can reach, `tests/e2e/` for browser behavior, or a Vitest test in `tests/web/`. Start its title with the area, not the tool, and add a comment `// Regression: BugHunter <ID>`.
 2. Fix the code; the test passes. Run `pnpm check` and the suite you changed.
 3. The PR describes the bug plainly enough to review. For a Critical or High finding, ask the owner first whether to open it as a GitHub security advisory instead, so the details stay private until the fix is live.
 4. Record each fixed finding in `tests/security/README.md` under "What the tests found" (or the matching suite's README) once its PR is open.

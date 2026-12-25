@@ -78,6 +78,8 @@ jobs:
               - 'apps/sip-bridge/**'
               - 'tests/e2e/**'
               - 'tests/security/**'
+              - 'tests/telephony/**'
+              - 'tests/web/**'
               - 'deploy/aws/**'
               - 'deploy/dmz/**'
               - 'scripts/**'
@@ -178,8 +180,10 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: coverage-web
-          path: apps/web/coverage
+          name: coverage
+          path: |
+            tests/web/coverage
+            tests/telephony/coverage
           if-no-files-found: ignore
           retention-days: 14
 

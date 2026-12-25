@@ -24,7 +24,7 @@ The test suite is the centerpiece of this repo. Each layer exists to catch a cla
 
 | Layer         | Where                                 | What it checks                                                                                                                                     |
 | ------------- | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Unit          | `apps/web/test/**/*.test.ts(x)`       | Contact schema limits and trimming, server action paths, form focus and errors, resume data and PDF, test-run browsing                             |
+| Unit          | `tests/web/**/*.test.ts(x)`           | Contact schema limits and trimming, server action paths, form focus and errors, resume data and PDF, test-run browsing                             |
 | API           | `tests/e2e/api`                       | Contact, broken-link and test-run endpoints, crawler files, static assets                                                                          |
 | UI end to end | `tests/e2e/site`, `tests/e2e/contact` | Titles, one h1, the repo link in the footer, navigation, 404, skip link, form with and without JavaScript                                          |
 | Browser calls | `tests/e2e/call`                      | Real calls to Asterisk through the bridge and relay: a spoken choice, echoed tones by FFT, keypad digits, hang-up, no relay                        |

@@ -13,6 +13,3 @@ tests
 *.md
 .env
 .env.*
-# Only the bridge's running code goes into its image.
-apps/sip-bridge/src/*.test.ts
-apps/sip-bridge/src/test-messages.ts

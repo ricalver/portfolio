@@ -7,6 +7,8 @@
 
 import { randomBytes } from 'node:crypto';
 
+type Env = Readonly<Record<string, string | undefined>>;
+
 /** What the bridge needs to run. */
 export interface BridgeConfig {
   /** The port the bridge listens on for browsers. */
@@ -38,7 +40,7 @@ export const minSecretBytes = 32;
  * @returns The configuration.
  * @throws Error when a number is not a positive integer or the secret is too short.
  */
-export function readConfig(env: NodeJS.ProcessEnv = process.env): BridgeConfig {
+export function readConfig(env: Env = process.env): BridgeConfig {
   const secret = env.VOICE_TOKEN_SECRET ?? '';
   const tokenSecret = secret ? new TextEncoder().encode(secret) : randomBytes(minSecretBytes);
   if (tokenSecret.byteLength < minSecretBytes) {
@@ -56,7 +58,7 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): BridgeConfig {
   };
 }
 
-function positiveInt(env: NodeJS.ProcessEnv, name: string, fallback: number): number {
+function positiveInt(env: Env, name: string, fallback: number): number {
   const value = env[name];
   if (!value) return fallback;
   if (!/^\d+$/.test(value) || Number(value) < 1) {

@@ -10,7 +10,6 @@ The browser phone that calls the sample Asterisk IVR. It lives inside the web ap
 | `adapters/`   | `JsSipAdapter`, on JsSIP ([ADR 0024](../../../../docs/adr/0024-use-jssip-for-the-browser-phone.md)), loaded only when a call starts |
 | `react/`      | `useWebPhone()`, the state machine wired to an adapter                                                                              |
 | `components/` | `PhoneWidget` (corner button, panel, dial pad, microphone notice), `AddressField`, `HintCard` and the words (`labels.ts`)           |
-| `testing/`    | `FakeAdapter`, for tests of anything built on the phone                                                                             |
 
 The widget has three views. Closed, it is a round button in the window's bottom-right corner, with a small hint card beside it whose message fades from one to the next. Open, it is a panel: the address to call (it suggests the demo apps, filters them as you type and takes any SIP address), the status, call and mute, volume, and a menu with About, Settings and Help. Calling rolls out the dial pad, with the keys sent so far above it, and locks the address. A call can go on with the panel minimized.
 
@@ -31,6 +30,8 @@ pnpm dev:docker   # the site at http://localhost:3000, with the phone in the bot
 
 ## Run its tests
 
+They are in `tests/telephony/phone-ui/`, with `FakeAdapter`, for tests of anything built on the phone.
+
 ```sh
-pnpm --filter @portfolio/web exec vitest run apps/sip-phone
+pnpm --filter @portfolio/telephony-tests exec vitest run phone-ui
 ```
