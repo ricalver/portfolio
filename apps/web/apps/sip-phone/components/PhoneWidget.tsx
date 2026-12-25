@@ -20,7 +20,6 @@ import { Mic, MicOff, Minus, Move, Phone, PhoneOff, Settings } from 'lucide-reac
 import {
   useEffect,
   useId,
-  useLayoutEffect,
   useRef,
   useState,
   type CSSProperties,
@@ -144,6 +143,12 @@ function MicrophoneFill({ level }: { readonly level: number }) {
   );
 }
 
+/** The corner button's width and height, in pixels. */
+const launcherSize = 60;
+
+/** How much one arrow key press changes the volume, in percent. */
+export const volumeStep = 5;
+
 /** Which of the menu's dialogs is open. */
 type MenuDialog = 'about' | 'settings' | 'help';
 
@@ -252,6 +257,7 @@ export function PhoneWidget({
   const audio = useRef<HTMLAudioElement>(null);
   const panel = useRef<HTMLElement>(null);
   const launcher = useRef<HTMLButtonElement>(null);
+  const corner = useRef<HTMLDivElement>(null);
   const focusOnOpen = useRef(false);
   const returnFocus = useRef(false);
   const move = useMovable(movable && open, panel);
@@ -289,7 +295,8 @@ export function PhoneWidget({
     focusOnOpen.current = true;
     setOpen(true);
   };
-  // Minimizing shrinks the window into the corner button, then hides it.
+  // Minimizing shrinks the window into the corner button, then hides it. Where nothing can
+  // animate (reduced motion, or no Web Animations), it hides at once.
   const [closing, setClosing] = useState(false);
   const finishClosing = () => {
     returnFocus.current = true;
@@ -297,21 +304,34 @@ export function PhoneWidget({
     move.reset();
     setOpen(false);
   };
-  const minimize = () => setClosing(true);
-  // No animation to wait for (reduced motion, or a browser without them): hide at once. Should
-  // the animation's end never arrive, such as in a background tab, hide it soon anyway.
-  useLayoutEffect(() => {
-    if (!closing) return;
-    const animations = panel.current?.getAnimations?.() ?? [];
-    if (animations.length === 0) {
+  const minimize = () => {
+    const element = panel.current;
+    const target = corner.current;
+    const still =
+      typeof window.matchMedia !== 'function' ||
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (closing) return;
+    if (element === null || target === null || typeof element.animate !== 'function' || still) {
       finishClosing();
       return;
     }
-    const late = setTimeout(finishClosing, 500);
-    return () => clearTimeout(late);
-    // finishClosing changes every render; only the start of a close matters here.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [closing]);
+    setClosing(true);
+    const from = element.getBoundingClientRect();
+    // The corner holds the button, 60 pixels square, at its bottom-right.
+    const to = target.getBoundingClientRect();
+    const dx = to.right - launcherSize / 2 - (from.left + from.width / 2);
+    const dy = to.bottom - launcherSize / 2 - (from.top + from.height / 2);
+    const scale = Math.min(launcherSize / from.width, launcherSize / from.height);
+    const shrink = element.animate(
+      [
+        { transform: 'none', opacity: 1 },
+        { transform: `translate(${dx}px, ${dy}px) scale(${scale})`, opacity: 0.2 },
+      ],
+      { duration: 320, easing: 'cubic-bezier(0.4, 0, 0.6, 1)' },
+    );
+    shrink.onfinish = finishClosing;
+    shrink.oncancel = finishClosing;
+  };
   // Focus follows the window: into it when it opens, back to the corner button when it closes.
   useEffect(() => {
     if (open && focusOnOpen.current) {
@@ -379,9 +399,6 @@ export function PhoneWidget({
         hidden={!open}
         onKeyDown={onKeyDown}
         data-closing={closing}
-        onAnimationEnd={(event) => {
-          if (closing && event.target === event.currentTarget) finishClosing();
-        }}
         style={position}
         className={cn(
           styles.theme,
@@ -391,9 +408,8 @@ export function PhoneWidget({
           phoneScreen
             ? 'inset-x-0 bottom-0 rounded-t-[20px] border-b-0'
             : 'w-[min(360px,calc(100vw-2rem))] rounded-[20px]',
-          closing
-            ? 'pointer-events-none origin-bottom-right animate-out fade-out-20 zoom-out-25 slide-out-to-bottom-6 slide-out-to-right-6 duration-300 ease-in-out'
-            : 'animate-in fade-in-0 slide-in-from-bottom-12 duration-300 ease-out motion-reduce:animate-none',
+          'animate-in fade-in-0 slide-in-from-bottom-12 duration-300 ease-out motion-reduce:animate-none',
+          closing && 'pointer-events-none',
           // duration-* also sets transition-duration, and every property transitions by
           // default: without this the move would trail the pointer.
           'transition-none',
@@ -652,6 +668,7 @@ export function PhoneWidget({
       </section>
 
       <div
+        ref={corner}
         // While a dialog hides the page's scroll bar, keep the button where it was.
         className="width-before-scroll-bar fixed z-40"
         style={{
