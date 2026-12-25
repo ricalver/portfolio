@@ -30,7 +30,9 @@ export class PhoneWidget {
   /** @param page - The Playwright page to drive. */
   constructor(readonly page: Page) {
     page.on('console', (message) => {
-      if (message.type() === 'error') this.errors.push(message.text().slice(0, 300));
+      if (message.type() === 'error' || message.type() === 'warning') {
+        this.errors.push(message.text().slice(0, 300));
+      }
     });
     const panel = page.getByRole('region', { name: 'IVR demo' });
     this.open = page.getByRole('button', { name: 'Open the phone' });
@@ -65,7 +67,7 @@ export class PhoneWidget {
           String(error),
           `The phone said: ${why}`,
           `Its SIP, from the call history: ${await this.lastCallSip()}`,
-          `Console errors: ${this.errors.join(' | ') || 'none'}`,
+          `Console errors and warnings: ${this.errors.join(' | ') || 'none'}`,
         ].join('\n'),
         { cause: error },
       );
@@ -85,8 +87,15 @@ export class PhoneWidget {
         log: Array<{ direction: string; text: string }>;
       }>;
       if (last === undefined) return 'none kept';
+      // Each message's first line, and the SDP lines that decide whether its media fits.
+      const media =
+        /^(m=|a=(rtpmap|setup|group|mid|rtcp-mux|sendrecv|sendonly|recvonly|inactive|ice-options))/;
       return last.log
-        .map(({ direction, text }) => `${direction} ${text.split('\n')[0]}`)
+        .map(({ direction, text }) => {
+          const [first = '', ...rest] = text.split('\n');
+          const sdp = rest.filter((line) => media.test(line)).join(' ');
+          return `${direction} ${first}${sdp === '' ? '' : ` [${sdp}]`}`;
+        })
         .join(' / ');
     } catch {
       return 'unreadable';
