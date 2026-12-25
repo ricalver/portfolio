@@ -25,6 +25,7 @@ from telephony_harness.ivr_stack import (
     CAPTURE,
     RECORDINGS,
     file_recording,
+    finish_sipp,
     ivr_events,
     new_test_id,
     rotate_recordings,
@@ -124,7 +125,7 @@ def echo_call(tmp_path_factory: pytest.TempPathFactory) -> EchoCall:
         rtp.bind(("", CALLER_RTP_PORT))
         sipp = start_sipp(run, cwd=folder)
         try:
-            ivr_media = wait_for_answer(log, sipp)
+            ivr_media = wait_for_answer(log, run, sipp)
             answered = time.monotonic()
             with RtpCaller(rtp, ivr_media) as phone:
                 time.sleep(MENU_WAIT)
@@ -132,7 +133,7 @@ def echo_call(tmp_path_factory: pytest.TempPathFactory) -> EchoCall:
                 greeted = ivr_events(test_id, until="ready", wait=BRIDGE_WAIT, app=APP)
                 assert "ready" in [event["event"] for event in greeted], greeted
                 phone.press(keys, PRESS, GAP)
-                output, _ = sipp.communicate(timeout=HOLD_SECONDS + 30)
+                output = finish_sipp(run, sipp, wait=HOLD_SECONDS + 30)
             seconds_up = time.monotonic() - answered
         finally:
             if sipp.poll() is None:

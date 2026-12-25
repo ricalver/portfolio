@@ -32,5 +32,11 @@ class SippRun:
         ]
 
     def command(self) -> str:
-        """Returns the SIPp command line as one shell-quoted string, for logs."""
-        return shlex.join(self.argv())
+        """Returns the SIPp command line as one shell-quoted string, for logs.
+
+        The password (``-ap``) is masked, since CI logs are public.
+        """
+        argv = self.argv()
+        if "-ap" in argv:
+            argv[argv.index("-ap") + 1] = "***"
+        return shlex.join(argv)

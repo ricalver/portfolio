@@ -23,6 +23,7 @@ from ivr_agi.config import CONFIG
 from telephony_harness.config import TESTS
 from telephony_harness.ivr_stack import (
     file_recording,
+    finish_sipp,
     ivr_events,
     new_test_id,
     rotate_recordings,
@@ -197,8 +198,8 @@ def speech_call(test_name: str, folder: Path) -> Iterator[tuple[str, socket.sock
         rtp.bind(("", RTP_PORT))
         sipp = start_sipp(run, cwd=folder)
         try:
-            yield test_id, rtp, wait_for_answer(log, sipp)
-            output, _ = sipp.communicate(timeout=HOLD_SECONDS + 30)
+            yield test_id, rtp, wait_for_answer(log, run, sipp)
+            output = finish_sipp(run, sipp, wait=HOLD_SECONDS + 30)
         finally:
             if sipp.poll() is None:
                 sipp.kill()

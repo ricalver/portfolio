@@ -11,6 +11,7 @@ and finds its own address on the private network.
 
 from __future__ import annotations
 
+import logging
 import os
 import re
 import shutil
@@ -21,6 +22,8 @@ from pathlib import Path
 
 from telephony_harness.config import SIP_PORT, TESTS
 from telephony_harness.sip_helpers import SippRun
+
+_log = logging.getLogger(__name__)
 
 SCENARIOS = Path(__file__).resolve().parents[1] / "sip" / "scenarios"
 """The SIPp scenario files, ``tests/telephony/sip/scenarios``."""
@@ -179,7 +182,7 @@ def sipp_run(
 
 def run_sipp(run: SippRun, cwd: Path = Path("/tmp")) -> subprocess.CompletedProcess[str]:
     """Runs SIPp; it writes its error trace into ``cwd``, since the repo is mounted read-only."""
-    return subprocess.run(
+    result = subprocess.run(
         run.argv(),
         cwd=cwd,
         capture_output=True,
@@ -187,6 +190,17 @@ def run_sipp(run: SippRun, cwd: Path = Path("/tmp")) -> subprocess.CompletedProc
         timeout=_SIPP.getfloat("kill_after"),
         check=False,
     )
+    log_failure(run, result.returncode)
+    return result
+
+
+def log_failure(run: SippRun, code: int) -> None:
+    """Logs the command line of a call that failed, so it can be run again by hand.
+
+    pytest shows it with the failed test.
+    """
+    if code != 0:
+        _log.warning("SIPp exited with %s: %s", code, run.command())
 
 
 def start_sipp(run: SippRun, cwd: Path = Path("/tmp")) -> subprocess.Popen[str]:
@@ -196,7 +210,16 @@ def start_sipp(run: SippRun, cwd: Path = Path("/tmp")) -> subprocess.Popen[str]:
     )
 
 
-def wait_for_answer(log: Path, sipp: subprocess.Popen[str], wait: float = 20) -> tuple[str, int]:
+def finish_sipp(run: SippRun, sipp: subprocess.Popen[str], wait: float) -> str:
+    """Waits up to ``wait`` seconds for a started SIPp to end; returns its output."""
+    output, _ = sipp.communicate(timeout=wait)
+    log_failure(run, sipp.returncode)
+    return output
+
+
+def wait_for_answer(
+    log: Path, run: SippRun, sipp: subprocess.Popen[str], wait: float = 20
+) -> tuple[str, int]:
     """Returns where the IVR wants its RTP, once SIPp has logged the answer."""
     deadline = time.monotonic() + wait
     while time.monotonic() < deadline and sipp.poll() is None:
@@ -206,6 +229,7 @@ def wait_for_answer(log: Path, sipp: subprocess.Popen[str], wait: float = 20) ->
         time.sleep(0.2)
     sipp.kill()
     output, _ = sipp.communicate()
+    log_failure(run, sipp.returncode)
     raise AssertionError(f"SIPp logged no answer (exit {sipp.returncode}):\n{output}")
 
 
