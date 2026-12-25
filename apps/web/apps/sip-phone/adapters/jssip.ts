@@ -418,7 +418,11 @@ export class JsSipAdapter implements SipAdapter {
           if (this.hungUp || event.cause === jssip.C.causes.CANCELED) {
             return this.finish({ type: 'ended', by: 'you' });
           }
-          this.finish({ type: 'failed', problem: causeProblem(event.cause, jssip.C.causes) });
+          const problem = causeProblem(event.cause, jssip.C.causes);
+          // The plain "failed" problem says nothing more, so leave JsSIP's cause for whoever
+          // looks at the console, such as a test that failed.
+          if (problem === 'failed') console.warn(`The call failed: ${event.cause}`);
+          this.finish({ type: 'failed', problem });
         },
       },
     });
