@@ -14,8 +14,8 @@ from unittest.mock import AsyncMock
 import pytest
 from websockets.asyncio.server import ServerConnection, serve
 
+from call_apps.prompt_echo import Prompt, Word
 from ivr_agi import listen
-from ivr_agi.prompt_echo import Prompt, Word
 
 GRAMMAR = listen.Grammar(
     {"one": "1", "sample prompt": "1", "echo test": "3"}, ("um", "repeat", "repeat that"), 0.6

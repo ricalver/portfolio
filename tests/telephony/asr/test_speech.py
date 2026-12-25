@@ -17,8 +17,8 @@ from pathlib import Path
 
 import pytest
 
+from call_apps.prompt_echo import Prompt
 from ivr_agi import listen, tts
-from ivr_agi.prompt_echo import Prompt
 from telephony_harness.ivr_stack import (
     file_recording,
     ivr_events,

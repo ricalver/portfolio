@@ -115,8 +115,7 @@ Five files worth reading first:
 ```text
 apps/web/          Next.js site, API routes, SIP client UI
 apps/sip-bridge/   WebSocket bridge to Asterisk (M2)
-apps/ivr/          Sample IVR: dialplan, prompts, speech scripts (M2)
-apps/call-mailer/  Emails recordings of browser calls to the owner (M2)
+apps/ivr/          Sample IVR: dialplan, prompts, speech scripts, call mailer (M2)
 deploy/            CloudFormation stack, per-host compose files, Caddyfile
 deploy/ivr/        Asterisk, Piper, Vosk, coturn and call mailer containers (M2)
 tests/             e2e and security (Playwright), telephony (SIPp, pytest, Vitest), web (Vitest)

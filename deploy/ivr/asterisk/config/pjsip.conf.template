@@ -67,7 +67,7 @@ type = identify
 endpoint = browser
 match = @SIP_BRIDGE_HOST@
 
-; The leg between the IVR and the DTMF echo app (apps/ivr/dtmf-echo.conf), both in this
+; The leg between the IVR and the DTMF echo app (apps/ivr/call_apps/dtmf-echo.conf), both in this
 ; Asterisk. The IVR dials it (option 4) at localhost (127.0.0.1); the INVITE comes back in over loopback,
 ; matches this endpoint by its address, and goes to the app's context. No password: no other
 ; host can send from 127.0.0.1, and the From user ivr-bridge marks the leg in captures.

@@ -7,7 +7,7 @@ from array import array
 
 import pytest
 
-from ivr_agi.prompt_echo import Gate, Prompt, Word, loudness, spoken_phrases, words_of
+from call_apps.prompt_echo import Gate, Prompt, Word, loudness, spoken_phrases, words_of
 
 PROMPT = Prompt((Word("echo", 2.0), Word("test", 2.3), Word("four", 4.5)), 5.0)
 """A prompt of 5 seconds that ends with "four"."""

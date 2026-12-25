@@ -16,7 +16,7 @@ It sets these channel variables:
 - ``CHOICE_CONFIDENCE``: how sure Vosk was of it, from 0 to 1.
 
 Either kind of choice works at any time and stops the prompt. What may be the prompt's own echo
-doesn't count (`ivr_agi.prompt_echo`). If Vosk can't be reached, keys still work.
+doesn't count (`call_apps.prompt_echo`). If Vosk can't be reached, keys still work.
 """
 
 from __future__ import annotations
@@ -40,8 +40,7 @@ from typing import TextIO
 from websockets.asyncio.client import ClientConnection, connect
 from websockets.exceptions import ConnectionClosed, InvalidHandshake
 
-from ivr_agi.agi import agi_quote, read_agi_env
-from ivr_agi.prompt_echo import (
+from call_apps.prompt_echo import (
     ECHO_SECONDS,
     UNKNOWN,
     Gate,
@@ -53,6 +52,7 @@ from ivr_agi.prompt_echo import (
     spoken_phrases,
     words_of,
 )
+from ivr_agi.agi import agi_quote, read_agi_env
 from ivr_agi.tts import load_prompts
 
 PROMPTS_FILE = Path(os.environ.get("TTS_PROMPTS", "/etc/asterisk/prompts.ini"))

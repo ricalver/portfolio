@@ -29,7 +29,7 @@
     "e2e:call": "pnpm --filter @portfolio/e2e exec playwright test -c playwright.call.config.ts",
     "security": "pnpm --filter @portfolio/security exec playwright test",
     "py:lint": "uv run ruff check && uv run ruff format --check",
-    "py:docs": "uv run pdoc -o docs/api-python telephony_harness ivr_agi call_mailer tests/telephony/ivr/test_ivr.py",
+    "py:docs": "uv run pdoc -o docs/api-python telephony_harness ivr_agi call_apps tests/telephony/ivr/test_ivr.py",
     "ivr:test": "docker compose -f compose.yaml -f compose.test.yaml run --rm --build ivr-tests",
     "ivr:test:sip": "node scripts/ivr-test-sip.mjs",
     "ivr:references": "docker compose -f compose.yaml -f compose.test.yaml run --rm ivr-tests uv run python -m telephony_harness.references",

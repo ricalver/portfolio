@@ -1,4 +1,4 @@
-"""Unit tests for `call_mailer.mailer`, against a real SMTP server in this process (aiosmtpd)."""
+"""Unit tests for `call_apps.call_mailer.mailer`, against a real SMTP server here (aiosmtpd)."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ import pytest
 from aiosmtpd.controller import Controller
 from aiosmtpd.smtp import SMTP, Envelope, Session
 
-from call_mailer.mailer import KEEP, Mailer, Settings, SettingsError, finished
+from call_apps.call_mailer.mailer import KEEP, Mailer, Settings, SettingsError, finished
 
 ENV = {
     "CALL_MAIL_FOLDER": "/calls",

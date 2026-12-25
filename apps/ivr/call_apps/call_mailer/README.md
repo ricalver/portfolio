@@ -1,10 +1,10 @@
 # Call mailer
 
-Emails the recording of each browser call to the owner when the call ends ([ADR 0037](../../docs/adr/0037-email-recordings-of-browser-calls-to-the-owner.md)). Asterisk records the calls into a shared volume (`extensions.conf` in [apps/ivr](../ivr/)); this container sends each finished file as a WAV attachment and deletes it once the mail server has accepted it.
+Emails the recording of each browser call to the owner when the call ends ([ADR 0037](../../../../docs/adr/0037-email-recordings-of-browser-calls-to-the-owner.md)). Asterisk records the calls into a shared volume (`extensions.conf` in [apps/ivr](../../)); this container sends each finished file as a WAV attachment and deletes it once the mail server has accepted it.
 
-- `call_mailer/mailer.py`: finds finished recordings, builds the email, sends it.
-- `call_mailer/__main__.py`: reads the settings and runs it.
-- `tests/`: unit tests against an SMTP server in the test process (`pnpm ivr:test`).
+- `mailer.py`: finds finished recordings, builds the email, sends it.
+- `__main__.py`: reads the settings and runs it.
+- `tests/telephony/call_mailer/`: unit tests against an SMTP server in the test process (`pnpm ivr:test`).
 
 `tests/telephony/call_mailer/test_call_emails.py` checks the whole path: a call through the SIP bridge, and its recording in the inbox.
 

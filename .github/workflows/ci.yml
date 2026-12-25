@@ -95,13 +95,11 @@ jobs:
               - 'uv.lock'
               - 'tests/telephony/**'
               - 'apps/sip-bridge/**'
-              - 'apps/call-mailer/**'
               - 'apps/ivr/**'
               - '.github/workflows/ci.yml'
             ivr:
               - 'pyproject.toml'
               - 'uv.lock'
-              - 'apps/call-mailer/**'
               - 'apps/ivr/**'
               - 'apps/sip-bridge/**'
               - 'deploy/ivr/**'
@@ -282,7 +280,7 @@ jobs:
       - name: pytest
         run: uv run --locked pytest
       - name: API docs (pdoc)
-        run: uv run --locked pdoc -o docs/api-python telephony_harness ivr_agi call_mailer tests/telephony/ivr/test_ivr.py
+        run: uv run --locked pdoc -o docs/api-python telephony_harness ivr_agi call_apps tests/telephony/ivr/test_ivr.py
 
   ivr:
     name: IVR (Asterisk, Piper, Vosk, SIPp calls)

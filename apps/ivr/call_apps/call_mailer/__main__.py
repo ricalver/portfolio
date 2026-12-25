@@ -1,4 +1,4 @@
-"""Runs the mailer until it is stopped: ``python -m call_mailer``."""
+"""Runs the mailer until it is stopped: ``python -m call_apps.call_mailer``."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import logging
 import os
 import sys
 
-from call_mailer.mailer import Mailer, Settings, SettingsError
+from call_apps.call_mailer.mailer import Mailer, Settings, SettingsError
 
 
 def main() -> int:
