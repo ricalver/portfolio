@@ -60,3 +60,13 @@ The phone's ladder diagram shows each call's SIP between the browser, the bridge
 - **Nothing new leaves the DMZ.** The forwarded text is the bridge's rebuild of what the browser itself sent, and a refusal says only its status code, never the bridge's reason or error text. No address, header or timing from Asterisk's side is added.
 - **Never mistaken for SIP:** a copy is a JSON text frame, which can't parse as a SIP message, so a SIP client that didn't ask drops it. The phone takes copies out before JsSIP sees the traffic.
 - **Bounded:** at most one copy per frame the browser sends, so the frame limits that already apply to the browser cap the copies too, and a copy is about the size of the frame it answers.
+
+## 0043 Asterisk's summary of its call to an app
+
+Menu option 4 joins the caller to an app that runs in the same Asterisk, over loopback, so neither the browser nor the bridge sees that call's SIP. For the Flow tab's App lane, the IVR tells a browser caller what that call did.
+
+- **What it sends:** a MESSAGE on the caller's own call, of type `application/x-ivr-app-leg`, before it dials (`event=invite`) and after (`event=answered` with the ring and talk times in milliseconds and who hung up, or `event=failed` with `DIALSTATUS`). Nothing else: no address, header, codec or SIP text of the app's leg.
+- **Only fixed words and Asterisk's own numbers:** the body is built in the dialplan from constants, `DIALEDTIME_MS`, `ANSWEREDTIME_MS` and `DIALSTATUS`. Nothing the caller sends goes into it.
+- **Browser callers only:** the `browser` endpoint gets it; SIPp's tester and other endpoints don't.
+- **Bounded:** two messages per option 4 call, which the call limits already cap. The phone answers each with a 200 that the bridge forwards as an answer inside the call; the bridge still refuses any request of the browser's own other than INVITE, ACK, CANCEL and BYE.
+- **The phone trusts only the shape:** it draws a step only from a MESSAGE of that type whose fields it knows (whole numbers, `ivr` or `app`, a word in capitals), and says in the details that the times come from Asterisk's summary.
