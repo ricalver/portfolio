@@ -5,9 +5,9 @@ const nextConfig: NextConfig = {
   // Standalone output gives a small self-contained server for the container image.
   output: 'standalone',
   poweredByHeader: false,
-  // Type-check app code only; tests are checked by `pnpm typecheck` and need files outside apps/web.
-  typescript: { tsconfigPath: 'tsconfig.build.json' },
   reactStrictMode: true,
+  // Workspace packages are TypeScript sources, with no build step of their own.
+  transpilePackages: ['@portfolio/config'],
   experimental: {
     // The no-JavaScript contact form posts through a server action; hold it to the same
     // 32 KB body limit as /api/contact instead of Next's 1 MB default.
@@ -39,7 +39,12 @@ const nextConfig: NextConfig = {
   },
   // Fixed headers, set here rather than in proxy.ts, so the pages stay static and cached.
   async headers() {
-    return [{ source: '/:path*', headers: securityHeaders(process.env.NODE_ENV) }];
+    return [
+      {
+        source: '/:path*',
+        headers: securityHeaders(process.env.NODE_ENV, process.env.VOICE_BRIDGE_URL),
+      },
+    ];
   },
   // Experience and Projects moved onto the home page; keep old links working.
   async redirects() {

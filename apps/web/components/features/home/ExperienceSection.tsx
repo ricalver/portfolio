@@ -22,18 +22,23 @@ export function ExperienceSection() {
       <ol className="timeline" aria-label="Employers, most recent first">
         {experience.map((employer) => (
           <li key={employer.id} className="employer">
-            {/* The box rises as one with its name: the name is the hinge, the roles inside
-                rise on their own once the box is up. */}
+            {/* The box and its name rise over the same scroll as the first role, and all three
+                are upright together. */}
             <div className="employer-card" data-reveal>
-              <div data-reveal-hinge>
+              <div className="employer-intro">
                 <h3 id={employer.id} className="employer-name">
                   {employer.company}
                   {employer.note ? <span className="employer-note"> ({employer.note})</span> : null}
                 </h3>
                 <p className="employer-summary">{employer.summary}</p>
               </div>
-              {employer.roles.map((role) => (
-                <article key={`${role.title}-${role.start}`} className="role" data-reveal>
+              {employer.roles.map((role, index) => (
+                <article
+                  key={`${role.title}-${role.start}`}
+                  className="role"
+                  data-reveal
+                  data-reveal-until={index === 0 ? '' : undefined}
+                >
                   <h4>{role.title}</h4>
                   <p className="role-dates">
                     <time dateTime={role.start}>{formatYearMonth(role.start)}</time>

@@ -1,6 +1,6 @@
 /**
  * Request checks shared by the site's JSON endpoints (`/api/contact`, `/api/broken-link`,
- * `/api/test-runs`).
+ * `/api/test-runs`, `/api/voice/token`).
  *
  * @packageDocumentation
  */

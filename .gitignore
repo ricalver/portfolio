@@ -10,15 +10,16 @@ build/
 *.tsbuildinfo
 next-env.d.ts
 
-# Generated API docs (pnpm docs:api)
+# Generated API docs (pnpm docs:api, pnpm py:docs)
 docs/api/
+docs/api-python/
 
 # Tests and reports
 coverage/
 playwright-report/
 smoke-report/
 test-results/
-/test-results.json
+/*-results.json
 blob-report/
 # On-disk API test logs (API_LOG_FILE=1)
 logs/
@@ -27,6 +28,12 @@ logs/
 __pycache__/
 *.pyc
 .venv/
+# The repo's Python uses uv (pyproject.toml, uv.lock); a Pipfile is only ever a local one
+Pipfile
+Pipfile.lock
+
+# Test-call recordings from before the tests moved to tests/telephony
+/tests/sip/
 
 # claude-bughunter working files and private findings (/bug-hunt)
 /findings/
@@ -40,7 +47,6 @@ __pycache__/
 
 # Editors and OS
 .vscode/*
-!.vscode/extensions.json
 .idea/
 .DS_Store
 Thumbs.db

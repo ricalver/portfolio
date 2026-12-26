@@ -6,7 +6,7 @@ allowed-tools: Bash(npx -y @playwright/cli@0.1.27:*)
 
 # Playwright CLI
 
-[Playwright CLI](https://github.com/microsoft/playwright-cli) (Apache-2.0) drives a headless browser from the shell. Each command saves the page snapshot to a file under `.playwright-cli/` and replies with a link to it, so the page never lands in the context unless you read it. See [ADR 0018](../../../docs/adr/0018-use-playwright-cli-for-agent-page-checks.md).
+[Playwright CLI](https://github.com/microsoft/playwright-cli) (Apache-2.0) drives a headless browser from the shell. Each command saves the page snapshot to a file under `.playwright-cli/` and replies with a link to it, so the page never lands in the context unless you read it. See [ADR 0038](../../../docs/adr/agent-tooling.md#0038-playwright-cli-for-looking-at-pages).
 
 Use it to see a page while working. Tests still go in `tests/e2e/` and run with `pnpm e2e`.
 

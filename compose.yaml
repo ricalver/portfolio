@@ -1,0 +1,207 @@
+# Full local stack for the voice demo (M2): the site, the SIP bridge, the coturn relay, and
+# Asterisk with its Piper voice and Vosk speech recognition. Two networks mirror the AWS subnets
+# (ADR 0002, ADR 0004), a third keeps the speech services to Asterisk alone (ADR 0035), and a
+# fourth is for the call mailer (ADR 0037):
+#
+# - dmz: what the internet reaches in production. The site, the SIP bridge and coturn.
+# - private: Asterisk's network. `internal: true` gives it no route out, and only the bridge
+#   and coturn join it, so the browser can never reach Asterisk directly.
+# - speech: Asterisk, Piper and Vosk, so nothing else can reach Piper or Vosk. No route out.
+# - mail: the call mailer and Mailpit, the local test inbox. Asterisk isn't on it.
+#
+#   docker compose up -d --build     then open http://localhost:8080
+#   docker compose logs -f asterisk  the IVR's log
+#   http://localhost:8025            the test inbox, with a recording of each browser call
+#   docker compose down
+#
+# For design work with hot reload, use compose.dev.yaml instead.
+name: portfolio-local
+
+services:
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    environment:
+      NEXT_TELEMETRY_DISABLED: '1'
+    ports:
+      # Bound to this machine only. 8080 so it can run beside the dev server on 3000.
+      - '127.0.0.1:8080:3000'
+    networks:
+      - dmz
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+  # Browsers' SIP WebSocket (ADR 0029). Admits a connection only with a call token from the site,
+  # and passes on only a call to the IVR. Bound to this machine only.
+  sip-bridge:
+    build:
+      context: .
+      dockerfile: apps/sip-bridge/Dockerfile
+    environment:
+      # Shared with the site, which signs the tokens. Unset means a random secret: no token works.
+      VOICE_TOKEN_SECRET: ${VOICE_TOKEN_SECRET:-}
+    ports:
+      - '127.0.0.1:8081:8080'
+    networks:
+      - dmz
+      - private
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+  # The sample IVR (ADR 0026). Private network only: no ports on the host.
+  asterisk:
+    build:
+      context: deploy/ivr/asterisk
+      additional_contexts:
+        ivr-app: apps/ivr
+    environment:
+      # Only the private network (and loopback, for the DTMF echo leg) may send SIP: the entry
+      # point reads the network from the container's interface for the pjsip.conf ACL. The SIPp
+      # tester exists only in the test stack (SIP_TEST_HOST in compose.test.yaml).
+      # Browser calls are recorded here, for the call mailer to send.
+      IVR_CALL_RECORDINGS: /var/spool/calls
+    networks:
+      - private
+      - speech
+    volumes:
+      - call-recordings:/var/spool/calls
+    depends_on:
+      # Started with Asterisk, so recordings never pile up unsent. Calls don't need it running.
+      call-mailer:
+        condition: service_started
+      piper:
+        condition: service_healthy
+      vosk:
+        condition: service_healthy
+      # Asterisk looks up the bridge's address when it loads pjsip.conf, so the bridge starts
+      # first, and Asterisk restarts with it in case a new bridge container has a new address.
+      sip-bridge:
+        condition: service_healthy
+        restart: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+  # The TURN relay for the browser phone's audio (ADR 0031). Browsers reach it on the DMZ side;
+  # it opens relays on the private network to Asterisk and denies every other peer. It looks up
+  # Asterisk's address when it starts, so it waits for Asterisk and restarts with it. Asterisk
+  # doesn't depend on it, so the two can't wait on each other. Bound to this machine only.
+  coturn:
+    build: deploy/ivr/coturn
+    environment:
+      # Shared with the site, which issues the credentials. Unset means a random secret.
+      TURN_SECRET: ${VOICE_TURN_SECRET:-}
+    ports:
+      - '127.0.0.1:3478:3478/udp'
+      - '127.0.0.1:3478:3478/tcp'
+    networks:
+      dmz:
+        # Only the DMZ network knows this name, so it resolves to the side browsers reach,
+        # where the relay listens (listening-ip). It never listens on the private network.
+        aliases: [turn]
+      private:
+    depends_on:
+      asterisk:
+        condition: service_healthy
+        restart: true
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    # The image's turnserver binary carries this file capability, and a binary can't start
+    # without it once it's dropped. 3478 doesn't need it.
+    cap_add:
+      - NET_BIND_SERVICE
+
+  # Text to speech for the IVR's prompts, spoken at call time.
+  piper:
+    build: deploy/ivr/piper
+    networks:
+      - speech
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+  # Speech recognition for the IVR's menu (ADR 0035): Vosk with its small English model.
+  vosk:
+    build: deploy/ivr/vosk
+    networks:
+      - speech
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+  # Emails each browser call's recording to the owner when the call ends, then deletes it
+  # (ADR 0037). It shares only a folder with Asterisk, not a network. With no settings in .env
+  # the emails go to Mailpit below; .env.example has the settings for a real mail server.
+  call-mailer:
+    build:
+      context: deploy/ivr/call-mailer
+      additional_contexts:
+        ivr-app: apps/ivr
+    environment:
+      CALL_MAIL_FOLDER: /var/spool/calls
+      CALL_MAIL_TO: ${CALL_MAIL_TO:-owner@portfolio.test}
+      CALL_MAIL_FROM: ${CALL_MAIL_FROM:-ivr@portfolio.test}
+      CALL_MAIL_SMTP_HOST: ${CALL_MAIL_SMTP_HOST:-mailpit}
+      CALL_MAIL_SMTP_PORT: ${CALL_MAIL_SMTP_PORT:-1025}
+      CALL_MAIL_SMTP_USER: ${CALL_MAIL_SMTP_USER:-}
+      CALL_MAIL_SMTP_PASSWORD: ${CALL_MAIL_SMTP_PASSWORD:-}
+      CALL_MAIL_DAILY_LIMIT: ${CALL_MAIL_DAILY_LIMIT:-}
+    networks:
+      - mail
+    volumes:
+      - call-recordings:/var/spool/calls
+    depends_on:
+      mailpit:
+        condition: service_healthy
+    # An init process, so the container stops at once when asked to.
+    init: true
+    restart: unless-stopped
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+  # A test inbox that keeps emails to itself: http://localhost:8025. Bound to this machine only.
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    environment:
+      MP_DISABLE_VERSION_CHECK: 'true'
+    ports:
+      - '127.0.0.1:8025:8025'
+    networks:
+      - mail
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+volumes:
+  call-recordings:
+
+networks:
+  dmz:
+  private:
+    internal: true
+  speech:
+    internal: true
+  # The call mailer and the test inbox. Not internal, so the mailer can reach a real mail server.
+  mail:

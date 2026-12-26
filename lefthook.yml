@@ -12,8 +12,8 @@ pre-commit:
       glob: '*.md'
       run: pnpm exec markdownlint-cli2 {staged_files}
     ruff:
-      glob: 'tests/sip/**/*.py'
-      run: uv run --project tests/sip ruff check {staged_files}
+      glob: '*.py'
+      run: uv run ruff check {staged_files}
 
 commit-msg:
   commands:

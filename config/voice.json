@@ -1,0 +1,35 @@
+{
+  "token": {
+    "issuer": "portfolio-web",
+    "audience": "sip-bridge",
+    "lifetimeSeconds": 60,
+    "maxAgeSeconds": 120,
+    "maxRemembered": 10000,
+    "minSecretBytes": 32,
+    "maxPerVisitor": 5,
+    "visitorWindowSeconds": 60
+  },
+  "bridge": {
+    "port": 8080,
+    "path": "/sip",
+    "asteriskUrl": "ws://asterisk:8088/ws",
+    "extension": "ivr",
+    "maxCalls": 3,
+    "maxCallSeconds": 190,
+    "inviteWaitSeconds": 10,
+    "callEndGraceSeconds": 5,
+    "maxFrameBytes": 65536,
+    "maxFramesPerWindow": 50,
+    "frameWindowSeconds": 10,
+    "maxRefusedFrames": 5,
+    "handshakeSeconds": 5,
+    "maxHandshakeHeaderBytes": 8192,
+    "asteriskConnectSeconds": 5
+  },
+  "turn": {
+    "credentialSeconds": 300
+  },
+  "phone": {
+    "historyMinutes": 30
+  }
+}

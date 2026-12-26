@@ -1,0 +1,396 @@
+/**
+ * The phone's words, in one place so a host app can change any of them.
+ *
+ * @packageDocumentation
+ */
+
+import type { CallOutcome, CallProblem, CallState } from '@/apps/sip-phone/core/call-state';
+
+/** Every string the phone shows or announces. */
+export interface PhoneLabels {
+  /** The call button. */
+  readonly call: string;
+  /** The hang-up button. */
+  readonly hangUp: string;
+  /** The button that stops a call before it is answered. */
+  readonly cancel: string;
+  /** The mute button's accessible name; its pressed state says whether it is on. */
+  readonly mute: string;
+  /** Read before the call timer by screen readers. */
+  readonly callLength: string;
+  /** The dial pad's accessible name. */
+  readonly dialPad: string;
+  /** Status before the first call. */
+  readonly ready: string;
+  /** Status while connecting. */
+  readonly connecting: string;
+  /** Status while the browser asks the visitor for the microphone. */
+  readonly waitingForMicrophone: string;
+  /** Status once the call is placed. */
+  readonly calling: string;
+  /** Status while the far end rings. */
+  readonly ringing: string;
+  /** Status during a call; the timer follows it. */
+  readonly inCall: string;
+  /** Status while hanging up. */
+  readonly ending: string;
+  /** After the visitor hung up. */
+  readonly endedByYou: string;
+  /** After the far end hung up. */
+  readonly endedByThem: string;
+  /** Status after a failure; the banner above says why. */
+  readonly callFailed: string;
+  /** Read before the last call's address and length by screen readers. */
+  readonly lastCall: string;
+  /** The button that opens the phone from its corner. */
+  readonly open: string;
+  /** Added to {@link PhoneLabels.open} while a call is going on. */
+  readonly openInCall: string;
+  /** Added to {@link PhoneLabels.open} while a problem needs the visitor. */
+  readonly openProblem: string;
+  /** The button that shrinks the phone back to its corner. */
+  readonly minimize: string;
+  /** The menu button's accessible name. */
+  readonly menu: string;
+  /** Menu item and dialog title: what this phone is. */
+  readonly about: string;
+  /** Menu item and dialog title: the phone's settings. */
+  readonly settings: string;
+  /** Menu item and dialog title: how to use the phone. */
+  readonly help: string;
+  /** The Settings dialog's heading over the window's settings. */
+  readonly windowSettings: string;
+  /** The Settings dialog's heading over the microphone and speaker. */
+  readonly audioSettings: string;
+  /** The setting that lets the visitor move the window. */
+  readonly movable: string;
+  /** Why that setting is off on phone screens. */
+  readonly movableOnPhones: string;
+  /** The handle that moves the window. */
+  readonly move: string;
+  /** The address field's label. */
+  readonly address: string;
+  /** The address field's placeholder. */
+  readonly addressPlaceholder: string;
+  /** The button that opens the address suggestions. */
+  readonly suggestions: string;
+  /** In the suggestions when nothing matches what was typed. */
+  readonly noSuggestions: string;
+  /** The volume slider's accessible name. */
+  readonly volume: string;
+  /** The volume's number field. */
+  readonly volumePercent: string;
+  /** The speaker button that mutes and unmutes the call's sound. */
+  readonly muteSound: string;
+  /** The label of the keys sent so far during a call. */
+  readonly keysSent: string;
+  /** The microphone level meter's accessible name. */
+  readonly microphoneLevel: string;
+  /** The microphone alert's name. */
+  readonly microphoneAlert: string;
+  /** The alert's text: why the phone needs the microphone. */
+  readonly microphoneNeeded: string;
+  /** Added while the browser's own prompt is up. */
+  readonly microphoneWaiting: string;
+  /** The link beside it that opens the microphone alert. */
+  readonly turnOnMicrophone: string;
+  /** The alert's button that brings up the browser's prompt. */
+  readonly allowMicrophone: string;
+  /** The microphone list. */
+  readonly microphone: string;
+  /** The speaker list. */
+  readonly speaker: string;
+  /** The first entry of each list: the browser's own choice. */
+  readonly defaultDevice: string;
+  /** Instead of the speaker list where the browser can't pick one. */
+  readonly systemOutput: string;
+  /** The Settings checkbox that turns the microphone on or off for calls. */
+  readonly useMicrophone: string;
+  /** The heading of the recording settings. */
+  readonly recordingSettings: string;
+  /** The checkbox that keeps the visitor's own copy of each call. */
+  readonly keepRecording: string;
+  /** The format field's label. */
+  readonly recordingFormat: string;
+  /** The Opus choice. */
+  readonly formatOpus: string;
+  /** The WAV choice. */
+  readonly formatWav: string;
+  /** The channels field's label. */
+  readonly recordingChannels: string;
+  /** The stereo choice. */
+  readonly channelsStereo: string;
+  /** The mono choice. */
+  readonly channelsMono: string;
+  /** Says where the copy is kept and that it changes nothing else. */
+  readonly recordingNote: string;
+  /** The Audio tab of a recent call. */
+  readonly audio: string;
+  /** The Audio tab's player, with `{address}`. */
+  readonly recordingOf: string;
+  /** The link that saves the recording. */
+  readonly downloadRecording: string;
+  /** Shown in the Audio tab when the browser kept no copy of the call. */
+  readonly noRecording: string;
+  /** The button that skips back a few seconds. */
+  readonly skipBack: string;
+  /** The button that skips forward a few seconds. */
+  readonly skipForward: string;
+  /** How to use the waveform. */
+  readonly waveformHelp: string;
+  /** The mute button's name while calls go without the microphone. */
+  readonly microphoneIsOff: string;
+  /** Help's heading over the microphone's part. */
+  readonly microphoneHelp: string;
+  /** Help's words before the link to the microphone setting. */
+  readonly microphoneHelpText: string;
+  /** Help's link to the microphone setting. */
+  readonly openMicrophoneSetting: string;
+  /** Above the level while the visitor tries the microphone. */
+  readonly speakToTest: string;
+  /** Closes the device lists. */
+  readonly done: string;
+  /** The message that slides out beside the corner button, once a visit. */
+  readonly hint: string;
+  /** The call history's heading. */
+  readonly recentCalls: string;
+  /** A history listing's redial button; `{address}` is replaced. */
+  readonly redial: string;
+  /** A history listing's result for a call nobody answered. */
+  readonly notAnswered: string;
+  /** A history listing's result for a call that failed. */
+  readonly failed: string;
+  /** The tab with a call's SIP log. */
+  readonly logs: string;
+  /** The log's accessible name; `{address}` is replaced. */
+  readonly logOf: string;
+  /** Marks a message the browser sent, in the log. */
+  readonly sent: string;
+  /** Marks a message the browser received, in the log. */
+  readonly received: string;
+  /** Instead of the log when a call sent no SIP at all. */
+  readonly emptyLog: string;
+  /** The drawer's tab with the call's ladder diagram. */
+  readonly flow: string;
+  /** The ladder's name; `{address}` is the address called. */
+  readonly flowOf: string;
+  /** The ladder's lane for the visitor's browser. */
+  readonly flowBrowser: string;
+  /** The ladder's lane for the SIP bridge the browser calls through. */
+  readonly flowBridge: string;
+  /** The ladder's lane for the server behind the bridge. */
+  readonly flowServer: string;
+  /** The bridge's mark when it kept the browser's message back and didn't answer it. */
+  readonly flowRefused: string;
+  /** The same when it answered; `{status}` is its answer's code, such as 403. */
+  readonly flowRefusedWith: string;
+  /** The details of a refusal. */
+  readonly flowRefusedHelp: string;
+  /** Marks what the bridge sent the server, in the log. */
+  readonly forwarded: string;
+  /** Marks a message the bridge kept back, in the log. */
+  readonly refused: string;
+  /** The ladder's lane for the far end's own server, on a call that skips the bridge. */
+  readonly flowFarEnd: string;
+  /** Read out between an arrow's two lanes, as in "Browser to Bridge". */
+  readonly flowTo: string;
+  /** Under the ladder until a message is chosen. */
+  readonly flowChoose: string;
+  /** The name of a chosen message's details; `{message}` is its label, such as `INVITE`. */
+  readonly flowDetails: string;
+  /** The details tab with the message's headers. */
+  readonly flowHeaders: string;
+  /** The details tab with the message's SDP. */
+  readonly flowSdp: string;
+  /** The details tab with the message as it was sent. */
+  readonly flowRaw: string;
+  /** Instead of the SDP when a message has none. */
+  readonly flowNoSdp: string;
+  /** What to tell the visitor for each problem. `{seconds}` is replaced when known. */
+  readonly problems: Readonly<Record<CallProblem, string>>;
+}
+
+/** The phone card's words in American English. */
+export const defaultLabels: PhoneLabels = {
+  call: 'Call',
+  hangUp: 'Hang up',
+  cancel: 'Cancel',
+  mute: 'Mute',
+  callLength: 'Call length',
+  dialPad: 'Dial pad',
+  open: 'Open the phone',
+  openInCall: ', call in progress',
+  openProblem: ', needs attention',
+  minimize: 'Minimize the phone',
+  menu: 'Phone menu',
+  about: 'About',
+  settings: 'Settings',
+  help: 'Help',
+  windowSettings: 'Window',
+  audioSettings: 'Microphone and speaker',
+  movable: 'Let me move the phone',
+  movableOnPhones: 'On phone screens the phone stays docked at the bottom.',
+  move: 'Move the phone. Drag it, or use the arrow keys.',
+  address: 'Address',
+  addressPlaceholder: 'user@example.com…',
+  suggestions: 'Show demo apps',
+  noSuggestions: 'No demo app matches. You can still call this address.',
+  volume: 'Volume',
+  volumePercent: 'Volume, percent',
+  muteSound: 'Mute sound',
+  keysSent: 'Keys sent',
+  microphoneLevel: 'Microphone level',
+  microphoneAlert: 'Microphone',
+  microphoneNeeded: 'The phone needs your microphone so the IVR can hear you.',
+  microphoneWaiting: 'Choose Allow in your browser’s prompt. The call starts once it does.',
+  allowMicrophone: 'Allow mic to list devices',
+  turnOnMicrophone: 'Turn on the microphone',
+  useMicrophone: 'Use the microphone in calls',
+  recordingSettings: 'My own recording',
+  keepRecording: 'Keep my own recording of each call',
+  recordingFormat: 'Format',
+  formatOpus: 'Opus (small)',
+  formatWav: 'WAV (uncompressed)',
+  recordingChannels: 'Channels',
+  channelsStereo: 'Stereo: you on the left, the far end on the right',
+  channelsMono: 'Mono',
+  recordingNote:
+    'This copy stays in this browser, in memory, until the call leaves your recent calls. It never leaves your device.',
+  audio: 'Audio',
+  recordingOf: 'Your recording of the call to {address}',
+  downloadRecording: 'Download',
+  noRecording: 'This browser kept no recording of this call.',
+  skipBack: 'Back 3 s',
+  skipForward: 'Forward 3 s',
+  waveformHelp: 'Click the waveform to jump there, or drag across it to pick a part to play.',
+  microphoneIsOff: 'Microphone off',
+  microphoneHelp: 'Microphone',
+  microphoneHelpText:
+    'Calls work without the microphone, but the IVR can’t hear you. Turn it on with the link under the address, or in',
+  openMicrophoneSetting: 'Settings',
+  microphone: 'Microphone',
+  speaker: 'Speaker',
+  defaultDevice: 'Default',
+  systemOutput: 'This browser plays calls through your system’s sound output.',
+  speakToTest: 'Speak to see the level',
+  done: 'Done',
+  hint: 'Call my IVR',
+  ready: 'Ready to call.',
+  connecting: 'Connecting…',
+  waitingForMicrophone: 'Waiting for the microphone…',
+  calling: 'Calling…',
+  ringing: 'Ringing…',
+  inCall: 'Connected',
+  ending: 'Hanging up…',
+  endedByYou: 'Call ended.',
+  endedByThem: 'The other side hung up.',
+  callFailed: 'Call failed.',
+  lastCall: 'Last call',
+  recentCalls: 'Recent calls',
+  redial: 'Call {address} again',
+  notAnswered: 'Not answered',
+  failed: 'Failed',
+  logs: 'Logs',
+  logOf: 'SIP log of the call to {address}',
+  sent: 'Sent',
+  received: 'Received',
+  emptyLog: 'No SIP messages: the call ended before it was placed.',
+  flow: 'Flow',
+  flowOf: 'SIP flow of the call to {address}',
+  flowBrowser: 'Browser',
+  flowBridge: 'Bridge',
+  flowServer: 'Asterisk',
+  flowRefused: 'Refused',
+  flowRefusedWith: 'Refused, {status}',
+  flowRefusedHelp:
+    'The bridge kept the message above back from the server. When it could, it answered with the status shown.',
+  forwarded: 'Forwarded by the bridge',
+  refused: 'Refused by the bridge',
+  flowFarEnd: 'Server',
+  flowTo: 'to',
+  flowChoose: 'Choose a message to see its headers, SDP and raw text.',
+  flowDetails: '{message} details',
+  flowHeaders: 'Headers',
+  flowSdp: 'SDP',
+  flowRaw: 'Raw',
+  flowNoSdp: 'No SDP in this message.',
+  problems: {
+    'microphone-blocked':
+      'The microphone is blocked. Allow it for this site in your browser, then call again.',
+    'no-microphone': 'No microphone was found. Connect one, then call again.',
+    busy: 'The phone is busy. Try again in {seconds} seconds.',
+    unavailable: 'The phone is not available right now. Try again later.',
+    connection: 'The connection dropped. Call again to reconnect.',
+    failed: 'The call could not be completed. Try again.',
+    audio:
+      'The call connected, but its audio could not get through. Check your network, then call again.',
+    relay:
+      'The phone could not reach its audio relay, so the call would have no sound. Check your network or firewall, then call again.',
+    'loopback-relay':
+      'The audio relay is on a loopback address (such as 127.0.0.1), which this browser leaves out of calls.',
+    'no-webrtc':
+      'That address does not take calls from browsers: its server has no SIP over secure WebSocket (WebRTC) endpoint.',
+    'bad-address': 'That is not a SIP address. Try one like sip:user@example.com.',
+  },
+};
+
+/**
+ * The words for how the last call finished: how it ended, or what went wrong.
+ *
+ * @param outcome - How it finished.
+ * @param labels - The words to use.
+ * @returns One or two short sentences.
+ */
+export function outcomeText(outcome: CallOutcome, labels: PhoneLabels): string {
+  if (outcome.kind === 'ended')
+    return outcome.by === 'you' ? labels.endedByYou : labels.endedByThem;
+  const text = labels.problems[outcome.problem];
+  if (outcome.retryAfterSeconds !== undefined) {
+    return text.replace(
+      '{seconds}',
+      new Intl.NumberFormat('en-US').format(outcome.retryAfterSeconds),
+    );
+  }
+  // Without a wait to show, drop the sentence that would hold it.
+  return text.replace(/\s*[^.]*\{seconds\}[^.]*\./, '').trim() || text;
+}
+
+/**
+ * The status line for a state, without the call timer. After a failure it only says the call
+ * failed: {@link outcomeText} has the reason, for the banner.
+ *
+ * @param state - Where the call is.
+ * @param labels - The words to use.
+ * @returns One short sentence.
+ */
+export function statusText(state: CallState, labels: PhoneLabels): string {
+  switch (state.status) {
+    case 'idle':
+      if (state.last === undefined) return labels.ready;
+      // A failure's reason goes in the banner; the status only says that it failed.
+      return state.last.kind === 'failed' ? labels.callFailed : outcomeText(state.last, labels);
+    case 'connecting':
+      return state.phase === 'microphone' ? labels.waitingForMicrophone : labels.connecting;
+    case 'calling':
+      return state.ringing ? labels.ringing : labels.calling;
+    case 'in-call':
+      return labels.inCall;
+    case 'ending':
+      return labels.ending;
+  }
+}
+
+/**
+ * Formats a call's length as `m:ss`, or `h:mm:ss` past an hour.
+ *
+ * @param seconds - Whole seconds since the call was answered.
+ * @returns The length, such as `1:05`.
+ */
+export function formatDuration(seconds: number): string {
+  const two = new Intl.NumberFormat('en-US', { minimumIntegerDigits: 2 });
+  const whole = Math.max(0, Math.floor(seconds));
+  const hours = Math.floor(whole / 3600);
+  const minutes = Math.floor((whole % 3600) / 60);
+  const rest = two.format(whole % 60);
+  return hours > 0 ? `${hours}:${two.format(minutes)}:${rest}` : `${minutes}:${rest}`;
+}

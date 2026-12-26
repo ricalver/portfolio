@@ -1,0 +1,6 @@
+# Test-call recordings: the newest IVR_RECORDINGS_KEEP per test, never committed. The verified
+# reference of each test (<test>--reference.wav, made by `pnpm ivr:references`) is committed:
+# test_recordings.py compares every new recording with it.
+*
+!.gitignore
+!*--reference.wav

@@ -7,6 +7,9 @@
 .claude
 docs
 tests
+# The Asterisk test stage installs the SIP test harness (deploy/ivr/asterisk/Dockerfile).
+!tests/telephony/pyproject.toml
+!tests/telephony/telephony_harness
 *.md
 .env
 .env.*

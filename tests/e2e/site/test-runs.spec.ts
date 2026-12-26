@@ -12,7 +12,7 @@
  */
 
 import type { Page } from '@playwright/test';
-import { expect, newVisitor, test } from '../fixtures';
+import { expect, newVisitor, test } from '@portfolio/e2e/fixtures';
 
 /** Any run's answer from the API, as far as these tests change it. */
 interface RunAnswer {
@@ -34,7 +34,7 @@ const testButton = (page: Page, title: string) =>
 const brokenTitle = 'a valid message is accepted and the form resets';
 
 /**
- * Finishes a run in which one test failed in WebKit. Saved runs all passed, so this answers the
+ * Finishes a run in which one test failed in WebKit, on desktop and phone. Saved runs all passed, so this answers the
  * page's requests itself, with a full run's real results and that one changed.
  */
 async function finishWithFailure(page: Page) {
@@ -43,12 +43,21 @@ async function finishWithFailure(page: Page) {
   answer.run.id = 'broken';
   const { tests, results } = answer.run.report;
   const broken = tests.find(({ title }) => title === brokenTitle);
+  const error = [
+    'Error: expect(locator).toHaveValue(expected) failed',
+    ...['', 'Call log:', '  - waiting for the form', '', ''],
+    ...['> 40 |   await expect(name).toHaveValue(value);', '  41 | });'],
+    '    at /repo/tests/e2e/contact/form.spec.ts:40:22',
+  ].join('\n');
   results[broken?.id ?? ''] = {
     chromium: ['passed', 900],
-    webkit: ['failed', 5900, 'Error: expect(locator).toHaveValue(expected) failed'],
+    webkit: ['failed', 5900, error],
+    'mobile-safari': ['failed', 5900, error],
   };
   await page.route('**/api/test-runs', (route) =>
-    route.fulfill({ status: 202, json: { status: 'started', id: 'broken' } }),
+    route.request().method() === 'POST'
+      ? route.fulfill({ status: 202, json: { status: 'started', id: 'broken' } })
+      : route.fallback(),
   );
   await page.route('**/api/test-runs/broken', (route) => route.fulfill({ json: answer }));
   await page.getByRole('button', { name: /^Run \d+ tests$/ }).click();
@@ -64,6 +73,39 @@ async function pickFullRun(page: Page) {
   await page.getByRole('radio', { name: /^Run 64 / }).click();
   await expect(page.getByRole('link', { name: /^Run 64 on GitHub/ })).toBeVisible();
 }
+
+test.describe('while the runs load', () => {
+  /**
+   * Steps:
+   * 1. Hold back the list of runs, as when GitHub is slow, and open the page.
+   * 2. Check the page is there and tests can be picked and run, while the history and the results
+   *    are grayed out, can't be used and say they are loading.
+   * 3. Let the list through and check both sections fill in.
+   */
+  test('the rest of the page can be used', async ({ page }) => {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route('**/api/test-runs', async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.goto('/tests');
+
+    await expect(page.getByRole('button', { name: /^Run \d+ tests$/ })).toBeEnabled();
+    const history = page.getByRole('region', { name: 'Run history' });
+    const browser = page.getByRole('region', { name: 'Browse a CI run' });
+    await expect(history.getByRole('status')).toHaveText('Loading the run history…');
+    await expect(browser.getByRole('status')).toHaveText('Loading the runs…');
+    await expect(history.getByRole('button', { name: 'Show as a table' })).toBeDisabled();
+
+    release();
+    await expect(history.getByRole('button', { name: 'Show as a table' })).toBeEnabled();
+    const runs = browser.getByRole('radiogroup', { name: /^Run/ });
+    await expect(runs.getByRole('radio', { checked: true })).toHaveCount(1);
+    await expect(testRows(page).first()).toBeVisible();
+    await expect(page.getByText(/^Loading the/)).toHaveCount(0);
+  });
+});
 
 test.describe('test run browser', () => {
   test.beforeEach(async ({ page }) => {
@@ -86,7 +128,7 @@ test.describe('test run browser', () => {
       await expect(runs.and(page.getByRole('radio', { name }))).toHaveCount(1);
     }
     await expect(runs.and(page.getByRole('radio', { checked: true }))).toHaveCount(1);
-    await expect(page.getByText(/All \d+ passed$/)).toBeVisible();
+    await expect(page.getByText(/ (All \d+ passed|\d+ failed)$/)).toBeVisible();
 
     await page.getByRole('combobox', { name: 'Branch' }).click();
     await page.getByRole('option', { name: 'develop', exact: true }).click();
@@ -120,18 +162,31 @@ test.describe('test run browser', () => {
 
   /**
    * Steps:
-   * 1. Finish a run with one failure.
-   * 2. Check the verdict counts it and the failed test is listed first, already open.
-   * 3. Check it shows why it failed in WebKit.
+   * 1. Finish a run in which one test failed on desktop and on phone.
+   * 2. Check the verdict counts both and the failed test is listed first, closed.
+   * 3. Open it and check its code comes first, then why it failed, once, naming both. The steps
+   *    Playwright took are called that, and a blank line sets the file's path apart.
    */
-  test('a failing run lists its failure first, open, with the error', async ({ page }) => {
+  test('a failing run lists its failure first, with one error below the code', async ({ page }) => {
     await finishWithFailure(page);
-    await expect(page.getByText(/\b1 failed$/)).toBeVisible();
+    await expect(page.getByText(/\b2 failed$/)).toBeVisible();
 
     const first = testRows(page).first();
     await expect(first).toContainText(brokenTitle);
-    await expect(first.getByRole('heading', { name: 'Why it failed in WebKit' })).toBeVisible();
-    await expect(first.getByText(/toHaveValue\(expected\) failed/).first()).toBeVisible();
+    const reason = first.getByRole('heading', { name: /^Why it failed/ });
+    await expect(reason).toHaveCount(0);
+
+    await testButton(page, brokenTitle).click();
+    await expect(reason).toHaveText('Why it failed on phone and desktop');
+    const code = first.getByRole('region', { name: `Code of ${brokenTitle}` });
+    const [codeBox, reasonBox] = [await code.boundingBox(), await reason.boundingBox()];
+    expect(reasonBox!.y).toBeGreaterThanOrEqual(codeBox!.y + codeBox!.height);
+
+    const error = first.getByText(/toHaveValue\(expected\) failed/);
+    await expect(error).toHaveCount(1);
+    await expect(error).toContainText('Steps:');
+    await expect(error).not.toContainText('Call log');
+    expect(await error.textContent()).toContain('41 | });\n\n    at /repo/tests/');
   });
 
   /**
@@ -160,7 +215,7 @@ test.describe('test run browser', () => {
     /**
      * Steps (once per color scheme):
      * 1. Set the color scheme, then load the page in it, so no color is mid-transition.
-     * 2. Finish a run with one failure, whose test opens by itself, and wait for its code.
+     * 2. Finish a run with a failed test, open that test and wait for its code.
      * 3. Scroll to the top, run axe and check there are no violations, syntax colors included.
      */
     test(`an open test in ${colorScheme} mode has no accessibility violations`, async ({
@@ -170,6 +225,7 @@ test.describe('test run browser', () => {
       await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
       await page.reload();
       await finishWithFailure(page);
+      await testButton(page, brokenTitle).click();
       await expect(page.getByRole('region', { name: /^Code of/ })).toBeVisible();
       // From the top, so the sticky header does not happen to cover half of a button.
       await page.evaluate(() => window.scrollTo(0, 0));
@@ -192,7 +248,7 @@ test.describe('test run browser', () => {
     };
 
     await page.getByRole('radio', { name: 'Failed', exact: true }).click();
-    await expect(count).toHaveText('1 test matches, with 1 failed result.');
+    await expect(count).toHaveText('1 test matches, with 2 failed results.');
 
     await pickProject('Chromium');
     await expect(count).toHaveText(/^0 tests match/);
@@ -202,9 +258,8 @@ test.describe('test run browser', () => {
     await pickProject('All projects');
     await page.getByRole('searchbox', { name: 'Search tests' }).fill('@smoke');
     await expect(count).toHaveText(/^\d+ tests match\.$/);
-    for (const row of await testRows(page).all()) {
-      await expect(row).toContainText('@smoke');
-    }
+    await expect(testRows(page).filter({ hasNotText: '@smoke' })).toHaveCount(0);
+    await expect(testRows(page).filter({ hasText: '@smoke' })).not.toHaveCount(0);
   });
 
   /**
@@ -276,6 +331,48 @@ test.describe('starting a run', () => {
     expect(runner(page).getByRole('status')).toHaveText(/^Done: \d+ passed, 0 failed/, {
       timeout: 15_000,
     });
+
+  test.describe('during another run', () => {
+    // The browser logs the refusal itself.
+    test.use({ allowedConsoleErrors: [/status of 409/] });
+
+    /**
+     * Steps:
+     * 1. As another visitor, start a run. Answer this page's request as the server does while that
+     *    run is going, since simulated runs never block each other.
+     * 2. Press Run and check the alert, and that the other run's steps and progress show.
+     * 3. Wait for the other run to end and check the alert is gone, nothing was added to this
+     *    page's runs and Run works again.
+     */
+    test("says another test is in progress and shows that one's progress", async ({ page }) => {
+      const panel = runner(page);
+      const run = panel.getByRole('button', { name: /^Run \d+ tests$/ });
+      await page.route('**/api/test-runs', async (route) => {
+        if (route.request().method() !== 'POST') return route.fallback();
+        const headers = { ...route.request().headers(), ...newVisitor() };
+        const response = await route.fetch({ headers });
+        const { id } = (await response.json()) as { id: string };
+        await route.fulfill({ status: 409, json: { status: 'busy', id } });
+      });
+
+      await run.click();
+      await expect(panel.getByRole('alert')).toHaveText(
+        'Another test is already in progress. Please try again later.',
+      );
+      await expect(
+        panel.getByRole('progressbar', { name: /^Progress of the other test: \d of 4 steps$/ }),
+      ).toBeVisible();
+      await expect(panel.getByRole('list', { name: 'Job steps' })).toContainText('Run the tests');
+      await expect(run).toBeDisabled();
+
+      await expect(panel.getByRole('status')).toHaveText(/^The other test is done: \d+ passed/, {
+        timeout: 15_000,
+      });
+      await expect(panel.getByRole('alert')).toHaveCount(0);
+      await expect(page.getByRole('radio', { name: /Your run/ })).toHaveCount(0);
+      await expect(run).toBeEnabled();
+    });
+  });
 
   /**
    * Steps:

@@ -6,6 +6,7 @@
  * designed: contact messages are emailed to the owner once delivery is switched on (M1b), and
  * the retention periods below must be configured to match when the site is hosted (M1c).
  * Cloudflare adds its Web Analytics script to the live pages; it is not in this repo.
+ * Calls to the phone demo are recorded (M2g).
  * Update this page before adding anything else that collects data.
  *
  * @packageDocumentation
@@ -31,7 +32,8 @@ export default function PrivacyPage() {
         <p className="lede">
           The short version: no cookies, no ads, and only anonymous visitor statistics. The only
           personal details this site collects are the ones you type into the contact form, and they
-          are used only to reply to you.
+          are used only to reply to you. Further, all calls are recorded for quality and security
+          purposes.
         </p>
         <p className="legal-updated">
           Last updated <time dateTime={legalUpdated.iso}>{legalUpdated.label}</time>
@@ -58,6 +60,27 @@ export default function PrivacyPage() {
         <p>
           To stop one visitor from flooding my mailbox, the server also keeps your IP address in
           memory, with a count of your messages, for up to 24 hours after the first one.
+        </p>
+
+        <h2>Calls to the phone demo</h2>
+        <p>
+          Every call you place with the phone demo is recorded. The recording holds your voice, the
+          keys you press and the demo&rsquo;s own prompts, along with the time and length of the
+          call. Call recordings are used for quality and security purposes only. No recordings, or
+          metrics therein, are sold or shared.
+        </p>
+        <p>
+          Your browser asks before the demo can use your microphone, and sound is sent only while a
+          call is up. When you start a call, the site&rsquo;s server keeps your IP address in memory
+          for about a minute, to limit how often calls can be started. Recordings are kept for as
+          long as they are useful, and deleted on request. If you would rather not be recorded, do
+          not place a call: the rest of the site works without it.
+        </p>
+        <p>
+          The phone can also keep its own copy of each call, which you can play back or download
+          from its recent calls. That copy is made by your browser and held in its memory only, and
+          it never leaves your device. Turning it off in the phone&rsquo;s settings changes only
+          that copy, not the recording described above.
         </p>
 
         <h2>Broken-link reports</h2>
@@ -122,7 +145,8 @@ export default function PrivacyPage() {
             sent to those sites unless you click one, and then their own privacy policies apply.
           </li>
           <li>
-            Contact messages are sent as email through Amazon Web Services, which hosts the site.
+            This site is hosted by <a href="https://aws.amazon.com/privacy/">Amazon Web Services</a>{' '}
+            fronted by <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare</a>.
           </li>
         </ul>
 

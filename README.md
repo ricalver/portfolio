@@ -64,7 +64,7 @@ pnpm dev          # http://localhost:3000
 
 Or run the dev server in Docker with `pnpm dev:docker` (see [docs/local-testing.md](docs/local-testing.md)).
 
-The full local stack (`docker compose up`) arrives with M2.
+The full local stack runs with `docker compose up -d --build` on <http://localhost:8080>. It has the site, the SIP bridge, coturn and Asterisk; the browser phone lands later in M2.
 
 ## Running the checks
 
@@ -88,15 +88,17 @@ On macOS and Linux the `Makefile` wraps the same commands (`make check`). For a 
 
 The sample Asterisk IVR and its tests run in Docker, in the same image that gets deployed. These commands arrive with the M2 branch.
 
-| Command             | Runs                                                       |
-| ------------------- | ---------------------------------------------------------- |
-| `pnpm ivr:up`       | Starts Asterisk and the Piper voice with the test settings |
-| `pnpm ivr:logs`     | Follows the Asterisk log                                   |
-| `pnpm ivr:test`     | pytest unit tests for the IVR and SIP harness; no stack    |
-| `pnpm ivr:test:sip` | The SIPp test calls (needs `pnpm ivr:up` first)            |
-| `pnpm ivr:down`     | Stops the IVR stack                                        |
+| Command             | Runs                                                                              |
+| ------------------- | --------------------------------------------------------------------------------- |
+| `pnpm ivr:up`       | Starts Asterisk, the Piper voice and Vosk, test settings                          |
+| `pnpm ivr:logs`     | Follows the Asterisk log                                                          |
+| `pnpm ivr:test`     | pytest unit tests for the IVR and SIP harness; no stack                           |
+| `pnpm ivr:test:sip` | The SIPp test calls, with tcpdump only while they run (needs `pnpm ivr:up` first) |
+| `pnpm call:up`      | Starts the IVR stack and the site with the browser phone on, at :8080             |
+| `pnpm e2e:call`     | Real browser calls to the IVR in Chromium and Firefox (needs `pnpm call:up`)      |
+| `pnpm ivr:down`     | Stops the IVR stack                                                               |
 
-More in [tests/sip/README.md](tests/sip/README.md).
+More in [tests/telephony/README.md](tests/telephony/README.md).
 
 ## For reviewers
 
@@ -113,9 +115,11 @@ Five files worth reading first:
 ```text
 apps/web/          Next.js site, API routes, SIP client UI
 apps/sip-bridge/   WebSocket bridge to Asterisk (M2)
-voice/             Asterisk and coturn configs (M2)
+apps/ivr/          Sample IVR: dialplan, prompts, speech scripts, call mailer (M2)
 deploy/            CloudFormation stack, per-host compose files, Caddyfile
-tests/             e2e (Playwright), sip (SIPp + pytest), security
+config/            Voice settings shared by the site, the bridge and the tests
+deploy/ivr/        Asterisk, Piper, Vosk, coturn and call mailer containers (M2)
+tests/             e2e and security (Playwright), telephony (SIPp, pytest, Vitest), web (Vitest)
 docs/              Architecture, AWS setup, testing strategy, ADRs
 .claude/           Commands, skills, agents and settings for Claude Code
 ```

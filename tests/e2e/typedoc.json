@@ -2,6 +2,6 @@
   "$schema": "https://typedoc.org/schema.json",
   "extends": ["../../typedoc.base.json"],
   "entryPointStrategy": "expand",
-  "entryPoints": ["fixtures", "site", "contact", "a11y", "visual"],
+  "entryPoints": ["fixtures", "site", "contact", "call", "a11y", "visual"],
   "tsconfig": "tsconfig.json"
 }

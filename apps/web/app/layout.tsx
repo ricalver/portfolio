@@ -13,15 +13,18 @@ import { SiteFooter } from '@/components/layout/SiteFooter';
 import { RevealOnScroll } from '@/components/layout/RevealOnScroll';
 import { SiteHeader } from '@/components/layout/SiteHeader';
 import { SmoothScrollAfterInput } from '@/components/layout/SmoothScrollAfterInput';
+import { SitePhoneLoader } from '@/components/features/phone/SitePhoneLoader';
 import { site } from '@/lib/site';
+import { phoneBridgeHost } from '@/lib/voice/bridge';
 
 /**
  * Shown only when JavaScript is off: stands every scroll reveal block up, since no script
- * will. This replaces an inline script that marked <html> when JavaScript was on; React does
+ * will, opens collapsed content (`data-collapsed`) and leaves out buttons that need a script
+ * (`data-needs-script`). This replaces an inline script that marked <html> when JavaScript was on; React does
  * not run `<script>` elements it renders and warns about them.
  */
 const noScriptStyle =
-  '<style>[data-reveal] { opacity: 1 !important; transform: none !important; }</style>';
+  '<style>[data-reveal] { --reveal-progress: 1 !important; opacity: 1 !important; transform: none !important; } [data-collapsed] { grid-template-rows: 1fr !important; visibility: visible !important; } [data-needs-script] { display: none !important; }</style>';
 
 /** Default title, title template and description for every page. */
 export const metadata: Metadata = {
@@ -44,11 +47,15 @@ export const viewport: Viewport = {
 };
 
 /**
- * The shell around every page: skip link, header, main content, footer and the scroll reveal.
+ * The shell around every page: skip link, header, main content, footer, the scroll reveal and,
+ * where voice is on, the phone widget.
  *
  * @param props - `children` is the page being rendered.
  */
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
+  // Read when the layout renders: at build time for static pages, so production builds without
+  // VOICE_ENABLED have no phone (M3 turns it on).
+  const bridgeHost = phoneBridgeHost();
   return (
     // RevealOnScroll and SmoothScrollAfterInput add classes to <html> after hydration;
     // suppressHydrationWarning covers them.
@@ -67,6 +74,7 @@ export default function RootLayout({ children }: Readonly<{ children: ReactNode 
         <SiteFooter />
         <RevealOnScroll />
         <SmoothScrollAfterInput />
+        {bridgeHost === undefined ? null : <SitePhoneLoader bridgeHost={bridgeHost} />}
       </body>
     </html>
   );

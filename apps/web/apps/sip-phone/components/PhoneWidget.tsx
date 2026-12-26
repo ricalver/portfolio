@@ -1,0 +1,1027 @@
+'use client';
+
+/**
+ * `PhoneWidget`: the browser phone as a small window docked in the page's bottom-right corner.
+ * It starts as a round button; opened, the window slides up with the address to call, the
+ * call buttons and the volume. Once a call is answered the dial pad rolls out, and it rolls
+ * away again when the call ends, leaving the last address and how long the call lasted.
+ *
+ * The window keeps its own dark navy look whatever the page's theme (`phone.module.css`).
+ * Problems drop in as banners at its top and stay until fixed. While it has focus, the number
+ * keys press the dial pad, Enter calls and hangs up, and Space mutes.
+ *
+ * Built from shadcn/ui parts; the host app passes the config, its demo apps, words and the
+ * menu's content.
+ *
+ * @packageDocumentation
+ */
+
+import { Grip, Mic, MicOff, Minus, Phone, PhoneOff, Settings } from 'lucide-react';
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type FormEvent,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { Label } from '@/components/ui/label';
+import { Toggle } from '@/components/ui/toggle';
+import { cn } from '@/lib/utils';
+import type { CallProblem, CallState } from '@/apps/sip-phone/core/call-state';
+import type {
+  MicrophoneChoice,
+  SipAdapter,
+  WebPhoneConfig,
+} from '@/apps/sip-phone/core/sip-adapter';
+import { defaultHistoryMinutes } from '@/apps/sip-phone/core/call-history';
+import { onPhoneOpenRequest } from '@/apps/sip-phone/core/open-request';
+import { useAudioLevel } from '@/apps/sip-phone/react/use-audio-level';
+import { useMediaDevices, type AllowResult } from '@/apps/sip-phone/react/use-media-devices';
+import { useCallHistory } from '@/apps/sip-phone/react/use-call-history';
+import type { startCallRecording } from '@/apps/sip-phone/adapters/call-recorder';
+import { RecordingFields, useRecordingSettings } from './RecordingFields';
+import { useMovable, usePhoneScreen } from '@/apps/sip-phone/react/use-movable';
+import { useWebPhone } from '@/apps/sip-phone/react/use-web-phone';
+import { AddressField, withoutScheme, withScheme, type PhoneApp } from './AddressField';
+import { CallHistory } from './CallHistory';
+import { DevicePicker } from './DeviceFields';
+import { defaultLabels, formatDuration, outcomeText, statusText, type PhoneLabels } from './labels';
+import { MicrophoneAlert, UnblockSteps, type MicrophoneTrouble } from './MicrophoneAlert';
+import { PhoneLauncher } from './PhoneLauncher';
+import styles from './phone.module.css';
+import { VolumeControl } from './VolumeControl';
+
+/** The keys of a phone's dial pad, in reading order. */
+export const dialKeys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '*', '0', '#'] as const;
+
+/** How long the phone waits for the microphone before showing its alert, in milliseconds. */
+export const microphoneNoticeDelayMs = 2000;
+
+/** One topic in the Settings dialog: a heading and its settings. */
+function SettingsGroup({
+  title,
+  children,
+}: {
+  readonly title: string;
+  readonly children: ReactNode;
+}) {
+  const id = useId();
+  return (
+    <section aria-labelledby={id} className="flex flex-col gap-3">
+      <h3
+        id={id}
+        className="m-0 text-xs font-semibold tracking-wide text-muted-foreground uppercase"
+      >
+        {title}
+      </h3>
+      {children}
+    </section>
+  );
+}
+
+/** The default {@link PhoneWidgetProps.topInset}: the page covers none of the screen's top. */
+const noInset = () => 0;
+
+/** Props of {@link PhoneWidget}. */
+export interface PhoneWidgetProps {
+  /** Starts the browser's own recording of a call; defaults to the browser's recorder. */
+  readonly startRecording?: typeof startCallRecording;
+  /** Where each call's session comes from. */
+  readonly config: WebPhoneConfig;
+  /** Makes the SIP adapter for one call. */
+  readonly createAdapter: () => SipAdapter;
+  /** The demo apps to suggest; the first is in the address field to begin with. */
+  readonly apps: readonly PhoneApp[];
+  /** The window's title. */
+  readonly title: string;
+  /** The About dialog's content. */
+  readonly about: ReactNode;
+  /** The Help dialog's content. */
+  readonly help: ReactNode;
+  /** Words to change from {@link defaultLabels}. */
+  readonly labels?: Partial<PhoneLabels>;
+  /** Shown under the controls, such as links to the site's privacy notice. */
+  readonly footer?: ReactNode;
+  /** More help to show in the banner after a call fails with a problem, such as links. */
+  readonly problemHelp?: Partial<Readonly<Record<CallProblem, ReactNode>>>;
+  /**
+   * How many minutes each call stays in the recent calls after it ends, at most; the list
+   * also ends with the browser session. Defaults to {@link defaultHistoryMinutes}.
+   */
+  readonly historyMinutes?: number;
+  /**
+   * How much of the top of the screen the page covers, in pixels, such as a sticky header's
+   * bottom edge. The window grows and moves only below it. None by default.
+   */
+  readonly topInset?: () => number;
+}
+
+/**
+ * The microphone's level for assistive technology: a visually hidden `meter`. Sighted visitors
+ * see the level as the green fill in the mute button's icon ({@link MicrophoneFill}).
+ */
+function MicrophoneLevel({ level, label }: { readonly level: number; readonly label: string }) {
+  return (
+    <span
+      role="meter"
+      aria-label={label}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={Math.round(level * 100)}
+      className="sr-only"
+    />
+  );
+}
+
+/**
+ * The mute button's microphone icon with its capsule filled green from the bottom up to the
+ * current level, so the visitor sees the browser hears them. The fill is lucide's Mic capsule
+ * (`rect x=9 y=2 width=6 height=13 rx=3`, 1 unit of stroke around it) drawn over the icon,
+ * since lucide has no capsule on its own. It moves by transforms only: its window slides up
+ * while the capsule inside slides back down by the same amount, so the capsule stays put.
+ */
+function MicrophoneFill({ level }: { readonly level: number }) {
+  // The capsule with its stroke spans y 1 to 16 of the icon's 24 units.
+  const hidden = `${((1 + 15 * (1 - level)) / 24) * 100}%`;
+  const motion = 'transition-transform duration-75 ease-out motion-reduce:transition-none';
+  return (
+    <span aria-hidden="true" className="relative inline-flex size-[18px]">
+      <Mic className="absolute inset-0 size-[18px]" />
+      <span
+        className={cn('absolute inset-0 overflow-hidden', motion)}
+        style={{ transform: `translateY(${hidden})` }}
+      >
+        <svg
+          viewBox="0 0 24 24"
+          className={cn('absolute inset-0 size-[18px] text-green-400', motion)}
+          style={{ transform: `translateY(-${hidden})` }}
+        >
+          <rect
+            x="9"
+            y="2"
+            width="6"
+            height="13"
+            rx="3"
+            fill="currentColor"
+            stroke="currentColor"
+            strokeWidth="2"
+          />
+        </svg>
+      </span>
+    </span>
+  );
+}
+
+/** The corner button's width and height, in pixels. */
+const launcherSize = 60;
+
+/** How much one arrow key press changes the volume, in percent. */
+export const volumeStep = 5;
+
+/** Which of the menu's dialogs is open. */
+type MenuDialog = 'about' | 'settings' | 'help';
+
+/** Where the settings are kept between visits. */
+const microphoneKey = 'sip-phone:microphone';
+const movableKey = 'sip-phone:movable';
+
+/** Whole seconds since `since`, updated every second while `since` is set. */
+function useSecondsSince(since: number | undefined): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (since === undefined) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [since]);
+  // Until the first tick, `now` may be from before the call was answered.
+  return since === undefined ? 0 : Math.max(0, Math.floor((now - since) / 1000));
+}
+
+/**
+ * Why the phone has no microphone, if it needs to say: after {@link microphoneNoticeDelayMs}
+ * of waiting for the browser, and after a call failed because the microphone was blocked or
+ * missing.
+ */
+function useMicrophoneTrouble(state: CallState): MicrophoneTrouble | undefined {
+  const waiting = state.status === 'connecting' && state.phase === 'microphone';
+  // The wait that has run long, by its state object; a new wait is a new object.
+  const [slow, setSlow] = useState<CallState | undefined>();
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setTimeout(() => setSlow(state), microphoneNoticeDelayMs);
+    return () => clearTimeout(timer);
+  }, [waiting, state]);
+  if (waiting) return slow === state ? 'waiting' : undefined;
+  if (state.status !== 'idle' || state.last?.kind !== 'failed') return undefined;
+  if (state.last.problem === 'microphone-blocked') return 'blocked';
+  if (state.last.problem === 'no-microphone') return 'missing';
+  return undefined;
+}
+
+/** An on/off setting kept in local storage, read after hydration. */
+function useStoredSetting(key: string, initial: boolean): [boolean, (on: boolean) => void] {
+  const [on, setOn] = useState(initial);
+  useEffect(() => {
+    const saved = window.localStorage.getItem(key);
+    // Read after hydration, so the server and the first render agree.
+    if (saved !== null) queueMicrotask(() => setOn(saved === 'on'));
+  }, [key]);
+  const change = (next: boolean) => {
+    setOn(next);
+    window.localStorage.setItem(key, next ? 'on' : 'off');
+  };
+  return [on, change];
+}
+
+/** Whether a key press comes from a field that takes typing, where keys must type. */
+function typingIn(target: EventTarget): boolean {
+  return (
+    target instanceof Element &&
+    target.closest('input, textarea, select, [contenteditable="true"], [role="slider"]') !== null
+  );
+}
+
+/**
+ * Whether a key press comes from a menu, list or tab list, which moves through itself with
+ * arrows, or from a call log, which scrolls with them.
+ */
+function inList(target: EventTarget): boolean {
+  return (
+    target instanceof Element &&
+    target.closest(
+      '[role="menu"], [role="menuitem"], [role="listbox"], [role="option"], [role="tablist"], [data-call-log]',
+    ) !== null
+  );
+}
+
+/** Whether a key press comes from a control, where Enter and Space press that control. */
+function onControl(target: EventTarget): boolean {
+  return (
+    target instanceof Element &&
+    target.closest('button, a[href], [role="menuitem"], [role="option"]') !== null
+  );
+}
+
+/**
+ * The phone widget.
+ *
+ * @param props - See {@link PhoneWidgetProps}.
+ * @returns The corner button and, when opened, the window.
+ */
+export function PhoneWidget({
+  config,
+  createAdapter,
+  apps,
+  title,
+  about,
+  help,
+  labels: changes,
+  footer,
+  problemHelp,
+  historyMinutes = defaultHistoryMinutes,
+  startRecording,
+  topInset = noInset,
+}: PhoneWidgetProps) {
+  const labels: PhoneLabels = { ...defaultLabels, ...changes };
+  const history = useCallHistory(historyMinutes);
+  const [recordingSettings, changeRecording] = useRecordingSettings();
+  const phone = useWebPhone(config, createAdapter, {
+    onCallEnd: history.add,
+    recording: recordingSettings.keep
+      ? {
+          settings: recordingSettings,
+          onRecorded: history.addRecording,
+          ...(startRecording === undefined ? {} : { start: startRecording }),
+        }
+      : undefined,
+  });
+  const { state, microphone, remoteStream, sentDigits, lastCall } = phone;
+  const micLevel = useAudioLevel(microphone);
+  const devices = useMediaDevices();
+  const [open, setOpen] = useState(false);
+  const [address, setAddress] = useState(withoutScheme(apps[0]?.uri ?? ''));
+  const [volume, setVolume] = useState(80);
+  const [soundMuted, setSoundMuted] = useState(false);
+  const [dialog, setDialog] = useState<MenuDialog | undefined>();
+  const [movableSetting, setMovable] = useStoredSetting(movableKey, false);
+  const [settingsAllow, setSettingsAllow] = useState<AllowResult | undefined>();
+  // The failed state whose microphone alert the visitor closed with Done.
+  const [fixed, setFixed] = useState<CallState | undefined>();
+  const phoneScreen = usePhoneScreen();
+  const movable = movableSetting && !phoneScreen;
+  const audio = useRef<HTMLAudioElement>(null);
+  const panel = useRef<HTMLElement>(null);
+  const launcher = useRef<HTMLButtonElement>(null);
+  const corner = useRef<HTMLDivElement>(null);
+  const focusOnOpen = useRef(false);
+  const returnFocus = useRef(false);
+  const move = useMovable(movable, panel, topInset);
+  // The page's header, read when the window opens and whenever the screen changes size.
+  const [inset, setInset] = useState(0);
+  useEffect(() => {
+    if (!open) return;
+    const update = () => setInset(Math.max(0, topInset()));
+    queueMicrotask(update);
+    window.addEventListener('resize', update);
+    return () => window.removeEventListener('resize', update);
+  }, [open, topInset]);
+  // A call's log is wider than the phone, so the window widens while one is open.
+  const [logId, setLogId] = useState<string | undefined>();
+  const logOpen = logId !== undefined && history.calls.some((call) => call.id === logId);
+  const panelId = useId();
+  const headingId = useId();
+  const historyId = useId();
+  const movableNoteId = useId();
+  const idle = state.status === 'idle';
+  const inCall = state.status === 'in-call';
+  const seconds = useSecondsSince(inCall ? state.answeredAt : undefined);
+  const trouble = useMicrophoneTrouble(state);
+  const microphoneTrouble = fixed === state ? undefined : trouble;
+  const failed = idle && state.last?.kind === 'failed' ? state.last : undefined;
+  // Other problems get the plain banner; the microphone ones get their own alert.
+  const problem = failed !== undefined && trouble === undefined ? failed : undefined;
+  const ended = idle && state.last?.kind === 'ended' ? lastCall : undefined;
+  // Calls use the microphone when the visitor wants it and the browser allows it. Without it
+  // they still go through, sending silence. Until the browser has been asked ("prompt", or
+  // "unknown" where it can't say), a call asks for it as it starts, and goes on silent if the
+  // visitor says no.
+  const [microphoneWanted, setMicrophoneWanted] = useStoredSetting(microphoneKey, true);
+  const usesMicrophone =
+    microphoneWanted && devices.permission !== 'prompt' && devices.permission !== 'denied';
+  // Set once a request to turn it on was refused: the browser won't ask again, so the alert
+  // shows how to unblock it.
+  const [askMicrophone, setAskMicrophone] = useState(false);
+  const turnOnMicrophone = async (): Promise<AllowResult> => {
+    setMicrophoneWanted(true);
+    const result = devices.permission === 'granted' ? 'granted' : await devices.allow();
+    if (result !== 'granted') setAskMicrophone(true);
+    return result;
+  };
+  const alertTrouble: MicrophoneTrouble | undefined =
+    microphoneTrouble ?? (askMicrophone ? 'blocked' : undefined);
+  // The mute button has nothing to mute without a microphone.
+  const microphoneOff = inCall ? microphone === undefined : !usesMicrophone;
+
+  useEffect(() => {
+    if (audio.current !== null) audio.current.srcObject = remoteStream ?? null;
+  }, [remoteStream]);
+
+  useEffect(() => {
+    if (audio.current === null) return;
+    audio.current.volume = volume / 100;
+    audio.current.muted = soundMuted;
+  }, [volume, soundMuted]);
+
+  useEffect(() => {
+    const element = audio.current;
+    if (element === null || !devices.canPickSpeaker || !('setSinkId' in element)) return;
+    element.setSinkId(devices.speakerId ?? '').catch(() => undefined);
+  }, [devices.canPickSpeaker, devices.speakerId]);
+
+  const expand = () => {
+    focusOnOpen.current = true;
+    setOpen(true);
+  };
+  // A button elsewhere on the page can open the phone too; if it is open, it gets the focus.
+  useEffect(
+    () =>
+      onPhoneOpenRequest(() => {
+        focusOnOpen.current = true;
+        setOpen(true);
+        panel.current?.focus();
+      }),
+    [],
+  );
+  // Minimizing shrinks the window into the corner button, then hides it. Where nothing can
+  // animate (reduced motion, or no Web Animations), it hides at once.
+  const [closing, setClosing] = useState(false);
+  const finishClosing = () => {
+    returnFocus.current = true;
+    setClosing(false);
+    setOpen(false);
+  };
+  // The move between the window and the corner button, for minimizing and its reverse.
+  const toCorner = (): string | undefined => {
+    const element = panel.current;
+    const target = corner.current;
+    const still =
+      typeof window.matchMedia !== 'function' ||
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (element === null || target === null || typeof element.animate !== 'function' || still) {
+      return undefined;
+    }
+    const from = element.getBoundingClientRect();
+    // The corner holds the button, 60 pixels square, at its bottom-right.
+    const to = target.getBoundingClientRect();
+    const dx = to.right - launcherSize / 2 - (from.left + from.width / 2);
+    const dy = to.bottom - launcherSize / 2 - (from.top + from.height / 2);
+    const scale = Math.min(launcherSize / from.width, launcherSize / from.height);
+    return `translate(${dx}px, ${dy}px) scale(${scale})`;
+  };
+  const minimize = () => {
+    if (closing) return;
+    const corner = toCorner();
+    if (corner === undefined) {
+      finishClosing();
+      return;
+    }
+    setClosing(true);
+    const shrink = panel.current?.animate(
+      [
+        { transform: 'none', opacity: 1 },
+        { transform: corner, opacity: 0.2 },
+      ],
+      { duration: 320, easing: 'cubic-bezier(0.4, 0, 0.6, 1)' },
+    );
+    if (shrink === undefined) return finishClosing();
+    shrink.onfinish = finishClosing;
+    shrink.oncancel = finishClosing;
+  };
+  // Opening is the same move in reverse: the window grows out of the corner button.
+  const wasOpen = useRef(false);
+  useLayoutEffect(() => {
+    const opened = open && !wasOpen.current;
+    wasOpen.current = open;
+    if (!opened) return;
+    const corner = toCorner();
+    if (corner === undefined) return;
+    panel.current?.animate(
+      [
+        { transform: corner, opacity: 0.2 },
+        { transform: 'none', opacity: 1 },
+      ],
+      { duration: 320, easing: 'cubic-bezier(0.4, 0, 0.2, 1)' },
+    );
+  });
+  // Focus follows the window: into it when it opens, back to the corner button when it closes.
+  useEffect(() => {
+    if (open && focusOnOpen.current) {
+      focusOnOpen.current = false;
+      panel.current?.focus();
+    }
+    if (!open && returnFocus.current) {
+      returnFocus.current = false;
+      launcher.current?.focus();
+    }
+  }, [open]);
+
+  // When the focused button goes away (Call turns into Cancel, then Hang up), focus would drop
+  // out of the phone and its keys would stop working: keep it in the window.
+  useEffect(() => {
+    if (!open || closing) return;
+    const focused = document.activeElement;
+    if (focused === null || focused === document.body)
+      panel.current?.focus({ preventScroll: true });
+  }, [open, closing, state.status]);
+
+  const callAddress = (text: string) => {
+    if (!idle || text.trim() === '') return;
+    const { microphoneId, permission } = devices;
+    const choice: MicrophoneChoice =
+      !microphoneWanted || permission === 'denied'
+        ? { none: true }
+        : {
+            ...(microphoneId === undefined ? {} : { deviceId: microphoneId }),
+            ...(permission === 'granted' ? {} : { orSilence: true }),
+          };
+    phone.call(withScheme(text), choice);
+  };
+  const placeCall = () => callAddress(address);
+  const redial = (target: string) => {
+    setAddress(withoutScheme(target));
+    callAddress(target);
+  };
+  const onSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    placeCall();
+  };
+
+  const changeVolume = (by: number) => {
+    setVolume((now) => Math.min(100, Math.max(0, (soundMuted ? 0 : now) + by)));
+    setSoundMuted(false);
+  };
+
+  // While the window has focus: the number keys press the dial pad, Enter calls or hangs up,
+  // Space mutes, the arrow keys change the volume, and Escape hangs up and minimizes. In a
+  // field keys type, and on a button Enter and Space press it.
+  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    if (event.defaultPrevented) return;
+    if (event.key === 'Escape') {
+      if (!idle) phone.hangUp();
+      minimize();
+      return;
+    }
+    if (event.altKey || event.ctrlKey || event.metaKey || typingIn(event.target)) return;
+    const arrows: Readonly<Record<string, number>> = {
+      ArrowUp: volumeStep,
+      ArrowRight: volumeStep,
+      ArrowDown: -volumeStep,
+      ArrowLeft: -volumeStep,
+    };
+    const arrow = arrows[event.key];
+    // Menus and lists use the arrows themselves.
+    if (arrow !== undefined && !inList(event.target)) {
+      event.preventDefault();
+      changeVolume(arrow);
+      return;
+    }
+    if ((dialKeys as readonly string[]).includes(event.key)) {
+      if (!inCall) return;
+      event.preventDefault();
+      phone.sendDigit(event.key);
+      return;
+    }
+    if (onControl(event.target)) return;
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      if (idle) placeCall();
+      else phone.hangUp();
+    } else if (event.key === ' ' && !microphoneOff) {
+      event.preventDefault();
+      phone.toggleMute();
+    }
+  };
+
+  const position: CSSProperties = phoneScreen
+    ? { paddingBottom: 'env(safe-area-inset-bottom)', maxHeight: `calc(100dvh - ${inset}px)` }
+    : {
+        maxHeight: `calc(100dvh - 2rem - ${inset}px)`,
+        right: 'max(1rem, env(safe-area-inset-right))',
+        bottom: 'max(1rem, env(safe-area-inset-bottom))',
+        translate: `${move.offset.x}px ${move.offset.y}px`,
+      };
+  const popup = cn(styles.theme, styles.popup);
+
+  return (
+    <>
+      <section
+        ref={panel}
+        id={panelId}
+        aria-labelledby={headingId}
+        tabIndex={-1}
+        hidden={!open}
+        onKeyDown={onKeyDown}
+        data-closing={closing}
+        style={position}
+        className={cn(
+          styles.theme,
+          styles.panel,
+          // A short screen scrolls the window rather than pushing it off the top.
+          'fixed z-40 flex-col overflow-y-auto text-[15px] outline-none',
+          phoneScreen
+            ? 'inset-x-0 bottom-0 rounded-t-[20px] border-b-0'
+            : logOpen
+              ? 'w-[min(560px,calc(100vw-2rem))] rounded-[20px]'
+              : 'w-[min(360px,calc(100vw-2rem))] rounded-[20px]',
+          closing && 'pointer-events-none',
+          // While a dialog hides the page's scroll bar, keep the window where it was.
+          'width-before-scroll-bar',
+          // The hidden attribute hides it only without a display class.
+          open && 'flex',
+        )}
+      >
+        <div
+          {...(movable ? move.dragHandlers : {})}
+          className={cn(
+            styles.divider,
+            'flex items-center gap-1 border-b py-2.5 pr-2.5 pl-[18px]',
+            movable && 'cursor-move touch-none select-none',
+          )}
+        >
+          <h2 id={headingId} className="m-0 min-w-0 flex-1 truncate text-base font-semibold">
+            {title}
+          </h2>
+          {movable ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              data-move=""
+              className="size-9 cursor-move rounded-[9px] text-muted-foreground"
+              aria-label={labels.move}
+              onKeyDown={move.onHandleKeyDown}
+            >
+              <Grip aria-hidden="true" />
+            </Button>
+          ) : null}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="size-9 rounded-[9px] text-muted-foreground hover:text-foreground"
+                aria-label={labels.menu}
+              >
+                <Settings aria-hidden="true" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className={cn(popup, 'min-w-44 rounded-[10px] p-1.5')}>
+              <DropdownMenuItem onSelect={() => setDialog('settings')}>
+                {labels.settings}
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => setDialog('help')}>{labels.help}</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => setDialog('about')}>
+                {labels.about}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="size-9 rounded-[9px] text-muted-foreground hover:text-foreground"
+            aria-label={labels.minimize}
+            aria-controls={panelId}
+            aria-expanded={open}
+            onClick={minimize}
+          >
+            <Minus aria-hidden="true" />
+          </Button>
+        </div>
+
+        {alertTrouble === undefined ? null : (
+          <div className="px-3 pt-3">
+            <MicrophoneAlert
+              trouble={alertTrouble}
+              unblocking={askMicrophone && microphoneTrouble === undefined}
+              devices={devices}
+              labels={labels}
+              onDone={() => {
+                setFixed(state);
+                setAskMicrophone(false);
+              }}
+            />
+          </div>
+        )}
+        {problem === undefined ? null : (
+          <div className="px-3 pt-3">
+            <div
+              role="alert"
+              className={cn(
+                styles.banner,
+                'flex flex-col gap-2 rounded-xl px-3.5 py-2.5 text-[0.92rem] leading-snug',
+                'animate-in fade-in-0 slide-in-from-top-5 duration-300 motion-reduce:animate-none',
+                '[&_a]:text-[#ffd7db] [&_a]:underline',
+              )}
+            >
+              <p className="m-0">{outcomeText(problem, labels)}</p>
+              {problemHelp?.[problem.problem]}
+            </div>
+          </div>
+        )}
+
+        <form className="flex flex-col gap-3.5 px-4 pt-3.5 pb-4" onSubmit={onSubmit}>
+          <AddressField
+            apps={apps}
+            value={address}
+            onValueChange={setAddress}
+            disabled={!idle}
+            labels={labels}
+          />
+
+          <div className="flex flex-col gap-0.5 px-0.5 text-muted-foreground">
+            <div className="flex items-baseline justify-between gap-3">
+              {/* Announced when it changes. The timer sits outside it, or it would be read every second. */}
+              <p className="m-0 min-w-0" role="status">
+                {statusText(state, labels)}
+              </p>
+              {inCall ? (
+                <p className="m-0 shrink-0 font-semibold text-foreground tabular-nums">
+                  <span className="sr-only">{labels.callLength} </span>
+                  {formatDuration(seconds)}
+                </p>
+              ) : null}
+            </div>
+            {idle && !usesMicrophone && alertTrouble === undefined ? (
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="link"
+                  className="h-auto p-0 text-sm text-foreground underline"
+                  onClick={() => void turnOnMicrophone()}
+                >
+                  {labels.turnOnMicrophone}
+                </Button>
+                <span
+                  aria-hidden="true"
+                  className="size-5 rounded-full bg-[#d23b48] text-center text-[13px] leading-5 font-bold text-white"
+                >
+                  !
+                </span>
+              </div>
+            ) : null}
+            {ended === undefined ? null : (
+              // The address and the call's length on one line.
+              <div className="flex items-baseline justify-between gap-3 text-sm">
+                <p className="m-0 min-w-0 truncate font-mono" translate="no">
+                  <span className="sr-only">{labels.lastCall}: </span>
+                  {ended.target}
+                </p>
+                {ended.seconds === undefined ? null : (
+                  <p className="m-0 shrink-0 tabular-nums">
+                    <span className="sr-only">{labels.callLength} </span>
+                    {formatDuration(ended.seconds)}
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* The dial pad rolls out once the call is answered, and back up when it ends. */}
+          <div
+            className={cn(styles.roll, '-mt-3.5 data-[open=true]:mt-0')}
+            data-open={inCall}
+            aria-hidden={!inCall}
+            inert={!inCall}
+          >
+            <div className="flex flex-col gap-3.5">
+              <div
+                className={cn(
+                  styles.well,
+                  'flex h-12 items-center gap-2 rounded-[10px] px-3.5 text-muted-foreground',
+                )}
+              >
+                <span id={historyId} className="shrink-0 text-sm">
+                  {labels.keysSent}
+                </span>
+                <output
+                  aria-labelledby={historyId}
+                  className="min-w-0 flex-1 truncate text-right font-mono text-xl tracking-[0.12em] text-foreground tabular-nums"
+                >
+                  {sentDigits}
+                </output>
+              </div>
+              <div
+                role="group"
+                aria-label={labels.dialPad}
+                className="grid grid-cols-3 gap-2 p-0.5"
+              >
+                {dialKeys.map((key) => (
+                  <Button
+                    key={key}
+                    type="button"
+                    className={cn(
+                      styles.key,
+                      'h-12 rounded-[10px] font-mono text-xl text-foreground active:scale-95 motion-reduce:active:scale-100',
+                    )}
+                    onClick={() => phone.sendDigit(key)}
+                  >
+                    {key}
+                  </Button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2.5">
+            {idle ? (
+              <Button
+                key="call"
+                type="submit"
+                className={cn(styles.call, 'h-12 flex-1 rounded-xl text-base font-semibold')}
+                disabled={address.trim() === ''}
+              >
+                <Phone aria-hidden="true" />
+                {labels.call}
+              </Button>
+            ) : state.status === 'connecting' || state.status === 'calling' ? (
+              <Button
+                key="cancel"
+                type="button"
+                className={cn(
+                  styles.key,
+                  'h-12 flex-1 rounded-xl text-base font-semibold text-foreground',
+                )}
+                onClick={phone.hangUp}
+              >
+                <PhoneOff aria-hidden="true" />
+                {labels.cancel}
+              </Button>
+            ) : (
+              <Button
+                key="hang-up"
+                type="button"
+                className={cn(
+                  styles.hangUp,
+                  'h-12 flex-1 rounded-xl text-base font-semibold disabled:opacity-50',
+                )}
+                disabled={state.status === 'ending'}
+                onClick={phone.hangUp}
+              >
+                <PhoneOff aria-hidden="true" />
+                {labels.hangUp}
+              </Button>
+            )}
+            <Toggle
+              className={cn(
+                styles.key,
+                'size-12 rounded-xl text-foreground data-[state=on]:text-[#ffb4bb] disabled:opacity-50',
+                microphoneOff && 'text-muted-foreground',
+              )}
+              aria-label={microphoneOff ? labels.microphoneIsOff : labels.mute}
+              pressed={!microphoneOff && phone.muted}
+              disabled={microphoneOff}
+              onPressedChange={phone.toggleMute}
+            >
+              {microphoneOff || phone.muted ? (
+                <MicOff aria-hidden="true" className="size-[18px]" />
+              ) : microphone === undefined ? (
+                <Mic aria-hidden="true" className="size-[18px]" />
+              ) : (
+                <MicrophoneFill level={micLevel} />
+              )}
+            </Toggle>
+            {microphone === undefined ? null : (
+              <MicrophoneLevel level={micLevel} label={labels.microphoneLevel} />
+            )}
+          </div>
+
+          <div className={cn(styles.divider, 'border-t pt-3')}>
+            <VolumeControl
+              volume={volume}
+              muted={soundMuted}
+              onVolumeChange={setVolume}
+              onMutedChange={setSoundMuted}
+              labels={labels}
+            />
+          </div>
+
+          {footer === undefined ? null : (
+            <div className="-mt-1 text-xs text-muted-foreground [&_a]:text-foreground [&_a]:underline">
+              {footer}
+            </div>
+          )}
+
+          {history.calls.length === 0 ? null : (
+            <div className={cn(styles.divider, 'border-t pt-3')}>
+              <CallHistory
+                calls={history.calls}
+                canCall={idle}
+                onRedial={redial}
+                onDrawerChange={setLogId}
+                recordings={recordingSettings.keep ? history.recordings : undefined}
+                labels={labels}
+              />
+            </div>
+          )}
+        </form>
+      </section>
+
+      <div
+        ref={corner}
+        // While a dialog hides the page's scroll bar, keep the button where it was.
+        className="width-before-scroll-bar fixed z-40"
+        style={{
+          right: 'max(1rem, env(safe-area-inset-right))',
+          bottom: 'max(1rem, env(safe-area-inset-bottom))',
+        }}
+      >
+        <PhoneLauncher
+          ref={launcher}
+          hidden={open}
+          onOpen={expand}
+          controls={panelId}
+          callSeconds={inCall && !open ? seconds : undefined}
+          busy={!idle}
+          problem={microphoneTrouble !== undefined || problem !== undefined}
+          labels={labels}
+        />
+      </div>
+
+      <Dialog
+        open={dialog !== undefined}
+        onOpenChange={(next) => {
+          if (next) return;
+          setDialog(undefined);
+          setSettingsAllow(undefined);
+        }}
+      >
+        <DialogContent className={cn(popup, 'rounded-2xl text-[15px]')}>
+          <DialogHeader>
+            <DialogTitle>
+              {dialog === 'about'
+                ? labels.about
+                : dialog === 'help'
+                  ? labels.help
+                  : labels.settings}
+            </DialogTitle>
+            <DialogDescription className="sr-only">{title}</DialogDescription>
+          </DialogHeader>
+          {dialog === 'about' ? (
+            <div className="flex flex-col gap-3 text-sm [&_a]:underline">
+              {about}
+              {footer}
+            </div>
+          ) : dialog === 'help' ? (
+            <div className="flex flex-col gap-3 text-sm [&_a]:underline">
+              {help}
+              <h3 className="m-0 text-base font-semibold">{labels.microphoneHelp}</h3>
+              <p className="m-0">
+                {labels.microphoneHelpText}{' '}
+                <Button
+                  type="button"
+                  variant="link"
+                  className="inline h-auto min-h-0 p-0 align-baseline text-[length:inherit] leading-[inherit] text-foreground underline"
+                  onClick={() => setDialog('settings')}
+                >
+                  {labels.openMicrophoneSetting}
+                </Button>
+                .
+              </p>
+              <UnblockSteps />
+            </div>
+          ) : (
+            <div className="flex flex-col gap-5">
+              <SettingsGroup title={labels.windowSettings}>
+                <div className="flex flex-col gap-1">
+                  <div className="flex items-center gap-3">
+                    <Checkbox
+                      id={`${panelId}-movable`}
+                      checked={movable}
+                      disabled={phoneScreen}
+                      aria-describedby={phoneScreen ? movableNoteId : undefined}
+                      onCheckedChange={(checked) => setMovable(checked === true)}
+                    />
+                    <Label htmlFor={`${panelId}-movable`} className="peer-disabled:opacity-60">
+                      {labels.movable}
+                    </Label>
+                  </div>
+                  {phoneScreen ? (
+                    <p id={movableNoteId} className="m-0 pl-7 text-sm text-muted-foreground">
+                      {labels.movableOnPhones}
+                    </p>
+                  ) : null}
+                </div>
+              </SettingsGroup>
+              <SettingsGroup title={labels.audioSettings}>
+                <div className="flex items-center gap-3">
+                  <Checkbox
+                    id={`${panelId}-microphone`}
+                    checked={usesMicrophone}
+                    onCheckedChange={(checked) => {
+                      if (checked !== true) {
+                        setSettingsAllow(undefined);
+                        setMicrophoneWanted(false);
+                        return;
+                      }
+                      void turnOnMicrophone().then(setSettingsAllow);
+                    }}
+                  />
+                  <Label htmlFor={`${panelId}-microphone`}>{labels.useMicrophone}</Label>
+                </div>
+                {settingsAllow === undefined || settingsAllow === 'granted' ? null : (
+                  <div role="alert" className="flex flex-col gap-2 text-sm">
+                    <p className="m-0">{labels.problems[settingsAllow]}</p>
+                    {settingsAllow === 'microphone-blocked' ? <UnblockSteps /> : null}
+                  </div>
+                )}
+                {!usesMicrophone ? null : devices.listed ? (
+                  <DevicePicker devices={devices} callMicrophone={microphone} labels={labels} />
+                ) : (
+                  // The browser names its devices only once the microphone is allowed.
+                  <Button
+                    type="button"
+                    className={cn(styles.askButton, 'h-10 rounded-lg font-semibold')}
+                    onClick={() => void devices.allow().then(setSettingsAllow)}
+                  >
+                    {labels.allowMicrophone}
+                  </Button>
+                )}
+              </SettingsGroup>
+              <SettingsGroup title={labels.recordingSettings}>
+                <RecordingFields
+                  settings={recordingSettings}
+                  onChange={changeRecording}
+                  labels={labels}
+                />
+              </SettingsGroup>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* The far end's audio. No controls: the phone's own buttons and slider are the controls. */}
+      <audio ref={audio} autoPlay hidden />
+    </>
+  );
+}

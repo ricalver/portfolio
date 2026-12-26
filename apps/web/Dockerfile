@@ -8,12 +8,19 @@ WORKDIR /repo
 
 FROM base AS deps
 COPY pnpm-lock.yaml pnpm-workspace.yaml package.json ./
+COPY config/package.json config/
 COPY apps/web/package.json apps/web/
 RUN pnpm install --frozen-lockfile --filter @portfolio/web... --ignore-scripts
 
 FROM deps AS build
 COPY tsconfig.base.json ./
 COPY apps/web apps/web
+# The voice settings shared with the SIP bridge.
+COPY config config
+# Static pages are rendered here, so this decides whether they show the browser phone. Secrets
+# are never build arguments: the server reads those when it runs.
+ARG VOICE_ENABLED=
+ENV VOICE_ENABLED=${VOICE_ENABLED}
 RUN pnpm --filter @portfolio/web build
 
 FROM node:26-alpine AS runtime

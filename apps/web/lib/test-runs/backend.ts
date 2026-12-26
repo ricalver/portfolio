@@ -18,18 +18,24 @@ import { simulatedBackend } from './simulated';
 
 /**
  * The outcome of asking for a run: started, or why not. `busy` means another visitor's run is
- * still going; `daily-limit` that visitors have used up today's runs.
+ * still going, and says which when it is known, so its progress can be shown; `daily-limit` that
+ * visitors have used up today's runs.
  */
 export type StartResult =
-  { status: 'started'; id: string; url?: string } | { status: 'busy' } | { status: 'daily-limit' };
+  | { status: 'started'; id: string; url?: string }
+  | { status: 'busy'; id?: string; url?: string }
+  | { status: 'daily-limit' };
 
 /** A source of test runs. */
 export interface TestRunsBackend extends Runner {
+  /** The `live` run that {@link TestRunsBackend.list} last had, at once: GitHub is not asked. */
+  latest(): FullRun;
   /**
-   * The newest full run of a commit on `main`, whose tests visitors pick from, and the totals of
-   * every run, oldest first: CI's on any branch, and visitors'.
+   * The newest full run of a commit on `main`, whose tests visitors pick from, and every finished
+   * run on GitHub, oldest first: CI's on any branch, and visitors'. `checkedAt` is when GitHub was
+   * asked: runs that finished later may be missing.
    */
-  list(): Promise<{ live: FullRun; history: HistoryEntry[] }>;
+  list(): Promise<{ live: FullRun; history: HistoryEntry[]; checkedAt: string }>;
   /**
    * Starts a run.
    *
@@ -45,6 +51,7 @@ const offBackend: TestRunsBackend = {
   mode: 'off',
   branch: testedBranch,
   waitSeconds: 0,
+  latest: () => savedRuns.live,
   list: () => Promise.resolve(savedRuns),
   start: () => Promise.reject(new Error('Test runs are off: set TEST_RUNS_TOKEN.')),
   progress(id) {

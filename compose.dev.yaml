@@ -1,22 +1,33 @@
 # Local dev server in Docker, with hot reload. Not the production stack (that is compose.yaml, M2).
 #   pnpm dev:docker     then open http://localhost:3000
-# `pnpm dev:docker` recreates the container each time, so the pnpm install in its command runs
-# again and picks up packages a branch added; a running container would keep the old ones.
+# The container installs packages before it starts the dev server, and again whenever
+# pnpm-lock.yaml changes, such as after a pull that adds a package: nodemon watches the lockfile
+# and reruns the whole command. `pnpm dev:docker` also recreates the container each time.
 name: portfolio-dev
 
 services:
   web:
     image: node:26-alpine
     working_dir: /repo
-    command: >
-      sh -c "npm install -g pnpm@12.29.0 --silent &&
-             pnpm install --frozen-lockfile --ignore-scripts &&
-             pnpm --filter @portfolio/web exec next dev --webpack --hostname 0.0.0.0 --port 3000"
+    command:
+      - sh
+      - -c
+      - >-
+        npm install -g pnpm@12.29.0 nodemon@3.1.14 --silent &&
+        exec nodemon --legacy-watch --watch pnpm-lock.yaml --ext yaml --exec "pnpm install
+        --frozen-lockfile --ignore-scripts && pnpm --filter @portfolio/web exec next dev
+        --webpack --hostname 0.0.0.0 --port 3000"
     ports:
       # Bound to this machine only.
       - '127.0.0.1:3000:3000'
     environment:
       NEXT_TELEMETRY_DISABLED: '1'
+      # The browser phone widget, against the IVR stack from `pnpm ivr:up`. The secrets are the
+      # test stack's own (compose.test.yaml), so tokens from this server work with its bridge and
+      # relay. The browser reaches both on localhost (8081 and 3478).
+      VOICE_ENABLED: ${VOICE_ENABLED:-true}
+      VOICE_TOKEN_SECRET: ${VOICE_TOKEN_SECRET:-voice-token-secret-for-tests-only-0000}
+      VOICE_TURN_SECRET: ${VOICE_TURN_SECRET:-voice-turn-secret-for-tests-only-&|-0000}
       # File events from a Windows folder do not reach the container, so poll for changes.
       # Turbopack cannot poll, which is why the command above runs the dev server with --webpack.
       WATCHPACK_POLLING: 'true'
@@ -27,6 +38,8 @@ services:
       - node_modules:/repo/node_modules
       - web_node_modules:/repo/apps/web/node_modules
       - e2e_node_modules:/repo/tests/e2e/node_modules
+      - telephony_tests_node_modules:/repo/tests/telephony/node_modules
+      - web_tests_node_modules:/repo/tests/web/node_modules
       - web_next:/repo/apps/web/.next
     healthcheck:
       test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:3000/']
@@ -38,4 +51,6 @@ volumes:
   node_modules:
   web_node_modules:
   e2e_node_modules:
+  telephony_tests_node_modules:
+  web_tests_node_modules:
   web_next:

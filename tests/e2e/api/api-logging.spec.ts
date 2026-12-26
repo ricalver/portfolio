@@ -11,8 +11,13 @@
 import { expect, test } from '@playwright/test';
 import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { HttpLogger, RotatingFile, loadLogConfig, withLogging } from '../fixtures/api-logging';
-import type { HttpExchange, LogConfig } from '../fixtures/api-logging';
+import {
+  HttpLogger,
+  RotatingFile,
+  loadLogConfig,
+  withLogging,
+} from '@portfolio/e2e/fixtures/api-logging';
+import type { HttpExchange, LogConfig } from '@portfolio/e2e/fixtures/api-logging';
 
 /** Settings for a test: console as given, files in `dir` when one is passed. */
 function config(

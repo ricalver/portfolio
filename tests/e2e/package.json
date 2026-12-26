@@ -3,6 +3,10 @@
   "version": "1.2.3",
   "private": true,
   "type": "module",
+  "exports": {
+    "./fixtures": "./fixtures/index.ts",
+    "./fixtures/*": "./fixtures/*.ts"
+  },
   "scripts": {
     "e2e": "playwright test",
     "typecheck": "tsc --noEmit"
@@ -10,7 +14,9 @@
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "1.66.1",
+    "@portfolio/config": "workspace:*",
     "@types/node": "^24.19.5",
+    "jose": "^6.3.1",
     "typescript": "~6.0.3"
   }
 }

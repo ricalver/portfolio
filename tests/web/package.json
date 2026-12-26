@@ -1,0 +1,42 @@
+{
+  "name": "@portfolio/web-tests",
+  "version": "1.2.3",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./setup": "./setup.ts",
+    "./fixtures/*": "./fixtures/*.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage"
+  },
+  "devDependencies": {
+    "@aws-sdk/client-sesv2": "^3.1194.0",
+    "@portfolio/security": "workspace:*",
+    "@testing-library/dom": "^10.4.1",
+    "@testing-library/jest-dom": "^8.0.0",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.15",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@types/validator": "^13.15.11",
+    "@vitejs/plugin-react": "^6.3.1",
+    "@vitest/coverage-v8": "^5.1.2",
+    "fflate": "^0.8.4",
+    "jsdom": "^31.3.0",
+    "next": "16.5.3",
+    "pdfjs-dist": "^6.5.438",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-intersection-observer": "^11.0.1",
+    "resize-observer-polyfill": "^1.5.1",
+    "swr": "^2.5.1",
+    "typescript": "~6.0.3",
+    "validator": "^13.15.35",
+    "vanilla-colorful": "^0.7.2",
+    "vitest": "^5.1.2"
+  }
+}
