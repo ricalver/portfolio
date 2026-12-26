@@ -110,10 +110,19 @@ test.describe('header', () => {
       expect(box.x + box.width).toBeLessThanOrEqual(size.width - 8);
       expect(box.y + box.height).toBeLessThanOrEqual(size.height);
       if (size.width === 320) {
-        const center = (await page.getByRole('group', { name: 'Center' }).boundingBox())!;
-        const edge = (await page.getByRole('group', { name: 'Edge' }).boundingBox())!;
+        // Both in one go: the panel is still growing as it opens, so they move between two reads.
+        const [center, edge] = (await panel.evaluate((element) => {
+          const [first, second] = [...element.querySelectorAll('[role="group"]')].map((group) =>
+            group.getBoundingClientRect(),
+          );
+          return [first!, second!].map(({ x, y, width }) => ({ x, y, width }));
+        })) as [{ x: number; y: number; width: number }, { x: number; y: number; width: number }];
         expect(Math.abs(center.y - edge.y)).toBeLessThan(2);
         expect(edge.x).toBeGreaterThanOrEqual(center.x + center.width);
+        // Nothing in either column, such as the eyedropper, may push the panel wider.
+        expect(await panel.evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(
+          0,
+        );
       }
       // The last control can be scrolled into view inside the panel.
       const radius = page.getByRole('slider', { name: /Radius/ });
