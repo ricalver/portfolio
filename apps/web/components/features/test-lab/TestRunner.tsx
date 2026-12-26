@@ -6,8 +6,17 @@
  * @packageDocumentation
  */
 
-import { CheckIcon, CircleIcon, LoaderIcon, MinusIcon, PlayIcon, XIcon } from 'lucide-react';
+import {
+  CheckIcon,
+  CircleIcon,
+  LoaderIcon,
+  MinusIcon,
+  PlayIcon,
+  TriangleAlertIcon,
+  XIcon,
+} from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
@@ -38,12 +47,21 @@ interface StartAnswer {
   waitSeconds?: number;
 }
 
+/** The run whose progress shows. */
+interface FollowedRun {
+  id: string;
+  url: string | undefined;
+  /** False for another visitor's run, whose results are not handed over. */
+  mine: boolean;
+}
+
 const refusals: Record<string, string> = {
-  busy: 'Another visitor’s run is still going. Try again in a few minutes.',
   'daily-limit': 'Visitors have used up today’s runs. They start again at midnight UTC.',
-  running: 'Your last run is still going.',
   wait: 'Your last run ended a moment ago.',
 };
+
+/** Refusals because a run is going: another visitor's, or this one's from another tab. */
+const inProgress = ['busy', 'running'];
 
 const stepMarks: Record<RunStep['state'], { Icon: typeof CheckIcon; label: string; tint: string }> =
   {
@@ -61,7 +79,7 @@ const waitLabel = (seconds: number) =>
 /**
  * Lets a visitor pick tests and browsers and run them for real: the site's server starts a
  * GitHub Actions job, and this shows its steps until the results are in. `onFinish` gets the
- * finished run.
+ * finished run. While another visitor's run is going, it says so and shows the steps of that one.
  *
  * Screen readers hear the current step and the result through a polite live region.
  */
@@ -74,28 +92,31 @@ export function TestRunner({
   latest: TestRun;
   /** Who runs the tests, and on what terms. */
   runner: Runner;
-  /** Gets each finished run, once. */
+  /** Gets each finished run of this visitor, once. */
   onFinish: (run: FullRun) => void;
 }) {
   const { mode, branch } = runner;
   const [selection, setSelection] = useState<Selection>(() => starterSelection(latest));
-  const [started, setStarted] = useState<{ id: string; url: string | undefined } | null>(null);
+  const [followed, setFollowed] = useState<FollowedRun | null>(null);
   const [starting, setStarting] = useState(false);
   const [problem, setProblem] = useState('');
+  const [refusedAsBusy, setRefusedAsBusy] = useState(false);
   // Times, not counters, so the wait stays right however late a timer fires.
   const [nextAt, setNextAt] = useState(0);
   const [now, setNow] = useState(0);
   const reported = useRef<string | null>(null);
 
   const { data: progress, error } = useRunProgress(
-    started?.id ?? null,
+    followed?.id ?? null,
     mode === 'simulated' ? 500 : 5000,
   );
   const tests = useMemo(() => runnableTests(latest), [latest]);
   const { count } = useMemo(() => planRun(latest, selection), [latest, selection]);
 
   const ended = progress?.status === 'done' || progress?.status === 'failed';
-  const running = starting || (started !== null && !ended);
+  const running = starting || (followed?.mine === true && !ended);
+  // Another visitor's run. If it can't be followed any longer, asking again is the way to know.
+  const blocked = followed?.mine === false && !ended && !error;
   const waitSeconds = Math.max(0, Math.ceil((nextAt - now) / 1000));
   const waiting = waitSeconds > 0;
 
@@ -108,18 +129,19 @@ export function TestRunner({
   // When a run ends, start the wait and hand the run over, once.
   const finished = progress?.run;
   useEffect(() => {
-    if (!started || !ended || reported.current === started.id) return;
-    reported.current = started.id;
+    if (!followed?.mine || !ended || reported.current === followed.id) return;
+    reported.current = followed.id;
     const time = Date.now();
     setNow(time);
     setNextAt(time + runner.waitSeconds * 1000);
     if (finished) onFinish(finished);
-  }, [started, ended, finished, onFinish, runner.waitSeconds]);
+  }, [followed, ended, finished, onFinish, runner.waitSeconds]);
 
   async function start() {
     setStarting(true);
     setProblem('');
-    setStarted(null);
+    setRefusedAsBusy(false);
+    setFollowed(null);
     try {
       const response = await fetch('/api/test-runs', {
         method: 'POST',
@@ -135,8 +157,12 @@ export function TestRunner({
         setNow(time);
         setNextAt(time + answer.waitSeconds * 1000);
       }
-      if (response.status === 202 && answer.id) setStarted({ id: answer.id, url: answer.url });
-      else setProblem(refusals[answer.status] ?? 'The run did not start. Try again later.');
+      const busy = inProgress.includes(answer.status);
+      setRefusedAsBusy(busy);
+      if (answer.id && (response.status === 202 || busy)) {
+        setFollowed({ id: answer.id, url: answer.url, mine: answer.status !== 'busy' });
+      } else if (!busy)
+        setProblem(refusals[answer.status] ?? 'The run did not start. Try again later.');
     } catch {
       setProblem('The run did not start. Check your connection and try again.');
     } finally {
@@ -153,12 +179,13 @@ export function TestRunner({
     status = 'Starting the run.';
   } else if (finished) {
     const { passed, failed, skipped } = countRun(finished).overall;
-    status = `Done: ${passed} passed, ${failed} failed, ${skipped} skipped.`;
+    const counts = `${passed} passed, ${failed} failed, ${skipped} skipped.`;
+    status = followed?.mine ? `Done: ${counts}` : `The other test is done: ${counts}`;
   } else if (progress?.status === 'failed') {
-    status = 'The run ended without results.';
+    status = `The ${followed?.mine ? 'run' : 'other test'} ended without results.`;
   } else if (error) {
     status = 'Lost touch with the run. Trying again.';
-  } else if (started) {
+  } else if (followed) {
     const step = steps.find(({ state }) => state === 'running');
     status = step ? `${step.name}.` : 'Waiting for a GitHub Actions runner.';
   }
@@ -202,7 +229,7 @@ export function TestRunner({
         />
         <Button
           onClick={() => void start()}
-          disabled={mode === 'off' || running || waiting || count === 0}
+          disabled={mode === 'off' || running || blocked || waiting || count === 0}
           className="h-11 px-5 text-base font-semibold"
         >
           <PlayIcon aria-hidden="true" />
@@ -220,10 +247,20 @@ export function TestRunner({
           : 'A test counts once for each browser it runs in. API and IVR tests run once, without a browser.'}
       </p>
 
-      {started ? (
+      {refusedAsBusy && !ended ? (
+        <Alert className="mt-4 border-(--provisional) text-base">
+          <TriangleAlertIcon aria-hidden="true" />
+          <AlertDescription className="text-base text-foreground">
+            Another test is already in progress. Please try again later.
+          </AlertDescription>
+        </Alert>
+      ) : null}
+
+      {followed ? (
         <>
           <p id="runner-progress" className="mt-4 mb-1.5 text-sm font-semibold">
-            Progress{steps.length ? `: ${stepsDone} of ${countLabel(steps.length, 'step')}` : ''}
+            {followed.mine ? 'Progress' : 'Progress of the other test'}
+            {steps.length ? `: ${stepsDone} of ${countLabel(steps.length, 'step')}` : ''}
           </p>
           <Progress
             aria-labelledby="runner-progress"
@@ -235,7 +272,7 @@ export function TestRunner({
 
       <p className="mt-3 mb-0 font-semibold">
         <span role="status">{status}</span>{' '}
-        {finished ? <a href="#browser-title">See the results</a> : null}
+        {finished && followed?.mine ? <a href="#browser-title">See the results</a> : null}
       </p>
 
       {steps.length > 0 ? (
@@ -251,9 +288,9 @@ export function TestRunner({
           })}
         </ol>
       ) : null}
-      {started?.url && (steps.length > 0 || ended) ? (
+      {followed?.url && (steps.length > 0 || ended) ? (
         <p className="mt-3 mb-0">
-          <RunLink url={started.url}>See it on GitHub</RunLink>
+          <RunLink url={followed.url}>See it on GitHub</RunLink>
         </p>
       ) : null}
     </section>

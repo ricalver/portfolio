@@ -41,7 +41,8 @@ const lastRuns = new LRUCache<string, string>({
  * a visitor can never send text of their own to GitHub.
  *
  * @param request - JSON with `tests` (ids) and `projects` (browser names).
- * @returns 202 with the run's id; 409 while this visitor's or another's run is going; 429 with the
+ * @returns 202 with the run's id; 409 while this visitor's or another's run is going, with that
+ * run's id when it is known; 429 with the
  * seconds to wait, or when the day's runs are used up; 503 when runs are off or GitHub refuses; or 400,
  * 403, 413, 415 or 422 for a bad request.
  */
@@ -70,7 +71,7 @@ export async function POST(request: Request): Promise<Response> {
   try {
     const lastRun = lastRuns.get(visitor);
     const last = lastRun ? await backend.progress(lastRun) : null;
-    if (last && !last.endedAt) return reply(409, { status: 'running' });
+    if (last && !last.endedAt) return reply(409, { status: 'running', id: lastRun });
     if (last?.endedAt) {
       const readyAt = Date.parse(last.endedAt) + backend.waitSeconds * 1000;
       const waitSeconds = Math.ceil((readyAt - Date.now()) / 1000);

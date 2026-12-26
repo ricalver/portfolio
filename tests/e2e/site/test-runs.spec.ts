@@ -298,6 +298,47 @@ test.describe('starting a run', () => {
       timeout: 15_000,
     });
 
+  test.describe('during another run', () => {
+    // The browser logs the refusal itself.
+    test.use({ allowedConsoleErrors: [/status of 409/] });
+
+    /**
+     * Steps:
+     * 1. As another visitor, start a run. Answer this page's request as the server does while that
+     *    run is going, since simulated runs never block each other.
+     * 2. Press Run and check the alert, and that the other run's steps and progress show.
+     * 3. Wait for the other run to end and check the alert is gone, nothing was added to this
+     *    page's runs and Run works again.
+     */
+    test("says another test is in progress and shows that one's progress", async ({ page }) => {
+      const panel = runner(page);
+      const run = panel.getByRole('button', { name: /^Run \d+ tests$/ });
+      await page.route('**/api/test-runs', async (route) => {
+        const headers = { ...route.request().headers(), ...newVisitor() };
+        const response = await route.fetch({ headers });
+        const { id } = (await response.json()) as { id: string };
+        await route.fulfill({ status: 409, json: { status: 'busy', id } });
+      });
+
+      await run.click();
+      await expect(panel.getByRole('alert')).toHaveText(
+        'Another test is already in progress. Please try again later.',
+      );
+      await expect(
+        panel.getByRole('progressbar', { name: /^Progress of the other test: \d of 4 steps$/ }),
+      ).toBeVisible();
+      await expect(panel.getByRole('list', { name: 'Job steps' })).toContainText('Run the tests');
+      await expect(run).toBeDisabled();
+
+      await expect(panel.getByRole('status')).toHaveText(/^The other test is done: \d+ passed/, {
+        timeout: 15_000,
+      });
+      await expect(panel.getByRole('alert')).toHaveCount(0);
+      await expect(page.getByRole('radio', { name: /Your run/ })).toHaveCount(0);
+      await expect(run).toBeEnabled();
+    });
+  });
+
   /**
    * Steps:
    * 1. Check the panel says runs are simulated here, with a few tests and Chromium picked.

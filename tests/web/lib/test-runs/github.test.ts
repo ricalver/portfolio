@@ -21,7 +21,7 @@ const runUrl = 'https://github.com/ricalver/portfolio/actions/runs/900';
 /** GitHub as the tests set it up. */
 interface FakeGitHub {
   /** Visitor runs created today, newest first. */
-  today: { status: string }[];
+  today: { status: string; id?: number; html_url?: string }[];
   /** Runs of `ci.yml`. */
   ci: {
     id: number;
@@ -213,17 +213,39 @@ describe('GitHub Actions backend', () => {
     expect(lines).toContain('site/photo.spec.ts › profile photo › is a circle');
   });
 
-  it('runs one at a time', async () => {
-    const { backend, calls } = setUp({ today: [{ status: 'in_progress' }] });
-    expect(await backend.start(plan)).toEqual({ status: 'busy' });
+  it('runs one at a time, and says which run is going so it can be followed', async () => {
+    // As after a restart: GitHub knows the run, and this server did not start it.
+    const { backend, calls } = setUp({
+      today: [{ id: 900, html_url: runUrl, status: 'in_progress' }],
+      status: 'in_progress',
+      steps: [{ name: 'Build the site', status: 'in_progress', conclusion: null }],
+    });
+    expect(await backend.start(plan)).toEqual({ status: 'busy', id: '900', url: runUrl });
     expect(calls.some((call) => call.method === 'POST')).toBe(false);
+
+    vi.advanceTimersByTime(5000);
+    expect(await backend.progress('900')).toEqual({
+      status: 'running',
+      steps: [{ name: 'Build the site', state: 'running' }],
+    });
+    // Asking again keeps what is known of it.
+    await backend.start(plan);
+    expect(await backend.progress('900')).toMatchObject({ status: 'running' });
   });
 
   it('starts one run when two visitors press at once, and before GitHub lists the first', async () => {
     const { backend } = setUp();
     const both = await Promise.all([backend.start(plan), backend.start(plan)]);
-    expect(both.map(({ status }) => status)).toEqual(['started', 'busy']);
-    expect(await backend.start(plan)).toEqual({ status: 'busy' });
+    const busy = { status: 'busy', id: '900', url: runUrl };
+    expect(both).toEqual([{ ...busy, status: 'started' }, busy]);
+    expect(await backend.start(plan)).toEqual(busy);
+  });
+
+  it('names no run when the one being started fails', async () => {
+    const { backend } = setUp({ down: true });
+    const [first, second] = await Promise.allSettled([backend.start(plan), backend.start(plan)]);
+    expect(first.status).toBe('rejected');
+    expect(second).toMatchObject({ status: 'fulfilled', value: { status: 'busy' } });
   });
 
   it('stops at the daily cap', async () => {

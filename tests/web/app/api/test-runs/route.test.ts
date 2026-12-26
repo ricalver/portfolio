@@ -81,8 +81,10 @@ describe('POST /api/test-runs', () => {
       const response = await post(picked, headers);
       return [response.status, await response.json()];
     };
-    expect((await post(picked, headers)).status).toBe(202);
-    expect(await again()).toEqual([409, { status: 'running' }]);
+    const first = await post(picked, headers);
+    expect(first.status).toBe(202);
+    const { id } = (await first.json()) as { id: string };
+    expect(await again()).toEqual([409, { status: 'running', id }]);
     expect((await post(picked)).status).toBe(202);
 
     // The run takes four seconds, and the simulated wait is ten.
@@ -103,6 +105,14 @@ describe('POST /api/test-runs', () => {
     expect(await response.json()).toEqual({ status });
     expect((await post(picked, headers)).status).toBe(202);
     expect(started).toHaveBeenCalledTimes(2);
+  });
+
+  it("passes on which visitor's run is going", async () => {
+    const busy: StartResult = { status: 'busy', id: '900', url: 'https://github.com/x' };
+    start().mockResolvedValueOnce(busy);
+    const response = await post(picked);
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual(busy);
   });
 
   it('keeps the reason to itself when GitHub refuses', async () => {

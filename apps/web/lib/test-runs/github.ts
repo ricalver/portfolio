@@ -8,7 +8,7 @@
 import { Octokit } from '@octokit/rest';
 import { strFromU8, unzipSync } from 'fflate';
 import { LRUCache } from 'lru-cache';
-import type { TestRunsBackend } from './backend';
+import type { StartResult, TestRunsBackend } from './backend';
 import {
   isFullRun,
   isTelephony,
@@ -144,7 +144,7 @@ export function githubBackend(options: {
   });
   const { actions } = rest;
 
-  /** Runs visitors started here, with their last known progress. */
+  /** Visitors' runs started or seen going here, with their last known progress. */
   const started = new Map<string, { url: string; checkedAt: number; progress: RunProgress }>();
   /** Runs newer than the saved ones, without their reports. */
   const newerRuns = new Map<string, HistoryEntry>();
@@ -169,7 +169,7 @@ export function githubBackend(options: {
   let listedAt = 0;
   let { checkedAt } = savedRuns;
   let listing: Promise<void> | undefined;
-  let starting = false;
+  let starting: Promise<StartResult> | undefined;
 
   /** Whether the hourly allowance has a read left. */
   function canRead(): boolean {
@@ -308,6 +308,58 @@ export function githubBackend(options: {
       : { status: 'failed', steps, endedAt };
   }
 
+  /** Follows a run from here on. */
+  function follow(id: string, url: string): void {
+    started.set(id, { url, checkedAt: Date.now(), progress: { status: 'queued', steps: [] } });
+  }
+
+  async function startRun(plan: Plan): Promise<StartResult> {
+    // GitHub is asked rather than counted here, so a restarted server keeps to the limits.
+    const { data: today } = await actions.listWorkflowRuns({
+      ...repo,
+      workflow_id: visitorWorkflow,
+      created: `>=${new Date().toISOString().slice(0, 10)}`,
+      per_page: dailyRunCap,
+    });
+    const listed = today.workflow_runs.find((run) => run.status !== 'completed');
+    if (listed) {
+      const [id, url] = [String(listed.id), listed.html_url];
+      // Started before this server was.
+      if (!started.has(id)) follow(id, url);
+      return { status: 'busy', id, url };
+    }
+    // A run just started may not be in GitHub's list yet.
+    const going = [...started].find(
+      ([, run]) => !ended(run.progress) && Date.now() - run.checkedAt < 60_000,
+    );
+    if (going) return { status: 'busy', id: going[0], url: going[1].url };
+    if (today.total_count >= dailyRunCap) return { status: 'daily-limit' };
+
+    const telephony = telephonyList(plan);
+    const { data } = await request(
+      'POST /repos/{owner}/{repo}/actions/workflows/{workflow_id}/dispatches',
+      {
+        ...repo,
+        workflow_id: visitorWorkflow,
+        ref: workflowRef,
+        inputs: {
+          tests: testList(plan),
+          projects: plan.projects.filter((project) => project !== ivrProject).join(' '),
+          // Only when asked for: a workflow from before the telephony tests refuses it.
+          ...(telephony ? { telephony } : {}),
+        },
+        return_run_details: true,
+      },
+    );
+    const { workflow_run_id: runId, html_url: url } = data as unknown as {
+      workflow_run_id: number;
+      html_url: string;
+    };
+    const id = String(runId);
+    follow(id, url);
+    return { status: 'started', id, url };
+  }
+
   return {
     mode: 'github',
     branch: testedBranch,
@@ -333,51 +385,17 @@ export function githubBackend(options: {
     },
 
     async start(plan) {
-      // Two requests at once would both see no run going.
-      if (starting) return { status: 'busy' };
-      starting = true;
+      // Two requests at once would both see no run going, so the second waits for the first's.
+      if (starting) {
+        const first = await starting.catch(() => null);
+        if (!first || first.status === 'daily-limit') return first ?? { status: 'busy' };
+        return { ...first, status: 'busy' };
+      }
+      starting = startRun(plan);
       try {
-        // GitHub is asked rather than counted here, so a restarted server keeps to the limits.
-        const { data: today } = await actions.listWorkflowRuns({
-          ...repo,
-          workflow_id: visitorWorkflow,
-          created: `>=${new Date().toISOString().slice(0, 10)}`,
-          per_page: dailyRunCap,
-        });
-        // A run just started may not be in GitHub's list yet.
-        const going = [...started.values()].some(
-          (run) => !ended(run.progress) && Date.now() - run.checkedAt < 60_000,
-        );
-        if (going || today.workflow_runs.some((run) => run.status !== 'completed')) {
-          return { status: 'busy' };
-        }
-        if (today.total_count >= dailyRunCap) return { status: 'daily-limit' };
-
-        const telephony = telephonyList(plan);
-        const { data } = await request(
-          'POST /repos/{owner}/{repo}/actions/workflows/{workflow_id}/dispatches',
-          {
-            ...repo,
-            workflow_id: visitorWorkflow,
-            ref: workflowRef,
-            inputs: {
-              tests: testList(plan),
-              projects: plan.projects.filter((project) => project !== ivrProject).join(' '),
-              // Only when asked for: a workflow from before the telephony tests refuses it.
-              ...(telephony ? { telephony } : {}),
-            },
-            return_run_details: true,
-          },
-        );
-        const { workflow_run_id: runId, html_url: url } = data as unknown as {
-          workflow_run_id: number;
-          html_url: string;
-        };
-        const id = String(runId);
-        started.set(id, { url, checkedAt: Date.now(), progress: { status: 'queued', steps: [] } });
-        return { status: 'started', id, url };
+        return await starting;
       } finally {
-        starting = false;
+        starting = undefined;
       }
     },
 

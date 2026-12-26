@@ -323,9 +323,7 @@ describe('TestLab', () => {
   });
 
   it.each([
-    ['busy', 409, /^Another visitor’s run is still going/],
     ['daily-limit', 429, /^Visitors have used up today’s runs/],
-    ['running', 409, /^Your last run is still going/],
     ['wait', 429, /^Your last run ended a moment ago/],
     ['error', 503, /^The run did not start/],
   ])('explains a refusal: %s', async (reason, code, text) => {
@@ -338,6 +336,73 @@ describe('TestLab', () => {
     fireEvent.click(runButton());
     await wait(100);
     expect(status()).toHaveTextContent(text);
+    expect(runButton()).toBeEnabled();
+  });
+
+  const busyText = 'Another test is already in progress. Please try again later.';
+
+  it("warns that another visitor's test is going, and shows that one's progress", async () => {
+    const url = 'https://github.com/ricalver/portfolio/actions/runs/900';
+    let progress: RunProgress = {
+      status: 'running',
+      steps: [
+        { name: 'Build the site', state: 'passed' },
+        { name: 'Run the tests', state: 'running' },
+      ],
+    };
+    answers.push((_path, init) =>
+      Promise.resolve(
+        init?.method === 'POST'
+          ? Response.json({ status: 'busy', id: '900', url }, { status: 409 })
+          : Response.json(progress),
+      ),
+    );
+    render(<Lab mode="github" />);
+    fireEvent.click(runButton());
+    await wait(100);
+    expect(screen.getByRole('alert')).toHaveTextContent(busyText);
+    expect(
+      screen.getByRole('progressbar', { name: 'Progress of the other test: 1 of 2 steps' }),
+    ).toBeInTheDocument();
+    expect(status()).toHaveTextContent('Run the tests.');
+    expect(screen.getByRole('link', { name: /^See it on GitHub/ })).toHaveAttribute('href', url);
+    expect(runButton()).toBeDisabled();
+
+    // Its results are the other visitor's: none are added here, and this one need not wait.
+    progress = { status: 'done', steps: [], endedAt: new Date().toISOString(), run: savedLive };
+    await wait(5000);
+    expect(status()).toHaveTextContent(/^The other test is done: \d+ passed/);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByRole('radio', { name: /Your run/ })).toBeNull();
+    expect(scrolled).not.toHaveBeenCalled();
+    expect(runButton()).toBeEnabled();
+  });
+
+  it("picks up the visitor's own run when another tab started it", async () => {
+    answers.push((_path, init) =>
+      Promise.resolve(
+        init?.method === 'POST'
+          ? Response.json({ status: 'running', id: '900' }, { status: 409 })
+          : Response.json({ status: 'done', steps: [], run: savedLive }),
+      ),
+    );
+    render(<Lab mode="github" />);
+    fireEvent.click(runButton());
+    await wait(100);
+    expect(screen.getByRole('radio', { name: /Your run 1/ })).toBeChecked();
+  });
+
+  it('warns, and lets the visitor ask again, when the run going is not known', async () => {
+    answers.push((_path, init) =>
+      init?.method === 'POST'
+        ? Promise.resolve(Response.json({ status: 'busy' }, { status: 409 }))
+        : undefined,
+    );
+    render(<Lab mode="github" />);
+    fireEvent.click(runButton());
+    await wait(100);
+    expect(screen.getByRole('alert')).toHaveTextContent(busyText);
+    expect(screen.queryByRole('progressbar')).toBeNull();
     expect(runButton()).toBeEnabled();
   });
 

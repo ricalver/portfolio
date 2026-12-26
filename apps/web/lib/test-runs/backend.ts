@@ -18,10 +18,13 @@ import { simulatedBackend } from './simulated';
 
 /**
  * The outcome of asking for a run: started, or why not. `busy` means another visitor's run is
- * still going; `daily-limit` that visitors have used up today's runs.
+ * still going, and says which when it is known, so its progress can be shown; `daily-limit` that
+ * visitors have used up today's runs.
  */
 export type StartResult =
-  { status: 'started'; id: string; url?: string } | { status: 'busy' } | { status: 'daily-limit' };
+  | { status: 'started'; id: string; url?: string }
+  | { status: 'busy'; id?: string; url?: string }
+  | { status: 'daily-limit' };
 
 /** A source of test runs. */
 export interface TestRunsBackend extends Runner {
