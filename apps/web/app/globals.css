@@ -1449,7 +1449,7 @@ a:hover {
   visibility: hidden;
 }
 
-.more-projects-content[data-state='open'] {
+[data-state='open'] > .more-projects-content {
   grid-template-rows: 1fr;
   margin-top: var(--space-3);
   visibility: visible;

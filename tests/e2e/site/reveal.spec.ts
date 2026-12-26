@@ -377,13 +377,15 @@ test.describe('More Projects', () => {
 test.describe('More Projects motion', () => {
   /**
    * Steps:
-   * 1. Allow motion, press "More Projects" and hold its animation half way.
+   * 1. Allow motion and stretch the animation to a minute, so it can't end before the check.
+   *    Press "More Projects" and hold the animation half way.
    * 2. Check the list is partly out: its bottom edge is at the bottom of the opening and its top
    *    is still above it, under the button. So the list itself slides, and isn't just uncovered.
    */
   test('the list slides out from under the button', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.goto('/');
+    await page.addStyleTag({ content: ':root { --more-projects-duration: 60s; }' });
     await page.getByRole('button', { name: 'More Projects' }).click();
     const list = page.getByRole('list', { name: 'More projects' });
     const edges = await list.evaluate((element) => {
