@@ -365,6 +365,8 @@ export function githubBackend(options: {
     branch: testedBranch,
     waitSeconds: visitorWaitSeconds,
 
+    latest: () => live,
+
     async list() {
       if (Date.now() - listedAt > listMs) {
         listing ??= refreshList()

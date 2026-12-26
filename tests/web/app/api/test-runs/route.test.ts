@@ -1,6 +1,6 @@
 // @vitest-environment node
 /**
- * Unit tests for `POST /api/test-runs` and `GET /api/test-runs/[id]`: the request checks, the
+ * Unit tests for `GET` and `POST /api/test-runs`, and `GET /api/test-runs/[id]`: the request checks, the
  * wait between one visitor's runs, and each answer.
  *
  * @packageDocumentation
@@ -11,7 +11,7 @@ import { savedRuns } from '@/lib/test-runs/saved';
 import { starterSelection } from '@/lib/test-runs/selection';
 import { simulatedStepMs } from '@/lib/test-runs/simulated';
 import { GET } from '@/app/api/test-runs/[id]/route';
-import { POST } from '@/app/api/test-runs/route';
+import { GET as LIST, POST } from '@/app/api/test-runs/route';
 
 const site = 'http://localhost:3000';
 const latest = savedRuns.live;
@@ -39,6 +39,26 @@ function post(body: unknown, headers: Record<string, string> = {}) {
 
 const get = (id: string) =>
   GET(new Request(`${site}/api/test-runs/${id}`), { params: Promise.resolve({ id }) });
+
+describe('GET /api/test-runs', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('lists the runs without their results', async () => {
+    const response = await LIST();
+    expect(response.status).toBe(200);
+    const { history, checkedAt } = savedRuns;
+    expect(await response.json()).toEqual({ history, checkedAt });
+  });
+
+  it('keeps the reason to itself when there is no list', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(testRunsBackend(), 'list').mockRejectedValueOnce(new Error('Bad credentials'));
+    const response = await LIST();
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ status: 'error' });
+    expect(logged).toHaveBeenCalled();
+  });
+});
 
 describe('POST /api/test-runs', () => {
   const start = () => vi.spyOn(testRunsBackend(), 'start');

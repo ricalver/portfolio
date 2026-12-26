@@ -19,6 +19,7 @@
     "hooks": "@/hooks"
   },
   "registries": {
-    "@avara-ui": "https://avaraui.com/r/{name}.json"
+    "@avara-ui": "https://avaraui.com/r/{name}.json",
+    "@loading-ui": "https://loading-ui.com/r/{name}.json"
   }
 }

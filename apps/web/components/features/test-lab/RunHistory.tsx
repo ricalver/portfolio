@@ -11,24 +11,51 @@ import dynamic from 'next/dynamic';
 import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { formatDateTime, type HistoryEntry } from '@/lib/test-runs/model';
+import { LoadingOver } from './LoadingOver';
 import { RunHistoryTable } from './RunHistoryTable';
 
 // Recharts is big and draws only in the browser, so it loads after the page.
 const RunHistoryCharts = dynamic(() => import('./RunHistoryCharts'), {
   ssr: false,
-  loading: () => <p className="h-112 text-muted-foreground">Loading the charts…</p>,
+  loading: () => <LoadingOver label="Loading the charts…" className="h-112" />,
 });
 
 /** Charts of past runs, oldest to newest, with a table for exact numbers. */
 export function RunHistory({
   history,
   checkedAt,
+  failed,
 }: {
-  /** The runs to show, oldest first. */
-  history: HistoryEntry[];
+  /** The runs to show, oldest first, or null until they have loaded. */
+  history: HistoryEntry[] | null;
   /** When GitHub was last asked for its runs. */
   checkedAt: string;
+  /** Whether the runs did not load. */
+  failed: boolean;
 }) {
+  if (!history) {
+    return (
+      <section className="run-card run-history" aria-labelledby="history-title">
+        <h2 id="history-title">Run history</h2>
+        {failed ? (
+          <p role="status" className="run-note min-h-184 sm:min-h-168">
+            The run history did not load. Trying again.
+          </p>
+        ) : (
+          <LoadingOver label="Loading the run history…" className="min-h-184 sm:min-h-168">
+            <p className="run-note">
+              The runs on GitHub Actions that ran this site&apos;s tests or failed, by CI on any
+              branch and by visitors.
+            </p>
+            <div className="h-136" />
+            <Button variant="outline" className="h-11 text-base text-foreground" disabled>
+              Show as a table
+            </Button>
+          </LoadingOver>
+        )}
+      </section>
+    );
+  }
   if (history.length === 0) return null;
   return (
     <section className="run-card run-history" aria-labelledby="history-title">

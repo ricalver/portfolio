@@ -28,6 +28,8 @@ export type StartResult =
 
 /** A source of test runs. */
 export interface TestRunsBackend extends Runner {
+  /** The `live` run that {@link TestRunsBackend.list} last had, at once: GitHub is not asked. */
+  latest(): FullRun;
   /**
    * The newest full run of a commit on `main`, whose tests visitors pick from, and every finished
    * run on GitHub, oldest first: CI's on any branch, and visitors'. `checkedAt` is when GitHub was
@@ -49,6 +51,7 @@ const offBackend: TestRunsBackend = {
   mode: 'off',
   branch: testedBranch,
   waitSeconds: 0,
+  latest: () => savedRuns.live,
   list: () => Promise.resolve(savedRuns),
   start: () => Promise.reject(new Error('Test runs are off: set TEST_RUNS_TOKEN.')),
   progress(id) {

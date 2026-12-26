@@ -37,25 +37,25 @@ const runTime = simulatedStepMs * 4 + 1000;
 
 /** The page's parts with the saved runs, unless told otherwise, and an empty request cache. */
 function Lab({
-  newest = live,
+  newest = savedLive,
   mode = 'simulated',
   history = savedRuns.history,
   runs = live,
 }: {
-  newest?: TestRun;
+  newest?: FullRun;
   mode?: RunnerMode;
   history?: HistoryEntry[];
   runs?: TestRun;
 }) {
+  // As if the server had answered: the list, and the newest run's results.
+  const opened = history.findLast(({ detailed }) => detailed)?.id ?? '';
+  const fallback = {
+    '/api/test-runs': { history, checkedAt: savedRuns.checkedAt },
+    [`/api/test-runs/${opened}`]: { status: 'done', steps: [], run: { ...newest, id: opened } },
+  };
   return (
-    <SWRConfig value={{ provider: () => new Map() }}>
-      <TestLab
-        live={runs}
-        newest={newest}
-        history={history}
-        checkedAt={savedRuns.checkedAt}
-        runner={{ mode, branch: 'main', waitSeconds: 10 }}
-      />
+    <SWRConfig value={{ provider: () => new Map(), fallback }}>
+      <TestLab live={runs} runner={{ mode, branch: 'main', waitSeconds: 10 }} />
     </SWRConfig>
   );
 }
@@ -167,7 +167,7 @@ describe('TestLab', () => {
     );
     // The code's part of the page loads on demand, for real.
     vi.useRealTimers();
-    render(<Lab newest={withoutCode(runWithCalls)} />);
+    render(<Lab newest={runWithCalls} />);
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search tests' }), {
       target: { value: 'test_ivr.py' },
     });
@@ -216,6 +216,60 @@ describe('TestLab', () => {
 
     expect(runCards()).toHaveLength(3);
     expect(runCards()[0]).toHaveAccessibleName(/^Your run 2/);
+  });
+
+  it('can start a run while the history and results load, each grayed out under a ring', async () => {
+    let answerList = (_response: Response) => {};
+    answers.push((path, init) =>
+      path === '/api/test-runs' && init?.method !== 'POST'
+        ? new Promise((resolve) => (answerList = resolve))
+        : undefined,
+    );
+    render(
+      <SWRConfig value={{ provider: () => new Map() }}>
+        <TestLab live={live} runner={{ mode: 'simulated', branch: 'main', waitSeconds: 10 }} />
+      </SWRConfig>,
+    );
+    await wait(100);
+    expect(runButton()).toBeEnabled();
+    for (const [name, label] of [
+      ['Run history', 'Loading the run history…'],
+      ['Browse a CI run', 'Loading the runs…'],
+    ] as const) {
+      const section = screen.getByRole('region', { name });
+      expect(within(section).getByRole('status')).toHaveTextContent(label);
+      expect(section.querySelector('[aria-busy=true] > [inert]')).not.toBeNull();
+    }
+
+    const { history, checkedAt } = savedRuns;
+    await act(async () => answerList(Response.json({ history, checkedAt })));
+    await wait(100);
+    expect(screen.queryByText('Loading the run history…')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Show as a table' })).toBeEnabled();
+    expect(runCards()[0]).toBeChecked();
+    expect(screen.getByRole('table', { name: 'Results by browser project' })).toBeVisible();
+  });
+
+  it('says so when the runs do not load, and tries again', async () => {
+    let status = 503;
+    const { history, checkedAt } = savedRuns;
+    answers.push((path, init) =>
+      path === '/api/test-runs' && init?.method !== 'POST'
+        ? Promise.resolve(Response.json({ history, checkedAt }, { status }))
+        : undefined,
+    );
+    render(
+      <SWRConfig value={{ provider: () => new Map() }}>
+        <TestLab live={live} runner={{ mode: 'simulated', branch: 'main', waitSeconds: 10 }} />
+      </SWRConfig>,
+    );
+    await wait(100);
+    expect(screen.getByText('The run history did not load. Trying again.')).toBeVisible();
+    expect(screen.getByText('The runs did not load. Trying again.')).toBeVisible();
+
+    status = 200;
+    await wait(20_000);
+    expect(screen.getByRole('button', { name: 'Show as a table' })).toBeEnabled();
   });
 
   it('leaves canceled runs and runs without tests out of the history, unless they failed', () => {
@@ -518,7 +572,7 @@ describe('TestLab', () => {
       failing.report.results[broken.id]![project] = ['failed', 5, `Error: boom in ${project}`];
     }
     answers = [() => Promise.resolve(Response.json({ status: 'done', steps: [], run: failing }))];
-    render(<Lab newest={withoutCode(failing)} />);
+    render(<Lab newest={failing} />);
     expect(screen.getByText('2 failed')).toBeInTheDocument();
     const first = within(screen.getByRole('list', { name: 'Tests' })).getAllByRole('listitem')[0]!;
     expect(first).toHaveTextContent(broken.title);

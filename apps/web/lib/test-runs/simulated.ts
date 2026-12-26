@@ -50,6 +50,7 @@ export function simulatedBackend(): TestRunsBackend {
     mode: 'simulated',
     branch: testedBranch,
     waitSeconds: 10,
+    latest: () => savedNewest,
     list: () => Promise.resolve({ ...savedRuns, live: savedNewest }),
     start(plan) {
       const id = `simulated-${started.size + 1}`;

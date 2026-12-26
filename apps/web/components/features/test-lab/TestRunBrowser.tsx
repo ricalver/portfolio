@@ -55,6 +55,7 @@ import {
   type TestFilter,
   type TestRun,
 } from '@/lib/test-runs/model';
+import { LoadingOver } from './LoadingOver';
 import { RunLink } from './RunLink';
 
 const TestCode = dynamic(() => import('./TestCode'), {
@@ -358,11 +359,7 @@ function RunSummary({ run }: { run: TestRun }) {
 function NoResults({ run, failed }: { run: HistoryEntry; failed: boolean }) {
   const link = run.url ? <RunLink url={run.url}>{run.name} on GitHub</RunLink> : null;
   if (run.detailed && !failed) {
-    return (
-      <p role="status" className="run-card min-h-96 text-muted-foreground">
-        Loading the results…
-      </p>
-    );
+    return <LoadingOver label="Loading the results…" className="run-card min-h-96" />;
   }
   return (
     <div className="run-card">
@@ -383,19 +380,23 @@ function NoResults({ run, failed }: { run: HistoryEntry; failed: boolean }) {
 /**
  * Browses test runs: pick a run, see totals per browser project, then filter and search the
  * tests and open one to see its code, its result in each project and why it failed.
- * Opens on the first loaded run, and fetches the others when they are picked.
+ * Opens on the first loaded run, else the newest, and fetches runs when they are picked.
  */
 export function TestRunBrowser({
   history,
   loaded,
+  failed,
 }: {
-  /** Every run that has test results, newest first. */
-  history: readonly HistoryEntry[];
+  /** Every run that has test results, newest first, or null until they have loaded. */
+  history: readonly HistoryEntry[] | null;
   /** The runs whose results the page already has. */
   loaded: readonly TestRun[];
+  /** Whether the runs did not load. */
+  failed: boolean;
 }) {
-  const [runId, setRunId] = useState(loaded[0]?.id ?? '');
-  const entry = history.find(({ id }) => id === runId);
+  const newest = loaded[0] ?? history?.find(({ detailed }) => detailed);
+  const [runId, setRunId] = useState(newest?.id ?? '');
+  const entry = history?.find(({ id }) => id === runId);
   const here = loaded.find(({ id }) => id === runId);
   const { data, error } = useRunProgress(here || !entry?.detailed ? null : runId);
   const run = here ?? data?.run;
@@ -406,7 +407,13 @@ export function TestRunBrowser({
         Every run that ran tests, on every branch, newest first, and the runs visitors started. Each
         test&apos;s code is shown as it was then.
       </p>
-      <RunPicker history={history} selected={runId} onSelect={setRunId} />
+      {history ? (
+        <RunPicker history={history} selected={runId} onSelect={setRunId} />
+      ) : failed ? (
+        <p role="status">The runs did not load. Trying again.</p>
+      ) : run ? null : (
+        <LoadingOver label="Loading the runs…" className="run-card min-h-144" />
+      )}
       {run ? (
         // A new key per run, so each starts with its own filters and every test closed.
         <RunResults key={run.id} run={run} />

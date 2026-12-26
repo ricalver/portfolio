@@ -207,6 +207,12 @@ describe('GitHub Actions backend', () => {
     expect(backend.branch).toBe('main');
   });
 
+  it('has the tests to pick from at once, without asking GitHub', () => {
+    const { backend, calls } = setUp();
+    expect(backend.latest()).toBe(savedRuns.live);
+    expect(calls).toEqual([]);
+  });
+
   it('lists tests the way Playwright does, one per line', () => {
     const lines = testList(plan).split('\n');
     expect(lines).toHaveLength(plan.tests.length);

@@ -1,5 +1,6 @@
 /**
- * `POST /api/test-runs`: starts a run of the tests a visitor picked on `/tests`.
+ * `GET /api/test-runs` lists the runs on `/tests`, and `POST` starts one of the tests a visitor
+ * picked there.
  *
  * @packageDocumentation
  */
@@ -35,6 +36,21 @@ const lastRuns = new LRUCache<string, string>({
   ttl: 20 * 60_000,
   ttlAutopurge: true,
 });
+
+/**
+ * Lists every run, without their results.
+ *
+ * @returns 200 with the `history` and when GitHub was asked for it, or 503 when that failed.
+ */
+export async function GET(): Promise<Response> {
+  try {
+    const { history, checkedAt } = await testRunsBackend().list();
+    return reply(200, { history, checkedAt });
+  } catch (error) {
+    console.error('Could not list test runs:', error);
+    return reply(503, { status: 'error' });
+  }
+}
 
 /**
  * Starts a run. The browser sends ids only; what runs is looked up in the newest full run of `main`, so

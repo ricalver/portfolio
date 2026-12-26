@@ -55,7 +55,9 @@ async function finishWithFailure(page: Page) {
     'mobile-safari': ['failed', 5900, error],
   };
   await page.route('**/api/test-runs', (route) =>
-    route.fulfill({ status: 202, json: { status: 'started', id: 'broken' } }),
+    route.request().method() === 'POST'
+      ? route.fulfill({ status: 202, json: { status: 'started', id: 'broken' } })
+      : route.fallback(),
   );
   await page.route('**/api/test-runs/broken', (route) => route.fulfill({ json: answer }));
   await page.getByRole('button', { name: /^Run \d+ tests$/ }).click();
@@ -71,6 +73,39 @@ async function pickFullRun(page: Page) {
   await page.getByRole('radio', { name: /^Run 64 / }).click();
   await expect(page.getByRole('link', { name: /^Run 64 on GitHub/ })).toBeVisible();
 }
+
+test.describe('while the runs load', () => {
+  /**
+   * Steps:
+   * 1. Hold back the list of runs, as when GitHub is slow, and open the page.
+   * 2. Check the page is there and tests can be picked and run, while the history and the results
+   *    are grayed out, can't be used and say they are loading.
+   * 3. Let the list through and check both sections fill in.
+   */
+  test('the rest of the page can be used', async ({ page }) => {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route('**/api/test-runs', async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.goto('/tests');
+
+    await expect(page.getByRole('button', { name: /^Run \d+ tests$/ })).toBeEnabled();
+    const history = page.getByRole('region', { name: 'Run history' });
+    const browser = page.getByRole('region', { name: 'Browse a CI run' });
+    await expect(history.getByRole('status')).toHaveText('Loading the run history…');
+    await expect(browser.getByRole('status')).toHaveText('Loading the runs…');
+    await expect(history.getByRole('button', { name: 'Show as a table' })).toBeDisabled();
+
+    release();
+    await expect(history.getByRole('button', { name: 'Show as a table' })).toBeEnabled();
+    const runs = browser.getByRole('radiogroup', { name: /^Run/ });
+    await expect(runs.getByRole('radio', { checked: true })).toHaveCount(1);
+    await expect(testRows(page).first()).toBeVisible();
+    await expect(page.getByText(/^Loading the/)).toHaveCount(0);
+  });
+});
 
 test.describe('test run browser', () => {
   test.beforeEach(async ({ page }) => {
@@ -223,9 +258,8 @@ test.describe('test run browser', () => {
     await pickProject('All projects');
     await page.getByRole('searchbox', { name: 'Search tests' }).fill('@smoke');
     await expect(count).toHaveText(/^\d+ tests match\.$/);
-    for (const row of await testRows(page).all()) {
-      await expect(row).toContainText('@smoke');
-    }
+    await expect(testRows(page).filter({ hasNotText: '@smoke' })).toHaveCount(0);
+    await expect(testRows(page).filter({ hasText: '@smoke' })).not.toHaveCount(0);
   });
 
   /**
@@ -314,6 +348,7 @@ test.describe('starting a run', () => {
       const panel = runner(page);
       const run = panel.getByRole('button', { name: /^Run \d+ tests$/ });
       await page.route('**/api/test-runs', async (route) => {
+        if (route.request().method() !== 'POST') return route.fallback();
         const headers = { ...route.request().headers(), ...newVisitor() };
         const response = await route.fetch({ headers });
         const { id } = (await response.json()) as { id: string };
