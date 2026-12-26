@@ -177,6 +177,54 @@ describe('ColorPickers', () => {
     expect(root.style.getPropertyValue('color-scheme')).toBe('');
   });
 
+  describe('the eyedropper', () => {
+    const label = 'Pick background edge color from the screen';
+
+    afterEach(() => vi.unstubAllGlobals());
+
+    /** Stands in for the browser's eyedropper, which needs a real screen to pick from. */
+    function stubEyeDropper(open: () => Promise<{ sRGBHex: string }>) {
+      vi.stubGlobal(
+        'EyeDropper',
+        class {
+          open = open;
+        },
+      );
+    }
+
+    it('sets its own end of the background to the picked color, and keeps the panel open', async () => {
+      stubEyeDropper(() => Promise.resolve({ sRGBHex: '#1F0215' }));
+      const user = userEvent.setup();
+      render(<ColorPickers />);
+      await user.click(screen.getByRole('button', { name: backgroundButton }));
+      expect(
+        screen.getByRole('button', { name: 'Pick background center color from the screen' }),
+      ).toBeVisible();
+      await user.click(screen.getByRole('button', { name: label }));
+
+      expect(root.style.getPropertyValue('--paper-edge')).toBe('#1f0215');
+      expect(root.style.getPropertyValue('--paper')).toBe('');
+      expect(localStorage.getItem(storageKey(edge, 'light'))).toBe('#1f0215');
+      expect(screen.getByRole('dialog', { name: backgroundButton })).toBeVisible();
+    });
+
+    it('leaves the color alone when the pick is canceled', async () => {
+      stubEyeDropper(() => Promise.reject(new DOMException('canceled', 'AbortError')));
+      const user = userEvent.setup();
+      render(<ColorPickers />);
+      await user.click(screen.getByRole('button', { name: backgroundButton }));
+      await user.click(screen.getByRole('button', { name: label }));
+      expect(root.style.getPropertyValue('--paper-edge')).toBe('');
+    });
+
+    it('is left out where the browser has none', async () => {
+      const user = userEvent.setup();
+      render(<ColorPickers />);
+      await user.click(screen.getByRole('button', { name: backgroundButton }));
+      expect(screen.queryByRole('button', { name: label })).toBeNull();
+    });
+  });
+
   it('puts an eye-dropper on each swatch, hidden from screen readers', () => {
     render(<ColorPickers />);
     for (const group of colorGroups) {

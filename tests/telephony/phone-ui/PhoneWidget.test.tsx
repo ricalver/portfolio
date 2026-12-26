@@ -237,7 +237,7 @@ describe('PhoneWidget', () => {
 
   it('slides the hint out after each page load, after a wait, and back in', () => {
     vi.useFakeTimers();
-    const hint = () => screen.getByText('Try my IVR from your browser');
+    const hint = () => screen.getByText('Call my IVR');
     const page = () =>
       render(
         <PhoneWidget
@@ -253,7 +253,7 @@ describe('PhoneWidget', () => {
     expect(hint()).toHaveAttribute('data-shown', 'false');
     act(() => vi.advanceTimersByTime(hintDelayMs));
     expect(hint()).toHaveAttribute('data-shown', 'true');
-    expect(button('Open the phone')).toHaveAttribute('data-rolled', 'true');
+    expect(button('Open the phone')).toHaveAttribute('data-spins', 'true');
     act(() => vi.advanceTimersByTime(hintShownMs));
     expect(hint()).toHaveAttribute('data-shown', 'false');
 
@@ -275,7 +275,7 @@ describe('PhoneWidget', () => {
         help={null}
       />,
     );
-    const hint = screen.getByText('Try my IVR from your browser');
+    const hint = screen.getByText('Call my IVR');
     const pill = hint.parentElement;
     if (pill === null) throw new Error('no hint pill');
     fireEvent.pointerEnter(button('Open the phone'));
@@ -284,13 +284,36 @@ describe('PhoneWidget', () => {
     expect(hint).toHaveAttribute('data-shown', 'false');
   });
 
+  it('mutes before a call too, so the call starts muted, and keeps it for the next', async () => {
+    const phone = await setUp();
+    const mute = () => button('Mute');
+    expect(mute()).toBeEnabled();
+    await phone.user.click(mute());
+    expect(mute()).toHaveAttribute('aria-pressed', 'true');
+    await phone.user.click(button('Call'));
+    act(() => phone.latest().emit({ type: 'connected' }));
+    // Still nothing to mute before the answer, but the button works.
+    await phone.user.click(mute());
+    await phone.user.click(mute());
+    expect(mute()).toHaveAttribute('aria-pressed', 'true');
+    act(() => phone.latest().emit({ type: 'answered', remoteStream: {} as MediaStream }));
+    expect(phone.latest().muted).toEqual([true]);
+    expect(mute()).toHaveAttribute('aria-pressed', 'true');
+    await phone.user.click(mute());
+    expect(phone.latest().muted).toEqual([true, false]);
+    await phone.user.click(button('Hang up'));
+    act(() => phone.latest().emit({ type: 'ended', by: 'you' }));
+    // Unmuted in the call, so the next one starts unmuted.
+    expect(mute()).toHaveAttribute('aria-pressed', 'false');
+  });
+
   it('is ready to call the first app, with sip: before the field and no dial pad yet', async () => {
     await setUp();
     expect(status()).toHaveTextContent('Ready to call.');
     expect(address()).toHaveValue('ivr@example.com');
     expect(within(panel()).getByText('sip:')).toBeInTheDocument();
     expect(screen.queryByRole('group', { name: 'Dial pad' })).not.toBeInTheDocument();
-    expect(button('Mute')).toBeDisabled();
+    expect(button('Mute')).toBeEnabled();
     expect(screen.getByRole('slider', { name: 'Volume' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Privacy notice' })).toBeInTheDocument();
   });
@@ -768,6 +791,19 @@ describe('PhoneWidget', () => {
     );
   });
 
+  it('draws a call that skipped the bridge between the browser and the far end’s server', async () => {
+    const phone = await setUp({ getSession: () => Promise.resolve({ ...session, direct: true }) });
+    await phone.user.click(button('Call'));
+    act(() => phone.latest().sip({ direction: 'sent', text: 'INVITE sip:a@b SIP/2.0' }));
+    act(() => phone.latest().emit({ type: 'ended', by: 'you' }));
+    const recent = screen.getByRole('region', { name: 'Recent calls' });
+    await phone.user.click(within(recent).getAllByRole('button', { expanded: false })[0]!);
+    await phone.user.click(within(recent).getByRole('tab', { name: 'Flow' }));
+    expect(within(recent).getByRole('button', { name: /INVITE/ })).toHaveTextContent(
+      'Browser to Server',
+    );
+  });
+
   it('folds the recent calls away and back', async () => {
     const phone = await setUp();
     await phone.user.click(button('Call'));
@@ -836,7 +872,7 @@ describe('PhoneWidget', () => {
     expect(devices.getUserMedia).toHaveBeenCalledOnce();
     expect(screen.queryByRole('group', { name: 'Microphone' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Turn on the microphone' })).toBeNull();
-    expect(button('Mute')).toBeDisabled();
+    expect(button('Mute')).toBeEnabled();
     await phone.user.click(button('Call'));
     expect(phone.latest().microphoneChoices).toEqual([{}]);
     Reflect.deleteProperty(navigator, 'permissions');
@@ -940,6 +976,13 @@ describe('PhoneWidget', () => {
     expect(log).toHaveTextContent('← Received');
     expect(log).toHaveTextContent('received=[IPv4]');
     expect(log).not.toHaveTextContent('203.0.113.7');
+    // The Flow tab beside it draws the same messages as a ladder.
+    await phone.user.click(within(recent).getByRole('tab', { name: 'Flow' }));
+    const ladder = within(recent).getByRole('list', {
+      name: 'SIP flow of the call to ivr@example.com',
+    });
+    expect(within(ladder).getAllByRole('button')[0]).toHaveTextContent(/INVITE, Browser to Bridge/);
+    await phone.user.click(within(recent).getByRole('tab', { name: 'Logs' }));
 
     // Opening another call closes this one.
     const [newer] = within(recent).getAllByRole('button', { expanded: false });

@@ -73,12 +73,15 @@ class LoggedConnection(ClientConnection):
 
 
 @contextmanager
-def bridge(token: str | None) -> Iterator[ClientConnection]:
+def bridge(token: str | None, *, copies: bool = False) -> Iterator[ClientConnection]:
     """Opens the bridge's WebSocket with ``token``, as JsSIP does, with the ``sip`` subprotocol.
 
+    With ``copies``, asks for the bridge's copy of its own leg too (ADR 0042), as the phone does.
     Raises ``websockets.exceptions.InvalidStatus`` when the bridge refuses the connection.
     """
     url = BRIDGE_URL if token is None else f"{BRIDGE_URL}?token={token}"
+    if copies and token is not None:
+        url += "&copy=1"
     # The bridge is on the compose network, so never go through a proxy from the environment.
     with connect(
         url,

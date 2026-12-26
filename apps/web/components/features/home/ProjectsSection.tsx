@@ -173,12 +173,18 @@ export function ProjectsSection() {
             />
           </Button>
         </CollapsibleTrigger>
-        <CollapsibleContent forceMount data-collapsed className="more-projects-content">
-          <ul className="project-list" aria-label="More projects">
-            {moreProjects.map((project) => (
-              <ProjectTile key={project.id} project={project} />
-            ))}
-          </ul>
+        <CollapsibleContent forceMount>
+          {/* Radix turns transitions off on its own element while it measures it, so the one
+              that opens the list is on this element inside it. */}
+          <div className="more-projects-content" data-collapsed>
+            <div className="more-projects-slide">
+              <ul className="project-list" aria-label="More projects">
+                {moreProjects.map((project) => (
+                  <ProjectTile key={project.id} project={project} />
+                ))}
+              </ul>
+            </div>
+          </div>
         </CollapsibleContent>
       </Collapsible>
     </section>

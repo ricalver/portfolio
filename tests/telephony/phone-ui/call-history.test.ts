@@ -81,8 +81,8 @@ describe('nextExpiry', () => {
 describe('loadHistory and saveHistory', () => {
   afterEach(() => window.sessionStorage.clear());
 
-  it('reads back what it stored', () => {
-    const calls = [call('a', 10 * minute)];
+  it('reads back what it stored, including a call that skipped the bridge', () => {
+    const calls = [call('a', 10 * minute), { ...call('b', 9 * minute), direct: true as const }];
     saveHistory(window.sessionStorage, calls);
     expect(loadHistory(window.sessionStorage, 11 * minute, lifetime)).toEqual(calls);
   });
@@ -111,6 +111,22 @@ describe('loadHistory and saveHistory', () => {
     const [only, ...rest] = loadHistory(window.sessionStorage, 11 * minute, lifetime);
     expect(rest).toEqual([]);
     expect(only?.log).toEqual([{ direction: 'sent', text: `c=IN IP4 ${hidden.ipv4}`, at: 1 }]);
+  });
+
+  it('keeps the bridge’s copies, and drops a message that went no known way', () => {
+    const stored = {
+      ...call('a', 10 * minute),
+      log: [
+        { direction: 'forwarded', text: 'INVITE sip:ivr@example.com SIP/2.0', at: 3 },
+        { direction: 'refused', text: '', at: 4, status: 403 },
+        { direction: 'sideways', text: 'x', at: 5 },
+      ],
+    };
+    window.sessionStorage.setItem(historyStorageKey, JSON.stringify([stored]));
+    expect(loadHistory(window.sessionStorage, 11 * minute, lifetime)[0]?.log).toEqual([
+      { direction: 'forwarded', text: 'INVITE sip:ivr@example.com SIP/2.0', at: 3 },
+      { direction: 'refused', text: '', at: 4, status: 403 },
+    ]);
   });
 
   it('starts empty when the stored copy is not JSON', () => {

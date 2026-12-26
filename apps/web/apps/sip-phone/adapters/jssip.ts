@@ -105,6 +105,68 @@ export function causeProblem(cause: string, causes: JsSipModule['C']['causes']):
 }
 
 /**
+ * Reads one of the bridge's copy frames (ADR 0042): `{"copy":"forwarded","text":…}` or
+ * `{"copy":"refused","status":403}`. Anything else, including any SIP, is not one.
+ *
+ * @param frame - A text frame from the WebSocket.
+ * @returns The copy as traffic, or undefined.
+ */
+export function readBridgeCopy(frame: string): SipTraffic | undefined {
+  // SIP starts with a method or `SIP/2.0`; only a copy starts with a brace.
+  if (!frame.startsWith('{')) return undefined;
+  let value: unknown;
+  try {
+    value = JSON.parse(frame);
+  } catch {
+    return undefined;
+  }
+  if (typeof value !== 'object' || value === null) return undefined;
+  const { copy, text, status } = value as Record<string, unknown>;
+  if (copy === 'forwarded' && typeof text === 'string') return { direction: 'forwarded', text };
+  if (copy !== 'refused') return undefined;
+  if (status === undefined) return { direction: 'refused', text: '' };
+  return Number.isInteger(status) && Number(status) >= 300 && Number(status) <= 699
+    ? { direction: 'refused', text: '', status: Number(status) }
+    : undefined;
+}
+
+/**
+ * The browser bug that keeps a relay on a loopback address out of ICE: Firefox 143 and later
+ * skip STUN and TURN servers on 127.0.0.1 or ::1 unless `media.peerconnection.ice.loopback` is on.
+ */
+export const loopbackRelayBug = 'https://bugzilla.mozilla.org/show_bug.cgi?id=1973521';
+
+/**
+ * Whether any of the relay's addresses is on the machine itself, such as a local test stack's
+ * `turn:127.0.0.1:3478`.
+ *
+ * @param iceServers - The call's ICE servers.
+ * @returns True when one of their URLs names a loopback host.
+ */
+export function hasLoopbackRelay(iceServers: readonly RTCIceServer[]): boolean {
+  return iceServers
+    .flatMap(({ urls }) => (typeof urls === 'string' ? [urls] : urls))
+    .some((url) => {
+      // turn:host[:port][?transport=...], with IPv6 hosts in brackets.
+      const host = /^turns?:(\[[^\]]+\]|[^:?]+)/i.exec(url)?.[1]?.toLowerCase() ?? '';
+      return /^127\./.test(host) || host === '[::1]' || host === 'localhost';
+    });
+}
+
+/**
+ * Writes the hash name of each DTLS fingerprint in an SDP in lower case, as browsers write it.
+ *
+ * @param sdp - A session description.
+ * @returns The same description, with `a=fingerprint:SHA-256` read as `a=fingerprint:sha-256`.
+ */
+export function lowerFingerprintHash(sdp: string): string {
+  return sdp.replace(
+    /^(a=fingerprint:)(\S+)/gim,
+    (_, name: string, hash: string) => name + hash.toLowerCase(),
+  );
+}
+
+/**
  * A JsSIP socket that reports every message it sends or receives, around JsSIP's own
  * `WebSocketInterface`. JsSIP sets `ondata` and the other callbacks on the socket it is given
  * after it is made, so a subclass can't catch them; this passes each one through instead.
@@ -120,15 +182,22 @@ export class TrafficSocket implements Socket {
   /**
    * @param inner - JsSIP's WebSocket socket, which does the work.
    * @param report - Called with each message, before JsSIP sees it or after it is sent.
+   * @param copies - True when the bridge sends its copy of its own leg (ADR 0042): those
+   * frames are reported, and JsSIP never sees them.
    */
   constructor(
     private readonly inner: Socket,
     private readonly report: (traffic: SipTraffic) => void,
+    copies = false,
   ) {
     inner.onconnect = () => this.onconnect();
     inner.ondisconnect = (error, code, reason) => this.ondisconnect(error, code, reason);
     inner.ondata = (data) => {
-      if (typeof data === 'string') this.report({ direction: 'received', text: data });
+      if (typeof data === 'string') {
+        const copy = copies ? readBridgeCopy(data) : undefined;
+        if (copy !== undefined) return this.report(copy);
+        this.report({ direction: 'received', text: data });
+      }
       this.ondata(data);
     };
   }
@@ -312,9 +381,13 @@ export class JsSipAdapter implements SipAdapter {
     const host = new URL(session.webSocketUrl).hostname;
     const ua = new jssip.UA({
       sockets: [
-        new TrafficSocket(new jssip.WebSocketInterface(session.webSocketUrl), (traffic) => {
-          for (const listener of this.trafficListeners) listener(traffic);
-        }),
+        new TrafficSocket(
+          new jssip.WebSocketInterface(session.webSocketUrl),
+          (traffic) => {
+            for (const listener of this.trafficListeners) listener(traffic);
+          },
+          session.bridgeCopies === true,
+        ),
       ],
       uri: `sip:${fromUser}@${host}`,
       register: false,
@@ -345,10 +418,17 @@ export class JsSipAdapter implements SipAdapter {
     // soon as it has an address to offer, and ends with a clear problem if none comes in time.
     let sendOffer: (() => void) | undefined;
     let offered = false;
+    const noRelay = () => {
+      if (!hasLoopbackRelay(session.iceServers)) return this.failWith('relay');
+      console.warn(
+        `The relay is on a loopback address, which some browsers leave out of calls: ${loopbackRelayBug}`,
+      );
+      this.failWith('loopback-relay');
+    };
     this.relayTimer = setTimeout(() => {
       if (this.finished || offered) return;
       if (!session.relayOnly && sendOffer !== undefined) return sendOffer();
-      this.failWith('relay');
+      noRelay();
     }, this.relayTimeoutMs);
     const call = ua.call(session.target, {
       mediaStream: this.microphone,
@@ -358,7 +438,25 @@ export class JsSipAdapter implements SipAdapter {
       },
       eventHandlers: {
         progress: () => this.emit({ type: 'progress' }),
-        peerconnection: ({ peerconnection }) => this.watchAudio(peerconnection),
+        peerconnection: ({ peerconnection }) => {
+          this.watchAudio(peerconnection);
+          // A browser that skips the relay ends gathering at once with no relay address, and
+          // JsSIP would then send an offer with none, which the far end can only refuse.
+          peerconnection.addEventListener('icegatheringstatechange', () => {
+            if (peerconnection.iceGatheringState !== 'complete') return;
+            if (session.relayOnly && !offered && !this.finished) noRelay();
+          });
+        },
+        // Asterisk names the fingerprint's hash "SHA-256". SDP's grammar ignores case there,
+        // but Firefox 162.0.1 and later refuse the answer unless it reads "sha-256".
+        sdp: (event) => {
+          if (event.originator === 'remote') event.sdp = lowerFingerprintHash(event.sdp);
+        },
+        // JsSIP then fails the call with only "Bad Media Description", so keep the browser's
+        // own reason for whoever looks at the console, such as a test that failed.
+        'peerconnection:setremotedescriptionfailed': (error) => {
+          console.warn(`The browser refused the answer: ${String(error)}`);
+        },
         icecandidate: ({ candidate, ready }) => {
           sendOffer = () => {
             offered = true;
@@ -381,7 +479,11 @@ export class JsSipAdapter implements SipAdapter {
           if (this.hungUp || event.cause === jssip.C.causes.CANCELED) {
             return this.finish({ type: 'ended', by: 'you' });
           }
-          this.finish({ type: 'failed', problem: causeProblem(event.cause, jssip.C.causes) });
+          const problem = causeProblem(event.cause, jssip.C.causes);
+          // The plain "failed" problem says nothing more, so leave JsSIP's cause for whoever
+          // looks at the console, such as a test that failed.
+          if (problem === 'failed') console.warn(`The call failed: ${event.cause}`);
+          this.finish({ type: 'failed', problem });
         },
       },
     });

@@ -964,6 +964,19 @@ a:hover {
   font-weight: 650;
 }
 
+/* The hex field, with the eyedropper at the picker's right edge. */
+.color-stop-value {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem;
+  width: 100%;
+}
+
+.color-stop-value hex-input {
+  min-width: 0;
+}
+
 .color-panel-stops:has(> .color-stop + .color-stop) hex-color-picker {
   width: 160px;
   height: 160px;
@@ -986,6 +999,10 @@ a:hover {
 
   .color-panel hex-input,
   .color-panel hex-input input {
+    width: 100%;
+  }
+
+  .color-panel .color-stop-value hex-input input {
     width: 100%;
   }
 
@@ -1401,19 +1418,29 @@ a:hover {
   margin-top: var(--space-4);
 }
 
-.more-projects .project-list {
+/*
+  Opens by growing one grid row from nothing to the list's height. The list keeps its size and
+  stays on the row's bottom edge, so it slides out from under the button and back.
+*/
+.more-projects-slide {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
   min-height: 0;
   overflow: hidden;
 }
 
-/* Opens by growing one grid row from nothing to the list's height. */
+.more-projects-slide > .project-list {
+  flex-shrink: 0;
+}
+
 .more-projects-content {
   display: grid;
   grid-template-rows: 0fr;
   visibility: hidden;
 }
 
-.more-projects-content[data-state='open'] {
+[data-state='open'] > .more-projects-content {
   grid-template-rows: 1fr;
   margin-top: var(--space-3);
   visibility: visible;

@@ -576,3 +576,68 @@ describe('the bridge', () => {
     expect(browser.readyState).toBe(WebSocket.OPEN);
   });
 });
+
+/** Collects every frame the browser gets, in order. */
+function frames(socket: WebSocket): string[] {
+  const all: string[] = [];
+  socket.on('message', (data) => all.push(data.toString()));
+  return all;
+}
+
+describe('the copy of its own leg (ADR 0042)', () => {
+  it('sends what it forwarded, as JSON, only to a browser that asked', async () => {
+    const { asterisk, open } = await setUp();
+    const browser = open(`?token=${await token()}&copy=1`);
+    running.push({ close: async () => browser.terminate() });
+    const got = frames(browser);
+    await opened(browser);
+    browser.send(sipRequest('INVITE'));
+    await until(() => got.length === 1);
+    expect(JSON.parse(got[0] ?? '')).toEqual({ copy: 'forwarded', text: asterisk.received[0] });
+    // Asterisk's own messages pass as they are, with no copy.
+    asterisk.sockets[0]?.send('SIP/2.0 100 Trying\r\n\r\n');
+    await until(() => got.length === 2);
+    expect(got[1]).toBe('SIP/2.0 100 Trying\r\n\r\n');
+  });
+
+  it('says it refused a frame, with only its answer’s status, before the answer', async () => {
+    const { asterisk, open } = await setUp();
+    const browser = open(`?token=${await token()}&copy=1`);
+    running.push({ close: async () => browser.terminate() });
+    const got = frames(browser);
+    await opened(browser);
+    browser.send(sipRequest('INVITE', { user: '911' }));
+    await until(() => got.length === 2);
+    expect(JSON.parse(got[0] ?? '')).toEqual({ copy: 'refused', status: 403 });
+    expect(got[1]?.split('\r\n')[0]).toBe('SIP/2.0 403 Forbidden');
+    expect(asterisk.received).toEqual([]);
+  });
+
+  it('says it refused a frame it could not answer, with no status', async () => {
+    const { open } = await setUp();
+    const browser = open(`?token=${await token()}&copy=1`);
+    running.push({ close: async () => browser.terminate() });
+    const got = frames(browser);
+    await opened(browser);
+    // An ACK is never answered.
+    browser.send(sipRequest('ACK'));
+    await until(() => got.length === 1);
+    expect(JSON.parse(got[0] ?? '')).toEqual({ copy: 'refused' });
+  });
+
+  it('sends no copy without copy=1, nor for other values', async () => {
+    for (const query of ['', '&copy=yes']) {
+      const { asterisk, open } = await setUp();
+      const browser = open(`?token=${await token()}${query}`);
+      running.push({ close: async () => browser.terminate() });
+      const got = frames(browser);
+      await opened(browser);
+      browser.send(sipRequest('INVITE', { user: '911' }));
+      browser.send(sipRequest('INVITE'));
+      await until(() => asterisk.received.length === 1);
+      await until(() => got.length >= 1);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(got.map((frame) => frame.split('\r\n')[0])).toEqual(['SIP/2.0 403 Forbidden']);
+    }
+  });
+});

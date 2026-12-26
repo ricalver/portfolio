@@ -20,6 +20,12 @@ export interface PhoneSession {
    * app's bridge. A WebSocket that never opens then means the far end takes no WebRTC calls.
    */
   readonly direct?: boolean;
+  /**
+   * True when the bridge was asked for its copy of its own leg (ADR 0042): JSON frames that
+   * say what it forwarded to the server and what it refused. The adapter takes them out of the
+   * SIP it hands its library and reports them as traffic.
+   */
+  readonly bridgeCopies?: boolean;
   /** SIP URI to call, such as `sip:ivr@example.com`. */
   readonly target: string;
 }
@@ -84,10 +90,16 @@ export type SipAdapterEvent =
 
 /** One SIP message the adapter sent or received over its WebSocket, as text. */
 export interface SipTraffic {
-  /** Which way it went: `sent` by the browser, or `received` from the server. */
-  readonly direction: 'sent' | 'received';
-  /** The whole message, start line, headers and body. */
+  /**
+   * Which way it went: `sent` by the browser, or `received` from the bridge or server. With
+   * the bridge's copy, also `forwarded`, what the bridge sent the server for the browser's last
+   * message, or `refused`, when the bridge kept that message back.
+   */
+  readonly direction: 'sent' | 'received' | 'forwarded' | 'refused';
+  /** The whole message, start line, headers and body; empty for `refused`. */
   readonly text: string;
+  /** For `refused`, the status code of the bridge's own answer, if it sent one. */
+  readonly status?: number;
 }
 
 /** What a SIP library adapter must provide. Each adapter object carries at most one call. */

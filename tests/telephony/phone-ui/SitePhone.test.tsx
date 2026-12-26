@@ -13,6 +13,7 @@ import {
   SitePhone,
   demoAppList,
   fetchCallSession,
+  loopbackRelayHelp,
   noWebRtcHelp,
   parseSipAddress,
   sessionFor,
@@ -47,12 +48,13 @@ async function failure(promise: Promise<unknown>): Promise<PhoneError> {
 }
 
 describe('fetchCallSession', () => {
-  it('asks for a token by POST and puts it on the bridge URL', async () => {
+  it('asks for a token by POST and puts it on the bridge URL, with the copy asked for', async () => {
     const fetcher = answering(200, ok);
     const session = await fetchCallSession('ivr', fetcher);
     expect(fetcher).toHaveBeenCalledWith('/api/voice/token', { method: 'POST' });
     expect(session).toEqual({
-      webSocketUrl: 'wss://rcalvert.dev/sip?token=a.b.c',
+      webSocketUrl: 'wss://rcalvert.dev/sip?token=a.b.c&copy=1',
+      bridgeCopies: true,
       iceServers: ok.iceServers,
       relayOnly: true,
       target: 'sip:ivr@rcalvert.dev',
@@ -166,6 +168,14 @@ describe('SitePhone', () => {
       'https://docs.asterisk.org/Configuration/WebRTC/Configuring-Asterisk-for-WebRTC-Clients/',
     ]);
     for (const link of links) expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+  });
+
+  it('names the pref and links the browser bug when the relay is on a loopback address', () => {
+    render(<>{loopbackRelayHelp}</>);
+    expect(screen.getByText('media.peerconnection.ice.loopback')).toBeVisible();
+    const link = screen.getByRole('link', { name: 'Mozilla bug 1973521' });
+    expect(link).toHaveAttribute('href', 'https://bugzilla.mozilla.org/show_bug.cgi?id=1973521');
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
   });
 
   it('lists the demo apps by the bridge host', () => {

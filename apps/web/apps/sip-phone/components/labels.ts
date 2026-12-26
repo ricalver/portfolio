@@ -138,6 +138,42 @@ export interface PhoneLabels {
   readonly received: string;
   /** Instead of the log when a call sent no SIP at all. */
   readonly emptyLog: string;
+  /** The drawer's tab with the call's ladder diagram. */
+  readonly flow: string;
+  /** The ladder's name; `{address}` is the address called. */
+  readonly flowOf: string;
+  /** The ladder's lane for the visitor's browser. */
+  readonly flowBrowser: string;
+  /** The ladder's lane for the SIP bridge the browser calls through. */
+  readonly flowBridge: string;
+  /** The ladder's lane for the server behind the bridge. */
+  readonly flowServer: string;
+  /** The bridge's mark when it kept the browser's message back and didn't answer it. */
+  readonly flowRefused: string;
+  /** The same when it answered; `{status}` is its answer's code, such as 403. */
+  readonly flowRefusedWith: string;
+  /** The details of a refusal. */
+  readonly flowRefusedHelp: string;
+  /** Marks what the bridge sent the server, in the log. */
+  readonly forwarded: string;
+  /** Marks a message the bridge kept back, in the log. */
+  readonly refused: string;
+  /** The ladder's lane for the far end's own server, on a call that skips the bridge. */
+  readonly flowFarEnd: string;
+  /** Read out between an arrow's two lanes, as in "Browser to Bridge". */
+  readonly flowTo: string;
+  /** Under the ladder until a message is chosen. */
+  readonly flowChoose: string;
+  /** The name of a chosen message's details; `{message}` is its label, such as `INVITE`. */
+  readonly flowDetails: string;
+  /** The details tab with the message's headers. */
+  readonly flowHeaders: string;
+  /** The details tab with the message's SDP. */
+  readonly flowSdp: string;
+  /** The details tab with the message as it was sent. */
+  readonly flowRaw: string;
+  /** Instead of the SDP when a message has none. */
+  readonly flowNoSdp: string;
   /** What to tell the visitor for each problem. `{seconds}` is replaced when known. */
   readonly problems: Readonly<Record<CallProblem, string>>;
 }
@@ -189,7 +225,7 @@ export const defaultLabels: PhoneLabels = {
   systemOutput: 'This browser plays calls through your system’s sound output.',
   speakToTest: 'Speak to see the level',
   done: 'Done',
-  hint: 'Try my IVR from your browser',
+  hint: 'Call my IVR',
   ready: 'Ready to call.',
   connecting: 'Connecting…',
   waitingForMicrophone: 'Waiting for the microphone…',
@@ -210,6 +246,25 @@ export const defaultLabels: PhoneLabels = {
   sent: 'Sent',
   received: 'Received',
   emptyLog: 'No SIP messages: the call ended before it was placed.',
+  flow: 'Flow',
+  flowOf: 'SIP flow of the call to {address}',
+  flowBrowser: 'Browser',
+  flowBridge: 'Bridge',
+  flowServer: 'Asterisk',
+  flowRefused: 'Refused',
+  flowRefusedWith: 'Refused, {status}',
+  flowRefusedHelp:
+    'The bridge kept the message above back from the server. When it could, it answered with the status shown.',
+  forwarded: 'Forwarded by the bridge',
+  refused: 'Refused by the bridge',
+  flowFarEnd: 'Server',
+  flowTo: 'to',
+  flowChoose: 'Choose a message to see its headers, SDP and raw text.',
+  flowDetails: '{message} details',
+  flowHeaders: 'Headers',
+  flowSdp: 'SDP',
+  flowRaw: 'Raw',
+  flowNoSdp: 'No SDP in this message.',
   problems: {
     'microphone-blocked':
       'The microphone is blocked. Allow it for this site in your browser, then call again.',
@@ -222,6 +277,8 @@ export const defaultLabels: PhoneLabels = {
       'The call connected, but its audio could not get through. Check your network, then call again.',
     relay:
       'The phone could not reach its audio relay, so the call would have no sound. Check your network or firewall, then call again.',
+    'loopback-relay':
+      'The audio relay is on a loopback address (such as 127.0.0.1), which this browser leaves out of calls.',
     'no-webrtc':
       'That address does not take calls from browsers: its server has no SIP over secure WebSocket (WebRTC) endpoint.',
     'bad-address': 'That is not a SIP address. Try one like sip:user@example.com.',

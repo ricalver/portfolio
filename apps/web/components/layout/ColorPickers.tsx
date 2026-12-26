@@ -410,8 +410,9 @@ function ColorPicker({ group }: { group: ColorGroup }) {
 }
 
 /**
- * One color in a panel: an optional heading (such as "Center"), the picker and the hex field.
- * Either control reports a change through `color-changed`; only six-digit hex values apply.
+ * One color in a panel: an optional heading (such as "Center"), the picker, the hex field and,
+ * where the browser has one, an eyedropper. The picker and the field report a change through
+ * `color-changed`; only six-digit hex values apply.
  */
 function ColorStop({
   target,
@@ -453,10 +454,51 @@ function ColorStop({
         </p>
       ) : null}
       <hex-color-picker ref={picker} color={color ?? undefined} />
-      <hex-input ref={input} color={color ?? undefined} prefixed>
-        <input aria-label={`${target.label}, hex value`} spellCheck={false} />
-      </hex-input>
+      <div className="color-stop-value">
+        <hex-input ref={input} color={color ?? undefined} prefixed>
+          <input aria-label={`${target.label}, hex value`} spellCheck={false} />
+        </hex-input>
+        <EyeDropperButton
+          label={`Pick ${target.label.toLowerCase()} from the screen`}
+          onPick={(value) => onPick(target, value)}
+        />
+      </div>
     </div>
+  );
+}
+
+/** The part of the browser's EyeDropper API used here; TypeScript's DOM types leave it out. */
+type EyeDropperConstructor = new () => { open: () => Promise<{ sRGBHex: string }> };
+
+/**
+ * Takes a color from anywhere on the screen with the browser's own eyedropper, which follows the
+ * pointer with a round magnifier. Firefox and Safari have none, and there is no other way to
+ * read the screen, so there the button is left out.
+ */
+function EyeDropperButton({ label, onPick }: { label: string; onPick: (value: string) => void }) {
+  const { EyeDropper } = window as { EyeDropper?: EyeDropperConstructor };
+  if (EyeDropper === undefined) return null;
+
+  async function pick(Dropper: EyeDropperConstructor) {
+    try {
+      const { sRGBHex } = await new Dropper().open();
+      if (hexPattern.test(sRGBHex)) onPick(sRGBHex.toLowerCase());
+    } catch {
+      // Escape cancels the pick, which rejects; the color stays as it was.
+    }
+  }
+
+  return (
+    <Button
+      variant="outline"
+      size="icon"
+      className="h-11 w-11 shrink-0 border-border text-foreground max-[30rem]:w-8"
+      aria-label={label}
+      title={label}
+      onClick={() => void pick(EyeDropper)}
+    >
+      <Pipette aria-hidden="true" />
+    </Button>
   );
 }
 

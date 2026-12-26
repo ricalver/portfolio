@@ -4,7 +4,7 @@
  * The phone's recent calls, newest first: one listing per call with its address, how it went,
  * and a redial button. Opening a listing rolls a drawer out under it, pushing the calls below
  * down, while the drawer that was open rolls back up; the list keeps its order. The drawer's
- * tabs show the call's details (its SIP log, for now).
+ * tabs show the call's details: its SIP log, and the same messages drawn as a ladder.
  *
  * @packageDocumentation
  */
@@ -16,6 +16,8 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
 import type { CallRecord, CallResult, LoggedMessage } from '@/apps/sip-phone/core/call-history';
+import type { FlowRoute } from '@/apps/sip-phone/core/sip-flow';
+import { CallFlow } from './CallFlow';
 import { formatDuration, type PhoneLabels } from './labels';
 import styles from './phone.module.css';
 import { RedialIcon } from './RedialIcon';
@@ -59,12 +61,18 @@ export function formatLog(log: readonly LoggedMessage[], labels: PhoneLabels): s
 }
 
 /** The line above a message in the log: its time from the start of the call and its direction. */
-function logHeading({ at, direction }: LoggedMessage, labels: PhoneLabels): string {
+function logHeading({ at, direction, status }: LoggedMessage, labels: PhoneLabels): string {
   const seconds = new Intl.NumberFormat('en-US', {
     minimumFractionDigits: 3,
     maximumFractionDigits: 3,
   }).format(at / 1000);
-  return `+${seconds} s  ${direction === 'sent' ? `→ ${labels.sent}` : `← ${labels.received}`}`;
+  const which = {
+    sent: `→ ${labels.sent}`,
+    received: `← ${labels.received}`,
+    forwarded: `⇢ ${labels.forwarded}`,
+    refused: `✕ ${labels.refused}${status === undefined ? '' : ` (${status})`}`,
+  }[direction];
+  return `+${seconds} s  ${which}`;
 }
 
 /** The open listing's drawer: tabs with the call's details. */
@@ -77,12 +85,16 @@ function CallDrawer({
   readonly call: CallRecord;
   readonly labels: PhoneLabels;
 }) {
+  const route: FlowRoute = call.direct === true ? { kind: 'direct' } : { kind: 'bridge' };
   return (
     <div id={id} className="px-1 pt-2 pb-1">
       <Tabs defaultValue="logs">
         <TabsList className={cn(styles.well, 'h-8')}>
           <TabsTrigger value="logs" className="text-xs">
             {labels.logs}
+          </TabsTrigger>
+          <TabsTrigger value="flow" className="text-xs">
+            {labels.flow}
           </TabsTrigger>
         </TabsList>
         <TabsContent value="logs">
@@ -107,7 +119,12 @@ function CallDrawer({
                   <span
                     className={cn(
                       'font-semibold',
-                      message.direction === 'sent' ? 'text-[#8fd3ff]' : 'text-[#9ee6b8]',
+                      {
+                        sent: 'text-[#8fd3ff]',
+                        received: 'text-[#9ee6b8]',
+                        forwarded: 'text-[#c9b8ff]',
+                        refused: 'text-[#ff9ba4]',
+                      }[message.direction],
                     )}
                   >
                     {logHeading(message, labels)}
@@ -117,6 +134,14 @@ function CallDrawer({
               ))}
             </pre>
           )}
+        </TabsContent>
+        <TabsContent value="flow">
+          <CallFlow
+            log={call.log}
+            address={shortAddress(call.target)}
+            route={route}
+            labels={labels}
+          />
         </TabsContent>
       </Tabs>
     </div>
