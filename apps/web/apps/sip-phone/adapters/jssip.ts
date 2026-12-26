@@ -131,11 +131,6 @@ export function readBridgeCopy(frame: string): SipTraffic | undefined {
 }
 
 /**
- * A JsSIP socket that reports every message it sends or receives, around JsSIP's own
- * `WebSocketInterface`. JsSIP sets `ondata` and the other callbacks on the socket it is given
- * after it is made, so a subclass can't catch them; this passes each one through instead.
- */
-/**
  * The browser bug that keeps a relay on a loopback address out of ICE: Firefox 143 and later
  * skip STUN and TURN servers on 127.0.0.1 or ::1 unless `media.peerconnection.ice.loopback` is on.
  */
@@ -171,6 +166,11 @@ export function lowerFingerprintHash(sdp: string): string {
   );
 }
 
+/**
+ * A JsSIP socket that reports every message it sends or receives, around JsSIP's own
+ * `WebSocketInterface`. JsSIP sets `ondata` and the other callbacks on the socket it is given
+ * after it is made, so a subclass can't catch them; this passes each one through instead.
+ */
 export class TrafficSocket implements Socket {
   /** Set by JsSIP: called once the WebSocket is open. */
   onconnect: () => void = () => undefined;
