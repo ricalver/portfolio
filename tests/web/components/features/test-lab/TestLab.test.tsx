@@ -576,15 +576,25 @@ describe('TestLab', () => {
     for (const row of list.getAllByRole('listitem')) expect(row).toHaveTextContent('Skipped');
   });
 
-  it('loads more tests when the visitor nears the end of the list', () => {
+  it('fills the first page as the visitor scrolls, and starts there again after a filter', () => {
     render(<Lab />);
+    const total = live.report.tests.length;
     const rows = () =>
       within(screen.getByRole('list', { name: 'Tests' })).getAllByRole('listitem').length;
-    expect(rows()).toBe(20);
-    // Every later page is in view at once too, so the list loads to its end.
+    const pages = within(screen.getByRole('navigation', { name: 'Pages of tests' }));
+    expect(rows()).toBe(25);
+    // The marker is in view for good, so the page loads to its end, and no further.
     mockAllIsIntersecting(true);
-    expect(rows()).toBe(live.report.tests.length);
+    expect(rows()).toBe(50);
     expect(screen.queryByText('Loading more tests…')).toBeNull();
+    // jsdom has no animations, so no slide here.
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    fireEvent.click(pages.getByRole('button', { name: 'Last page' }));
+    expect(pages.getByText(new RegExp(`–${total} of ${total}$`))).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('radio', { name: 'Passed' }));
+    expect(
+      within(screen.getByRole('navigation', { name: 'Pages of tests' })).getByText(/^1–50 of/),
+    ).toBeInTheDocument();
   });
 
   it('lists a failed test first, closed, with one reason below its code', async () => {
