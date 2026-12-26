@@ -26,7 +26,7 @@ describe('the look settings', () => {
     expect(defaultLook).toEqual({ theme: 'navy', logSize: 12 });
   });
 
-  it('offers the four themes and the sizes from 11 to 16 pixels', async () => {
+  it('offers the four themes and the font sizes from 11 to 16, as bare numbers', async () => {
     const user = userEvent.setup();
     function Fields() {
       const [look, setLook] = useState(defaultLook);
@@ -49,8 +49,8 @@ describe('the look settings', () => {
     await user.selectOptions(theme, 'High contrast');
     expect(theme).toHaveValue('contrast');
 
-    const size = screen.getByRole('combobox', { name: 'Text size in Logs and Flow' });
-    expect(Array.from(size.querySelectorAll('option'), (option) => option.value)).toEqual([
+    const size = screen.getByRole('combobox', { name: 'Font Size' });
+    expect(Array.from(size.querySelectorAll('option'), (option) => option.textContent)).toEqual([
       '11',
       '12',
       '13',
@@ -59,7 +59,7 @@ describe('the look settings', () => {
       '16',
     ]);
     expect(size).toHaveValue('12');
-    await user.selectOptions(size, '15 pixels');
+    await user.selectOptions(size, '15');
     expect(size).toHaveValue('15');
   });
 });

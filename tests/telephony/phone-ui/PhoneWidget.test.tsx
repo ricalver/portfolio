@@ -593,10 +593,12 @@ describe('PhoneWidget', () => {
     await phone.user.click(button('Phone menu'));
     await phone.user.click(screen.getByRole('menuitem', { name: 'Settings' }));
     const settings = screen.getByRole('dialog', { name: 'Settings' });
+    expect(within(settings).getByRole('checkbox', { name: 'Resize controls' })).toBeDisabled();
     expect(
-      within(settings).getByRole('checkbox', { name: 'Let me resize the phone' }),
-    ).toBeDisabled();
-    expect(within(settings).getByText('Not implemented yet')).toBeInTheDocument();
+      within(within(settings).getByRole('tabpanel', { name: 'UI' })).getByText(
+        'Not implemented yet',
+      ),
+    ).toBeInTheDocument();
     await phone.user.click(within(settings).getByRole('tab', { name: 'Apps' }));
     const delay = within(settings).getByRole('combobox', { name: 'Call back after' });
     expect(delay).toBeDisabled();
@@ -796,7 +798,7 @@ describe('PhoneWidget', () => {
     ).toBeChecked();
   });
 
-  it('puts Settings in UI, Audio, Logs and Apps tabs, and keeps the theme and log size', async () => {
+  it('puts Settings in UI, Audio and Apps tabs down the left, and keeps the theme and font size', async () => {
     const { user } = await setUp();
     await user.click(button('Phone menu'));
     await user.click(screen.getByRole('menuitem', { name: 'Settings' }));
@@ -807,7 +809,11 @@ describe('PhoneWidget', () => {
       within(settings)
         .getAllByRole('tab')
         .map((tab) => tab.textContent),
-    ).toEqual(['UI', 'Audio', 'Logs', 'Apps']);
+    ).toEqual(['UI', 'Audio', 'Apps']);
+    // Down the left, so changing tabs never moves them; every panel stays in place, hidden, so
+    // the dialog keeps the tallest one's height.
+    expect(within(settings).getByRole('tablist')).toHaveAttribute('aria-orientation', 'vertical');
+    expect(settings.querySelectorAll('[role="tabpanel"]')).toHaveLength(3);
     expect(within(settings).getByRole('tab', { name: 'UI' })).toHaveAttribute(
       'aria-selected',
       'true',
@@ -818,11 +824,7 @@ describe('PhoneWidget', () => {
     expect(phoneWindow).toHaveAttribute('data-phone-theme', 'light');
     expect(settings).toHaveAttribute('data-phone-theme', 'light');
 
-    await user.click(within(settings).getByRole('tab', { name: 'Logs' }));
-    await user.selectOptions(
-      within(settings).getByRole('combobox', { name: 'Text size in Logs and Flow' }),
-      '15 pixels',
-    );
+    await user.selectOptions(within(settings).getByRole('combobox', { name: 'Font Size' }), '15');
     expect(phoneWindow.style.getPropertyValue('--phone-log-size')).toBe('15px');
     expect(JSON.parse(window.localStorage.getItem('sip-phone:look') ?? '{}')).toEqual({
       theme: 'light',
@@ -846,7 +848,7 @@ describe('PhoneWidget', () => {
     expect(screen.queryByRole('button', { name: /Move the phone/ })).toBeNull();
     await user.click(button('Phone menu'));
     await user.click(screen.getByRole('menuitem', { name: 'Settings' }));
-    await user.click(screen.getByRole('checkbox', { name: 'Let me move the phone' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Detach widget' }));
     expect(window.localStorage.getItem('sip-phone:movable')).toBe('on');
     await user.keyboard('{Escape}');
 
@@ -868,7 +870,7 @@ describe('PhoneWidget', () => {
     // Turning the setting off docks it again.
     await user.click(button('Phone menu'));
     await user.click(screen.getByRole('menuitem', { name: 'Settings' }));
-    await user.click(screen.getByRole('checkbox', { name: 'Let me move the phone' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Detach widget' }));
     await user.keyboard('{Escape}');
     await vi.waitFor(() => expect(panel().style.translate).toMatch(/^0px( 0px)?$/));
   });
@@ -1123,7 +1125,7 @@ describe('PhoneWidget', () => {
     expect(screen.queryByRole('button', { name: /Move the phone/ })).toBeNull();
     await user.click(button('Phone menu'));
     await user.click(screen.getByRole('menuitem', { name: 'Settings' }));
-    const movable = screen.getByRole('checkbox', { name: 'Let me move the phone' });
+    const movable = screen.getByRole('checkbox', { name: 'Detach widget' });
     expect(movable).toBeDisabled();
     expect(movable).toHaveAccessibleDescription(/phone screens/);
   });

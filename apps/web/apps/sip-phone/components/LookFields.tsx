@@ -24,7 +24,7 @@ export type PhoneTheme = 'navy' | 'light' | 'contrast' | 'site';
 export interface LookSettings {
   /** The color theme. */
   readonly theme: PhoneTheme;
-  /** The text size in the Logs and Flow tabs, in pixels. */
+  /** The font size in the Logs and Flow tabs, in pixels. */
   readonly logSize: number;
 }
 
@@ -149,23 +149,27 @@ export function LogSizeField({ look, onChange, labels }: LookFieldProps) {
   const id = useId();
   return (
     <div className="flex flex-col gap-1">
-      <label htmlFor={id}>{labels.logSize}</label>
-      <NativeSelect
-        id={id}
-        className={field}
-        value={String(look.logSize)}
-        onChange={(event) =>
-          onChange({
-            logSize: logSizes.find((size) => String(size) === event.target.value) ?? 12,
-          })
-        }
-      >
-        {logSizes.map((size) => (
-          <NativeSelectOption key={size} value={String(size)}>
-            {labels.pixels(size)}
-          </NativeSelectOption>
-        ))}
-      </NativeSelect>
+      <div className="flex items-center gap-3">
+        <label htmlFor={id}>{labels.logSize}</label>
+        <span className="w-20">
+          <NativeSelect
+            id={id}
+            className={field}
+            value={String(look.logSize)}
+            onChange={(event) =>
+              onChange({
+                logSize: logSizes.find((size) => String(size) === event.target.value) ?? 12,
+              })
+            }
+          >
+            {logSizes.map((size) => (
+              <NativeSelectOption key={size} value={String(size)}>
+                {new Intl.NumberFormat('en-US').format(size)}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+        </span>
+      </div>
       <p
         className="m-0 font-mono text-(length:--phone-log-size) text-muted-foreground"
         translate="no"

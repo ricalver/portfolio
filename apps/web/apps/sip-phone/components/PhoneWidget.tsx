@@ -207,7 +207,13 @@ type MenuDialog = 'about' | 'settings' | 'help';
 
 /** The Settings dialog's tabs. */
 type SettingsTab = 'window' | 'audio' | 'logs' | 'apps';
-const settingsTabs: readonly SettingsTab[] = ['window', 'audio', 'logs', 'apps'];
+/**
+ * A settings tab's panel. The panels share one grid cell and the hidden ones keep their space,
+ * so the dialog is as tall as the tallest tab and never changes size or moves the tabs.
+ */
+const tabPanel = 'col-start-1 row-start-1 flex flex-col gap-5 data-[state=inactive]:invisible';
+
+const settingsTabs: readonly SettingsTab[] = ['window', 'audio', 'apps'];
 
 /** The call return app's planned delays, in seconds (5 to 60, 15 by default). */
 const callReturnDelays = [5, 10, 15, 30, 45, 60];
@@ -958,7 +964,8 @@ export function PhoneWidget({
           className={cn(popup, 'rounded-2xl text-[15px]')}
         >
           <DialogHeader>
-            <DialogTitle>
+            {/* m-0: the site's h2 margin would push the content down. */}
+            <DialogTitle className="m-0">
               {dialog === 'about'
                 ? labels.about
                 : dialog === 'help'
@@ -999,128 +1006,127 @@ export function PhoneWidget({
               onValueChange={(tab) =>
                 setSettingsTab(settingsTabs.find((t) => t === tab) ?? 'window')
               }
-              className="gap-4"
+              orientation="vertical"
+              className="items-start gap-4"
             >
-              <TabsList className="w-full">
+              {/* On the left, so it never moves; every tab shares the tallest one's height. */}
+              <TabsList className="w-24 shrink-0">
                 <TabsTrigger value="window" className="text-muted-foreground">
                   {labels.windowSettings}
                 </TabsTrigger>
                 <TabsTrigger value="audio" className="text-muted-foreground">
                   {labels.audio}
                 </TabsTrigger>
-                <TabsTrigger value="logs" className="text-muted-foreground">
-                  {labels.logsSettings}
-                </TabsTrigger>
                 <TabsTrigger value="apps" className="text-muted-foreground">
                   {labels.appsSettings}
                 </TabsTrigger>
               </TabsList>
-              <TabsContent value="window" className="flex flex-col gap-4">
-                <div className="flex flex-col gap-1">
-                  <div className="flex items-center gap-3">
-                    <Checkbox
-                      id={`${panelId}-movable`}
-                      checked={movable}
-                      disabled={phoneScreen}
-                      aria-describedby={phoneScreen ? movableNoteId : undefined}
-                      onCheckedChange={(checked) => setMovable(checked === true)}
-                    />
-                    <Label htmlFor={`${panelId}-movable`} className="peer-disabled:opacity-60">
-                      {labels.movable}
-                    </Label>
-                  </div>
-                  {phoneScreen ? (
-                    <p id={movableNoteId} className="m-0 pl-7 text-sm text-muted-foreground">
-                      {labels.movableOnPhones}
-                    </p>
-                  ) : null}
-                </div>
-                <div className="flex items-center gap-3">
-                  <Checkbox id={`${panelId}-resizable`} checked={false} disabled />
-                  <Label htmlFor={`${panelId}-resizable`} className="peer-disabled:opacity-60">
-                    {labels.resizable}
-                  </Label>
-                  <NotImplemented labels={labels} />
-                </div>
-                <ThemeField look={look} onChange={changeLook} labels={labels} />
-              </TabsContent>
-              <TabsContent value="audio" className="flex flex-col gap-5">
-                <SettingsGroup title={labels.audioSettings}>
-                  <div className="flex items-center gap-3">
-                    <Checkbox
-                      id={`${panelId}-microphone`}
-                      checked={usesMicrophone}
-                      onCheckedChange={(checked) => {
-                        if (checked !== true) {
-                          setSettingsAllow(undefined);
-                          setMicrophoneWanted(false);
-                          return;
-                        }
-                        void turnOnMicrophone().then(setSettingsAllow);
-                      }}
-                    />
-                    <Label htmlFor={`${panelId}-microphone`}>{labels.useMicrophone}</Label>
-                  </div>
-                  {settingsAllow === undefined || settingsAllow === 'granted' ? null : (
-                    <div role="alert" className="flex flex-col gap-2 text-sm">
-                      <p className="m-0">{labels.problems[settingsAllow]}</p>
-                      {settingsAllow === 'microphone-blocked' ? <UnblockSteps /> : null}
+              <div className="grid min-w-0 flex-1">
+                <TabsContent forceMount value="window" className={tabPanel}>
+                  <div className="flex flex-col gap-1">
+                    <div className="flex items-center gap-3">
+                      <Checkbox
+                        id={`${panelId}-movable`}
+                        checked={movable}
+                        disabled={phoneScreen}
+                        aria-describedby={phoneScreen ? movableNoteId : undefined}
+                        onCheckedChange={(checked) => setMovable(checked === true)}
+                      />
+                      <Label htmlFor={`${panelId}-movable`} className="peer-disabled:opacity-60">
+                        {labels.movable}
+                      </Label>
                     </div>
-                  )}
-                  {/* Off, the lists stay in place but disabled, so the dialog keeps its size. */}
-                  {!usesMicrophone || devices.listed ? (
-                    <DevicePicker
-                      devices={devices}
-                      callMicrophone={microphone}
-                      disabled={!usesMicrophone}
+                    {phoneScreen ? (
+                      <p id={movableNoteId} className="m-0 pl-7 text-sm text-muted-foreground">
+                        {labels.movableOnPhones}
+                      </p>
+                    ) : null}
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <Checkbox id={`${panelId}-resizable`} checked={false} disabled />
+                    <Label htmlFor={`${panelId}-resizable`} className="peer-disabled:opacity-60">
+                      {labels.resizable}
+                    </Label>
+                    <NotImplemented labels={labels} />
+                  </div>
+                  <ThemeField look={look} onChange={changeLook} labels={labels} />
+                  <LogSizeField look={look} onChange={changeLook} labels={labels} />
+                </TabsContent>
+                <TabsContent forceMount value="audio" className={tabPanel}>
+                  <SettingsGroup title={labels.audioSettings}>
+                    <div className="flex items-center gap-3">
+                      <Checkbox
+                        id={`${panelId}-microphone`}
+                        checked={usesMicrophone}
+                        onCheckedChange={(checked) => {
+                          if (checked !== true) {
+                            setSettingsAllow(undefined);
+                            setMicrophoneWanted(false);
+                            return;
+                          }
+                          void turnOnMicrophone().then(setSettingsAllow);
+                        }}
+                      />
+                      <Label htmlFor={`${panelId}-microphone`}>{labels.useMicrophone}</Label>
+                    </div>
+                    {settingsAllow === undefined || settingsAllow === 'granted' ? null : (
+                      <div role="alert" className="flex flex-col gap-2 text-sm">
+                        <p className="m-0">{labels.problems[settingsAllow]}</p>
+                        {settingsAllow === 'microphone-blocked' ? <UnblockSteps /> : null}
+                      </div>
+                    )}
+                    {/* Off, the lists stay in place but disabled, so the dialog keeps its size. */}
+                    {!usesMicrophone || devices.listed ? (
+                      <DevicePicker
+                        devices={devices}
+                        callMicrophone={microphone}
+                        disabled={!usesMicrophone}
+                        labels={labels}
+                      />
+                    ) : (
+                      // The browser names its devices only once the microphone is allowed.
+                      <Button
+                        type="button"
+                        className={cn(styles.askButton, 'h-10 rounded-lg font-semibold')}
+                        onClick={() => void devices.allow().then(setSettingsAllow)}
+                      >
+                        {labels.allowMicrophone}
+                      </Button>
+                    )}
+                  </SettingsGroup>
+                  <SettingsGroup title={labels.recordingSettings}>
+                    <RecordingFields
+                      settings={recordingSettings}
+                      onChange={changeRecording}
                       labels={labels}
                     />
-                  ) : (
-                    // The browser names its devices only once the microphone is allowed.
-                    <Button
-                      type="button"
-                      className={cn(styles.askButton, 'h-10 rounded-lg font-semibold')}
-                      onClick={() => void devices.allow().then(setSettingsAllow)}
-                    >
-                      {labels.allowMicrophone}
-                    </Button>
-                  )}
-                </SettingsGroup>
-                <SettingsGroup title={labels.recordingSettings}>
-                  <RecordingFields
-                    settings={recordingSettings}
-                    onChange={changeRecording}
-                    labels={labels}
-                  />
-                </SettingsGroup>
-              </TabsContent>
-              <TabsContent value="logs" className="flex flex-col gap-4">
-                <LogSizeField look={look} onChange={changeLook} labels={labels} />
-              </TabsContent>
-              <TabsContent value="apps" className="flex flex-col gap-4">
-                <SettingsGroup title={labels.callReturn}>
-                  <div className="flex flex-col gap-1">
-                    <span className="flex items-center gap-1.5">
-                      <label htmlFor={`${panelId}-call-return`} className="opacity-60">
-                        {labels.callReturnDelay}
-                      </label>
-                      <NotImplemented labels={labels} />
-                    </span>
-                    <NativeSelect
-                      id={`${panelId}-call-return`}
-                      className={cn(styles.well, 'h-10 rounded-lg border-0 text-[0.95rem]')}
-                      disabled
-                      defaultValue="15"
-                    >
-                      {callReturnDelays.map((seconds) => (
-                        <NativeSelectOption key={seconds} value={String(seconds)}>
-                          {labels.secondsLong(seconds)}
-                        </NativeSelectOption>
-                      ))}
-                    </NativeSelect>
-                  </div>
-                </SettingsGroup>
-              </TabsContent>
+                  </SettingsGroup>
+                </TabsContent>
+                <TabsContent forceMount value="apps" className={tabPanel}>
+                  <SettingsGroup title={labels.callReturn}>
+                    <div className="flex flex-col gap-1">
+                      <span className="flex items-center gap-1.5">
+                        <label htmlFor={`${panelId}-call-return`} className="opacity-60">
+                          {labels.callReturnDelay}
+                        </label>
+                        <NotImplemented labels={labels} />
+                      </span>
+                      <NativeSelect
+                        id={`${panelId}-call-return`}
+                        className={cn(styles.well, 'h-10 rounded-lg border-0 text-[0.95rem]')}
+                        disabled
+                        defaultValue="15"
+                      >
+                        {callReturnDelays.map((seconds) => (
+                          <NativeSelectOption key={seconds} value={String(seconds)}>
+                            {labels.secondsLong(seconds)}
+                          </NativeSelectOption>
+                        ))}
+                      </NativeSelect>
+                    </div>
+                  </SettingsGroup>
+                </TabsContent>
+              </div>
             </Tabs>
           )}
         </DialogContent>
