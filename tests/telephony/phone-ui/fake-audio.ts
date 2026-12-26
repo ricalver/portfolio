@@ -31,6 +31,12 @@ export class FakeAudioContext {
   readonly sources: MediaStream[] = [];
   /** True once `close` was called. */
   closed = false;
+  /** The frequency of every oscillator started, such as a key's two tones. */
+  readonly tones: number[] = [];
+  /** The clock, which stays still. */
+  readonly currentTime = 0;
+  /** Where sound goes out. */
+  readonly destination = {};
 
   constructor() {
     FakeAudioContext.made.push(this);
@@ -45,6 +51,27 @@ export class FakeAudioContext {
   createMediaStreamSource(stream: MediaStream): FakeSource {
     this.sources.push(stream);
     return { connect: () => undefined, disconnect: () => undefined };
+  }
+
+  /** @returns A gain node that takes any level and connects anywhere. */
+  createGain() {
+    return {
+      gain: { value: 1, setValueAtTime: () => undefined, linearRampToValueAtTime: () => undefined },
+      connect: () => undefined,
+    };
+  }
+
+  /** @returns An oscillator whose frequency is noted in {@link FakeAudioContext.tones} as it starts. */
+  createOscillator() {
+    const tones = this.tones;
+    return {
+      frequency: { value: 0 },
+      connect: () => undefined,
+      start() {
+        tones.push(this.frequency.value);
+      },
+      stop: () => undefined,
+    };
   }
 
   /** @returns An analyser whose samples alternate between plus and minus the amplitude. */

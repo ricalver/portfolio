@@ -69,6 +69,8 @@
   --phone-redirect: light-dark(#875700, #ffd58a);
   --phone-muted-on: light-dark(#b3202d, #ffb4bb);
   --phone-badge: #d23b48;
+  /* The red triangle on controls for features that aren't built yet. */
+  --phone-planned: light-dark(#c4202e, #ff6b74);
   --phone-wave: light-dark(#7d9bb5, #5f87a8);
   --phone-region: light-dark(rgb(11 110 119 / 0.2), rgb(94 198 207 / 0.25));
   /* The text size in Logs and Flow; the Settings dialog sets it on the window. */
@@ -139,6 +141,7 @@
   --phone-redirect: #ffd400;
   --phone-muted-on: #ff8a8a;
   --phone-badge: #c4001a;
+  --phone-planned: #ff6b6b;
   --phone-wave: #bdbdbd;
   --phone-region: rgb(255 212 0 / 0.3);
 
@@ -323,4 +326,9 @@
   .spins > svg {
     transition: none;
   }
+}
+
+/* Unchecked boxes: the muted text color, so they stand out from the window (3:1 or better). */
+.theme [data-slot='checkbox']:not([data-state='checked'], :focus-visible) {
+  border-color: var(--muted);
 }

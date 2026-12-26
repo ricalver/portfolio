@@ -41,7 +41,28 @@ function extension(type: string): string {
   if (type.includes('wav')) return 'wav';
   if (type.includes('ogg')) return 'ogg';
   if (type.includes('mp4')) return 'm4a';
+  if (type.includes('mpeg')) return 'mp3';
+  if (type.includes('flac')) return 'flac';
   return 'webm';
+}
+
+/**
+ * What a recording is, such as "Opus in WebM, 64 kbps, 48 kHz, stereo".
+ *
+ * @param recording - The recording.
+ * @param labels - The phone's words.
+ * @returns The line, or an empty one when the recording doesn't say.
+ */
+export function recordingDetails(recording: CallRecording, labels: PhoneLabels): string {
+  const { pair, bitrate, sampleRate, channels } = recording;
+  if (pair === undefined) return '';
+  const number = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 });
+  return [
+    labels.codecIn(labels.codecs[pair.codec], labels.containers[pair.container]),
+    bitrate === undefined ? labels.lossless : labels.kilobits(number.format(bitrate)),
+    ...(sampleRate === undefined ? [] : [labels.kilohertz(number.format(sampleRate / 1000))]),
+    channels === 'stereo' ? labels.channelsStereo : labels.channelsMono,
+  ].join(', ');
 }
 
 /** The color a theme variable such as `--signal` resolves to inside `container`, for canvas. */
@@ -69,9 +90,8 @@ async function drawWaveform(container: HTMLElement, audio: HTMLAudioElement) {
     container,
     media: audio,
     height: 56,
-    barWidth: 2,
-    barGap: 1,
-    barRadius: 2,
+    // A continuous waveform, not bars.
+    normalize: true,
     // Canvas takes no CSS variables, so the theme's colors are read once here.
     waveColor: themeColor(container, '--phone-wave'),
     progressColor: themeColor(container, '--signal-strong'),
@@ -79,15 +99,36 @@ async function drawWaveform(container: HTMLElement, audio: HTMLAudioElement) {
     plugins: [regions],
   });
   regions.enableDragSelection({ color: themeColor(container, '--phone-region') });
-  // One part at a time: a new one replaces the last, and playing starts at its beginning.
+  // One part at a time: a new one replaces the last. While there is one, playing stays inside
+  // it: Play starts at its beginning when outside it, and stops at its end.
+  let part: { start: number; end: number; remove: () => void } | undefined;
   regions.on('region-created', (made) => {
     for (const region of regions.getRegions()) if (region !== made) region.remove();
+    part = made;
+  });
+  regions.on('region-removed', (gone) => {
+    if (part === gone) part = undefined;
   });
   regions.on('region-clicked', (region, event) => {
     event.stopPropagation();
-    region.play();
+    region.play(true);
   });
-  return () => wave.destroy();
+  const toStart = () => {
+    if (part !== undefined && (audio.currentTime < part.start || audio.currentTime >= part.end))
+      audio.currentTime = part.start;
+  };
+  const atEnd = () => {
+    if (part === undefined || audio.paused || audio.currentTime < part.end) return;
+    audio.pause();
+    audio.currentTime = part.start;
+  };
+  audio.addEventListener('play', toStart);
+  audio.addEventListener('timeupdate', atEnd);
+  return () => {
+    audio.removeEventListener('play', toStart);
+    audio.removeEventListener('timeupdate', atEnd);
+    wave.destroy();
+  };
 }
 
 /**
@@ -174,6 +215,9 @@ export function CallAudio({ recording, address, startedAt, labels }: CallAudioPr
           </a>
         )}
       </div>
+      {recording.pair === undefined ? null : (
+        <p className="m-0 text-xs text-muted-foreground">{recordingDetails(recording, labels)}</p>
+      )}
       <p className="m-0 text-xs text-muted-foreground">{labels.waveformHelp}</p>
     </div>
   );

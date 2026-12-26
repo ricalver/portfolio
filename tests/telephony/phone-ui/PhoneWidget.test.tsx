@@ -291,11 +291,19 @@ describe('PhoneWidget', () => {
   it('keeps its own recording of an answered call, in an Audio tab, as the settings say', async () => {
     window.localStorage.setItem(
       'sip-phone:recording',
-      JSON.stringify({ keep: true, format: 'wav', channels: 'mono' }),
+      JSON.stringify({
+        keep: true,
+        codec: 'pcm',
+        container: 'wav',
+        channels: 'mono',
+        bitrate: 64,
+        sampleRate: 16000,
+      }),
     );
     URL.createObjectURL = vi.fn(() => 'blob:recording');
     URL.revokeObjectURL = vi.fn();
     const started: unknown[] = [];
+    const tones: string[] = [];
     const startRecording: NonNullable<PhoneWidgetProps['startRecording']> = (
       local,
       remote,
@@ -303,10 +311,13 @@ describe('PhoneWidget', () => {
     ) => {
       started.push([local, remote, settings]);
       return Promise.resolve({
+        tone: (key: string) => tones.push(key),
         stop: () =>
           Promise.resolve({
             blob: new Blob(['x'], { type: 'audio/wav' }),
             channels: 'mono' as const,
+            pair: { codec: 'pcm' as const, container: 'wav' as const },
+            sampleRate: 16000,
           }),
       });
     };
@@ -314,8 +325,23 @@ describe('PhoneWidget', () => {
     await act(() => Promise.resolve());
     await answer(phone);
     expect(started).toEqual([
-      [phone.latest().microphone, {}, { keep: true, format: 'wav', channels: 'mono' }],
+      [
+        phone.latest().microphone,
+        {},
+        {
+          keep: true,
+          codec: 'pcm',
+          container: 'wav',
+          channels: 'mono',
+          bitrate: 64,
+          sampleRate: 16000,
+        },
+      ],
     ]);
+    // Keys pressed go into the recording as tones, since the call sends them without sound.
+    await phone.user.click(button('7'));
+    await act(() => Promise.resolve());
+    expect(tones).toEqual(['7']);
     await act(async () => phone.latest().emit({ type: 'ended', by: 'you' }));
     const recent = screen.getByRole('region', { name: 'Recent calls' });
     await phone.user.click(within(recent).getAllByRole('button', { expanded: false })[0]!);
@@ -324,6 +350,7 @@ describe('PhoneWidget', () => {
       'src',
       'blob:recording',
     );
+    expect(screen.getByText('PCM in WAV, Lossless, 16 kHz, Mono')).toBeVisible();
     const player = screen.getByLabelText<HTMLAudioElement>(
       'Your recording of the call to ivr@example.com',
     );
@@ -525,6 +552,57 @@ describe('PhoneWidget', () => {
     Reflect.deleteProperty(navigator, 'permissions');
   });
 
+  it('opens the microphone in Settings only while the visitor tests it', async () => {
+    const { devices, stop } = fakeMediaDevices();
+    const phone = await setUp();
+    await phone.user.click(button('Phone menu'));
+    await phone.user.click(screen.getByRole('menuitem', { name: 'Settings' }));
+    await phone.user.click(screen.getByRole('tab', { name: 'Audio' }));
+    await phone.user.click(button('Allow mic to list devices'));
+    const asked = devices.getUserMedia.mock.calls.length;
+    const test = button('Test microphone');
+    expect(test).toHaveAttribute('aria-pressed', 'false');
+    // The level stays in place, at zero, so the dialog doesn't change size.
+    expect(screen.getByRole('meter', { name: 'Speak to see the level' })).toHaveAttribute(
+      'aria-valuenow',
+      '0',
+    );
+    expect(devices.getUserMedia).toHaveBeenCalledTimes(asked);
+    await phone.user.click(test);
+    expect(test).toHaveAttribute('aria-pressed', 'true');
+    await vi.waitFor(() => expect(devices.getUserMedia).toHaveBeenCalledTimes(asked + 1));
+    const stopped = stop.mock.calls.length;
+    await phone.user.click(test);
+    await vi.waitFor(() => expect(stop.mock.calls.length).toBeGreaterThan(stopped));
+  });
+
+  it('keeps the device lists in place but disabled while the microphone is off', async () => {
+    fakeMediaDevices();
+    const phone = await setUp();
+    await phone.user.click(button('Phone menu'));
+    await phone.user.click(screen.getByRole('menuitem', { name: 'Settings' }));
+    await phone.user.click(screen.getByRole('tab', { name: 'Audio' }));
+    await phone.user.click(button('Allow mic to list devices'));
+    await phone.user.click(screen.getByRole('checkbox', { name: 'Enable microphone' }));
+    expect(screen.getByRole('combobox', { name: 'Microphone' })).toBeDisabled();
+    expect(button('Test microphone')).toBeDisabled();
+  });
+
+  it('shows the planned settings disabled, each marked as not built yet', async () => {
+    const phone = await setUp();
+    await phone.user.click(button('Phone menu'));
+    await phone.user.click(screen.getByRole('menuitem', { name: 'Settings' }));
+    const settings = screen.getByRole('dialog', { name: 'Settings' });
+    expect(
+      within(settings).getByRole('checkbox', { name: 'Let me resize the phone' }),
+    ).toBeDisabled();
+    expect(within(settings).getByText('Not implemented yet')).toBeInTheDocument();
+    await phone.user.click(within(settings).getByRole('tab', { name: 'Apps' }));
+    const delay = within(settings).getByRole('combobox', { name: 'Call back after' });
+    expect(delay).toBeDisabled();
+    expect(delay).toHaveDisplayValue('15 seconds');
+  });
+
   it('says the browser uses the system output where it cannot pick a speaker', async () => {
     fakeMediaDevices();
     const phone = await setUp();
@@ -538,11 +616,16 @@ describe('PhoneWidget', () => {
   });
 
   it('sends digits from the dial pad and the keyboard while the phone has focus, and shows them', async () => {
+    FakeAudioContext.reset();
+    vi.stubGlobal('AudioContext', FakeAudioContext);
     const phone = await setUp();
     await answer(phone);
     await phone.user.click(button('4'));
     await phone.user.keyboard('#9x');
     expect(phone.latest().digits).toEqual(['4', '#', '9']);
+    // The visitor hears each key's two tones, since the call sends keys without sound.
+    const tones = FakeAudioContext.made.flatMap((context) => context.tones);
+    expect(tones).toEqual([770, 1209, 941, 1477, 852, 1477]);
     expect(screen.getByRole('status', { name: 'Keys sent' })).toHaveTextContent('4#9');
 
     // Outside the phone, keys are the page's.
@@ -708,12 +791,12 @@ describe('PhoneWidget', () => {
     expect(screen.getByRole('tab', { name: 'Audio' })).toHaveAttribute('aria-selected', 'true');
     expect(
       within(screen.getByRole('dialog', { name: 'Settings' })).getByRole('checkbox', {
-        name: 'Use the microphone in calls',
+        name: 'Enable microphone',
       }),
     ).toBeChecked();
   });
 
-  it('puts Settings in Window, Audio and Logs tabs, and keeps the theme and log size', async () => {
+  it('puts Settings in UI, Audio, Logs and Apps tabs, and keeps the theme and log size', async () => {
     const { user } = await setUp();
     await user.click(button('Phone menu'));
     await user.click(screen.getByRole('menuitem', { name: 'Settings' }));
@@ -724,8 +807,8 @@ describe('PhoneWidget', () => {
       within(settings)
         .getAllByRole('tab')
         .map((tab) => tab.textContent),
-    ).toEqual(['Window', 'Audio', 'Logs']);
-    expect(within(settings).getByRole('tab', { name: 'Window' })).toHaveAttribute(
+    ).toEqual(['UI', 'Audio', 'Logs', 'Apps']);
+    expect(within(settings).getByRole('tab', { name: 'UI' })).toHaveAttribute(
       'aria-selected',
       'true',
     );
@@ -1017,7 +1100,7 @@ describe('PhoneWidget', () => {
     await phone.user.click(button('Phone menu'));
     await phone.user.click(screen.getByRole('menuitem', { name: 'Settings' }));
     await phone.user.click(screen.getByRole('tab', { name: 'Audio' }));
-    const use = screen.getByRole('checkbox', { name: 'Use the microphone in calls' });
+    const use = screen.getByRole('checkbox', { name: 'Enable microphone' });
     await phone.user.click(use);
     expect(use).not.toBeChecked();
     expect(window.localStorage.getItem('sip-phone:microphone')).toBe('off');

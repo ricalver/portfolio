@@ -44,6 +44,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Label } from '@/components/ui/label';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Toggle } from '@/components/ui/toggle';
 import { cn } from '@/lib/utils';
@@ -62,11 +63,13 @@ import type { startCallRecording } from '@/apps/sip-phone/adapters/call-recorder
 import { RecordingFields, useRecordingSettings } from './RecordingFields';
 import { LogSizeField, PhoneThemeContext, ThemeField, useLookSettings } from './LookFields';
 import { useMovable, usePhoneScreen } from '@/apps/sip-phone/react/use-movable';
+import { useKeyTones } from '@/apps/sip-phone/react/use-key-tones';
 import { useWebPhone } from '@/apps/sip-phone/react/use-web-phone';
 import { AddressField, withoutScheme, withScheme, type PhoneApp } from './AddressField';
 import { CallHistory } from './CallHistory';
 import { DevicePicker } from './DeviceFields';
 import { defaultLabels, formatDuration, outcomeText, statusText, type PhoneLabels } from './labels';
+import { NotImplemented } from './NotImplemented';
 import { MicrophoneAlert, UnblockSteps, type MicrophoneTrouble } from './MicrophoneAlert';
 import { PhoneLauncher } from './PhoneLauncher';
 import styles from './phone.module.css';
@@ -202,9 +205,12 @@ export const volumeStep = 5;
 /** Which of the menu's dialogs is open. */
 type MenuDialog = 'about' | 'settings' | 'help';
 
-/** The Settings dialog's tabs. The Apps tab comes with the first app that has settings. */
-type SettingsTab = 'window' | 'audio' | 'logs';
-const settingsTabs: readonly SettingsTab[] = ['window', 'audio', 'logs'];
+/** The Settings dialog's tabs. */
+type SettingsTab = 'window' | 'audio' | 'logs' | 'apps';
+const settingsTabs: readonly SettingsTab[] = ['window', 'audio', 'logs', 'apps'];
+
+/** The call return app's planned delays, in seconds (5 to 60, 15 by default). */
+const callReturnDelays = [5, 10, 15, 30, 45, 60];
 
 /** Where the settings are kept between visits. */
 const microphoneKey = 'sip-phone:microphone';
@@ -405,6 +411,17 @@ export function PhoneWidget({
     element.setSinkId(devices.speakerId ?? '').catch(() => undefined);
   }, [devices.canPickSpeaker, devices.speakerId]);
 
+  // The visitor hears each key's tone, which the call itself sends without sound.
+  const playKeyTone = useKeyTones({
+    volume: soundMuted ? 0 : volume / 100,
+    speakerId: devices.canPickSpeaker ? devices.speakerId : undefined,
+  });
+  const pressKey = (key: string) => {
+    if (phone.state.status !== 'in-call') return;
+    phone.sendDigit(key);
+    playKeyTone(key);
+  };
+
   const expand = () => {
     focusOnOpen.current = true;
     setOpen(true);
@@ -555,7 +572,7 @@ export function PhoneWidget({
     if ((dialKeys as readonly string[]).includes(event.key)) {
       if (!inCall) return;
       event.preventDefault();
-      phone.sendDigit(event.key);
+      pressKey(event.key);
       return;
     }
     if (onControl(event.target)) return;
@@ -803,7 +820,7 @@ export function PhoneWidget({
                       styles.key,
                       'h-12 rounded-[10px] font-mono text-xl text-foreground active:scale-95 motion-reduce:active:scale-100',
                     )}
-                    onClick={() => phone.sendDigit(key)}
+                    onClick={() => pressKey(key)}
                   >
                     {key}
                   </Button>
@@ -994,6 +1011,9 @@ export function PhoneWidget({
                 <TabsTrigger value="logs" className="text-muted-foreground">
                   {labels.logsSettings}
                 </TabsTrigger>
+                <TabsTrigger value="apps" className="text-muted-foreground">
+                  {labels.appsSettings}
+                </TabsTrigger>
               </TabsList>
               <TabsContent value="window" className="flex flex-col gap-4">
                 <div className="flex flex-col gap-1">
@@ -1014,6 +1034,13 @@ export function PhoneWidget({
                       {labels.movableOnPhones}
                     </p>
                   ) : null}
+                </div>
+                <div className="flex items-center gap-3">
+                  <Checkbox id={`${panelId}-resizable`} checked={false} disabled />
+                  <Label htmlFor={`${panelId}-resizable`} className="peer-disabled:opacity-60">
+                    {labels.resizable}
+                  </Label>
+                  <NotImplemented labels={labels} />
                 </div>
                 <ThemeField look={look} onChange={changeLook} labels={labels} />
               </TabsContent>
@@ -1040,8 +1067,14 @@ export function PhoneWidget({
                       {settingsAllow === 'microphone-blocked' ? <UnblockSteps /> : null}
                     </div>
                   )}
-                  {!usesMicrophone ? null : devices.listed ? (
-                    <DevicePicker devices={devices} callMicrophone={microphone} labels={labels} />
+                  {/* Off, the lists stay in place but disabled, so the dialog keeps its size. */}
+                  {!usesMicrophone || devices.listed ? (
+                    <DevicePicker
+                      devices={devices}
+                      callMicrophone={microphone}
+                      disabled={!usesMicrophone}
+                      labels={labels}
+                    />
                   ) : (
                     // The browser names its devices only once the microphone is allowed.
                     <Button
@@ -1063,6 +1096,30 @@ export function PhoneWidget({
               </TabsContent>
               <TabsContent value="logs" className="flex flex-col gap-4">
                 <LogSizeField look={look} onChange={changeLook} labels={labels} />
+              </TabsContent>
+              <TabsContent value="apps" className="flex flex-col gap-4">
+                <SettingsGroup title={labels.callReturn}>
+                  <div className="flex flex-col gap-1">
+                    <span className="flex items-center gap-1.5">
+                      <label htmlFor={`${panelId}-call-return`} className="opacity-60">
+                        {labels.callReturnDelay}
+                      </label>
+                      <NotImplemented labels={labels} />
+                    </span>
+                    <NativeSelect
+                      id={`${panelId}-call-return`}
+                      className={cn(styles.well, 'h-10 rounded-lg border-0 text-[0.95rem]')}
+                      disabled
+                      defaultValue="15"
+                    >
+                      {callReturnDelays.map((seconds) => (
+                        <NativeSelectOption key={seconds} value={String(seconds)}>
+                          {labels.secondsLong(seconds)}
+                        </NativeSelectOption>
+                      ))}
+                    </NativeSelect>
+                  </div>
+                </SettingsGroup>
               </TabsContent>
             </Tabs>
           )}

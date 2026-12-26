@@ -13,35 +13,95 @@ describe('the recording settings', () => {
   it('reads what was stored, and keeps the default for anything missing or not understood', () => {
     expect(readRecordingSettings(null)).toEqual(defaultRecordingSettings);
     expect(readRecordingSettings('not json')).toEqual(defaultRecordingSettings);
-    expect(readRecordingSettings('{"keep":false,"format":"wav","channels":"mono"}')).toEqual({
+    const stored = {
       keep: false,
-      format: 'wav',
+      codec: 'pcm',
+      container: 'wav',
       channels: 'mono',
-    });
-    expect(readRecordingSettings('{"keep":"yes","format":"mp3","channels":5}')).toEqual(
+      bitrate: 128,
+      sampleRate: 16000,
+    };
+    expect(readRecordingSettings(JSON.stringify(stored))).toEqual(stored);
+    expect(
+      readRecordingSettings('{"keep":"yes","codec":"opus","container":"wav","channels":5}'),
+    ).toEqual(defaultRecordingSettings);
+    expect(readRecordingSettings('{"bitrate":65,"sampleRate":"48000"}')).toEqual(
       defaultRecordingSettings,
     );
+    // An old stored choice, from before codecs and containers, falls back to the default.
+    expect(readRecordingSettings('{"keep":true,"format":"wav","channels":"mono"}')).toEqual({
+      ...defaultRecordingSettings,
+      channels: 'mono',
+    });
   });
 
-  it('changes the format and channels, and hides them when no recording is kept', async () => {
+  function Fields({ supports }: { readonly supports: (type: string) => boolean }) {
+    const [settings, setSettings] = useState(defaultRecordingSettings);
+    return (
+      <RecordingFields
+        settings={settings}
+        onChange={(change) => setSettings((current) => ({ ...current, ...change }))}
+        labels={defaultLabels}
+        supports={supports}
+      />
+    );
+  }
+  const chrome = (type: string) =>
+    ['audio/webm;codecs=opus', 'audio/webm;codecs=pcm', 'audio/wav'].includes(type);
+  const options = (field: HTMLElement) =>
+    Array.from(field.querySelectorAll('option'), (option) => [option.textContent, option.disabled]);
+
+  it('offers only containers that go with the codec, and marks what this browser can’t record', async () => {
     const user = userEvent.setup();
-    function Fields() {
-      const [settings, setSettings] = useState(defaultRecordingSettings);
-      return (
-        <RecordingFields
-          settings={settings}
-          onChange={(change) => setSettings((current) => ({ ...current, ...change }))}
-          labels={defaultLabels}
-        />
-      );
+    render(<Fields supports={chrome} />);
+    const codec = screen.getByRole('combobox', { name: 'Codec' });
+    const container = screen.getByRole('combobox', { name: 'Container' });
+    expect(options(codec)).toEqual([
+      ['Opus', false],
+      ['Vorbis (not implemented yet)', true],
+      ['AAC (not implemented yet)', true],
+      ['MP3 (not implemented yet)', true],
+      ['FLAC (not implemented yet)', true],
+      ['PCM', false],
+    ]);
+    expect(options(container)).toEqual([
+      ['WebM', false],
+      ['Ogg (not implemented yet)', true],
+      ['MP4 (not implemented yet)', true],
+    ]);
+    await user.selectOptions(codec, 'PCM');
+    expect(options(container)).toEqual([
+      ['WAV', false],
+      ['WebM', false],
+    ]);
+    expect(container).toHaveValue('wav');
+    // PCM is lossless, so there is no bitrate to pick.
+    expect(screen.getByRole('combobox', { name: 'Bitrate' })).toBeDisabled();
+    expect(screen.getByRole('combobox', { name: 'Bitrate' })).toHaveDisplayValue('Lossless');
+    await user.selectOptions(codec, 'Opus');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Bitrate' }), '128 kbps');
+    expect(screen.getByRole('combobox', { name: 'Bitrate' })).toHaveValue('128');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Sample rate' }), '16 kHz');
+    expect(screen.getByRole('combobox', { name: 'Sample rate' })).toHaveValue('16000');
+    expect(options(screen.getByRole('combobox', { name: 'Channels' }))).toEqual([
+      ['Mono', false],
+      ['Stereo', false],
+    ]);
+  });
+
+  it('keeps every field in place, disabled, while no recording is kept', async () => {
+    const user = userEvent.setup();
+    render(<Fields supports={chrome} />);
+    await user.click(screen.getByRole('checkbox', { name: 'Call recording' }));
+    for (const name of ['Codec', 'Container', 'Channels', 'Bitrate', 'Sample rate']) {
+      expect(screen.getByRole('combobox', { name })).toBeDisabled();
     }
-    render(<Fields />);
-    await user.selectOptions(screen.getByLabelText('Format'), 'WAV (uncompressed)');
-    expect(screen.getByLabelText('Format')).toHaveValue('wav');
-    await user.selectOptions(screen.getByLabelText('Channels'), 'Mono');
-    expect(screen.getByLabelText('Channels')).toHaveValue('mono');
-    await user.click(screen.getByRole('checkbox', { name: 'Keep my own recording of each call' }));
-    expect(screen.queryByLabelText('Format')).toBeNull();
-    expect(screen.getByText(/never leaves your device/)).toBeVisible();
+    expect(screen.queryByText(/never leaves your device/)).toBeNull();
+  });
+
+  it('shows the planned setting for the call’s own format, disabled, marked as not built', () => {
+    render(<Fields supports={chrome} />);
+    expect(screen.getByRole('checkbox', { name: 'Use these for the call itself' })).toBeDisabled();
+    expect(screen.getByText('Not implemented yet')).toBeInTheDocument();
   });
 });

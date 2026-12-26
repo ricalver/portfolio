@@ -71,14 +71,14 @@ export interface WebPhone {
   readonly muted: boolean;
   /** Mutes or unmutes the microphone, during a call or for the next one. */
   readonly toggleMute: () => void;
-  /** Sends one DTMF digit during a call. */
+  /** Sends one DTMF digit during a call, and adds its tone to the visitor's recording. */
   readonly sendDigit: (digit: string) => void;
 }
 
 /** How {@link useWebPhone} records the visitor's own copy of each answered call. */
 export interface WebPhoneRecording {
-  /** The format and channels to record. */
-  readonly settings: Pick<RecordingSettings, 'format' | 'channels'>;
+  /** The codec, container, channels, bitrate and sample rate to record. */
+  readonly settings: Omit<RecordingSettings, 'keep'>;
   /** Called once with each finished recording, by the id of its call's record. */
   readonly onRecorded: (callId: string, recording: CallRecording) => void;
   /** Starts a recording; defaults to the browser's, {@link startCallRecording}. */
@@ -130,6 +130,8 @@ export function useWebPhone(
   const onCallEndRef = useRef(options.onCallEnd);
   const recordingRef = useRef(options.recording);
   const callCount = useRef(0);
+  // The answered call's recording, which key tones are added to.
+  const activeRecorder = useRef<Promise<CallRecorder | undefined> | undefined>(undefined);
   // Muted for the next call: set before a call, and kept from the last one.
   const [mutedNext, setMutedNext] = useState(false);
   const mutedNextRef = useRef(mutedNext);
@@ -213,6 +215,7 @@ export function useWebPhone(
           recorder = start(localStream, event.remoteStream, recording.settings).catch(
             () => undefined,
           );
+          activeRecorder.current = recorder;
         }
         const muted = mutedNextRef.current;
         if (muted) current.setMuted(true);
@@ -221,6 +224,7 @@ export function useWebPhone(
       }
       if (event.type === 'ended' || event.type === 'failed') {
         const recording = recordingRef.current;
+        if (activeRecorder.current === recorder) activeRecorder.current = undefined;
         void recorder
           ?.then((started) => started?.stop())
           .then(
@@ -278,6 +282,7 @@ export function useWebPhone(
   const sendDigit = useCallback((digit: string) => {
     if (stateRef.current.status !== 'in-call' || adapter.current === undefined) return;
     adapter.current.sendDtmf(digit);
+    void activeRecorder.current?.then((recorder) => recorder?.tone(digit));
     setSentDigits((digits) => digits + digit);
   }, []);
 

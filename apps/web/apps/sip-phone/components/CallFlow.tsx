@@ -12,6 +12,7 @@
  * @packageDocumentation
  */
 
+import { TriangleAlert } from 'lucide-react';
 import { useId, useMemo, useState } from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
@@ -25,6 +26,7 @@ import {
   type FlowStep,
 } from '@/apps/sip-phone/core/sip-flow';
 import type { PhoneLabels } from './labels';
+import { NotImplemented } from './NotImplemented';
 import styles from './phone.module.css';
 
 /** Props of {@link CallFlow}. */
@@ -113,7 +115,10 @@ export function CallFlow({ log, address, route, labels }: CallFlowProps) {
     bridge: labels.flowBridge,
     server: route.kind === 'direct' ? labels.flowFarEnd : labels.flowServer,
   };
-  const grid = { gridTemplateColumns: columns(lanes.length) };
+  // Planned: a lane for the app that menu option 4 joins the call to, once Asterisk shares that
+  // leg. Drawn empty for now, after Asterisk's lane.
+  const appLane = lanes.length === 3;
+  const grid = { gridTemplateColumns: columns(lanes.length + (appLane ? 1 : 0)) };
 
   if (steps.length === 0)
     return <p className="m-0 text-sm text-muted-foreground">{labels.emptyLog}</p>;
@@ -127,6 +132,15 @@ export function CallFlow({ log, address, route, labels }: CallFlowProps) {
       style={{ gridColumn: laneColumn(index) }}
     />
   ));
+  if (appLane)
+    laneLines.push(
+      <span
+        key="app"
+        aria-hidden="true"
+        className="row-start-1 self-stretch bg-[linear-gradient(currentColor_50%,transparent_50%)] bg-[length:1px_6px] bg-center bg-repeat-y text-[color-mix(in_oklab,var(--color-muted-foreground)_45%,transparent)]"
+        style={{ gridColumn: laneColumn(lanes.length) }}
+      />,
+    );
 
   return (
     <div className="flex flex-col gap-2">
@@ -141,6 +155,15 @@ export function CallFlow({ log, address, route, labels }: CallFlowProps) {
               {laneName[lane]}
             </span>
           ))}
+          {appLane ? (
+            <span
+              className="inline-flex items-center justify-center gap-0.5 text-muted-foreground"
+              style={{ gridColumn: laneColumn(lanes.length) }}
+            >
+              {labels.flowApp}
+              <TriangleAlert className="size-3 text-(--phone-planned)" />
+            </span>
+          ) : null}
         </div>
         <ol aria-label={labels.flowOf.replace('{address}', address)} className="m-0 list-none p-0">
           {steps.map((item, index) => {
@@ -209,6 +232,12 @@ export function CallFlow({ log, address, route, labels }: CallFlowProps) {
           })}
         </ol>
       </div>
+      {appLane ? (
+        <p className="m-0 flex items-center gap-1.5 text-xs text-muted-foreground">
+          <NotImplemented labels={labels} />
+          {labels.flowAppPlanned}
+        </p>
+      ) : null}
       <div id={detailsId} aria-live="polite">
         {step === undefined ? (
           <p className="m-0 text-xs text-muted-foreground">{labels.flowChoose}</p>

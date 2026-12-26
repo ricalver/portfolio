@@ -99,6 +99,7 @@ describe('CallFlow', () => {
     expect(within(ladder).getAllByRole('button')[0]).toHaveTextContent(
       '+0.2 s, INVITE, Browser to Server',
     );
+    expect(screen.queryByText(defaultLabels.flowAppPlanned)).toBeNull();
   });
 
   it('draws the bridge’s copy between the bridge and Asterisk, and marks a refusal', async () => {
@@ -133,6 +134,9 @@ describe('CallFlow', () => {
         defaultLabels.flowRefusedHelp,
       ),
     ).toBeInTheDocument();
+    // A planned fourth lane, for the app menu option 4 joins, is marked as not built.
+    expect(screen.getByText(defaultLabels.flowAppPlanned)).toBeVisible();
+    expect(screen.getByText('Not implemented yet')).toBeInTheDocument();
   });
 
   it('says so when the call sent no SIP', () => {
