@@ -134,6 +134,11 @@ test.describe('calling the IVR @sip', () => {
 
     const recent = page.getByRole('region', { name: 'Recent calls' });
     await recent.getByRole('button', { expanded: false }).first().click();
+    // The log holds Asterisk's summaries, which the ladder draws from.
+    await recent.getByRole('tab', { name: 'Logs' }).click();
+    await expect(recent.getByRole('tabpanel')).toContainText(
+      'Content-Type: application/x-ivr-app-leg',
+    );
     await recent.getByRole('tab', { name: 'Flow' }).click();
     const ladder = recent.getByRole('list', { name: /SIP flow/ });
     await expect(ladder.getByRole('button', { name: /INVITE, Asterisk to App/ })).toHaveCount(1);
