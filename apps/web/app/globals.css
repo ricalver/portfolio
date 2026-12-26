@@ -977,14 +977,6 @@ a:hover {
   min-width: 0;
 }
 
-.color-stop-value .eye-dropper {
-  flex: none;
-  width: 44px;
-  height: 44px;
-  color: var(--ink);
-  border-color: var(--rule);
-}
-
 .color-panel-stops:has(> .color-stop + .color-stop) hex-color-picker {
   width: 160px;
   height: 160px;
@@ -1010,9 +1002,8 @@ a:hover {
     width: 100%;
   }
 
-  /* Narrow enough to leave a whole hex value readable at 320px. */
-  .color-stop-value .eye-dropper {
-    width: 32px;
+  .color-panel .color-stop-value hex-input input {
+    width: 100%;
   }
 
   .color-stop {

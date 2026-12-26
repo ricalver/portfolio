@@ -492,7 +492,7 @@ function EyeDropperButton({ label, onPick }: { label: string; onPick: (value: st
     <Button
       variant="outline"
       size="icon"
-      className="eye-dropper"
+      className="h-11 w-11 shrink-0 border-border text-foreground max-[30rem]:w-8"
       aria-label={label}
       title={label}
       onClick={() => void pick(EyeDropper)}
