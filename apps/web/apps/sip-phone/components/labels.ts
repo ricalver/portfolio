@@ -4,6 +4,7 @@
  * @packageDocumentation
  */
 
+import type { PhoneTheme } from './LookFields';
 import type { CallOutcome, CallProblem, CallState } from '@/apps/sip-phone/core/call-state';
 
 /** Every string the phone shows or announces. */
@@ -64,6 +65,16 @@ export interface PhoneLabels {
   readonly audioSettings: string;
   /** The setting that lets the visitor move the window. */
   readonly movable: string;
+  /** The theme field's label. */
+  readonly theme: string;
+  /** Each theme's name. */
+  readonly themes: Readonly<Record<PhoneTheme, string>>;
+  /** The Logs settings tab. */
+  readonly logsSettings: string;
+  /** The field for the text size in the Logs and Flow tabs. */
+  readonly logSize: string;
+  /** A size in pixels, such as "12 pixels". */
+  readonly pixels: (size: number) => string;
   /** Why that setting is off on phone screens. */
   readonly movableOnPhones: string;
   /** The handle that moves the window. */
@@ -229,6 +240,16 @@ export const defaultLabels: PhoneLabels = {
   windowSettings: 'Window',
   audioSettings: 'Microphone and speaker',
   movable: 'Let me move the phone',
+  theme: 'Theme',
+  themes: {
+    navy: 'Navy glass',
+    light: 'Light',
+    contrast: 'High contrast',
+    site: 'Follow the site’s light or dark mode',
+  },
+  logsSettings: 'Logs',
+  logSize: 'Text size in Logs and Flow',
+  pixels: (size) => `${new Intl.NumberFormat('en-US').format(size)} pixels`,
   movableOnPhones: 'On phone screens the phone stays docked at the bottom.',
   move: 'Move the phone. Drag it, or use the arrow keys.',
   address: 'Address',

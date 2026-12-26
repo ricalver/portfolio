@@ -44,6 +44,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Label } from '@/components/ui/label';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Toggle } from '@/components/ui/toggle';
 import { cn } from '@/lib/utils';
 import type { CallProblem, CallState } from '@/apps/sip-phone/core/call-state';
@@ -59,6 +60,7 @@ import { useMediaDevices, type AllowResult } from '@/apps/sip-phone/react/use-me
 import { useCallHistory } from '@/apps/sip-phone/react/use-call-history';
 import type { startCallRecording } from '@/apps/sip-phone/adapters/call-recorder';
 import { RecordingFields, useRecordingSettings } from './RecordingFields';
+import { LogSizeField, PhoneThemeContext, ThemeField, useLookSettings } from './LookFields';
 import { useMovable, usePhoneScreen } from '@/apps/sip-phone/react/use-movable';
 import { useWebPhone } from '@/apps/sip-phone/react/use-web-phone';
 import { AddressField, withoutScheme, withScheme, type PhoneApp } from './AddressField';
@@ -200,6 +202,10 @@ export const volumeStep = 5;
 /** Which of the menu's dialogs is open. */
 type MenuDialog = 'about' | 'settings' | 'help';
 
+/** The Settings dialog's tabs. The Apps tab comes with the first app that has settings. */
+type SettingsTab = 'window' | 'audio' | 'logs';
+const settingsTabs: readonly SettingsTab[] = ['window', 'audio', 'logs'];
+
 /** Where the settings are kept between visits. */
 const microphoneKey = 'sip-phone:microphone';
 const movableKey = 'sip-phone:movable';
@@ -304,6 +310,7 @@ export function PhoneWidget({
   const labels: PhoneLabels = { ...defaultLabels, ...changes };
   const history = useCallHistory(historyMinutes);
   const [recordingSettings, changeRecording] = useRecordingSettings();
+  const [look, changeLook] = useLookSettings();
   const phone = useWebPhone(config, createAdapter, {
     onCallEnd: history.add,
     recording: recordingSettings.keep
@@ -322,6 +329,7 @@ export function PhoneWidget({
   const [volume, setVolume] = useState(80);
   const [soundMuted, setSoundMuted] = useState(false);
   const [dialog, setDialog] = useState<MenuDialog | undefined>();
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>('window');
   const [movableSetting, setMovable] = useStoredSetting(movableKey, false);
   const [settingsAllow, setSettingsAllow] = useState<AllowResult | undefined>();
   // The failed state whose microphone alert the visitor closed with Done.
@@ -569,10 +577,11 @@ export function PhoneWidget({
         bottom: 'max(1rem, env(safe-area-inset-bottom))',
         translate: `${move.offset.x}px ${move.offset.y}px`,
       };
+  const lookStyle = { '--phone-log-size': `${look.logSize}px` } as CSSProperties;
   const popup = cn(styles.theme, styles.popup);
 
   return (
-    <>
+    <PhoneThemeContext.Provider value={look.theme}>
       <section
         ref={panel}
         id={panelId}
@@ -581,7 +590,8 @@ export function PhoneWidget({
         hidden={!open}
         onKeyDown={onKeyDown}
         data-closing={closing}
-        style={position}
+        style={{ ...position, ...lookStyle }}
+        data-phone-theme={look.theme}
         className={cn(
           styles.theme,
           styles.panel,
@@ -635,8 +645,17 @@ export function PhoneWidget({
                 <Settings aria-hidden="true" />
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className={cn(popup, 'min-w-44 rounded-[10px] p-1.5')}>
-              <DropdownMenuItem onSelect={() => setDialog('settings')}>
+            <DropdownMenuContent
+              align="end"
+              data-phone-theme={look.theme}
+              className={cn(popup, 'min-w-44 rounded-[10px] p-1.5')}
+            >
+              <DropdownMenuItem
+                onSelect={() => {
+                  setSettingsTab('window');
+                  setDialog('settings');
+                }}
+              >
                 {labels.settings}
               </DropdownMenuItem>
               <DropdownMenuItem onSelect={() => setDialog('help')}>{labels.help}</DropdownMenuItem>
@@ -681,7 +700,7 @@ export function PhoneWidget({
                 styles.banner,
                 'flex flex-col gap-2 rounded-xl px-3.5 py-2.5 text-[0.92rem] leading-snug',
                 'animate-in fade-in-0 slide-in-from-top-5 duration-300 motion-reduce:animate-none',
-                '[&_a]:text-[#ffd7db] [&_a]:underline',
+                '[&_a]:text-(--phone-banner-link) [&_a]:underline',
               )}
             >
               <p className="m-0">{outcomeText(problem, labels)}</p>
@@ -724,7 +743,7 @@ export function PhoneWidget({
                 </Button>
                 <span
                   aria-hidden="true"
-                  className="size-5 rounded-full bg-[#d23b48] text-center text-[13px] leading-5 font-bold text-white"
+                  className="size-5 rounded-full bg-(--phone-badge) text-center text-[13px] leading-5 font-bold text-white"
                 >
                   !
                 </span>
@@ -835,7 +854,7 @@ export function PhoneWidget({
             <Toggle
               className={cn(
                 styles.key,
-                'size-12 rounded-xl text-foreground data-[state=on]:text-[#ffb4bb] disabled:opacity-50',
+                'size-12 rounded-xl text-foreground data-[state=on]:text-(--phone-muted-on) disabled:opacity-50',
                 microphoneOff && 'text-muted-foreground',
               )}
               aria-label={microphoneOff ? labels.microphoneIsOff : labels.mute}
@@ -916,7 +935,11 @@ export function PhoneWidget({
           setSettingsAllow(undefined);
         }}
       >
-        <DialogContent className={cn(popup, 'rounded-2xl text-[15px]')}>
+        <DialogContent
+          data-phone-theme={look.theme}
+          style={lookStyle}
+          className={cn(popup, 'rounded-2xl text-[15px]')}
+        >
           <DialogHeader>
             <DialogTitle>
               {dialog === 'about'
@@ -942,7 +965,10 @@ export function PhoneWidget({
                   type="button"
                   variant="link"
                   className="inline h-auto min-h-0 p-0 align-baseline text-[length:inherit] leading-[inherit] text-foreground underline"
-                  onClick={() => setDialog('settings')}
+                  onClick={() => {
+                    setSettingsTab('audio');
+                    setDialog('settings');
+                  }}
                 >
                   {labels.openMicrophoneSetting}
                 </Button>
@@ -951,8 +977,25 @@ export function PhoneWidget({
               <UnblockSteps />
             </div>
           ) : (
-            <div className="flex flex-col gap-5">
-              <SettingsGroup title={labels.windowSettings}>
+            <Tabs
+              value={settingsTab}
+              onValueChange={(tab) =>
+                setSettingsTab(settingsTabs.find((t) => t === tab) ?? 'window')
+              }
+              className="gap-4"
+            >
+              <TabsList className="w-full">
+                <TabsTrigger value="window" className="text-muted-foreground">
+                  {labels.windowSettings}
+                </TabsTrigger>
+                <TabsTrigger value="audio" className="text-muted-foreground">
+                  {labels.audio}
+                </TabsTrigger>
+                <TabsTrigger value="logs" className="text-muted-foreground">
+                  {labels.logsSettings}
+                </TabsTrigger>
+              </TabsList>
+              <TabsContent value="window" className="flex flex-col gap-4">
                 <div className="flex flex-col gap-1">
                   <div className="flex items-center gap-3">
                     <Checkbox
@@ -972,56 +1015,62 @@ export function PhoneWidget({
                     </p>
                   ) : null}
                 </div>
-              </SettingsGroup>
-              <SettingsGroup title={labels.audioSettings}>
-                <div className="flex items-center gap-3">
-                  <Checkbox
-                    id={`${panelId}-microphone`}
-                    checked={usesMicrophone}
-                    onCheckedChange={(checked) => {
-                      if (checked !== true) {
-                        setSettingsAllow(undefined);
-                        setMicrophoneWanted(false);
-                        return;
-                      }
-                      void turnOnMicrophone().then(setSettingsAllow);
-                    }}
-                  />
-                  <Label htmlFor={`${panelId}-microphone`}>{labels.useMicrophone}</Label>
-                </div>
-                {settingsAllow === undefined || settingsAllow === 'granted' ? null : (
-                  <div role="alert" className="flex flex-col gap-2 text-sm">
-                    <p className="m-0">{labels.problems[settingsAllow]}</p>
-                    {settingsAllow === 'microphone-blocked' ? <UnblockSteps /> : null}
+                <ThemeField look={look} onChange={changeLook} labels={labels} />
+              </TabsContent>
+              <TabsContent value="audio" className="flex flex-col gap-5">
+                <SettingsGroup title={labels.audioSettings}>
+                  <div className="flex items-center gap-3">
+                    <Checkbox
+                      id={`${panelId}-microphone`}
+                      checked={usesMicrophone}
+                      onCheckedChange={(checked) => {
+                        if (checked !== true) {
+                          setSettingsAllow(undefined);
+                          setMicrophoneWanted(false);
+                          return;
+                        }
+                        void turnOnMicrophone().then(setSettingsAllow);
+                      }}
+                    />
+                    <Label htmlFor={`${panelId}-microphone`}>{labels.useMicrophone}</Label>
                   </div>
-                )}
-                {!usesMicrophone ? null : devices.listed ? (
-                  <DevicePicker devices={devices} callMicrophone={microphone} labels={labels} />
-                ) : (
-                  // The browser names its devices only once the microphone is allowed.
-                  <Button
-                    type="button"
-                    className={cn(styles.askButton, 'h-10 rounded-lg font-semibold')}
-                    onClick={() => void devices.allow().then(setSettingsAllow)}
-                  >
-                    {labels.allowMicrophone}
-                  </Button>
-                )}
-              </SettingsGroup>
-              <SettingsGroup title={labels.recordingSettings}>
-                <RecordingFields
-                  settings={recordingSettings}
-                  onChange={changeRecording}
-                  labels={labels}
-                />
-              </SettingsGroup>
-            </div>
+                  {settingsAllow === undefined || settingsAllow === 'granted' ? null : (
+                    <div role="alert" className="flex flex-col gap-2 text-sm">
+                      <p className="m-0">{labels.problems[settingsAllow]}</p>
+                      {settingsAllow === 'microphone-blocked' ? <UnblockSteps /> : null}
+                    </div>
+                  )}
+                  {!usesMicrophone ? null : devices.listed ? (
+                    <DevicePicker devices={devices} callMicrophone={microphone} labels={labels} />
+                  ) : (
+                    // The browser names its devices only once the microphone is allowed.
+                    <Button
+                      type="button"
+                      className={cn(styles.askButton, 'h-10 rounded-lg font-semibold')}
+                      onClick={() => void devices.allow().then(setSettingsAllow)}
+                    >
+                      {labels.allowMicrophone}
+                    </Button>
+                  )}
+                </SettingsGroup>
+                <SettingsGroup title={labels.recordingSettings}>
+                  <RecordingFields
+                    settings={recordingSettings}
+                    onChange={changeRecording}
+                    labels={labels}
+                  />
+                </SettingsGroup>
+              </TabsContent>
+              <TabsContent value="logs" className="flex flex-col gap-4">
+                <LogSizeField look={look} onChange={changeLook} labels={labels} />
+              </TabsContent>
+            </Tabs>
           )}
         </DialogContent>
       </Dialog>
 
       {/* The far end's audio. No controls: the phone's own buttons and slider are the controls. */}
       <audio ref={audio} autoPlay hidden />
-    </>
+    </PhoneThemeContext.Provider>
   );
 }

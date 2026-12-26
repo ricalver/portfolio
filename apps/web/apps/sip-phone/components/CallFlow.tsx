@@ -41,13 +41,13 @@ export interface CallFlowProps {
 
 /** The text color of an arrow: requests in blue, responses by their class. */
 const tone = (step: FlowStep): string => {
-  if (step.kind === 'refusal') return 'text-[#ff9ba4]';
-  if (step.status === undefined) return 'text-[#8fd3ff]';
+  if (step.kind === 'refusal') return 'text-(--phone-refused)';
+  if (step.status === undefined) return 'text-(--phone-sent)';
   const tones = {
     provisional: 'text-muted-foreground',
-    success: 'text-[#9ee6b8]',
-    redirect: 'text-[#ffd58a]',
-    failure: 'text-[#ff9ba4]',
+    success: 'text-(--phone-received)',
+    redirect: 'text-(--phone-redirect)',
+    failure: 'text-(--phone-refused)',
   } as const;
   return tones[statusClass(step.status)];
 };
@@ -164,7 +164,7 @@ export function CallFlow({ log, address, route, labels }: CallFlowProps) {
                   onClick={() => setChosen(chosen === index ? undefined : index)}
                   style={grid}
                   className={cn(
-                    'grid w-full cursor-pointer items-center rounded-md border-0 bg-transparent p-0 text-left font-mono text-[0.72rem] text-foreground',
+                    'grid w-full cursor-pointer items-center rounded-md border-0 bg-transparent p-0 text-left font-mono text-(length:--phone-log-size) text-foreground',
                     'transition-[background-color] outline-none focus-visible:ring-2 focus-visible:ring-ring',
                     related && 'bg-[color-mix(in_oklab,var(--color-primary)_14%,transparent)]',
                     chosen === index &&
@@ -230,7 +230,7 @@ function MessageDetails({
 }) {
   const pre = cn(
     styles.well,
-    'm-0 max-h-48 overflow-auto rounded-lg p-2.5 font-mono text-[0.72rem] leading-snug whitespace-pre-wrap text-foreground [overflow-wrap:anywhere]',
+    'm-0 max-h-48 overflow-auto rounded-lg p-2.5 font-mono text-(length:--phone-log-size) leading-snug whitespace-pre-wrap text-foreground [overflow-wrap:anywhere]',
   );
   if (step.kind === 'refusal') {
     return (
@@ -243,19 +243,22 @@ function MessageDetails({
     <section aria-label={labels.flowDetails.replace('{message}', step.label)}>
       <Tabs defaultValue="headers">
         <TabsList className={cn(styles.well, 'h-7')}>
-          <TabsTrigger value="headers" className="text-xs">
+          <TabsTrigger value="headers" className="text-xs text-muted-foreground">
             {labels.flowHeaders}
           </TabsTrigger>
-          <TabsTrigger value="sdp" className="text-xs">
+          <TabsTrigger value="sdp" className="text-xs text-muted-foreground">
             {labels.flowSdp}
           </TabsTrigger>
-          <TabsTrigger value="raw" className="text-xs">
+          <TabsTrigger value="raw" className="text-xs text-muted-foreground">
             {labels.flowRaw}
           </TabsTrigger>
         </TabsList>
         <TabsContent value="headers">
           <div tabIndex={0} className={cn(styles.well, 'max-h-48 overflow-auto rounded-lg')}>
-            <table className="w-full border-collapse font-mono text-[0.72rem]" translate="no">
+            <table
+              className="w-full border-collapse font-mono text-(length:--phone-log-size)"
+              translate="no"
+            >
               <caption className="p-2 text-left font-semibold text-foreground">
                 {step.parts.startLine}
               </caption>

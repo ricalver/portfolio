@@ -18,6 +18,7 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import type { CallRecording } from '@/apps/sip-phone/adapters/call-recorder';
 import type { PhoneLabels } from './labels';
+import { usePhoneTheme } from './LookFields';
 import styles from './phone.module.css';
 
 /** How far the back and forward buttons skip, in seconds. */
@@ -43,6 +44,16 @@ function extension(type: string): string {
   return 'webm';
 }
 
+/** The color a theme variable such as `--signal` resolves to inside `container`, for canvas. */
+function themeColor(container: HTMLElement, variable: string): string {
+  const probe = document.createElement('span');
+  probe.style.color = `var(${variable})`;
+  container.append(probe);
+  const color = getComputedStyle(probe).color;
+  probe.remove();
+  return color;
+}
+
 /**
  * Draws the waveform of `audio`'s recording into `container`, with drag-to-select parts.
  *
@@ -61,12 +72,13 @@ async function drawWaveform(container: HTMLElement, audio: HTMLAudioElement) {
     barWidth: 2,
     barGap: 1,
     barRadius: 2,
-    waveColor: '#5f87a8',
-    progressColor: '#8fdde3',
-    cursorColor: '#e8f0f7',
+    // Canvas takes no CSS variables, so the theme's colors are read once here.
+    waveColor: themeColor(container, '--phone-wave'),
+    progressColor: themeColor(container, '--signal-strong'),
+    cursorColor: themeColor(container, '--ink'),
     plugins: [regions],
   });
-  regions.enableDragSelection({ color: 'rgb(94 198 207 / 0.25)' });
+  regions.enableDragSelection({ color: themeColor(container, '--phone-region') });
   // One part at a time: a new one replaces the last, and playing starts at its beginning.
   regions.on('region-created', (made) => {
     for (const region of regions.getRegions()) if (region !== made) region.remove();
@@ -88,6 +100,8 @@ export function CallAudio({ recording, address, startedAt, labels }: CallAudioPr
   const [url, setUrl] = useState<string | undefined>();
   const audio = useRef<HTMLAudioElement>(null);
   const waveform = useRef<HTMLDivElement>(null);
+  // Drawn again when the theme changes, since the canvas keeps the colors it was given.
+  const theme = usePhoneTheme();
 
   useEffect(() => {
     if (recording === undefined) return;
@@ -114,7 +128,7 @@ export function CallAudio({ recording, address, startedAt, labels }: CallAudioPr
       gone = true;
       remove?.();
     };
-  }, [url]);
+  }, [url, theme]);
 
   if (recording === undefined) {
     return <p className="m-0 text-sm text-muted-foreground">{labels.noRecording}</p>;

@@ -453,6 +453,7 @@ describe('PhoneWidget', () => {
     const phone = await setUp();
     await phone.user.click(button('Phone menu'));
     await phone.user.click(screen.getByRole('menuitem', { name: 'Settings' }));
+    await phone.user.click(screen.getByRole('tab', { name: 'Audio' }));
     await phone.user.click(button('Allow mic to list devices'));
     await phone.user.selectOptions(screen.getByRole('combobox', { name: 'Microphone' }), 'usb-mic');
     await phone.user.keyboard('{Escape}');
@@ -529,6 +530,7 @@ describe('PhoneWidget', () => {
     const phone = await setUp();
     await phone.user.click(button('Phone menu'));
     await phone.user.click(screen.getByRole('menuitem', { name: 'Settings' }));
+    await phone.user.click(screen.getByRole('tab', { name: 'Audio' }));
     await phone.user.click(button('Allow mic to list devices'));
     // jsdom's audio element has no setSinkId.
     expect(screen.queryByRole('combobox', { name: 'Speaker' })).toBeNull();
@@ -703,11 +705,57 @@ describe('PhoneWidget', () => {
     expect(within(help).getByText(/Chrome or Edge:/)).toBeVisible();
     // Its link goes to the microphone setting.
     await user.click(within(help).getByRole('button', { name: 'Settings' }));
+    expect(screen.getByRole('tab', { name: 'Audio' })).toHaveAttribute('aria-selected', 'true');
     expect(
       within(screen.getByRole('dialog', { name: 'Settings' })).getByRole('checkbox', {
         name: 'Use the microphone in calls',
       }),
     ).toBeChecked();
+  });
+
+  it('puts Settings in Window, Audio and Logs tabs, and keeps the theme and log size', async () => {
+    const { user } = await setUp();
+    await user.click(button('Phone menu'));
+    await user.click(screen.getByRole('menuitem', { name: 'Settings' }));
+    const settings = screen.getByRole('dialog', { name: 'Settings' });
+    // The dialog hides the window from the accessibility tree while it is open.
+    const phoneWindow = screen.getByRole('region', { name: 'IVR Demo', hidden: true });
+    expect(
+      within(settings)
+        .getAllByRole('tab')
+        .map((tab) => tab.textContent),
+    ).toEqual(['Window', 'Audio', 'Logs']);
+    expect(within(settings).getByRole('tab', { name: 'Window' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    expect(phoneWindow).toHaveAttribute('data-phone-theme', 'navy');
+
+    await user.selectOptions(within(settings).getByRole('combobox', { name: 'Theme' }), 'Light');
+    expect(phoneWindow).toHaveAttribute('data-phone-theme', 'light');
+    expect(settings).toHaveAttribute('data-phone-theme', 'light');
+
+    await user.click(within(settings).getByRole('tab', { name: 'Logs' }));
+    await user.selectOptions(
+      within(settings).getByRole('combobox', { name: 'Text size in Logs and Flow' }),
+      '15 pixels',
+    );
+    expect(phoneWindow.style.getPropertyValue('--phone-log-size')).toBe('15px');
+    expect(JSON.parse(window.localStorage.getItem('sip-phone:look') ?? '{}')).toEqual({
+      theme: 'light',
+      logSize: 15,
+    });
+  });
+
+  it('uses the stored theme from the start', async () => {
+    window.localStorage.setItem('sip-phone:look', '{"theme":"contrast","logSize":13}');
+    await setUp();
+    await vi.waitFor(() => expect(panel()).toHaveAttribute('data-phone-theme', 'contrast'));
+    expect(panel().style.getPropertyValue('--phone-log-size')).toBe('13px');
+    expect(button('Open the phone', true).parentElement).toHaveAttribute(
+      'data-phone-theme',
+      'contrast',
+    );
   });
 
   it('moves with the arrow keys once Settings makes it movable, and keeps its place when minimized', async () => {
@@ -968,6 +1016,7 @@ describe('PhoneWidget', () => {
     const phone = await setUp();
     await phone.user.click(button('Phone menu'));
     await phone.user.click(screen.getByRole('menuitem', { name: 'Settings' }));
+    await phone.user.click(screen.getByRole('tab', { name: 'Audio' }));
     const use = screen.getByRole('checkbox', { name: 'Use the microphone in calls' });
     await phone.user.click(use);
     expect(use).not.toBeChecked();

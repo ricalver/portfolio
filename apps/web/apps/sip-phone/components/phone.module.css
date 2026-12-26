@@ -1,43 +1,158 @@
 /*
-  The phone's own look: navy glass, always dark, whatever the page's theme. One even
-  top-to-bottom gradient, a lit top edge, raised keys, inlaid fields, thin dividers and a drop
-  shadow (the approved mockup's `.n` rules).
+  The phone's own look. Navy glass by default: one even top-to-bottom gradient, a lit top edge,
+  raised keys, inlaid fields, thin dividers and a drop shadow (the approved mockup's `.n` rules).
 
   `.theme` sets the site tokens that shadcn/ui's colors map to (app/styles.css), so the
   components inside follow these colors. Popups render outside the panel, so they take
   `.theme` and `.popup` themselves. These rules are not in a cascade layer, so they win over
   Tailwind utilities: keep each property either here or in a utility, never both.
+
+  Themes (`data-phone-theme`, from the Settings dialog) change only these variables. Each color
+  is `light-dark(light, dark)`, so the theme just sets `color-scheme`: navy glass is dark, light
+  is light, and "site" follows the page (the header toggle or the system setting).
+  High contrast sets its own plain colors.
 */
 
 .theme {
-  --surface: #15222f;
-  --ink: #e8f0f7;
-  --muted: #a3b5c6;
-  --rule: #35495e;
-  --signal: #5ec6cf;
-  --signal-strong: #8fdde3;
-  --signal-wash: rgb(200 230 255 / 0.13);
-  --paper-edge: #06222a;
-  --danger: #d23b48;
-  --phone-divider: rgb(170 205 235 / 0.12);
-  --phone-edge: rgb(215 238 255 / 0.42);
-  --phone-well: #060b10;
-  --phone-well-line: rgb(170 205 235 / 0.12);
-  --phone-key: linear-gradient(#34495f, #22344a 48%, #1a2939);
-  --phone-key-shadow: inset 0 1px 0 rgb(215 238 255 / 0.3), 0 1px 3px rgb(0 0 0 / 0.6);
+  --surface: light-dark(#f3f6f9, #15222f);
+  --ink: light-dark(#102030, #e8f0f7);
+  --muted: light-dark(#4a5d70, #a3b5c6);
+  --rule: light-dark(#a9b9c8, #35495e);
+  --signal: light-dark(#0b6e77, #5ec6cf);
+  --signal-strong: light-dark(#07525a, #8fdde3);
+  --signal-wash: light-dark(rgb(11 110 119 / 0.1), rgb(200 230 255 / 0.13));
+  --paper-edge: light-dark(#ffffff, #06222a);
+  --danger: light-dark(#b3202d, #d23b48);
+  --phone-divider: light-dark(rgb(16 32 48 / 0.14), rgb(170 205 235 / 0.12));
+  --phone-edge: light-dark(rgb(255 255 255 / 0.95), rgb(215 238 255 / 0.42));
+  --phone-panel: linear-gradient(
+    light-dark(#ffffff, #24384d),
+    light-dark(#f3f6f9, #15222f) 60px,
+    light-dark(#e4ebf2, #0b131b)
+  );
+  --phone-drop: light-dark(rgb(16 32 48 / 0.28), rgb(0 0 0 / 0.55));
+  --phone-shadow: light-dark(rgb(16 32 48 / 0.25), rgb(0 0 0 / 0.6));
+  --phone-well: light-dark(#ffffff, #060b10);
+  --phone-well-line: light-dark(rgb(16 32 48 / 0.2), rgb(170 205 235 / 0.12));
+  --phone-well-shadow: light-dark(rgb(16 32 48 / 0.12), rgb(0 0 0 / 0.5));
+  --phone-key: linear-gradient(
+    light-dark(#ffffff, #34495f),
+    light-dark(#eef2f6, #22344a) 48%,
+    light-dark(#e1e8ef, #1a2939)
+  );
+  --phone-key-shadow:
+    inset 0 1px 0 light-dark(#ffffff, rgb(215 238 255 / 0.3)), 0 1px 3px var(--phone-shadow);
+  --phone-popup: linear-gradient(light-dark(#ffffff, #314a64), light-dark(#f6f9fb, #2a4058) 40%);
+  --phone-popup-surface: light-dark(#ffffff, #2a4058);
+  --phone-popup-line: light-dark(#9fb2c4, #5b7a98);
+  --phone-banner: linear-gradient(light-dark(#fdecee, #6b2831), light-dark(#f8dce0, #4d1c23));
+  --phone-banner-line: light-dark(#d98891, #b0535d);
+  --phone-banner-link: light-dark(#8a1622, #ffd7db);
+  --phone-ask: linear-gradient(light-dark(#eef5fa, #35506b), light-dark(#dfecf5, #263c52));
+  --phone-ask-button: linear-gradient(light-dark(#137f89, #7fdbe2), light-dark(#0b6e77, #4bb3bd));
+  --phone-ask-button-hover: linear-gradient(
+    light-dark(#0f747d, #92e4ea),
+    light-dark(#085f67, #5cc3cc)
+  );
+  --phone-ask-ink: light-dark(#ffffff, #06222a);
+  --phone-launcher: linear-gradient(
+    light-dark(#ffffff, #2c435b),
+    light-dark(#eef3f7, #15222f) 50%,
+    light-dark(#dfe7ee, #0b131b)
+  );
+  --phone-live: light-dark(#2f7d52, #3f8f63);
+  /* Message colors in Logs and Flow, the muted button and the warning badge. */
+  --phone-sent: light-dark(#0b5c99, #8fd3ff);
+  --phone-received: light-dark(#17703b, #9ee6b8);
+  --phone-forwarded: light-dark(#5a3db3, #c9b8ff);
+  --phone-refused: light-dark(#b3202d, #ff9ba4);
+  --phone-redirect: light-dark(#875700, #ffd58a);
+  --phone-muted-on: light-dark(#b3202d, #ffb4bb);
+  --phone-badge: #d23b48;
+  --phone-wave: light-dark(#7d9bb5, #5f87a8);
+  --phone-region: light-dark(rgb(11 110 119 / 0.2), rgb(94 198 207 / 0.25));
+  /* The text size in Logs and Flow; the Settings dialog sets it on the window. */
+  --phone-log-size: 12px;
 
   color-scheme: dark;
   color: var(--ink);
 }
 
+.theme[data-phone-theme='light'] {
+  color-scheme: light;
+}
+
+/*
+  "site": the system setting, unless the header toggle chose a mode. Written out rather than
+  inherited, because the CSS build turns light-dark() into variables that only a declared
+  color-scheme switches.
+*/
+.theme[data-phone-theme='site'] {
+  color-scheme: light dark;
+}
+
+:global(:root[data-theme='light']) .theme[data-phone-theme='site'] {
+  color-scheme: light;
+}
+
+:global(:root[data-theme='dark']) .theme[data-phone-theme='site'] {
+  color-scheme: dark;
+}
+
+/* High contrast: black, white and yellow, flat, with white outlines instead of shading. */
+.theme[data-phone-theme='contrast'] {
+  --surface: #000;
+  --ink: #fff;
+  --muted: #e6e6e6;
+  --rule: #fff;
+  --signal: #ffd400;
+  --signal-strong: #ffe45c;
+  --signal-wash: rgb(255 212 0 / 0.22);
+  --paper-edge: #000;
+  --danger: #ff6b6b;
+  --phone-divider: rgb(255 255 255 / 0.6);
+  --phone-edge: transparent;
+  --phone-panel: #000;
+  --phone-drop: rgb(0 0 0 / 0.6);
+  --phone-shadow: transparent;
+  --phone-well: #000;
+  --phone-well-line: #fff;
+  --phone-well-shadow: transparent;
+  --phone-key: #000;
+  --phone-key-shadow: inset 0 0 0 1px #fff;
+  --phone-popup: #000;
+  --phone-popup-surface: #000;
+  --phone-popup-line: #fff;
+  --phone-banner: #000;
+  --phone-banner-line: #ff6b6b;
+  --phone-banner-link: #ffd400;
+  --phone-ask: #000;
+  --phone-ask-button: #ffd400;
+  --phone-ask-button-hover: #ffe45c;
+  --phone-ask-ink: #000;
+  --phone-launcher: #000;
+  --phone-live: #7dff9e;
+  --phone-sent: #7fd4ff;
+  --phone-received: #7dff9e;
+  --phone-forwarded: #d9c8ff;
+  --phone-refused: #ff8a8a;
+  --phone-redirect: #ffd400;
+  --phone-muted-on: #ff8a8a;
+  --phone-badge: #c4001a;
+  --phone-wave: #bdbdbd;
+  --phone-region: rgb(255 212 0 / 0.3);
+
+  color-scheme: dark;
+}
+
 /* The window: the even gradient, a lit top edge and the drop shadow. */
 .panel {
   border: 1px solid var(--rule);
-  background: linear-gradient(#24384d, #15222f 60px, #0b131b);
+  background: var(--phone-panel);
   box-shadow:
     inset 0 1px 0 var(--phone-edge),
-    0 2px 6px rgb(0 0 0 / 0.35),
-    0 24px 60px -8px rgb(0 0 0 / 0.55);
+    0 2px 6px var(--phone-shadow),
+    0 24px 60px -8px var(--phone-drop);
 }
 
 .divider {
@@ -48,7 +163,7 @@
 .well {
   background: var(--phone-well);
   box-shadow:
-    inset 0 2px 5px rgb(0 0 0 / 0.5),
+    inset 0 2px 5px var(--phone-well-shadow),
     inset 0 0 0 1px var(--phone-well-line);
 }
 
@@ -62,21 +177,40 @@
   filter: brightness(1.18);
 }
 
+/* Light keys darken instead. "site" is light when the header toggle or the system says so. */
+.theme[data-phone-theme='light'] .key:hover:not(:disabled),
+:global(:root[data-theme='light']) .theme[data-phone-theme='site'] .key:hover:not(:disabled) {
+  filter: brightness(0.94);
+}
+
+@media (prefers-color-scheme: light) {
+  :global(:root:not([data-theme='dark']))
+    .theme[data-phone-theme='site']
+    .key:hover:not(:disabled) {
+    filter: brightness(0.94);
+  }
+}
+
 .call {
   background: linear-gradient(#7ae6a8, #43c680 48%, #36b572);
   color: #06210f;
   box-shadow:
     inset 0 1px 0 rgb(255 255 255 / 0.55),
-    0 1px 3px rgb(0 0 0 / 0.6);
+    0 1px 3px var(--phone-shadow);
 }
 
-/* Hang up: white on red at 6:1 or better, in both site themes. */
+/* Hang up: white on red at 6:1 or better, in every theme. */
 .hangUp {
   background: linear-gradient(#cc3a46, #b32a35 48%, #a3222d);
   color: #fff;
   box-shadow:
     inset 0 1px 0 rgb(255 255 255 / 0.35),
-    0 1px 3px rgb(0 0 0 / 0.6);
+    0 1px 3px var(--phone-shadow);
+}
+
+.theme[data-phone-theme='contrast'] .call,
+.theme[data-phone-theme='contrast'] .hangUp {
+  box-shadow: inset 0 0 0 2px #fff;
 }
 
 .call:hover:not(:disabled),
@@ -86,55 +220,54 @@
 
 /* Menus, lists and dialogs: a lighter navy with a lit edge, so they stand off the window. */
 .popup {
-  --surface: #2a4058;
-  --signal-wash: rgb(200 230 255 / 0.16);
+  --surface: var(--phone-popup-surface);
 
-  border: 1px solid #5b7a98;
-  background: linear-gradient(#314a64, #2a4058 40%);
+  border: 1px solid var(--phone-popup-line);
+  background: var(--phone-popup);
   box-shadow:
-    inset 0 1px 0 rgb(215 238 255 / 0.35),
-    0 2px 5px rgb(0 0 0 / 0.5),
-    0 18px 40px rgb(0 0 0 / 0.7);
+    inset 0 1px 0 var(--phone-edge),
+    0 2px 5px var(--phone-shadow),
+    0 18px 40px var(--phone-drop);
 }
 
 /* Banners: a problem in dark red, the microphone alert in the popup navy. */
 .banner {
-  border: 1px solid #b0535d;
-  background: linear-gradient(#6b2831, #4d1c23);
+  border: 1px solid var(--phone-banner-line);
+  background: var(--phone-banner);
   box-shadow:
-    inset 0 1px 0 rgb(215 238 255 / 0.25),
-    0 12px 28px rgb(0 0 0 / 0.5);
+    inset 0 1px 0 var(--phone-edge),
+    0 12px 28px var(--phone-drop);
 }
 
 .ask {
-  border: 1px solid #5b7a98;
-  background: linear-gradient(#35506b, #263c52);
+  border: 1px solid var(--phone-popup-line);
+  background: var(--phone-ask);
   box-shadow:
-    inset 0 1px 0 rgb(215 238 255 / 0.35),
-    0 12px 28px rgb(0 0 0 / 0.5);
+    inset 0 1px 0 var(--phone-edge),
+    0 12px 28px var(--phone-drop);
 }
 
 .askButton {
-  background: linear-gradient(#7fdbe2, #4bb3bd);
-  color: #06222a;
+  background: var(--phone-ask-button);
+  color: var(--phone-ask-ink);
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.5);
 }
 
 .askButton:hover {
-  background: linear-gradient(#92e4ea, #5cc3cc);
+  background: var(--phone-ask-button-hover);
 }
 
 /* The corner button and the hint pill behind it. */
 .launcher {
   border: 1px solid var(--rule);
-  background: linear-gradient(#2c435b, #15222f 50%, #0b131b);
+  background: var(--phone-launcher);
   box-shadow:
     inset 0 1px 0 var(--phone-edge),
-    0 8px 20px rgb(0 0 0 / 0.45);
+    0 8px 20px var(--phone-drop);
 }
 
 .launcherLive {
-  border-color: #3f8f63;
+  border-color: var(--phone-live);
 }
 
 /* The keypad rolls out under the status, and back up when the call ends. */

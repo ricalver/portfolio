@@ -15,6 +15,7 @@ import { Phone } from 'lucide-react';
 import { useEffect, useRef, useState, type Ref } from 'react';
 import { cn } from '@/lib/utils';
 import { formatDuration, type PhoneLabels } from './labels';
+import { usePhoneTheme } from './LookFields';
 import styles from './phone.module.css';
 
 /** How long after the page loads the hint slides out, in milliseconds. */
@@ -89,11 +90,13 @@ export function PhoneLauncher({
   ref,
 }: PhoneLauncherProps) {
   const hint = useHint(!hidden);
+  const theme = usePhoneTheme();
   const live = callSeconds !== undefined;
   const name = labels.open + (busy ? labels.openInCall : '') + (problem ? labels.openProblem : '');
   return (
     // The pointer stays "on" while it is over the hint too.
     <div
+      data-phone-theme={theme}
       onPointerEnter={hint.onPointerEnter}
       onPointerLeave={hint.onPointerLeave}
       className={cn(
@@ -137,7 +140,7 @@ export function PhoneLauncher({
         {problem ? (
           <span
             aria-hidden="true"
-            className="absolute -top-0.5 -left-0.5 size-5 rounded-full bg-[#d23b48] text-center text-[13px] leading-5 font-bold text-white"
+            className="absolute -top-0.5 -left-0.5 size-5 rounded-full bg-(--phone-badge) text-center text-[13px] leading-5 font-bold text-white"
           >
             !
           </span>

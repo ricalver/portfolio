@@ -99,14 +99,14 @@ function CallDrawer({
     <div id={id} className="px-1 pt-2 pb-1">
       <Tabs defaultValue="flow">
         <TabsList className={cn(styles.well, 'h-8')}>
-          <TabsTrigger value="flow" className="text-xs">
+          <TabsTrigger value="flow" className="text-xs text-muted-foreground">
             {labels.flow}
           </TabsTrigger>
-          <TabsTrigger value="logs" className="text-xs">
+          <TabsTrigger value="logs" className="text-xs text-muted-foreground">
             {labels.logs}
           </TabsTrigger>
           {recordings === undefined ? null : (
-            <TabsTrigger value="audio" className="text-xs">
+            <TabsTrigger value="audio" className="text-xs text-muted-foreground">
               {labels.audio}
             </TabsTrigger>
           )}
@@ -131,7 +131,7 @@ function CallDrawer({
               translate="no"
               className={cn(
                 styles.well,
-                'm-0 max-h-60 overflow-auto rounded-lg p-2.5 font-mono text-[0.72rem] leading-snug whitespace-pre-wrap text-foreground [overflow-wrap:anywhere]',
+                'm-0 max-h-60 overflow-auto rounded-lg p-2.5 font-mono text-(length:--phone-log-size) leading-snug whitespace-pre-wrap text-foreground [overflow-wrap:anywhere]',
               )}
             >
               {/* The same text as formatLog, with each message's heading picked out. */}
@@ -142,10 +142,10 @@ function CallDrawer({
                     className={cn(
                       'font-semibold',
                       {
-                        sent: 'text-[#8fd3ff]',
-                        received: 'text-[#9ee6b8]',
-                        forwarded: 'text-[#c9b8ff]',
-                        refused: 'text-[#ff9ba4]',
+                        sent: 'text-(--phone-sent)',
+                        received: 'text-(--phone-received)',
+                        forwarded: 'text-(--phone-forwarded)',
+                        refused: 'text-(--phone-refused)',
                       }[message.direction],
                     )}
                   >
@@ -241,7 +241,7 @@ export function CallHistory({
                         className={cn(
                           'shrink-0 text-sm tabular-nums',
                           call.result.kind === 'failed'
-                            ? 'text-[#ff9ba4]'
+                            ? 'text-(--phone-refused)'
                             : 'text-muted-foreground',
                         )}
                       >

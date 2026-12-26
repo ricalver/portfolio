@@ -20,6 +20,7 @@ import {
 import { cn } from '@/lib/utils';
 import type { PhoneLabels } from './labels';
 import styles from './phone.module.css';
+import { usePhoneTheme } from './LookFields';
 
 /** A demo app the phone suggests. */
 export interface PhoneApp {
@@ -86,6 +87,7 @@ function matches(apps: readonly PhoneApp[], app: PhoneApp, query: string): boole
  */
 export function AddressField({ apps, value, onValueChange, disabled, labels }: AddressFieldProps) {
   const id = useId();
+  const theme = usePhoneTheme();
   const [open, setOpen] = useState(false);
   const field = useRef<HTMLDivElement>(null);
   return (
@@ -121,7 +123,11 @@ export function AddressField({ apps, value, onValueChange, disabled, labels }: A
           '[&_input]:h-12 [&_input]:font-mono [&_input]:text-base [&_input]:disabled:opacity-100 [&_input]:disabled:text-muted-foreground',
         )}
       />
-      <AutocompleteContent anchor={field} className={cn(styles.theme, styles.popup, 'ring-0')}>
+      <AutocompleteContent
+        anchor={field}
+        data-phone-theme={theme}
+        className={cn(styles.theme, styles.popup, 'ring-0')}
+      >
         <AutocompleteEmpty>{labels.noSuggestions}</AutocompleteEmpty>
         <AutocompleteList aria-label={labels.suggestions}>
           {(app: PhoneApp) => (
