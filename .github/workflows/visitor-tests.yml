@@ -1,6 +1,6 @@
 name: Visitor tests
 
-# Runs the Playwright tests a visitor picked on the site's /tests page. The site's server starts
+# Runs the Playwright and telephony tests a visitor picked on the site's /tests page. The site's server starts
 # it, with limits on how often (ADR 0022); visitors' browsers never talk to GitHub.
 #
 # It tests a fresh build of main, the version the live site runs, on the runner: never the live
@@ -14,11 +14,15 @@ on:
       tests:
         description: 'Tests to run, one per line, as Playwright lists them: file › describe › title'
         type: string
-        required: true
+        default: ''
       projects:
         description: 'Playwright projects, separated by spaces'
         type: string
-        required: true
+        default: ''
+      telephony:
+        description: 'Telephony tests to run, one per line, as pytest lists them: file::test'
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -33,7 +37,8 @@ env:
 
 jobs:
   tests:
-    name: Run the chosen tests
+    name: Run the chosen Playwright tests
+    if: inputs.tests != ''
     runs-on: ubuntu-latest
     timeout-minutes: 15
     container:
@@ -42,6 +47,8 @@ jobs:
     env:
       # Firefox refuses to start in a container whose HOME belongs to another user.
       HOME: /root
+      # For the test that compares the page's run history with GitHub's own list. Read-only.
+      GITHUB_TOKEN: ${{ github.token }}
     steps:
       - name: Get the live version
         uses: actions/checkout@v7
@@ -94,6 +101,99 @@ jobs:
           node reporter/scripts/test-report.mjs "$GITHUB_WORKSPACE"
       - name: Upload the results
         if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-results
+          path: playwright-results.json
+          if-no-files-found: ignore
+          retention-days: 14
+
+  telephony:
+    name: Run the chosen telephony tests
+    if: inputs.telephony != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      COMPOSE_FILE: compose.yaml:compose.test.yaml
+    steps:
+      - name: Get the live version
+        uses: actions/checkout@v7
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Check the list of tests
+        env:
+          TESTS: ${{ inputs.telephony }}
+        run: |
+          printf '%s\n' "$TESTS" > tests/telephony/results/picked.txt
+          if grep -vE '^tests/telephony/[a-z_/]+\.py::test_' tests/telephony/results/picked.txt; then
+            echo "::error::Not a telephony test"; exit 1
+          fi
+      # Asterisk's uid inside the image isn't the runner's, so let it write recordings and results.
+      - name: Make the recordings and results folders writable
+        run: chmod 0777 tests/telephony/recordings tests/telephony/results
+      - name: Build and start the phone system
+        run: docker compose up -d --build --wait --wait-timeout 300 asterisk coturn ivr-listeners
+      # The later -m wins, so tests that place no call run too. pytest reads its list from the file.
+      - name: Run the telephony tests
+        run: >-
+          node scripts/ivr-test-sip.mjs -m 'not slow'
+          --site-report=/results/picked.json @/results/picked.txt
+      - name: Stop the phone system
+        if: always()
+        run: docker compose down
+      - name: Get the report script
+        if: ${{ !cancelled() }}
+        uses: actions/checkout@v7
+        with:
+          path: reporter
+          persist-credentials: false
+      - name: Set up pnpm
+        if: ${{ !cancelled() }}
+        uses: pnpm/action-setup@v6
+        with:
+          package_json_file: reporter/package.json
+      - name: Set up Node.js
+        if: ${{ !cancelled() }}
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Collect the telephony results
+        if: ${{ !cancelled() }}
+        env:
+          TESTED_BRANCH: main
+        run: |
+          pnpm --dir reporter install --frozen-lockfile --ignore-scripts --filter portfolio...
+          node reporter/scripts/telephony-report.mjs "$GITHUB_WORKSPACE"
+      - name: Upload the telephony results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: telephony-results
+          path: telephony-results.json
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # The /tests page reads a run's results from this one file.
+  results:
+    name: Join the results
+    needs: [tests, telephony]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Get the join script
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Get the results
+        uses: actions/download-artifact@v8
+        with:
+          pattern: '{playwright,telephony}-results'
+          merge-multiple: true
+      - name: Join the results
+        run: node scripts/join-results.mjs test-results.json playwright-results.json telephony-results.json
+      - name: Publish the results
         uses: actions/upload-artifact@v7
         with:
           name: test-results

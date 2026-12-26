@@ -40,11 +40,14 @@ import { useRunProgress } from '@/lib/test-runs/client';
 import {
   countLabel,
   countRun,
+  failedOn,
   filterTests,
   formatDateTime,
   formatDuration,
+  isTelephony,
   overallStatus,
   projectLabel,
+  readableError,
   resultsFor,
   type HistoryEntry,
   type ResultStatus,
@@ -52,6 +55,7 @@ import {
   type TestFilter,
   type TestRun,
 } from '@/lib/test-runs/model';
+import { LoadingOver } from './LoadingOver';
 import { RunLink } from './RunLink';
 
 const TestCode = dynamic(() => import('./TestCode'), {
@@ -182,7 +186,7 @@ function RunPicker({
 }
 
 /**
- * One test, opening to show why it failed, its code and its result in each project. Its mark is
+ * One test, opening to show its code, why it failed and its result in each project. Its mark is
  * the status filtered by, if any, else its overall status.
  */
 function TestRow({
@@ -195,6 +199,11 @@ function TestRow({
   shown: TestFilter['status'];
 }) {
   const results = resultsFor(run, test);
+  // These run once, against the IVR, so there are no browsers to tell apart.
+  const telephony = isTelephony(test);
+  // One is enough: a test mostly fails the same way everywhere, and the table says where it did.
+  const error = results.find((result) => result.error)?.error;
+  const where = failedOn(results);
   return (
     <AccordionItem value={test.id} asChild>
       <li>
@@ -203,11 +212,11 @@ function TestRow({
           <span className="grid min-w-0 flex-1 gap-0.5">
             <span className="font-semibold group-hover:underline">{test.title}</span>
             <span className="font-mono text-xs font-normal wrap-anywhere text-muted-foreground">
-              {test.describe} · {test.file}:{test.line}
+              {[test.describe, `${test.file}:${test.line}`].filter(Boolean).join(' · ')}
             </span>
           </span>
           <span className="hidden max-w-88 flex-wrap justify-end gap-1 md:flex" aria-hidden="true">
-            {results.map((result) => (
+            {(telephony ? [] : results).map((result) => (
               <Badge
                 key={result.project}
                 variant="outline"
@@ -219,40 +228,49 @@ function TestRow({
           </span>
         </AccordionTrigger>
         <AccordionContent className="grid grid-cols-[minmax(0,1fr)] gap-4 pl-1 md:pl-7">
-          {results
-            .filter((result) => result.error)
-            .map((result) => (
-              <div key={result.project}>
-                <h4 className="mt-0 mb-1.5">Why it failed in {projectLabel(result.project)}</h4>
-                <pre className="failure">{result.error}</pre>
-              </div>
-            ))}
           <div>
-            <h4 className="mt-0 mb-1.5">Playwright code</h4>
-            <TestCode test={test} run={run} />
+            <h4 className="mt-0 mb-1.5">{telephony ? 'pytest' : 'Playwright'} code</h4>
+            <TestCode test={test} run={run}>
+              {error ? (
+                <>
+                  <h4 className="mt-4 mb-1.5">Why it failed{where ? ` on ${where}` : ''}</h4>
+                  <pre className="failure">{readableError(error)}</pre>
+                </>
+              ) : null}
+            </TestCode>
           </div>
-          <Table className="max-w-md" aria-label={`Results of ${test.title}`}>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Project</TableHead>
-                <TableHead>Result</TableHead>
-                <TableHead className="text-right">Time</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {results.map((result) => (
-                <TableRow key={result.project}>
-                  <TableHead scope="row">{projectLabel(result.project)}</TableHead>
-                  <TableCell>
-                    <StatusLabel status={result.status} />
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {formatDuration(result.durationMs)}
-                  </TableCell>
-                </TableRow>
+          {telephony ? (
+            <p className="m-0 text-sm text-muted-foreground">
+              {results.map(({ status, durationMs }) => (
+                <span key={status}>
+                  {statusWords[status]} in {formatDuration(durationMs)}
+                </span>
               ))}
-            </TableBody>
-          </Table>
+            </p>
+          ) : (
+            <Table className="max-w-md" aria-label={`Results of ${test.title}`}>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Project</TableHead>
+                  <TableHead>Result</TableHead>
+                  <TableHead className="text-right">Time</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {results.map((result) => (
+                  <TableRow key={result.project}>
+                    <TableHead scope="row">{projectLabel(result.project)}</TableHead>
+                    <TableCell>
+                      <StatusLabel status={result.status} />
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {formatDuration(result.durationMs)}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
         </AccordionContent>
       </li>
     </AccordionItem>
@@ -341,11 +359,7 @@ function RunSummary({ run }: { run: TestRun }) {
 function NoResults({ run, failed }: { run: HistoryEntry; failed: boolean }) {
   const link = run.url ? <RunLink url={run.url}>{run.name} on GitHub</RunLink> : null;
   if (run.detailed && !failed) {
-    return (
-      <p role="status" className="run-card min-h-96 text-muted-foreground">
-        Loading the results…
-      </p>
-    );
+    return <LoadingOver label="Loading the results…" className="run-card min-h-96" />;
   }
   return (
     <div className="run-card">
@@ -365,20 +379,24 @@ function NoResults({ run, failed }: { run: HistoryEntry; failed: boolean }) {
 
 /**
  * Browses test runs: pick a run, see totals per browser project, then filter and search the
- * tests and open one to see its Playwright code, its result in each project and why it failed.
- * Opens on the first loaded run, and fetches the others when they are picked.
+ * tests and open one to see its code, its result in each project and why it failed.
+ * Opens on the first loaded run, else the newest, and fetches runs when they are picked.
  */
 export function TestRunBrowser({
   history,
   loaded,
+  failed,
 }: {
-  /** Totals of every run, newest first. */
-  history: readonly HistoryEntry[];
+  /** Every run that has test results, newest first, or null until they have loaded. */
+  history: readonly HistoryEntry[] | null;
   /** The runs whose results the page already has. */
   loaded: readonly TestRun[];
+  /** Whether the runs did not load. */
+  failed: boolean;
 }) {
-  const [runId, setRunId] = useState(loaded[0]?.id ?? '');
-  const entry = history.find(({ id }) => id === runId);
+  const newest = loaded[0] ?? history?.find(({ detailed }) => detailed);
+  const [runId, setRunId] = useState(newest?.id ?? '');
+  const entry = history?.find(({ id }) => id === runId);
   const here = loaded.find(({ id }) => id === runId);
   const { data, error } = useRunProgress(here || !entry?.detailed ? null : runId);
   const run = here ?? data?.run;
@@ -386,12 +404,18 @@ export function TestRunBrowser({
     <section className="run-browser" aria-labelledby="browser-title">
       <h2 id="browser-title">Browse a CI run</h2>
       <p className="run-note">
-        Every run on every branch, newest first, and the runs visitors started. Each test&apos;s
-        code is shown as it was then.
+        Every run that ran tests, on every branch, newest first, and the runs visitors started. Each
+        test&apos;s code is shown as it was then.
       </p>
-      <RunPicker history={history} selected={runId} onSelect={setRunId} />
+      {history ? (
+        <RunPicker history={history} selected={runId} onSelect={setRunId} />
+      ) : failed ? (
+        <p role="status">The runs did not load. Trying again.</p>
+      ) : run ? null : (
+        <LoadingOver label="Loading the runs…" className="run-card min-h-144" />
+      )}
       {run ? (
-        // A new key per run, so each starts with its own filters and its own failures open.
+        // A new key per run, so each starts with its own filters and every test closed.
         <RunResults key={run.id} run={run} />
       ) : entry ? (
         <NoResults run={entry} failed={Boolean(error)} />
@@ -426,9 +450,6 @@ function RunResults({ run }: { run: TestRun }) {
     setFilter((current) => ({ ...current, ...change }));
     setLimit(pageSize);
   };
-  const failed = run.report.tests
-    .filter((test) => overallStatus(resultsFor(run, test)) === 'failed')
-    .map((test) => test.id);
 
   return (
     <>
@@ -515,7 +536,7 @@ function RunResults({ run }: { run: TestRun }) {
       </p>
 
       {tests.length > 0 ? (
-        <Accordion type="multiple" defaultValue={failed} asChild>
+        <Accordion type="multiple" asChild>
           <ul aria-label="Tests" className="mt-0 mb-4 list-none border-y p-0">
             {tests.slice(0, limit).map((test) => (
               <TestRow key={test.id} test={test} run={run} shown={filter.status} />

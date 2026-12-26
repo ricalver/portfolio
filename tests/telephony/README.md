@@ -27,6 +27,7 @@ pnpm ivr:test       # Python unit tests, no stack needed
 pnpm --filter @portfolio/telephony-tests test   # TypeScript unit tests, no stack needed
 pnpm ivr:up         # start the SIP bridge, Asterisk, Piper, coturn and tcpdump
 pnpm ivr:test:sip   # the SIP calls and the recording checks
+pnpm ivr:test:sip --site-report=/results/sip.json   # also writes tests/telephony/results/, which the /tests page shows
 pnpm ivr:test:sip --slow   # those, and the ones that wait minutes for a limit, as before a release
 pnpm ivr:down
 ```

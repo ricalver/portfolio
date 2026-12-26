@@ -17,7 +17,7 @@ pnpm monorepo. The repo itself is the portfolio piece, so code, tests and histor
 - `tests/web/`: Vitest unit tests of the site, in folders that mirror `apps/web/`.
 - `tests/security/`: Playwright security suite. `tests/telephony/`: the voice tests by topic (`sip/`, `ivr/`, `tts/`, `asr/`, `bridge/`, `token/`, `turn/`, `phone-ui/`, `call_mailer/`): pytest + SIPp with the `telephony_harness` package, and Vitest for the bridge and the phone.
 - `deploy/aws/`: CloudFormation and parameter scripts. `deploy/dmz/`: compose, Caddyfile, `deploy.sh`.
-- `.github/workflows/`: `ci.yml` (path-filtered, one required `CI passed` check), `deploy.yml` (on `main`, then `@smoke`), `visitor-tests.yml` (runs started from `/tests`).
+- `.github/workflows/`: `ci.yml` (path-filtered, one required `CI passed` check), `deploy.yml` (on `main`, then `@smoke`), `visitor-tests.yml` (runs started from `/tests`). `ci.yml`'s `results` job joins the Playwright and telephony results for that page.
 - `docs/adr/`: short decision records, grouped by topic. Look up "ADR NNNN" in its `README.md` and read only that section. `docs/local-testing.md`: every suite locally, API log settings.
 
 ## Commands

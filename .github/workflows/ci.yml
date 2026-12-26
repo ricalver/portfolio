@@ -202,6 +202,8 @@ jobs:
     env:
       # Firefox refuses to start in a container whose HOME belongs to another user.
       HOME: /root
+      # For the test that compares the page's run history with GitHub's own list. Read-only.
+      GITHUB_TOKEN: ${{ github.token }}
       FULL: ${{ needs.changes.outputs.full }}
     steps:
       - uses: actions/checkout@v7
@@ -241,8 +243,7 @@ jobs:
       - name: Security tests (scanner probes against the site's endpoints)
         if: ${{ !cancelled() && needs.changes.outputs.security == 'true' }}
         run: pnpm security
-      # The /tests page charts every run and lists full runs of develop, read from this small
-      # file (ADR 0022).
+      # The `results` job below joins these with the telephony tests' results.
       - name: Collect the results for the site
         if: ${{ !cancelled() }}
         run: node scripts/test-report.mjs
@@ -250,10 +251,10 @@ jobs:
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
-          name: test-results
-          path: test-results.json
+          name: playwright-results
+          path: playwright-results.json
           if-no-files-found: ignore
-          retention-days: 90
+          retention-days: 14
       - name: Upload report
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
@@ -296,9 +297,9 @@ jobs:
       COMPOSE_FILE: compose.yaml:compose.test.yaml
     steps:
       - uses: actions/checkout@v7
-      # Asterisk's uid inside the image isn't the runner's, so let it write the recordings.
-      - name: Make the recordings folder writable
-        run: chmod 0777 tests/telephony/recordings
+      # Asterisk's uid inside the image isn't the runner's, so let it write recordings and results.
+      - name: Make the recordings and results folders writable
+        run: chmod 0777 tests/telephony/recordings tests/telephony/results
       # Asterisk brings the SIP bridge, Piper, Vosk, the call mailer and its test inbox; ivr-listeners lists Asterisk's sockets.
       # tcpdump (ivr-capture) runs only during the SIP calls, started and stopped by `pnpm ivr:test:sip`.
       - name: Start the SIP bridge, Asterisk, Piper, Vosk, coturn and the listener list
@@ -309,7 +310,7 @@ jobs:
         run: docker compose build ivr-tests
       # The same container and commands as `pnpm ivr:test` and `pnpm ivr:test:sip` locally.
       - name: Unit tests in the Asterisk test image
-        run: docker compose run --rm ivr-tests
+        run: docker compose run --rm ivr-tests uv run pytest --site-report=/results/unit.json
       # A restarted Asterisk must behave like a fresh one (it restarts with the bridge). coturn
       # looks up Asterisk's address when it starts, and the listener list shares Asterisk's
       # network namespace, which a restart replaces, so both restart after it.
@@ -322,13 +323,36 @@ jobs:
       # The slow ones, which wait minutes for a limit, run only in the full tier.
       # The same command as locally: it starts tcpdump, runs the calls, and stops tcpdump.
       - name: SIP calls to every IVR branch and through the bridge, and the TURN relay
-        run: node scripts/ivr-test-sip.mjs ${{ needs.changes.outputs.full == 'true' && '--slow' || '' }}
+        run: >-
+          node scripts/ivr-test-sip.mjs --site-report=/results/sip.json
+          ${{ needs.changes.outputs.full == 'true' && '--slow' || '' }}
       - name: IVR logs (on failure only)
         if: failure()
         run: docker compose logs --no-color --tail 300 sip-bridge asterisk piper vosk coturn call-mailer
       - name: Stop the stack
         if: always()
         run: docker compose down
+      # Only the cleaned file is uploaded: pytest's own holds addresses and test credentials.
+      - uses: pnpm/action-setup@v6
+        if: ${{ !cancelled() }}
+      - uses: actions/setup-node@v7
+        if: ${{ !cancelled() }}
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: Collect the results for the site
+        if: ${{ !cancelled() }}
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts --filter portfolio...
+          node scripts/telephony-report.mjs
+      - name: Upload the results for the site
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: telephony-results
+          path: telephony-results.json
+          if-no-files-found: ignore
+          retention-days: 14
 
   calls:
     name: Browser calls (Playwright, WebRTC, Asterisk)
@@ -375,6 +399,32 @@ jobs:
       - name: Stop the stack
         if: always()
         run: docker compose down
+
+  # The /tests page reads each run's results from this one small file (ADR 0022).
+  results:
+    name: Results for the site
+    needs: [e2e, ivr]
+    if: ${{ !cancelled() && !(needs.e2e.result == 'skipped' && needs.ivr.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: '{playwright,telephony}-results'
+          merge-multiple: true
+      - name: Join the results
+        run: node scripts/join-results.mjs test-results.json playwright-results.json telephony-results.json
+      - name: Upload the results for the site
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results
+          path: test-results.json
+          if-no-files-found: ignore
+          retention-days: 90
 
   repo-lint:
     name: Workflows, Dockerfiles, shell, CloudFormation
@@ -433,7 +483,7 @@ jobs:
   ci-passed:
     name: CI passed
     if: always()
-    needs: [changes, lint, node, e2e, python, ivr, calls, repo-lint, image]
+    needs: [changes, lint, node, e2e, python, ivr, calls, results, repo-lint, image]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

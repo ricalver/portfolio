@@ -14,6 +14,7 @@ from contextlib import ExitStack
 
 import pytest
 from websockets.exceptions import ConnectionClosed
+from websockets.sync.client import ClientConnection
 
 from telephony_harness.bridge_client import (
     body,
@@ -58,6 +59,17 @@ def test_id(request: pytest.FixtureRequest) -> Iterator[str]:
     rotate_recordings(request.node.name)
 
 
+def finish_call(socket: ClientConnection, test_id: str, call_id: str, answer: str) -> None:
+    """Acknowledges the IVR's ``answer`` and hangs up, so the call can't outlast its test."""
+    to_tag = re.search(r";tag=([^;>\s]+)", header(answer, "To") or "")
+    assert to_tag, answer
+    tag = to_tag[1]
+    socket.send(request("ACK", test_id, "ivr", call_id, to_tag=tag, sdp=sdp_answer(body(answer))))
+    assert ivr_events(test_id, until="answer")[0]["event"] == "answer"
+    socket.send(request("BYE", test_id, "ivr", call_id, cseq=2, to_tag=tag))
+    assert final_response(socket).startswith("SIP/2.0 200 ")
+
+
 def test_a_call_through_the_bridge_reaches_the_ivr(test_id: str) -> None:
     call_id = f"{test_id}@bridge-test"
     with bridge(call_token()) as socket:
@@ -65,15 +77,7 @@ def test_a_call_through_the_bridge_reaches_the_ivr(test_id: str) -> None:
         answer = final_response(socket)
         assert answer.startswith("SIP/2.0 200 "), answer
         assert header(answer, "Server") == "portfolio-ivr"
-        to_tag = re.search(r";tag=([^;>\s]+)", header(answer, "To") or "")
-        assert to_tag, answer
-        tag = to_tag[1]
-        socket.send(
-            request("ACK", test_id, "ivr", call_id, to_tag=tag, sdp=sdp_answer(body(answer)))
-        )
-        assert ivr_events(test_id, until="answer")[0]["event"] == "answer"
-        socket.send(request("BYE", test_id, "ivr", call_id, cseq=2, to_tag=tag))
-        assert final_response(socket).startswith("SIP/2.0 200 ")
+        finish_call(socket, test_id, call_id, answer)
     assert [event["event"] for event in ivr_events(test_id)][-1] == "hangup"
 
 
@@ -93,11 +97,13 @@ def test_the_bridge_copies_its_own_leg_when_asked(test_id: str) -> None:
         assert json.loads(socket.recv(timeout=5)) == {"copy": "refused", "status": 403}
         assert final_response(socket).startswith("SIP/2.0 403 ")
     with bridge(call_token(), copies=True) as socket:
-        socket.send(invite(test_id, call_id=f"{test_id}@bridge-copy"))
+        call_id = f"{test_id}@bridge-copy"
+        socket.send(invite(test_id, call_id=call_id))
         copy = json.loads(socket.recv(timeout=5))
         assert copy["copy"] == "forwarded"
         assert copy["text"].startswith("INVITE sip:ivr@")
         assert f"X-Test-Id: {test_id}" in copy["text"]
+        finish_call(socket, test_id, call_id, final_response(socket))
 
 
 def test_the_bridge_refuses_a_register(test_id: str) -> None:

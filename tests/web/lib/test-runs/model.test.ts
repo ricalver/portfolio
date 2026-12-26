@@ -6,12 +6,16 @@
 
 import {
   countRun,
+  failedOn,
   filterTests,
   formatDuration,
   overallStatus,
+  isListed,
+  readableError,
   resultsFor,
   runSchema,
   isFullRun,
+  isTelephony,
   runTotals,
   withoutCode,
   type FullRun,
@@ -68,14 +72,24 @@ describe('test run model', () => {
   });
 
   it('saves no email address but the made-up ones in the tests', () => {
-    const addresses = JSON.stringify(raw).match(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g) ?? [];
-    for (const address of addresses) expect(address).toMatch(/[@.]example(\.com)?$/);
+    // Line breaks go, so a decorator (\n@pytest.mark) isn't read as an address. An email domain ends
+    // in letters, unlike the score in `one@0.2`. SIP logs use the reserved .invalid.
+    const text = JSON.stringify(raw).replaceAll(String.raw`\n`, ' ');
+    const domains = text.match(/(?<=[\w.+-])@(?:[\w-]+\.)+[a-z][\w-]*/gi) ?? [];
+    expect(domains).not.toHaveLength(0);
+    for (const domain of domains) {
+      expect(domain).toMatch(/^@([\w.-]+\.)?(example(\.com)?|invalid)$/);
+    }
   });
 
   it('has every saved report match its totals in the history, oldest first', () => {
     expect(detailed.length).toBeGreaterThan(40);
     for (const saved of detailed) {
-      expect(savedRuns.history.find(({ id }) => id === saved.id)).toEqual(runTotals(saved));
+      expect(savedRuns.history.find(({ id }) => id === saved.id)).toEqual({
+        ...runTotals(saved),
+        // A run whose tests all passed can still fail, as in another job.
+        conclusion: expect.stringMatching(/^(success|failure)$/) as string,
+      });
     }
     const times = savedRuns.history.map(({ startedAt }) => startedAt);
     expect(times).toEqual(times.toSorted());
@@ -86,7 +100,9 @@ describe('test run model', () => {
     for (const saved of detailed) {
       for (const test of saved.report.tests) {
         expect(resultsFor(saved, test)).toHaveLength(test.projects.length);
-        expect(saved.report.blocks[saved.report.codeOf[test.id] ?? -1]).toMatch(/\btest\(/);
+        expect(saved.report.blocks[saved.report.codeOf[test.id] ?? -1]).toMatch(
+          isTelephony(test) ? /^(async )?def test_/m : /\btest\(/,
+        );
       }
     }
   });
@@ -119,6 +135,51 @@ describe('test run model', () => {
       durationMs: 900,
       error: 'Error: boom',
     });
+  });
+
+  it('lists runs that ran tests or failed, but never a canceled one', () => {
+    const tested = savedRuns.history.find(({ passed }) => passed > 0)!;
+    const none = { ...tested, passed: 0, failed: 0, skipped: 0 };
+    expect(isListed({ ...tested, conclusion: 'success' })).toBe(true);
+    expect(isListed({ ...tested, conclusion: 'cancelled' })).toBe(false);
+    expect(isListed({ ...none, conclusion: 'success' })).toBe(false);
+    expect(isListed({ ...none, conclusion: 'skipped' })).toBe(false);
+    expect(isListed({ ...none, conclusion: 'cancelled' })).toBe(false);
+    expect(isListed({ ...none, conclusion: 'failure' })).toBe(true);
+    expect(isListed({ ...none, conclusion: 'timed_out' })).toBe(true);
+    expect(isListed({ ...none, conclusion: 'success', unread: true })).toBe(true);
+  });
+
+  it('says whether a test failed on phone, on desktop or on both', () => {
+    const on = (...projects: string[]) =>
+      failedOn([
+        { project: 'firefox', status: 'passed', durationMs: 0 },
+        ...projects.map((project) => ({ project, status: 'failed' as const, durationMs: 0 })),
+      ]);
+    expect(on('mobile-chrome', 'mobile-safari')).toBe('phone');
+    expect(on('chromium', 'visual-desktop')).toBe('desktop');
+    expect(on('webkit', 'visual-mobile')).toBe('phone and desktop');
+    expect(on('api')).toBe('');
+    expect(on('ivr')).toBe('');
+  });
+
+  it('calls the call log steps, and sets the place in the code apart', () => {
+    const error = [
+      'Error: expect(locator).toBeVisible() failed',
+      ...['', 'Call log:', '  - waiting for the button', '', ''],
+      ...[
+        '> 40 |   await expect(button).toBeVisible();',
+        '     |                        ^',
+        '  41 | });',
+      ],
+      '    at /repo/tests/e2e/site/header.spec.ts:40:28',
+    ];
+    const place = error.pop()!;
+    const lines = error.map((line) => (line === 'Call log:' ? 'Steps:' : line));
+    expect(readableError([...error, place].join('\n'))).toBe([...lines, '', place].join('\n'));
+    // Already apart, or with neither part, it stays as it is.
+    expect(readableError([...lines, '', place].join('\n'))).toBe([...lines, '', place].join('\n'));
+    expect(readableError('Error: boom')).toBe('Error: boom');
   });
 
   it('ranks failed over passed over skipped', () => {

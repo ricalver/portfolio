@@ -48,6 +48,8 @@ export const reportSchema = z.object({
   blocks: z.array(z.string()),
   /** Which of `blocks` each test is, by test id. */
   codeOf: z.record(z.string(), z.number().int()),
+  /** The SIP and IVR log of each test that places a call, by test id. */
+  logs: z.record(z.string(), z.string()).optional(),
 });
 
 /** A run on GitHub with its full report. */
@@ -63,28 +65,36 @@ export const runSchema = z.object({
   report: reportSchema,
 });
 
-/** One run's totals, which outlive its detailed results. */
+/** One finished run on GitHub, with its totals, which outlive its detailed results. */
 export const historySchema = z.object({
   id: z.string(),
   name: z.string(),
   url: z.url().optional(),
   branch: z.string(),
   commit: z.string(),
+  /** When GitHub created the run. */
   startedAt: z.iso.datetime(),
+  /** How the whole run ended, in GitHub's words, such as `success`, `failure` or `cancelled`. */
+  conclusion: z.string(),
+  /** How long its tests took. A run that ran none has no time and no counts. */
   durationMs: z.number().int().nonnegative(),
   passed: z.number().int().nonnegative(),
   failed: z.number().int().nonnegative(),
   skipped: z.number().int().nonnegative(),
   /** Whether each test's result is known, not only the totals. */
   detailed: z.boolean(),
+  /** Set while the server knows the run but has not read its results yet. */
+  unread: z.boolean().optional(),
 });
 
 /** The runs saved in the repo, `saved-runs.json`. */
 export const savedRunsSchema = z.object({
   /** Id of the newest full run of a commit on `main`, whose tests visitors pick from. */
   live: z.string(),
-  /** Totals of every run that ran Playwright tests, on any branch, oldest first. */
-  history: z.array(historySchema.omit({ detailed: true })),
+  /** When GitHub was asked for its runs. Every run that had finished by then is in `history`. */
+  checkedAt: z.iso.datetime(),
+  /** Every finished run of CI on any branch, and of visitors, oldest first. */
+  history: z.array(historySchema.omit({ detailed: true, unread: true })),
   /** What each run's report adds to its totals, by run id. */
   reports: z.record(
     z.string(),
@@ -94,6 +104,7 @@ export const savedRunsSchema = z.object({
       tests: z.array(
         z.tuple([z.number().int(), z.number().int(), z.record(z.string(), resultSchema)]),
       ),
+      logs: z.record(z.string(), z.string()).optional(),
     }),
   ),
   /** Every version of every test in `reports`, once. */
@@ -111,10 +122,12 @@ export type Report = z.infer<typeof reportSchema>;
 /** A run with its full report. */
 export type FullRun = z.infer<typeof runSchema>;
 
-/** A run as the page holds it: everything but the code, which is fetched when a test is opened. */
-export type TestRun = Omit<FullRun, 'report'> & { report: Omit<Report, 'blocks' | 'codeOf'> };
+/** A run as the page holds it: without code and logs, which are fetched when a test is opened. */
+export type TestRun = Omit<FullRun, 'report'> & {
+  report: Omit<Report, 'blocks' | 'codeOf' | 'logs'>;
+};
 
-/** One past run's date, totals and run time. */
+/** One past run's date, outcome, totals and run time. */
 export type HistoryEntry = z.infer<typeof historySchema>;
 
 /** One step of a run's job on GitHub. */
@@ -185,6 +198,7 @@ export const projectLabels: Record<string, string> = {
   'mobile-chrome': 'Pixel 7',
   'mobile-safari': 'iPhone 15',
   api: 'API',
+  ivr: 'IVR',
   'visual-desktop': 'Visual, desktop',
   'visual-mobile': 'Visual, phone',
 };
@@ -192,6 +206,14 @@ export const projectLabels: Record<string, string> = {
 /** The label for a project, falling back to its name. */
 export function projectLabel(project: string): string {
   return projectLabels[project] ?? project;
+}
+
+/** The project of the telephony tests, which pytest runs against the IVR, without a browser. */
+export const ivrProject = 'ivr';
+
+/** Whether a test is a telephony test. */
+export function isTelephony({ projects }: Pick<TestCase, 'projects'>): boolean {
+  return projects.includes(ivrProject);
 }
 
 /** The branch visitors' runs test: the one the live site is built from. */
@@ -205,7 +227,7 @@ export function isFullRun({ projects }: Pick<Report, 'projects'>): boolean {
   return projects.includes('webkit') && projects.includes('visual-desktop');
 }
 
-/** The run without its tests' code. */
+/** The run without its tests' code and logs. */
 export function withoutCode({ report, ...about }: FullRun): TestRun {
   const { commit, startedAt, durationMs, projects, tests, results } = report;
   return { ...about, report: { commit, startedAt, durationMs, projects, tests, results } };
@@ -256,10 +278,69 @@ export function countRun(run: TestRun): { overall: Counts; byProject: Map<string
 /** A run's totals, as the history chart and the list of runs show them. */
 export function runTotals(run: TestRun): HistoryEntry {
   const { passed, failed, skipped } = countRun(run).overall;
+  const conclusion = failed ? 'failure' : 'success';
   const { id, name, url, branch } = run;
   const { commit, startedAt, durationMs } = run.report;
-  const about = { id, name, url, branch, commit, startedAt, durationMs };
+  const about = { id, name, url, branch, commit, startedAt, conclusion, durationMs };
   return { ...about, passed, failed, skipped, detailed: true };
+}
+
+/** Whether a run has test results. Those that only linted, or were canceled, have none. */
+export function hasResults({ passed, failed, skipped }: HistoryEntry): boolean {
+  return passed + failed + skipped > 0;
+}
+
+const failedConclusions = ['failure', 'timed_out', 'startup_failure'];
+
+/**
+ * Whether the page lists a run: any that ran tests or failed, but none that was canceled. One whose
+ * results are not read yet is listed until they are.
+ */
+export function isListed(run: HistoryEntry): boolean {
+  if (run.conclusion === 'cancelled') return false;
+  return hasResults(run) || Boolean(run.unread) || failedConclusions.includes(run.conclusion);
+}
+
+const conclusionWords: Record<string, string> = {
+  success: 'Passed',
+  failure: 'Failed',
+  cancelled: 'Canceled',
+  skipped: 'Skipped',
+  timed_out: 'Timed out',
+};
+
+/** How a run ended, as the page says it: `Passed`, `Canceled`. */
+export function conclusionLabel(conclusion: string): string {
+  return conclusionWords[conclusion] ?? conclusion.replaceAll('_', ' ');
+}
+
+const phoneProjects = ['mobile-chrome', 'mobile-safari', 'visual-mobile'];
+const projectsWithoutScreen = ['api', ivrProject];
+
+/**
+ * Where a test failed: `phone`, `desktop`, `phone and desktop`, or empty for a test that has no
+ * screen, such as one of the API.
+ */
+export function failedOn(results: readonly ProjectResult[]): string {
+  const projects = results
+    .filter(
+      ({ status, project }) => status === 'failed' && !projectsWithoutScreen.includes(project),
+    )
+    .map(({ project }) => project);
+  const onPhone = projects.some((project) => phoneProjects.includes(project));
+  const onDesktop = projects.some((project) => !phoneProjects.includes(project));
+  return [onPhone && 'phone', onDesktop && 'desktop'].filter(Boolean).join(' and ');
+}
+
+/**
+ * A test's error as the page shows it. Playwright's "Call log" lists what it tried, not a phone
+ * call, so it reads "Steps" next to the logs of real calls. The place in the code that follows the
+ * quoted lines gets a blank line above it.
+ */
+export function readableError(error: string): string {
+  return error
+    .replace(/^Call log:$/m, 'Steps:')
+    .replace(/^([ \t>]*\d* *\|.*)\n([ \t]+at )/m, '$1\n\n$2');
 }
 
 /** What the visitor narrowed the list to. */

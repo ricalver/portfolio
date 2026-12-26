@@ -27,7 +27,12 @@ dev = [
 [tool.pytest.ini_options]
 testpaths = ["tests/telephony"]
 # importlib mode is pytest's recommendation for new projects: test packages may share names.
-addopts = "-ra --strict-markers --import-mode=importlib -m 'not sip'"
+# The harness logs the SIP of each test call. pytest shows it when a test fails, and the site's
+# /tests page shows it for every test (telephony_harness.site_report).
+log_level = "INFO"
+log_format = "%(asctime)s %(message)s"
+log_date_format = "%H:%M:%S"
+addopts = "-p telephony_harness.site_report -ra --strict-markers --import-mode=importlib -m 'not sip'"
 markers = [
     "sip: needs the compose IVR stack running; `pytest -m sip` runs only these",
     "slow: a SIP test that waits minutes for a limit; it runs before a release (ADR 0017)",

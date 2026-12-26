@@ -5,7 +5,7 @@
  * @packageDocumentation
  */
 
-import type { TestCase, TestRun } from './model';
+import { isTelephony, ivrProject, type TestCase, type TestRun } from './model';
 
 /** The tests and browsers picked for a run. */
 export interface Selection {
@@ -15,20 +15,27 @@ export interface Selection {
   projects: ReadonlySet<string>;
 }
 
-/** The project API tests run in. It needs no browser, so it is never picked: they just use it. */
-const apiProject = 'api';
+/** The projects that need no browser, so they are never picked: their tests just use them. */
+const withoutBrowser: readonly string[] = ['api', ivrProject];
 
 /** Visual tests compare screenshots from one fixed setup, so visitors cannot run them. */
 const isVisual = (project: string) => project.startsWith('visual');
 
 /** The browsers a visitor can pick: those in the newest full run of `main`. */
 export function browserProjects(latest: TestRun): string[] {
-  return latest.report.projects.filter((project) => project !== apiProject && !isVisual(project));
+  return latest.report.projects.filter(
+    (project) => !withoutBrowser.includes(project) && !isVisual(project),
+  );
 }
 
-/** The tests a visitor can pick: those in the newest full run of `main`, but not visual ones. */
+/**
+ * The tests a visitor can pick: those in the newest full run of `main`, but not visual ones, nor
+ * telephony tests that wait minutes for a limit.
+ */
 export function runnableTests(latest: TestRun): TestCase[] {
-  return latest.report.tests.filter((test) => !test.projects.every(isVisual));
+  return latest.report.tests.filter(
+    (test) => !test.projects.every(isVisual) && !(isTelephony(test) && test.tags.includes('@slow')),
+  );
 }
 
 /** Spec files picked before the visitor changes anything: short ones, easy to read. */
@@ -45,11 +52,16 @@ export function smokeTests(tests: readonly TestCase[]): TestCase[] {
   return tests.filter((test) => test.tags.includes('@smoke'));
 }
 
+/** The telephony tests: calls to the IVR, and tests of what handles them. */
+export function ivrTests(tests: readonly TestCase[]): TestCase[] {
+  return tests.filter(isTelephony);
+}
+
 /** What a selection runs. */
 export interface Plan {
   /** The picked tests that run in at least one of `projects`. */
   tests: TestCase[];
-  /** The Playwright projects to run, the API project included when an API test is picked. */
+  /** The Playwright projects to run, API and IVR included when their tests are picked. */
   projects: string[];
   /** How many results to expect: a test counts once for each project it runs in. */
   count: number;
@@ -58,7 +70,7 @@ export interface Plan {
 /** Works out what a selection runs. Unknown tests and projects are left out. */
 export function planRun(latest: TestRun, selection: Selection): Plan {
   const allowed = new Set(browserProjects(latest).filter((name) => selection.projects.has(name)));
-  allowed.add(apiProject);
+  for (const project of withoutBrowser) allowed.add(project);
   const projectsOf = (test: TestCase) => test.projects.filter((project) => allowed.has(project));
   const tests = runnableTests(latest).filter(
     (test) => selection.testIds.has(test.id) && projectsOf(test).length > 0,

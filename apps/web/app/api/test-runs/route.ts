@@ -1,5 +1,6 @@
 /**
- * `POST /api/test-runs`: starts a run of the tests a visitor picked on `/tests`.
+ * `GET /api/test-runs` lists the runs on `/tests`, and `POST` starts one of the tests a visitor
+ * picked there.
  *
  * @packageDocumentation
  */
@@ -37,11 +38,27 @@ const lastRuns = new LRUCache<string, string>({
 });
 
 /**
+ * Lists every run, without their results.
+ *
+ * @returns 200 with the `history` and when GitHub was asked for it, or 503 when that failed.
+ */
+export async function GET(): Promise<Response> {
+  try {
+    const { history, checkedAt } = await testRunsBackend().list();
+    return reply(200, { history, checkedAt });
+  } catch (error) {
+    console.error('Could not list test runs:', error);
+    return reply(503, { status: 'error' });
+  }
+}
+
+/**
  * Starts a run. The browser sends ids only; what runs is looked up in the newest full run of `main`, so
  * a visitor can never send text of their own to GitHub.
  *
  * @param request - JSON with `tests` (ids) and `projects` (browser names).
- * @returns 202 with the run's id; 409 while this visitor's or another's run is going; 429 with the
+ * @returns 202 with the run's id; 409 while this visitor's or another's run is going, with that
+ * run's id when it is known; 429 with the
  * seconds to wait, or when the day's runs are used up; 503 when runs are off or GitHub refuses; or 400,
  * 403, 413, 415 or 422 for a bad request.
  */
@@ -70,7 +87,7 @@ export async function POST(request: Request): Promise<Response> {
   try {
     const lastRun = lastRuns.get(visitor);
     const last = lastRun ? await backend.progress(lastRun) : null;
-    if (last && !last.endedAt) return reply(409, { status: 'running' });
+    if (last && !last.endedAt) return reply(409, { status: 'running', id: lastRun });
     if (last?.endedAt) {
       const readyAt = Date.parse(last.endedAt) + backend.waitSeconds * 1000;
       const waitSeconds = Math.ceil((readyAt - Date.now()) / 1000);
