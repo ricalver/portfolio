@@ -238,6 +238,24 @@ describe('JsSipAdapter', () => {
     expect(events.at(-1)).toEqual({ type: 'failed', problem: 'busy' });
   });
 
+  it('writes the far end’s fingerprint hash name in lower case, which Firefox 162.0.1 needs', async () => {
+    const { call } = await placed();
+    const sdp = call.session.handlers.sdp as
+      ((event: { originator: string; type: string; sdp: string }) => void) | undefined;
+    const answer = {
+      originator: 'remote',
+      type: 'answer',
+      sdp: 'v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 0\r\na=fingerprint:SHA-256 AB:CD\r\n',
+    };
+    sdp?.(answer);
+    expect(answer.sdp).toBe(
+      'v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 0\r\na=fingerprint:sha-256 AB:CD\r\n',
+    );
+    const offer = { originator: 'local', type: 'offer', sdp: 'a=fingerprint:SHA-256 AB:CD' };
+    sdp?.(offer);
+    expect(offer.sdp).toBe('a=fingerprint:SHA-256 AB:CD');
+  });
+
   it('leaves the browser’s reason for refusing the answer in the console', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const { call } = await placed();
