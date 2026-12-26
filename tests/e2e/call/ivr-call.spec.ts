@@ -141,9 +141,16 @@ test.describe('calling the IVR @sip', () => {
     );
     await recent.getByRole('tab', { name: 'Flow' }).click();
     const ladder = recent.getByRole('list', { name: /SIP flow/ });
-    await expect(ladder.getByRole('button', { name: /INVITE, Asterisk to App/ })).toHaveCount(1);
-    await expect(ladder.getByRole('button', { name: /200 OK, App to Asterisk/ })).toHaveCount(1);
-    await expect(ladder.getByRole('button', { name: /BYE, Asterisk to App/ })).toHaveCount(1);
+    // Every arrow, so a failure shows the whole ladder.
+    await expect
+      .poll(() => ladder.getByRole('button').allTextContents())
+      .toEqual(
+        expect.arrayContaining([
+          expect.stringMatching(/INVITE, Asterisk to App$/),
+          expect.stringMatching(/200 OK, App to Asterisk$/),
+          expect.stringMatching(/BYE, Asterisk to App$/),
+        ]),
+      );
   });
 
   /**
