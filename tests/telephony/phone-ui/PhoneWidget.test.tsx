@@ -754,7 +754,6 @@ describe('PhoneWidget', () => {
     act(() => phone.latest().emit({ type: 'ended', by: 'you' }));
     const recent = screen.getByRole('region', { name: 'Recent calls' });
     await phone.user.click(within(recent).getAllByRole('button', { expanded: false })[0]!);
-    await phone.user.click(within(recent).getByRole('tab', { name: 'Flow' }));
     expect(within(recent).getByRole('button', { name: /INVITE/ })).toHaveTextContent(
       'Browser to Server',
     );
@@ -923,22 +922,26 @@ describe('PhoneWidget', () => {
     const [, second] = within(recent).getAllByRole('listitem');
     expect(second).toContainElement(failedCall);
     expect(panel().className).toContain('w-[min(560px');
-    expect(within(recent).getByRole('tab', { name: 'Logs' })).toHaveAttribute(
+    // The Flow tab comes first and opens by default, with the Logs tab beside it.
+    expect(
+      within(recent)
+        .getAllByRole('tab')
+        .map((tab) => tab.textContent),
+    ).toEqual(['Flow', 'Logs']);
+    expect(within(recent).getByRole('tab', { name: 'Flow' })).toHaveAttribute(
       'aria-selected',
       'true',
     );
-    const log = within(recent).getByLabelText('SIP log of the call to ivr@example.com');
-    expect(log.textContent).toMatch(/^\+0\.\d{3} s {2}→ Sent\nINVITE sip:ivr@example.com/);
-    expect(log).toHaveTextContent('← Received');
-    expect(log).toHaveTextContent('received=[IPv4]');
-    expect(log).not.toHaveTextContent('203.0.113.7');
-    // The Flow tab beside it draws the same messages as a ladder.
-    await phone.user.click(within(recent).getByRole('tab', { name: 'Flow' }));
     const ladder = within(recent).getByRole('list', {
       name: 'SIP flow of the call to ivr@example.com',
     });
     expect(within(ladder).getAllByRole('button')[0]).toHaveTextContent(/INVITE, Browser to Bridge/);
     await phone.user.click(within(recent).getByRole('tab', { name: 'Logs' }));
+    const log = within(recent).getByLabelText('SIP log of the call to ivr@example.com');
+    expect(log.textContent).toMatch(/^\+0\.\d{3} s {2}→ Sent\nINVITE sip:ivr@example.com/);
+    expect(log).toHaveTextContent('← Received');
+    expect(log).toHaveTextContent('received=[IPv4]');
+    expect(log).not.toHaveTextContent('203.0.113.7');
 
     // Opening another call closes this one.
     const [newer] = within(recent).getAllByRole('button', { expanded: false });

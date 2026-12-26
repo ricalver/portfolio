@@ -88,15 +88,23 @@ function CallDrawer({
   const route: FlowRoute = call.direct === true ? { kind: 'direct' } : { kind: 'bridge' };
   return (
     <div id={id} className="px-1 pt-2 pb-1">
-      <Tabs defaultValue="logs">
+      <Tabs defaultValue="flow">
         <TabsList className={cn(styles.well, 'h-8')}>
-          <TabsTrigger value="logs" className="text-xs">
-            {labels.logs}
-          </TabsTrigger>
           <TabsTrigger value="flow" className="text-xs">
             {labels.flow}
           </TabsTrigger>
+          <TabsTrigger value="logs" className="text-xs">
+            {labels.logs}
+          </TabsTrigger>
         </TabsList>
+        <TabsContent value="flow">
+          <CallFlow
+            log={call.log}
+            address={shortAddress(call.target)}
+            route={route}
+            labels={labels}
+          />
+        </TabsContent>
         <TabsContent value="logs">
           {call.log.length === 0 ? (
             <p className="m-0 text-sm text-muted-foreground">{labels.emptyLog}</p>
@@ -134,14 +142,6 @@ function CallDrawer({
               ))}
             </pre>
           )}
-        </TabsContent>
-        <TabsContent value="flow">
-          <CallFlow
-            log={call.log}
-            address={shortAddress(call.target)}
-            route={route}
-            labels={labels}
-          />
         </TabsContent>
       </Tabs>
     </div>
