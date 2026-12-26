@@ -136,6 +136,29 @@ export function readBridgeCopy(frame: string): SipTraffic | undefined {
  * after it is made, so a subclass can't catch them; this passes each one through instead.
  */
 /**
+ * The browser bug that keeps a relay on a loopback address out of ICE: Firefox 143 and later
+ * skip STUN and TURN servers on 127.0.0.1 or ::1 unless `media.peerconnection.ice.loopback` is on.
+ */
+export const loopbackRelayBug = 'https://bugzilla.mozilla.org/show_bug.cgi?id=1973521';
+
+/**
+ * Whether any of the relay's addresses is on the machine itself, such as a local test stack's
+ * `turn:127.0.0.1:3478`.
+ *
+ * @param iceServers - The call's ICE servers.
+ * @returns True when one of their URLs names a loopback host.
+ */
+export function hasLoopbackRelay(iceServers: readonly RTCIceServer[]): boolean {
+  return iceServers
+    .flatMap(({ urls }) => (typeof urls === 'string' ? [urls] : urls))
+    .some((url) => {
+      // turn:host[:port][?transport=...], with IPv6 hosts in brackets.
+      const host = /^turns?:(\[[^\]]+\]|[^:?]+)/i.exec(url)?.[1]?.toLowerCase() ?? '';
+      return /^127\./.test(host) || host === '[::1]' || host === 'localhost';
+    });
+}
+
+/**
  * Writes the hash name of each DTLS fingerprint in an SDP in lower case, as browsers write it.
  *
  * @param sdp - A session description.
@@ -395,10 +418,17 @@ export class JsSipAdapter implements SipAdapter {
     // soon as it has an address to offer, and ends with a clear problem if none comes in time.
     let sendOffer: (() => void) | undefined;
     let offered = false;
+    const noRelay = () => {
+      if (!hasLoopbackRelay(session.iceServers)) return this.failWith('relay');
+      console.warn(
+        `The relay is on a loopback address, which some browsers leave out of calls: ${loopbackRelayBug}`,
+      );
+      this.failWith('loopback-relay');
+    };
     this.relayTimer = setTimeout(() => {
       if (this.finished || offered) return;
       if (!session.relayOnly && sendOffer !== undefined) return sendOffer();
-      this.failWith('relay');
+      noRelay();
     }, this.relayTimeoutMs);
     const call = ua.call(session.target, {
       mediaStream: this.microphone,
@@ -408,7 +438,15 @@ export class JsSipAdapter implements SipAdapter {
       },
       eventHandlers: {
         progress: () => this.emit({ type: 'progress' }),
-        peerconnection: ({ peerconnection }) => this.watchAudio(peerconnection),
+        peerconnection: ({ peerconnection }) => {
+          this.watchAudio(peerconnection);
+          // A browser that skips the relay ends gathering at once with no relay address, and
+          // JsSIP would then send an offer with none, which the far end can only refuse.
+          peerconnection.addEventListener('icegatheringstatechange', () => {
+            if (peerconnection.iceGatheringState !== 'complete') return;
+            if (session.relayOnly && !offered && !this.finished) noRelay();
+          });
+        },
         // Asterisk names the fingerprint's hash "SHA-256". SDP's grammar ignores case there,
         // but Firefox 162.0.1 and later refuse the answer unless it reads "sha-256".
         sdp: (event) => {

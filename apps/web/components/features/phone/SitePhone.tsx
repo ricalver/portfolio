@@ -17,6 +17,7 @@ import { usePathname } from 'next/navigation';
 import {
   JsSipAdapter,
   PhoneError,
+  loopbackRelayBug,
   PhoneWidget,
   type PhoneApp,
   type PhoneSession,
@@ -204,6 +205,22 @@ export const noWebRtcHelp = (
   </>
 );
 
+/**
+ * Help after a call fails because the relay is on a loopback address, as on a local test stack:
+ * Firefox leaves such relays out of calls on purpose, unless a pref turns them back on.
+ */
+export const loopbackRelayHelp = (
+  <p className="m-0">
+    Firefox 143 and later skip relays on loopback addresses (
+    <a href={loopbackRelayBug} target="_blank" rel="noopener noreferrer">
+      Mozilla bug 1973521
+    </a>
+    ). For a local test stack, set <code translate="no">media.peerconnection.ice.loopback</code> to
+    true in <code translate="no">about:config</code>, or give the relay an address that is not
+    loopback.
+  </p>
+);
+
 /** Props of {@link SitePhone}. */
 export interface SitePhoneProps {
   /** The SIP bridge's host name, from `VOICE_BRIDGE_URL`. */
@@ -263,7 +280,7 @@ export function SitePhone({ bridgeHost }: SitePhoneProps) {
           </ul>
         </>
       }
-      problemHelp={{ 'no-webrtc': noWebRtcHelp }}
+      problemHelp={{ 'no-webrtc': noWebRtcHelp, 'loopback-relay': loopbackRelayHelp }}
       footer={
         <p className="m-0">
           Calls are recorded. See the <Link href="/privacy">privacy notice</Link> and{' '}

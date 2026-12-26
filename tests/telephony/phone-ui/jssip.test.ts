@@ -10,6 +10,7 @@ import type { Socket } from 'jssip/lib/Socket';
 import type { PhoneSession, SipAdapterEvent, SipTraffic } from '@/apps/sip-phone/core/sip-adapter';
 import {
   JsSipAdapter,
+  loopbackRelayBug,
   readBridgeCopy,
   TrafficSocket,
   causeProblem,
@@ -458,6 +459,37 @@ describe('problem mapping', () => {
       vi.advanceTimersByTime(5000);
       expect(call.session.terminated).toBe(0);
       expect(events.some((event) => event.type === 'failed')).toBe(false);
+    });
+
+    it('says a loopback relay is the likely cause, and links the browser bug, when the relay gives no address', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const { call, events } = await placed({
+        ...session,
+        iceServers: [
+          { urls: ['turn:127.0.0.1:3478?transport=udp'], username: 'u', credential: 'c' },
+        ],
+      });
+      gather(call, 'host');
+      vi.advanceTimersByTime(500);
+      expect(events.at(-1)).toEqual({ type: 'failed', problem: 'loopback-relay' });
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining(loopbackRelayBug));
+      warn.mockRestore();
+    });
+
+    it('ends the call at once when gathering ends without a relay address', async () => {
+      const { call, events } = await placed();
+      const connection = Object.assign(new EventTarget(), { iceGatheringState: 'gathering' });
+      const handlers = call.session.handlers as unknown as Record<
+        string,
+        (event: { peerconnection: EventTarget }) => void
+      >;
+      handlers.peerconnection?.({ peerconnection: connection });
+      gather(call, 'host');
+      connection.iceGatheringState = 'complete';
+      connection.dispatchEvent(new Event('icegatheringstatechange'));
+      expect(call.session.terminated).toBe(1);
+      expect(events.at(-1)).toEqual({ type: 'failed', problem: 'relay' });
     });
 
     it('sends at once without a relay, and never fails for want of one', async () => {
