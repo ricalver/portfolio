@@ -106,6 +106,32 @@ export interface PhoneLabels {
   readonly systemOutput: string;
   /** The Settings checkbox that turns the microphone on or off for calls. */
   readonly useMicrophone: string;
+  /** The heading of the recording settings. */
+  readonly recordingSettings: string;
+  /** The checkbox that keeps the visitor's own copy of each call. */
+  readonly keepRecording: string;
+  /** The format field's label. */
+  readonly recordingFormat: string;
+  /** The Opus choice. */
+  readonly formatOpus: string;
+  /** The WAV choice. */
+  readonly formatWav: string;
+  /** The channels field's label. */
+  readonly recordingChannels: string;
+  /** The stereo choice. */
+  readonly channelsStereo: string;
+  /** The mono choice. */
+  readonly channelsMono: string;
+  /** Says where the copy is kept and that it changes nothing else. */
+  readonly recordingNote: string;
+  /** The Audio tab of a recent call. */
+  readonly audio: string;
+  /** The Audio tab's player, with `{address}`. */
+  readonly recordingOf: string;
+  /** The link that saves the recording. */
+  readonly downloadRecording: string;
+  /** Shown in the Audio tab when the browser kept no copy of the call. */
+  readonly noRecording: string;
   /** The mute button's name while calls go without the microphone. */
   readonly microphoneIsOff: string;
   /** Help's heading over the microphone's part. */
@@ -214,6 +240,20 @@ export const defaultLabels: PhoneLabels = {
   allowMicrophone: 'Allow mic to list devices',
   turnOnMicrophone: 'Turn on the microphone',
   useMicrophone: 'Use the microphone in calls',
+  recordingSettings: 'My own recording',
+  keepRecording: 'Keep my own recording of each call',
+  recordingFormat: 'Format',
+  formatOpus: 'Opus (small)',
+  formatWav: 'WAV (uncompressed)',
+  recordingChannels: 'Channels',
+  channelsStereo: 'Stereo: you on the left, the far end on the right',
+  channelsMono: 'Mono',
+  recordingNote:
+    'This copy stays in this browser, in memory, until the call leaves your recent calls. It never leaves your device.',
+  audio: 'Audio',
+  recordingOf: 'Your recording of the call to {address}',
+  downloadRecording: 'Download',
+  noRecording: 'This browser kept no recording of this call.',
   microphoneIsOff: 'Microphone off',
   microphoneHelp: 'Microphone',
   microphoneHelpText:

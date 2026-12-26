@@ -18,6 +18,7 @@ import {
   PhoneWidget,
   dialKeys,
   microphoneNoticeDelayMs,
+  type PhoneWidgetProps,
 } from '@/apps/sip-phone/components/PhoneWidget';
 import { moveStep } from '@/apps/sip-phone/react/use-movable';
 
@@ -39,6 +40,7 @@ interface SetUpOptions {
   readonly holdMicrophone?: boolean;
   readonly fakeTimers?: boolean;
   readonly topInset?: () => number;
+  readonly startRecording?: PhoneWidgetProps['startRecording'];
 }
 
 /** Renders the widget, opens it, and hands back the fake adapters it made. */
@@ -47,6 +49,7 @@ async function setUp({
   holdMicrophone = false,
   fakeTimers = false,
   topInset,
+  startRecording,
 }: SetUpOptions = {}) {
   const adapters: FakeAdapter[] = [];
   const sessions = vi.fn(getSession);
@@ -65,6 +68,7 @@ async function setUp({
       footer={<a href="/privacy">Privacy notice</a>}
       problemHelp={{ 'no-webrtc': <a href="https://example.com/webrtc">WebRTC setup</a> }}
       {...(topInset === undefined ? {} : { topInset })}
+      {...(startRecording === undefined ? {} : { startRecording })}
     />,
   );
   const latest = (): FakeAdapter => {
@@ -238,6 +242,61 @@ describe('PhoneWidget', () => {
     expect(hint).toHaveAttribute('data-shown', 'true');
     fireEvent.pointerLeave(pill);
     expect(hint).toHaveAttribute('data-shown', 'false');
+  });
+
+  it('keeps its own recording of an answered call, in an Audio tab, as the settings say', async () => {
+    window.localStorage.setItem(
+      'sip-phone:recording',
+      JSON.stringify({ keep: true, format: 'wav', channels: 'mono' }),
+    );
+    URL.createObjectURL = vi.fn(() => 'blob:recording');
+    URL.revokeObjectURL = vi.fn();
+    const started: unknown[] = [];
+    const startRecording: NonNullable<PhoneWidgetProps['startRecording']> = (
+      local,
+      remote,
+      settings,
+    ) => {
+      started.push([local, remote, settings]);
+      return Promise.resolve({
+        stop: () =>
+          Promise.resolve({
+            blob: new Blob(['x'], { type: 'audio/wav' }),
+            channels: 'mono' as const,
+          }),
+      });
+    };
+    const phone = await setUp({ startRecording });
+    await act(() => Promise.resolve());
+    await answer(phone);
+    expect(started).toEqual([
+      [phone.latest().microphone, {}, { keep: true, format: 'wav', channels: 'mono' }],
+    ]);
+    await act(async () => phone.latest().emit({ type: 'ended', by: 'you' }));
+    const recent = screen.getByRole('region', { name: 'Recent calls' });
+    await phone.user.click(within(recent).getAllByRole('button', { expanded: false })[0]!);
+    await phone.user.click(within(recent).getByRole('tab', { name: 'Audio' }));
+    expect(screen.getByLabelText('Your recording of the call to ivr@example.com')).toHaveAttribute(
+      'src',
+      'blob:recording',
+    );
+    expect(within(recent).getByRole('link', { name: 'Download' })).toHaveAttribute(
+      'download',
+      expect.stringMatching(/^call-ivr_example\.com-.*\.wav$/),
+    );
+  });
+
+  it('records nothing and has no Audio tab when the visitor keeps no recording', async () => {
+    window.localStorage.setItem('sip-phone:recording', JSON.stringify({ keep: false }));
+    const startRecording = vi.fn();
+    const phone = await setUp({ startRecording });
+    await act(() => Promise.resolve());
+    await answer(phone);
+    act(() => phone.latest().emit({ type: 'ended', by: 'you' }));
+    expect(startRecording).not.toHaveBeenCalled();
+    const recent = screen.getByRole('region', { name: 'Recent calls' });
+    await phone.user.click(within(recent).getAllByRole('button', { expanded: false })[0]!);
+    expect(within(recent).queryByRole('tab', { name: 'Audio' })).toBeNull();
   });
 
   it('mutes before a call too, so the call starts muted, and keeps it for the next', async () => {
@@ -922,12 +981,12 @@ describe('PhoneWidget', () => {
     const [, second] = within(recent).getAllByRole('listitem');
     expect(second).toContainElement(failedCall);
     expect(panel().className).toContain('w-[min(560px');
-    // The Flow tab comes first and opens by default, with the Logs tab beside it.
+    // The Flow tab comes first and opens by default, then the Logs and Audio tabs.
     expect(
       within(recent)
         .getAllByRole('tab')
         .map((tab) => tab.textContent),
-    ).toEqual(['Flow', 'Logs']);
+    ).toEqual(['Flow', 'Logs', 'Audio']);
     expect(within(recent).getByRole('tab', { name: 'Flow' })).toHaveAttribute(
       'aria-selected',
       'true',

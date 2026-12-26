@@ -8,7 +8,8 @@
  * @packageDocumentation
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { CallRecording } from '@/apps/sip-phone/adapters/call-recorder';
 import {
   loadHistory,
   nextExpiry,
@@ -23,6 +24,13 @@ export interface CallHistoryStore {
   readonly calls: readonly CallRecord[];
   /** Adds a call that just finished. */
   readonly add: (call: CallRecord) => void;
+  /**
+   * The browser's own recordings, by call id. They stay in memory only, so they are gone after
+   * a reload, and each goes when its call leaves the history.
+   */
+  readonly recordings: ReadonlyMap<string, CallRecording>;
+  /** Keeps a finished recording with its call. */
+  readonly addRecording: (callId: string, recording: CallRecording) => void;
 }
 
 /** The browser's session storage, or `undefined` where there is none or it is refused. */
@@ -50,12 +58,23 @@ export function useCallHistory(lifetimeMinutes: number): CallHistoryStore {
   });
 
   // Drops each call when its time is up, in this tab and in storage.
+  const [recordings, setRecordings] = useState<ReadonlyMap<string, CallRecording>>(() => new Map());
+
+  const addRecording = useCallback((callId: string, recording: CallRecording) => {
+    setRecordings((current) => new Map(current).set(callId, recording));
+  }, []);
+
   useEffect(() => {
     const expiry = nextExpiry(calls, lifetimeMs);
     if (expiry === undefined) return;
     const timer = setTimeout(
       () => {
         const kept = pruneHistory(calls, Date.now(), lifetimeMs);
+        // A recording goes with its call.
+        setRecordings((current) => {
+          const left = [...current].filter(([id]) => kept.some((call) => call.id === id));
+          return left.length === current.size ? current : new Map(left);
+        });
         const storage = sessionStore();
         if (storage !== undefined) saveHistory(storage, kept);
         setCalls(kept);
@@ -77,5 +96,11 @@ export function useCallHistory(lifetimeMinutes: number): CallHistoryStore {
     [lifetimeMs],
   );
 
-  return { calls, add };
+  // Calls dropped for want of room take their recordings with them too.
+  const shown = useMemo(
+    () => new Map([...recordings].filter(([id]) => calls.some((call) => call.id === id))),
+    [recordings, calls],
+  );
+
+  return { calls, add, recordings: shown, addRecording };
 }
