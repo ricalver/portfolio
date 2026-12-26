@@ -492,6 +492,9 @@ importers:
       vitest:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@24.19.5)(@vitest/coverage-v8@5.1.2)(jsdom@31.3.0(@napi-rs/canvas@1.2.1))(vite@8.4.3(@types/node@24.19.5)(jiti@2.7.0)(yaml@2.9.1))
+      wavesurfer.js:
+        specifier: 8.1.6
+        version: 8.1.6
       ws:
         specifier: ^8.23.4
         version: 8.23.4

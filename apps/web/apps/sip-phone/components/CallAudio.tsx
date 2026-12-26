@@ -6,15 +6,17 @@
  *
  * The player is the browser's own audio element, so it works with the keyboard and screen
  * readers. wavesurfer.js draws the recording's waveform from that element: click it to jump
- * there, or drag across it to pick a part, which then plays from its start. wavesurfer.js and
+ * there, or drag across it to pick a part, which then plays from its start; a click outside the
+ * part clears it. Loop repeats the part, or the whole recording when none is picked. wavesurfer.js and
  * its Regions plugin load only when the tab opens.
  *
  * @packageDocumentation
  */
 
 import { useEffect, useRef, useState } from 'react';
-import { Download, Redo2, Undo2 } from 'lucide-react';
+import { Download, Redo2, Repeat, Undo2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Toggle } from '@/components/ui/toggle';
 import { cn } from '@/lib/utils';
 import type { CallRecording } from '@/apps/sip-phone/adapters/call-recorder';
 import type { PhoneLabels } from './labels';
@@ -75,32 +77,61 @@ function themeColor(container: HTMLElement, variable: string): string {
   return color;
 }
 
+/** How tall each channel's lane of the waveform is, in pixels. */
+const laneHeight = 48;
+
+/** What the waveform needs to know from the tab, and what it tells it. */
+interface WaveformOptions {
+  /** The recording's channels: stereo gets a lane for each side. */
+  readonly channels: CallRecording['channels'];
+  /** Whether playing starts over at the end, of the part or of the whole recording. */
+  readonly looping: () => boolean;
+}
+
 /**
  * Draws the waveform of `audio`'s recording into `container`, with drag-to-select parts.
  *
+ * Playing stays inside a picked part. The end is checked on every frame wavesurfer.js draws,
+ * not on the audio element's `timeupdate`, which comes only about four times a second and let
+ * playing run up to a quarter of a second past the part.
+ *
  * @returns A function that removes it again.
  */
-async function drawWaveform(container: HTMLElement, audio: HTMLAudioElement) {
+async function drawWaveform(
+  container: HTMLElement,
+  audio: HTMLAudioElement,
+  { channels, looping }: WaveformOptions,
+) {
   const [{ default: WaveSurfer }, { default: RegionsPlugin }] = await Promise.all([
     import('wavesurfer.js'),
     import('wavesurfer.js/dist/plugins/regions.js'),
   ]);
   const regions = RegionsPlugin.create();
+  // Canvas takes no CSS variables, so the theme's colors are read once here.
+  const waveColor = themeColor(container, '--phone-wave');
+  const progressColor = themeColor(container, '--phone-wave-played');
   const wave = WaveSurfer.create({
     container,
     media: audio,
-    height: 56,
-    // A continuous waveform, not bars.
+    // Filled peaks mirrored around a center line, like an audio editor, one lane per side.
+    height: laneHeight,
     normalize: true,
-    // Canvas takes no CSS variables, so the theme's colors are read once here.
-    waveColor: themeColor(container, '--phone-wave'),
-    progressColor: themeColor(container, '--signal-strong'),
+    waveColor,
+    progressColor,
     cursorColor: themeColor(container, '--ink'),
+    cursorWidth: 2,
+    ...(channels === 'stereo'
+      ? {
+          splitChannels: [
+            { waveColor, progressColor },
+            { waveColor, progressColor },
+          ],
+        }
+      : {}),
     plugins: [regions],
   });
   regions.enableDragSelection({ color: themeColor(container, '--phone-region') });
-  // One part at a time: a new one replaces the last. While there is one, playing stays inside
-  // it: Play starts at its beginning when outside it, and stops at its end.
+  // One part at a time: a new one replaces the last, and a click outside it clears it.
   let part: { start: number; end: number; remove: () => void } | undefined;
   regions.on('region-created', (made) => {
     for (const region of regions.getRegions()) if (region !== made) region.remove();
@@ -111,23 +142,28 @@ async function drawWaveform(container: HTMLElement, audio: HTMLAudioElement) {
   });
   regions.on('region-clicked', (region, event) => {
     event.stopPropagation();
-    region.play(true);
+    region.play();
+  });
+  wave.on('click', (relativeX) => {
+    // Where the click was, not the audio's time, which the seek it starts hasn't moved yet.
+    const time = relativeX * wave.getDuration();
+    if (part !== undefined && (time < part.start || time > part.end)) regions.clearRegions();
   });
   const toStart = () => {
     if (part !== undefined && (audio.currentTime < part.start || audio.currentTime >= part.end))
       audio.currentTime = part.start;
   };
-  const atEnd = () => {
-    if (part === undefined || audio.paused || audio.currentTime < part.end) return;
-    audio.pause();
-    audio.currentTime = part.start;
-  };
   audio.addEventListener('play', toStart);
-  audio.addEventListener('timeupdate', atEnd);
-  return () => {
-    audio.removeEventListener('play', toStart);
-    audio.removeEventListener('timeupdate', atEnd);
-    wave.destroy();
+  wave.on('timeupdate', (time) => {
+    if (part === undefined || audio.paused || time < part.end) return;
+    if (!looping()) audio.pause();
+    audio.currentTime = part.start;
+  });
+  return {
+    remove: () => {
+      audio.removeEventListener('play', toStart);
+      wave.destroy();
+    },
   };
 }
 
@@ -143,6 +179,9 @@ export function CallAudio({ recording, address, startedAt, labels }: CallAudioPr
   const waveform = useRef<HTMLDivElement>(null);
   // Drawn again when the theme changes, since the canvas keeps the colors it was given.
   const theme = usePhoneTheme();
+  const [loop, setLoop] = useState(false);
+  // Read by the waveform on every frame, so turning looping on or off needs no redraw.
+  const looping = useRef(loop);
 
   useEffect(() => {
     if (recording === undefined) return;
@@ -160,16 +199,21 @@ export function CallAudio({ recording, address, startedAt, labels }: CallAudioPr
     if (url === undefined || player === null || container === null) return;
     let remove: (() => void) | undefined;
     let gone = false;
+    const channels = recording?.channels ?? 'mono';
     // A browser without what the waveform needs still has the player.
-    drawWaveform(container, player).then(
-      (destroy) => (gone ? destroy() : (remove = destroy)),
+    drawWaveform(container, player, { channels, looping: () => looping.current }).then(
+      (drawn) => (gone ? drawn.remove() : (remove = drawn.remove)),
       () => undefined,
     );
     return () => {
       gone = true;
       remove?.();
     };
-  }, [url, theme]);
+  }, [url, theme, recording?.channels]);
+
+  useEffect(() => {
+    looping.current = loop;
+  }, [loop]);
 
   if (recording === undefined) {
     return <p className="m-0 text-sm text-muted-foreground">{labels.noRecording}</p>;
@@ -186,10 +230,19 @@ export function CallAudio({ recording, address, startedAt, labels }: CallAudioPr
   const small = 'h-8 min-h-0 gap-1.5 rounded-md px-2 text-sm';
   return (
     <div className={cn(styles.well, 'flex flex-col gap-2 rounded-lg p-2.5')}>
-      <div ref={waveform} aria-hidden="true" className="min-h-14 cursor-pointer" />
+      <div
+        ref={waveform}
+        aria-hidden="true"
+        className={cn(
+          styles.waveform,
+          'cursor-pointer rounded-md',
+          recording.channels === 'stereo' ? 'min-h-24' : 'min-h-12',
+        )}
+      />
       <audio
         ref={audio}
         controls
+        loop={loop}
         src={url}
         aria-label={name}
         className="w-full"
@@ -204,6 +257,14 @@ export function CallAudio({ recording, address, startedAt, labels }: CallAudioPr
           <Redo2 aria-hidden="true" className="size-4" />
           {labels.skipForward}
         </Button>
+        <Toggle
+          pressed={loop}
+          onPressedChange={setLoop}
+          className={cn(small, 'text-muted-foreground data-[state=on]:text-foreground')}
+        >
+          <Repeat aria-hidden="true" className="size-4" />
+          {labels.loop}
+        </Toggle>
         {url === undefined ? null : (
           <a
             href={url}
