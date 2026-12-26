@@ -250,6 +250,28 @@ describe('TestLab', () => {
     expect(screen.getByRole('table', { name: 'Results by browser project' })).toBeVisible();
   });
 
+  it('shows a run that ends before the others have loaded, and keeps it once they have', async () => {
+    let answerList = (_response: Response) => {};
+    answers.push((path, init) =>
+      path === '/api/test-runs' && init?.method !== 'POST'
+        ? new Promise((resolve) => (answerList = resolve))
+        : undefined,
+    );
+    render(
+      <SWRConfig value={{ provider: () => new Map() }}>
+        <TestLab live={live} runner={{ mode: 'simulated', branch: 'main', waitSeconds: 10 }} />
+      </SWRConfig>,
+    );
+    fireEvent.click(runButton());
+    await wait(runTime);
+    expect(screen.getByRole('table', { name: 'Results by browser project' })).toBeVisible();
+
+    const { history, checkedAt } = savedRuns;
+    await act(async () => answerList(Response.json({ history, checkedAt })));
+    await wait(100);
+    expect(screen.getByRole('radio', { name: /Your run 1/ })).toBeChecked();
+  });
+
   it('says so when the runs do not load, and tries again', async () => {
     let status = 503;
     const { history, checkedAt } = savedRuns;

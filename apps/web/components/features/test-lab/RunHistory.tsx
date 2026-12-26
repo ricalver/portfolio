@@ -8,6 +8,7 @@
 
 import { ChevronRightIcon } from 'lucide-react';
 import dynamic from 'next/dynamic';
+import { useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { formatDateTime, type HistoryEntry } from '@/lib/test-runs/model';
@@ -15,7 +16,8 @@ import { LoadingOver } from './LoadingOver';
 import { RunHistoryTable } from './RunHistoryTable';
 
 // Recharts is big and draws only in the browser, so it loads after the page.
-const RunHistoryCharts = dynamic(() => import('./RunHistoryCharts'), {
+const loadCharts = () => import('./RunHistoryCharts');
+const RunHistoryCharts = dynamic(loadCharts, {
   ssr: false,
   loading: () => <LoadingOver label="Loading the charts…" className="h-112" />,
 });
@@ -33,16 +35,21 @@ export function RunHistory({
   /** Whether the runs did not load. */
   failed: boolean;
 }) {
+  // Along with the runs rather than after them.
+  useEffect(() => {
+    // If it fails, drawing the charts tries again.
+    loadCharts().catch(() => {});
+  }, []);
   if (!history) {
     return (
-      <section className="run-card run-history" aria-labelledby="history-title">
+      <section className="run-card run-history relative" aria-labelledby="history-title">
         <h2 id="history-title">Run history</h2>
         {failed ? (
           <p role="status" className="run-note min-h-184 sm:min-h-168">
             The run history did not load. Trying again.
           </p>
         ) : (
-          <LoadingOver label="Loading the run history…" className="min-h-184 sm:min-h-168">
+          <LoadingOver label="Loading the run history…" className="static min-h-184 sm:min-h-168">
             <p className="run-note">
               The runs on GitHub Actions that ran this site&apos;s tests or failed, by CI on any
               branch and by visitors.
