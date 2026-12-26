@@ -135,6 +135,19 @@ export function readBridgeCopy(frame: string): SipTraffic | undefined {
  * `WebSocketInterface`. JsSIP sets `ondata` and the other callbacks on the socket it is given
  * after it is made, so a subclass can't catch them; this passes each one through instead.
  */
+/**
+ * Writes the hash name of each DTLS fingerprint in an SDP in lower case, as browsers write it.
+ *
+ * @param sdp - A session description.
+ * @returns The same description, with `a=fingerprint:SHA-256` read as `a=fingerprint:sha-256`.
+ */
+export function lowerFingerprintHash(sdp: string): string {
+  return sdp.replace(
+    /^(a=fingerprint:)(\S+)/gim,
+    (_, name: string, hash: string) => name + hash.toLowerCase(),
+  );
+}
+
 export class TrafficSocket implements Socket {
   /** Set by JsSIP: called once the WebSocket is open. */
   onconnect: () => void = () => undefined;
@@ -396,6 +409,11 @@ export class JsSipAdapter implements SipAdapter {
       eventHandlers: {
         progress: () => this.emit({ type: 'progress' }),
         peerconnection: ({ peerconnection }) => this.watchAudio(peerconnection),
+        // Asterisk names the fingerprint's hash "SHA-256". SDP's grammar ignores case there,
+        // but Firefox 162.0.1 and later refuse the answer unless it reads "sha-256".
+        sdp: (event) => {
+          if (event.originator === 'remote') event.sdp = lowerFingerprintHash(event.sdp);
+        },
         // JsSIP then fails the call with only "Bad Media Description", so keep the browser's
         // own reason for whoever looks at the console, such as a test that failed.
         'peerconnection:setremotedescriptionfailed': (error) => {
