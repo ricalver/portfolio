@@ -17,6 +17,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
 import type { CallRecord, CallResult, LoggedMessage } from '@/apps/sip-phone/core/call-history';
 import type { FlowRoute } from '@/apps/sip-phone/core/sip-flow';
+import type { CallRecording } from '@/apps/sip-phone/adapters/call-recorder';
+import { CallAudio } from './CallAudio';
 import { CallFlow } from './CallFlow';
 import { formatDuration, type PhoneLabels } from './labels';
 import styles from './phone.module.css';
@@ -35,6 +37,11 @@ export interface CallHistoryProps {
    * for its log.
    */
   readonly onDrawerChange?: (id: string | undefined) => void;
+  /**
+   * The browser's own recordings, by call id, which add an Audio tab to each call. Leave it
+   * out when the visitor keeps no recordings, and the tab goes too.
+   */
+  readonly recordings?: ReadonlyMap<string, CallRecording> | undefined;
   /** The words to use. */
   readonly labels: PhoneLabels;
 }
@@ -79,24 +86,39 @@ function logHeading({ at, direction, status }: LoggedMessage, labels: PhoneLabel
 function CallDrawer({
   id,
   call,
+  recordings,
   labels,
 }: {
   readonly id: string;
   readonly call: CallRecord;
+  readonly recordings: ReadonlyMap<string, CallRecording> | undefined;
   readonly labels: PhoneLabels;
 }) {
   const route: FlowRoute = call.direct === true ? { kind: 'direct' } : { kind: 'bridge' };
   return (
     <div id={id} className="px-1 pt-2 pb-1">
-      <Tabs defaultValue="logs">
+      <Tabs defaultValue="flow">
         <TabsList className={cn(styles.well, 'h-8')}>
-          <TabsTrigger value="logs" className="text-xs">
-            {labels.logs}
-          </TabsTrigger>
           <TabsTrigger value="flow" className="text-xs">
             {labels.flow}
           </TabsTrigger>
+          <TabsTrigger value="logs" className="text-xs">
+            {labels.logs}
+          </TabsTrigger>
+          {recordings === undefined ? null : (
+            <TabsTrigger value="audio" className="text-xs">
+              {labels.audio}
+            </TabsTrigger>
+          )}
         </TabsList>
+        <TabsContent value="flow">
+          <CallFlow
+            log={call.log}
+            address={shortAddress(call.target)}
+            route={route}
+            labels={labels}
+          />
+        </TabsContent>
         <TabsContent value="logs">
           {call.log.length === 0 ? (
             <p className="m-0 text-sm text-muted-foreground">{labels.emptyLog}</p>
@@ -135,14 +157,16 @@ function CallDrawer({
             </pre>
           )}
         </TabsContent>
-        <TabsContent value="flow">
-          <CallFlow
-            log={call.log}
-            address={shortAddress(call.target)}
-            route={route}
-            labels={labels}
-          />
-        </TabsContent>
+        {recordings === undefined ? null : (
+          <TabsContent value="audio">
+            <CallAudio
+              recording={recordings.get(call.id)}
+              address={shortAddress(call.target)}
+              startedAt={call.startedAt}
+              labels={labels}
+            />
+          </TabsContent>
+        )}
       </Tabs>
     </div>
   );
@@ -154,6 +178,7 @@ export function CallHistory({
   canCall,
   onRedial,
   onDrawerChange,
+  recordings,
   labels,
 }: CallHistoryProps) {
   const [openId, setOpenId] = useState<string | undefined>();
@@ -242,7 +267,7 @@ export function CallHistory({
                     aria-hidden={!expanded}
                     inert={!expanded}
                   >
-                    <CallDrawer id={drawerId} call={call} labels={labels} />
+                    <CallDrawer id={drawerId} call={call} recordings={recordings} labels={labels} />
                   </div>
                 </li>
               );

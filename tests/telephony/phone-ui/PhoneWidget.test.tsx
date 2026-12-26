@@ -18,6 +18,7 @@ import {
   PhoneWidget,
   dialKeys,
   microphoneNoticeDelayMs,
+  type PhoneWidgetProps,
 } from '@/apps/sip-phone/components/PhoneWidget';
 import { requestPhoneOpen } from '@/apps/sip-phone/core/open-request';
 import { moveStep } from '@/apps/sip-phone/react/use-movable';
@@ -40,6 +41,7 @@ interface SetUpOptions {
   readonly holdMicrophone?: boolean;
   readonly fakeTimers?: boolean;
   readonly topInset?: () => number;
+  readonly startRecording?: PhoneWidgetProps['startRecording'];
 }
 
 /** Renders the widget, opens it, and hands back the fake adapters it made. */
@@ -48,6 +50,7 @@ async function setUp({
   holdMicrophone = false,
   fakeTimers = false,
   topInset,
+  startRecording,
 }: SetUpOptions = {}) {
   const adapters: FakeAdapter[] = [];
   const sessions = vi.fn(getSession);
@@ -66,6 +69,7 @@ async function setUp({
       footer={<a href="/privacy">Privacy notice</a>}
       problemHelp={{ 'no-webrtc': <a href="https://example.com/webrtc">WebRTC setup</a> }}
       {...(topInset === undefined ? {} : { topInset })}
+      {...(startRecording === undefined ? {} : { startRecording })}
     />,
   );
   const latest = (): FakeAdapter => {
@@ -282,6 +286,71 @@ describe('PhoneWidget', () => {
     expect(hint).toHaveAttribute('data-shown', 'true');
     fireEvent.pointerLeave(pill);
     expect(hint).toHaveAttribute('data-shown', 'false');
+  });
+
+  it('keeps its own recording of an answered call, in an Audio tab, as the settings say', async () => {
+    window.localStorage.setItem(
+      'sip-phone:recording',
+      JSON.stringify({ keep: true, format: 'wav', channels: 'mono' }),
+    );
+    URL.createObjectURL = vi.fn(() => 'blob:recording');
+    URL.revokeObjectURL = vi.fn();
+    const started: unknown[] = [];
+    const startRecording: NonNullable<PhoneWidgetProps['startRecording']> = (
+      local,
+      remote,
+      settings,
+    ) => {
+      started.push([local, remote, settings]);
+      return Promise.resolve({
+        stop: () =>
+          Promise.resolve({
+            blob: new Blob(['x'], { type: 'audio/wav' }),
+            channels: 'mono' as const,
+          }),
+      });
+    };
+    const phone = await setUp({ startRecording });
+    await act(() => Promise.resolve());
+    await answer(phone);
+    expect(started).toEqual([
+      [phone.latest().microphone, {}, { keep: true, format: 'wav', channels: 'mono' }],
+    ]);
+    await act(async () => phone.latest().emit({ type: 'ended', by: 'you' }));
+    const recent = screen.getByRole('region', { name: 'Recent calls' });
+    await phone.user.click(within(recent).getAllByRole('button', { expanded: false })[0]!);
+    await phone.user.click(within(recent).getByRole('tab', { name: 'Audio' }));
+    expect(screen.getByLabelText('Your recording of the call to ivr@example.com')).toHaveAttribute(
+      'src',
+      'blob:recording',
+    );
+    const player = screen.getByLabelText<HTMLAudioElement>(
+      'Your recording of the call to ivr@example.com',
+    );
+    player.currentTime = 5;
+    await phone.user.click(within(recent).getByRole('button', { name: 'Back 3 s' }));
+    expect(player.currentTime).toBe(2);
+    await phone.user.click(within(recent).getByRole('button', { name: 'Back 3 s' }));
+    expect(player.currentTime).toBe(0);
+    await phone.user.click(within(recent).getByRole('button', { name: 'Forward 3 s' }));
+    expect(player.currentTime).toBe(3);
+    expect(within(recent).getByRole('link', { name: 'Download' })).toHaveAttribute(
+      'download',
+      expect.stringMatching(/^call-ivr_example\.com-.*\.wav$/),
+    );
+  });
+
+  it('records nothing and has no Audio tab when the visitor keeps no recording', async () => {
+    window.localStorage.setItem('sip-phone:recording', JSON.stringify({ keep: false }));
+    const startRecording = vi.fn();
+    const phone = await setUp({ startRecording });
+    await act(() => Promise.resolve());
+    await answer(phone);
+    act(() => phone.latest().emit({ type: 'ended', by: 'you' }));
+    expect(startRecording).not.toHaveBeenCalled();
+    const recent = screen.getByRole('region', { name: 'Recent calls' });
+    await phone.user.click(within(recent).getAllByRole('button', { expanded: false })[0]!);
+    expect(within(recent).queryByRole('tab', { name: 'Audio' })).toBeNull();
   });
 
   it('mutes before a call too, so the call starts muted, and keeps it for the next', async () => {
@@ -798,7 +867,6 @@ describe('PhoneWidget', () => {
     act(() => phone.latest().emit({ type: 'ended', by: 'you' }));
     const recent = screen.getByRole('region', { name: 'Recent calls' });
     await phone.user.click(within(recent).getAllByRole('button', { expanded: false })[0]!);
-    await phone.user.click(within(recent).getByRole('tab', { name: 'Flow' }));
     expect(within(recent).getByRole('button', { name: /INVITE/ })).toHaveTextContent(
       'Browser to Server',
     );
@@ -967,22 +1035,26 @@ describe('PhoneWidget', () => {
     const [, second] = within(recent).getAllByRole('listitem');
     expect(second).toContainElement(failedCall);
     expect(panel().className).toContain('w-[min(560px');
-    expect(within(recent).getByRole('tab', { name: 'Logs' })).toHaveAttribute(
+    // The Flow tab comes first and opens by default, then the Logs and Audio tabs.
+    expect(
+      within(recent)
+        .getAllByRole('tab')
+        .map((tab) => tab.textContent),
+    ).toEqual(['Flow', 'Logs', 'Audio']);
+    expect(within(recent).getByRole('tab', { name: 'Flow' })).toHaveAttribute(
       'aria-selected',
       'true',
     );
-    const log = within(recent).getByLabelText('SIP log of the call to ivr@example.com');
-    expect(log.textContent).toMatch(/^\+0\.\d{3} s {2}→ Sent\nINVITE sip:ivr@example.com/);
-    expect(log).toHaveTextContent('← Received');
-    expect(log).toHaveTextContent('received=[IPv4]');
-    expect(log).not.toHaveTextContent('203.0.113.7');
-    // The Flow tab beside it draws the same messages as a ladder.
-    await phone.user.click(within(recent).getByRole('tab', { name: 'Flow' }));
     const ladder = within(recent).getByRole('list', {
       name: 'SIP flow of the call to ivr@example.com',
     });
     expect(within(ladder).getAllByRole('button')[0]).toHaveTextContent(/INVITE, Browser to Bridge/);
     await phone.user.click(within(recent).getByRole('tab', { name: 'Logs' }));
+    const log = within(recent).getByLabelText('SIP log of the call to ivr@example.com');
+    expect(log.textContent).toMatch(/^\+0\.\d{3} s {2}→ Sent\nINVITE sip:ivr@example.com/);
+    expect(log).toHaveTextContent('← Received');
+    expect(log).toHaveTextContent('received=[IPv4]');
+    expect(log).not.toHaveTextContent('203.0.113.7');
 
     // Opening another call closes this one.
     const [newer] = within(recent).getAllByRole('button', { expanded: false });

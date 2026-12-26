@@ -197,7 +197,7 @@ jobs:
     timeout-minutes: 20
     # The official image pins browsers and fonts, so visual baselines match `pnpm e2e:docker`.
     container:
-      image: mcr.microsoft.com/playwright:v1.66.0-noble
+      image: mcr.microsoft.com/playwright:v1.66.1-noble
       options: --ipc=host
     env:
       # Firefox refuses to start in a container whose HOME belongs to another user.

@@ -21,6 +21,8 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",
+    "extendable-media-recorder": "9.2.40",
+    "extendable-media-recorder-wav-encoder": "7.0.140",
     "fflate": "^0.8.4",
     "ip-regex": "^5.0.0",
     "ipaddr.js": "^2.5.0",
@@ -41,6 +43,7 @@
     "tailwind-merge": "^3.7.3",
     "validator": "^13.15.35",
     "vanilla-colorful": "^0.7.2",
+    "wavesurfer.js": "8.1.6",
     "zod": "^4.6.7"
   },
   "devDependencies": {

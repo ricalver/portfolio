@@ -197,4 +197,9 @@ describe('privacy notice', () => {
     expect(screen.getByText(/Web Analytics service/)).toBeInTheDocument();
     expect(screen.queryByText(/no analytics/i)).toBeNull();
   });
+
+  it('says the phone can keep its own copy of a call, which never leaves the device', () => {
+    render(<PrivacyPage />);
+    expect(screen.getByText(/own copy of each call/)).toHaveTextContent(/never leaves your device/);
+  });
 });

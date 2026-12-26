@@ -76,6 +76,12 @@ export default function PrivacyPage() {
           long as they are useful, and deleted on request. If you would rather not be recorded, do
           not place a call: the rest of the site works without it.
         </p>
+        <p>
+          The phone can also keep its own copy of each call, which you can play back or download
+          from its recent calls. That copy is made by your browser and held in its memory only, and
+          it never leaves your device. Turning it off in the phone&rsquo;s settings changes only
+          that copy, not the recording described above.
+        </p>
 
         <h2>Broken-link reports</h2>
         <p>

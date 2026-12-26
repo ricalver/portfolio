@@ -27,6 +27,12 @@ import {
   type SipAdapter,
   type WebPhoneConfig,
 } from '@/apps/sip-phone/core/sip-adapter';
+import {
+  startCallRecording,
+  type CallRecorder,
+  type CallRecording,
+  type RecordingSettings,
+} from '@/apps/sip-phone/adapters/call-recorder';
 
 /** The call before this one: where it went and, if it was answered, how long it lasted. */
 export interface LastCall {
@@ -69,10 +75,22 @@ export interface WebPhone {
   readonly sendDigit: (digit: string) => void;
 }
 
+/** How {@link useWebPhone} records the visitor's own copy of each answered call. */
+export interface WebPhoneRecording {
+  /** The format and channels to record. */
+  readonly settings: Pick<RecordingSettings, 'format' | 'channels'>;
+  /** Called once with each finished recording, by the id of its call's record. */
+  readonly onRecorded: (callId: string, recording: CallRecording) => void;
+  /** Starts a recording; defaults to the browser's, {@link startCallRecording}. */
+  readonly start?: typeof startCallRecording;
+}
+
 /** Options of {@link useWebPhone}. */
 export interface WebPhoneOptions {
   /** Called once with each call that finishes, with its cleaned SIP log, for a call history. */
   readonly onCallEnd?: (call: CallRecord) => void;
+  /** Records each answered call in the browser, when given; nothing is recorded without it. */
+  readonly recording?: WebPhoneRecording | undefined;
 }
 
 /** The failure action for an error from the microphone or the session source. */
@@ -110,6 +128,7 @@ export function useWebPhone(
   const configRef = useRef(config);
   const createRef = useRef(createAdapter);
   const onCallEndRef = useRef(options.onCallEnd);
+  const recordingRef = useRef(options.recording);
   const callCount = useRef(0);
   // Muted for the next call: set before a call, and kept from the last one.
   const [mutedNext, setMutedNext] = useState(false);
@@ -120,6 +139,7 @@ export function useWebPhone(
     configRef.current = config;
     createRef.current = createAdapter;
     onCallEndRef.current = options.onCallEnd;
+    recordingRef.current = options.recording;
   });
 
   // An unmounted phone drops its call and releases the microphone.
@@ -135,6 +155,9 @@ export function useWebPhone(
     let answeredAt: number | undefined;
     const startedAt = Date.now();
     const log: LoggedMessage[] = [];
+    // What the call sends in the visitor's place: their microphone, or silence.
+    let localStream: MediaStream | undefined;
+    let recorder: Promise<CallRecorder | undefined> | undefined;
     // Set once the session says the call skips the bridge.
     let direct = false;
     callCount.current += 1;
@@ -183,12 +206,29 @@ export function useWebPhone(
       if (event.type === 'answered') {
         answeredAt = Date.now();
         setRemoteStream(event.remoteStream);
+        const recording = recordingRef.current;
+        if (recording !== undefined && localStream !== undefined) {
+          const start = recording.start ?? startCallRecording;
+          // A recording that can't start leaves the call alone.
+          recorder = start(localStream, event.remoteStream, recording.settings).catch(
+            () => undefined,
+          );
+        }
         const muted = mutedNextRef.current;
         if (muted) current.setMuted(true);
         dispatch({ type: 'answered', at: answeredAt, muted });
         return;
       }
       if (event.type === 'ended' || event.type === 'failed') {
+        const recording = recordingRef.current;
+        void recorder
+          ?.then((started) => started?.stop())
+          .then(
+            (done) => {
+              if (done !== undefined) recording?.onRecorded(id, done);
+            },
+            () => undefined,
+          );
         adapter.current = undefined;
         setRemoteStream(undefined);
         setMicrophone(undefined);
@@ -206,6 +246,7 @@ export function useWebPhone(
     );
     asked.then(({ stream, silent }) => {
       if (!isCurrent()) return;
+      localStream = stream;
       if (!silent) setMicrophone(stream);
       dispatch({ type: 'microphone-ready' });
       configRef.current.getSession(target).then((session) => {

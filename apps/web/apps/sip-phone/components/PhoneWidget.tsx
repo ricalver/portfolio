@@ -57,6 +57,8 @@ import { onPhoneOpenRequest } from '@/apps/sip-phone/core/open-request';
 import { useAudioLevel } from '@/apps/sip-phone/react/use-audio-level';
 import { useMediaDevices, type AllowResult } from '@/apps/sip-phone/react/use-media-devices';
 import { useCallHistory } from '@/apps/sip-phone/react/use-call-history';
+import type { startCallRecording } from '@/apps/sip-phone/adapters/call-recorder';
+import { RecordingFields, useRecordingSettings } from './RecordingFields';
 import { useMovable, usePhoneScreen } from '@/apps/sip-phone/react/use-movable';
 import { useWebPhone } from '@/apps/sip-phone/react/use-web-phone';
 import { AddressField, withoutScheme, withScheme, type PhoneApp } from './AddressField';
@@ -101,6 +103,8 @@ const noInset = () => 0;
 
 /** Props of {@link PhoneWidget}. */
 export interface PhoneWidgetProps {
+  /** Starts the browser's own recording of a call; defaults to the browser's recorder. */
+  readonly startRecording?: typeof startCallRecording;
   /** Where each call's session comes from. */
   readonly config: WebPhoneConfig;
   /** Makes the SIP adapter for one call. */
@@ -294,11 +298,22 @@ export function PhoneWidget({
   footer,
   problemHelp,
   historyMinutes = defaultHistoryMinutes,
+  startRecording,
   topInset = noInset,
 }: PhoneWidgetProps) {
   const labels: PhoneLabels = { ...defaultLabels, ...changes };
   const history = useCallHistory(historyMinutes);
-  const phone = useWebPhone(config, createAdapter, { onCallEnd: history.add });
+  const [recordingSettings, changeRecording] = useRecordingSettings();
+  const phone = useWebPhone(config, createAdapter, {
+    onCallEnd: history.add,
+    recording: recordingSettings.keep
+      ? {
+          settings: recordingSettings,
+          onRecorded: history.addRecording,
+          ...(startRecording === undefined ? {} : { start: startRecording }),
+        }
+      : undefined,
+  });
   const { state, microphone, remoteStream, sentDigits, lastCall } = phone;
   const micLevel = useAudioLevel(microphone);
   const devices = useMediaDevices();
@@ -864,6 +879,7 @@ export function PhoneWidget({
                 canCall={idle}
                 onRedial={redial}
                 onDrawerChange={setLogId}
+                recordings={recordingSettings.keep ? history.recordings : undefined}
                 labels={labels}
               />
             </div>
@@ -991,6 +1007,13 @@ export function PhoneWidget({
                     {labels.allowMicrophone}
                   </Button>
                 )}
+              </SettingsGroup>
+              <SettingsGroup title={labels.recordingSettings}>
+                <RecordingFields
+                  settings={recordingSettings}
+                  onChange={changeRecording}
+                  labels={labels}
+                />
               </SettingsGroup>
             </div>
           )}
