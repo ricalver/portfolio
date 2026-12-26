@@ -149,10 +149,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     container:
-      image: mcr.microsoft.com/playwright:v1.66.0-noble
+      image: mcr.microsoft.com/playwright:v1.66.1-noble
       options: --ipc=host
     env:
       HOME: /root
+      # For the test that compares the page's run history with GitHub's own list. Read-only.
+      GITHUB_TOKEN: ${{ github.token }}
       BASE_URL: ${{ needs.deploy.outputs.site_url }}
     steps:
       - uses: actions/checkout@v7

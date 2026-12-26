@@ -4,7 +4,7 @@
  * @packageDocumentation
  */
 
-import { act, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
   PhoneError,
@@ -13,11 +13,15 @@ import {
 } from '@/apps/sip-phone/core/sip-adapter';
 import { FakeAdapter } from './fake-adapter';
 import { FakeAudioContext } from './fake-audio';
+import { hintDelayMs, hintShownMs } from '@/apps/sip-phone/components/PhoneLauncher';
 import {
   PhoneWidget,
   dialKeys,
   microphoneNoticeDelayMs,
+  type PhoneWidgetProps,
 } from '@/apps/sip-phone/components/PhoneWidget';
+import { requestPhoneOpen } from '@/apps/sip-phone/core/open-request';
+import { moveStep } from '@/apps/sip-phone/react/use-movable';
 
 const session: PhoneSession = {
   webSocketUrl: 'wss://example.com/sip?token=t',
@@ -36,6 +40,8 @@ interface SetUpOptions {
   /** Leave each microphone request waiting until the test answers it. */
   readonly holdMicrophone?: boolean;
   readonly fakeTimers?: boolean;
+  readonly topInset?: () => number;
+  readonly startRecording?: PhoneWidgetProps['startRecording'];
 }
 
 /** Renders the widget, opens it, and hands back the fake adapters it made. */
@@ -43,6 +49,8 @@ async function setUp({
   getSession = () => Promise.resolve(session),
   holdMicrophone = false,
   fakeTimers = false,
+  topInset,
+  startRecording,
 }: SetUpOptions = {}) {
   const adapters: FakeAdapter[] = [];
   const sessions = vi.fn(getSession);
@@ -55,11 +63,13 @@ async function setUp({
         return adapter;
       }}
       apps={apps}
-      title="IVR demo"
+      title="IVR Demo"
       about={<p>About this phone</p>}
       help={<p>How to call</p>}
       footer={<a href="/privacy">Privacy notice</a>}
       problemHelp={{ 'no-webrtc': <a href="https://example.com/webrtc">WebRTC setup</a> }}
+      {...(topInset === undefined ? {} : { topInset })}
+      {...(startRecording === undefined ? {} : { startRecording })}
     />,
   );
   const latest = (): FakeAdapter => {
@@ -78,8 +88,86 @@ const status = () => {
   if (line === undefined) throw new Error('no status line');
   return line;
 };
-const button = (name: string | RegExp) => screen.getByRole('button', { name });
-const address = () => screen.getByRole('combobox', { name: 'Call' });
+const button = (name: string | RegExp, hidden = false) =>
+  screen.getByRole('button', { name, hidden });
+const address = () => screen.getByRole('combobox', { name: 'Address' });
+const panel = () => screen.getByRole('region', { name: 'IVR Demo' });
+const banner = () => screen.getByRole('alert');
+
+/** Gives `element` a layout box, which jsdom leaves at zero. */
+function layOut(
+  element: HTMLElement,
+  box: {
+    left: number;
+    top: number | (() => number);
+    width: number;
+    height: () => number;
+  },
+) {
+  const value = (part: number | (() => number)) => (typeof part === 'number' ? part : part());
+  Object.defineProperties(element, {
+    offsetLeft: { get: () => box.left, configurable: true },
+    offsetTop: { get: () => value(box.top), configurable: true },
+    offsetWidth: { get: () => box.width, configurable: true },
+    offsetHeight: { get: box.height, configurable: true },
+  });
+}
+
+/** A `ResizeObserver` the test triggers by hand, since jsdom lays nothing out. */
+class ResizeObserverFake {
+  static readonly all = new Set<ResizeObserverFake>();
+  private readonly watched = new Set<Element>();
+  constructor(private readonly callback: ResizeObserverCallback) {
+    ResizeObserverFake.all.add(this);
+  }
+  observe(element: Element) {
+    this.watched.add(element);
+  }
+  unobserve(element: Element) {
+    this.watched.delete(element);
+  }
+  disconnect() {
+    this.watched.clear();
+    ResizeObserverFake.all.delete(this);
+  }
+  /** Reports that `element` changed size to everything watching it. */
+  static resize(element: Element) {
+    for (const observer of ResizeObserverFake.all) {
+      if (observer.watched.has(element))
+        observer.callback([], observer as unknown as ResizeObserver);
+    }
+  }
+}
+
+/** A fake `navigator.mediaDevices`: one microphone and one speaker, named once allowed. */
+function fakeMediaDevices(allow: () => Promise<void> = () => Promise.resolve()) {
+  let allowed = false;
+  const stop = vi.fn();
+  const devices = {
+    getUserMedia: vi.fn(async () => {
+      await allow();
+      allowed = true;
+      return { getTracks: () => [{ stop }] } as unknown as MediaStream;
+    }),
+    enumerateDevices: vi.fn(
+      async () =>
+        [
+          { kind: 'audioinput', deviceId: 'default', label: allowed ? 'Default' : '' },
+          { kind: 'audioinput', deviceId: 'usb-mic', label: allowed ? 'USB headset' : '' },
+          { kind: 'audiooutput', deviceId: 'usb-out', label: allowed ? 'USB headset' : '' },
+        ] as MediaDeviceInfo[],
+    ),
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  };
+  Object.defineProperty(navigator, 'mediaDevices', { value: devices, configurable: true });
+  return { devices, stop };
+}
+
+/** Waits until the phone has asked for `count` sessions. */
+async function waitForSession(phone: Awaited<ReturnType<typeof setUp>>, count: number) {
+  await vi.waitFor(() => expect(phone.sessions).toHaveBeenCalledTimes(count));
+}
 
 /** Places a call and answers it. */
 async function answer(phone: Awaited<ReturnType<typeof setUp>>) {
@@ -88,37 +176,213 @@ async function answer(phone: Awaited<ReturnType<typeof setUp>>) {
   act(() => phone.latest().emit({ type: 'answered', remoteStream: {} as MediaStream }));
 }
 
-describe('PhoneWidget', () => {
-  afterEach(() => vi.useRealTimers());
+describe('requestPhoneOpen', () => {
+  const widget = (
+    <PhoneWidget
+      config={{ getSession: () => Promise.resolve(session) }}
+      createAdapter={() => new FakeAdapter()}
+      apps={apps}
+      title="IVR Demo"
+      about={null}
+      help={null}
+    />
+  );
 
-  it('starts as a corner button with a hint, then opens to the panel', async () => {
-    const user = userEvent.setup();
+  it('opens the phone from anywhere on the page and moves the focus into it', () => {
+    render(widget);
+    expect(screen.queryByRole('region', { name: 'IVR Demo' })).toBeNull();
+    act(() => requestPhoneOpen());
+    expect(panel()).toBeVisible();
+    expect(panel()).toHaveFocus();
+  });
+
+  it('opens a phone that loads after the request, once', () => {
+    requestPhoneOpen();
+    const first = render(widget);
+    expect(panel()).toBeVisible();
+    first.unmount();
+    render(widget);
+    expect(screen.queryByRole('region', { name: 'IVR Demo' })).toBeNull();
+  });
+
+  it('gives the focus back to a phone that is already open', () => {
+    render(
+      <>
+        <button type="button">Elsewhere</button>
+        {widget}
+      </>,
+    );
+    act(() => requestPhoneOpen());
+    act(() => button('Elsewhere').focus());
+    act(() => requestPhoneOpen());
+    expect(panel()).toHaveFocus();
+  });
+});
+
+describe('PhoneWidget', () => {
+  beforeEach(() => vi.stubGlobal('ResizeObserver', ResizeObserverFake));
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    window.localStorage.clear();
+    window.sessionStorage.clear();
+    Reflect.deleteProperty(navigator, 'mediaDevices');
+  });
+
+  it('starts as a corner button, then opens to the window with focus in it', async () => {
+    const phone = await setUp();
+    expect(button('Minimize the phone')).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('heading', { name: 'IVR Demo' })).toBeVisible();
+    expect(panel()).toHaveFocus();
+    await phone.user.click(button('Minimize the phone'));
+    expect(button('Open the phone')).toHaveAttribute('aria-expanded', 'false');
+    expect(button('Open the phone')).toHaveFocus();
+  });
+
+  it('slides the hint out after each page load, after a wait, and back in', () => {
+    vi.useFakeTimers();
+    const hint = () => screen.getByText('Call my IVR');
+    const page = () =>
+      render(
+        <PhoneWidget
+          config={{ getSession: () => Promise.resolve(session) }}
+          createAdapter={() => new FakeAdapter()}
+          apps={apps}
+          title="IVR Demo"
+          about={null}
+          help={null}
+        />,
+      );
+    const view = page();
+    expect(hint()).toHaveAttribute('data-shown', 'false');
+    act(() => vi.advanceTimersByTime(hintDelayMs));
+    expect(hint()).toHaveAttribute('data-shown', 'true');
+    expect(button('Open the phone')).toHaveAttribute('data-spins', 'true');
+    act(() => vi.advanceTimersByTime(hintShownMs));
+    expect(hint()).toHaveAttribute('data-shown', 'false');
+
+    // A reload runs it again.
+    view.unmount();
+    page();
+    act(() => vi.advanceTimersByTime(hintDelayMs));
+    expect(hint()).toHaveAttribute('data-shown', 'true');
+  });
+
+  it('slides the hint out while the pointer is on the corner button or the hint', () => {
     render(
       <PhoneWidget
         config={{ getSession: () => Promise.resolve(session) }}
         createAdapter={() => new FakeAdapter()}
         apps={apps}
-        title="IVR demo"
+        title="IVR Demo"
         about={null}
         help={null}
       />,
     );
-    expect(screen.queryByRole('heading', { name: 'IVR demo' })).not.toBeInTheDocument();
-    expect(screen.getByText('Try me!')).toBeInTheDocument();
-    const open = button('Open the phone');
-    expect(open).toHaveAttribute('aria-expanded', 'false');
-
-    await user.click(open);
-    expect(screen.getByRole('heading', { name: 'IVR demo' })).toBeVisible();
-    expect(screen.queryByText('Try me!')).not.toBeInTheDocument();
+    const hint = screen.getByText('Call my IVR');
+    const pill = hint.parentElement;
+    if (pill === null) throw new Error('no hint pill');
+    fireEvent.pointerEnter(button('Open the phone'));
+    expect(hint).toHaveAttribute('data-shown', 'true');
+    fireEvent.pointerLeave(pill);
+    expect(hint).toHaveAttribute('data-shown', 'false');
   });
 
-  it('is ready to call the first app, with no dial pad before the call', async () => {
+  it('keeps its own recording of an answered call, in an Audio tab, as the settings say', async () => {
+    window.localStorage.setItem(
+      'sip-phone:recording',
+      JSON.stringify({ keep: true, format: 'wav', channels: 'mono' }),
+    );
+    URL.createObjectURL = vi.fn(() => 'blob:recording');
+    URL.revokeObjectURL = vi.fn();
+    const started: unknown[] = [];
+    const startRecording: NonNullable<PhoneWidgetProps['startRecording']> = (
+      local,
+      remote,
+      settings,
+    ) => {
+      started.push([local, remote, settings]);
+      return Promise.resolve({
+        stop: () =>
+          Promise.resolve({
+            blob: new Blob(['x'], { type: 'audio/wav' }),
+            channels: 'mono' as const,
+          }),
+      });
+    };
+    const phone = await setUp({ startRecording });
+    await act(() => Promise.resolve());
+    await answer(phone);
+    expect(started).toEqual([
+      [phone.latest().microphone, {}, { keep: true, format: 'wav', channels: 'mono' }],
+    ]);
+    await act(async () => phone.latest().emit({ type: 'ended', by: 'you' }));
+    const recent = screen.getByRole('region', { name: 'Recent calls' });
+    await phone.user.click(within(recent).getAllByRole('button', { expanded: false })[0]!);
+    await phone.user.click(within(recent).getByRole('tab', { name: 'Audio' }));
+    expect(screen.getByLabelText('Your recording of the call to ivr@example.com')).toHaveAttribute(
+      'src',
+      'blob:recording',
+    );
+    const player = screen.getByLabelText<HTMLAudioElement>(
+      'Your recording of the call to ivr@example.com',
+    );
+    player.currentTime = 5;
+    await phone.user.click(within(recent).getByRole('button', { name: 'Back 3 s' }));
+    expect(player.currentTime).toBe(2);
+    await phone.user.click(within(recent).getByRole('button', { name: 'Back 3 s' }));
+    expect(player.currentTime).toBe(0);
+    await phone.user.click(within(recent).getByRole('button', { name: 'Forward 3 s' }));
+    expect(player.currentTime).toBe(3);
+    expect(within(recent).getByRole('link', { name: 'Download' })).toHaveAttribute(
+      'download',
+      expect.stringMatching(/^call-ivr_example\.com-.*\.wav$/),
+    );
+  });
+
+  it('records nothing and has no Audio tab when the visitor keeps no recording', async () => {
+    window.localStorage.setItem('sip-phone:recording', JSON.stringify({ keep: false }));
+    const startRecording = vi.fn();
+    const phone = await setUp({ startRecording });
+    await act(() => Promise.resolve());
+    await answer(phone);
+    act(() => phone.latest().emit({ type: 'ended', by: 'you' }));
+    expect(startRecording).not.toHaveBeenCalled();
+    const recent = screen.getByRole('region', { name: 'Recent calls' });
+    await phone.user.click(within(recent).getAllByRole('button', { expanded: false })[0]!);
+    expect(within(recent).queryByRole('tab', { name: 'Audio' })).toBeNull();
+  });
+
+  it('mutes before a call too, so the call starts muted, and keeps it for the next', async () => {
+    const phone = await setUp();
+    const mute = () => button('Mute');
+    expect(mute()).toBeEnabled();
+    await phone.user.click(mute());
+    expect(mute()).toHaveAttribute('aria-pressed', 'true');
+    await phone.user.click(button('Call'));
+    act(() => phone.latest().emit({ type: 'connected' }));
+    // Still nothing to mute before the answer, but the button works.
+    await phone.user.click(mute());
+    await phone.user.click(mute());
+    expect(mute()).toHaveAttribute('aria-pressed', 'true');
+    act(() => phone.latest().emit({ type: 'answered', remoteStream: {} as MediaStream }));
+    expect(phone.latest().muted).toEqual([true]);
+    expect(mute()).toHaveAttribute('aria-pressed', 'true');
+    await phone.user.click(mute());
+    expect(phone.latest().muted).toEqual([true, false]);
+    await phone.user.click(button('Hang up'));
+    act(() => phone.latest().emit({ type: 'ended', by: 'you' }));
+    // Unmuted in the call, so the next one starts unmuted.
+    expect(mute()).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('is ready to call the first app, with sip: before the field and no dial pad yet', async () => {
     await setUp();
     expect(status()).toHaveTextContent('Ready to call.');
-    expect(address()).toHaveValue('sip:ivr@example.com');
+    expect(address()).toHaveValue('ivr@example.com');
+    expect(within(panel()).getByText('sip:')).toBeInTheDocument();
     expect(screen.queryByRole('group', { name: 'Dial pad' })).not.toBeInTheDocument();
-    expect(button('Mute')).toBeDisabled();
+    expect(button('Mute')).toBeEnabled();
     expect(screen.getByRole('slider', { name: 'Volume' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Privacy notice' })).toBeInTheDocument();
   });
@@ -131,29 +395,69 @@ describe('PhoneWidget', () => {
     await user.type(address(), 'echo');
     expect(screen.getAllByRole('option')).toHaveLength(1);
     await user.click(screen.getByRole('option', { name: /Echo/ }));
-    expect(address()).toHaveValue('sip:echo@example.com');
+    expect(address()).toHaveValue('echo@example.com');
   });
 
-  it('calls an address the visitor typed', async () => {
+  it.each([
+    ['alice@sip.example.org', 'sip:alice@sip.example.org'],
+    ['sip:alice@sip.example.org', 'sip:alice@sip.example.org'],
+    ['sips:alice@sip.example.org', 'sips:alice@sip.example.org'],
+  ])('calls %s as %s, adding sip: only when missing', async (typed, called) => {
     const { sessions, user } = await setUp();
     await user.clear(address());
-    await user.type(address(), 'sip:alice@sip.example.org{Enter}');
-    expect(sessions).toHaveBeenCalledWith('sip:alice@sip.example.org');
+    await user.type(address(), `${typed}{Enter}`);
+    expect(sessions).toHaveBeenCalledWith(called);
   });
 
-  it('waits for the microphone before it gets a session, then rolls out the dial pad', async () => {
+  it('offers Cancel until the call is answered, and only then rolls out the dial pad', async () => {
     const phone = await setUp({ holdMicrophone: true });
     await phone.user.click(button('Call'));
     expect(status()).toHaveTextContent('Waiting for the microphone…');
     expect(phone.sessions).not.toHaveBeenCalled();
     expect(address()).toBeDisabled();
-    const pad = screen.getByRole('group', { name: 'Dial pad' });
-    for (const name of dialKeys) expect(within(pad).getByRole('button', { name })).toBeDisabled();
+    expect(screen.queryByRole('group', { name: 'Dial pad' })).not.toBeInTheDocument();
 
     await act(async () => phone.latest().grantMicrophone());
     expect(phone.sessions).toHaveBeenCalledWith('sip:ivr@example.com');
-    expect(phone.latest().started).toEqual(session);
     expect(status()).toHaveTextContent('Connecting…');
+    act(() => phone.latest().emit({ type: 'connected' }));
+    expect(status()).toHaveTextContent('Calling…');
+    act(() => phone.latest().emit({ type: 'progress' }));
+    expect(status()).toHaveTextContent('Ringing…');
+    expect(screen.queryByRole('group', { name: 'Dial pad' })).not.toBeInTheDocument();
+
+    await phone.user.click(button('Cancel'));
+    expect(phone.latest().hangUps).toBe(1);
+  });
+
+  it('follows a call to answered: Hang up, a timer and the dial pad', async () => {
+    const phone = await setUp();
+    await answer(phone);
+    expect(status()).toHaveTextContent('Connected');
+    expect(screen.getByText('0:00')).toBeInTheDocument();
+    expect(button('Hang up')).toBeEnabled();
+    const pad = screen.getByRole('group', { name: 'Dial pad' });
+    for (const name of dialKeys) expect(within(pad).getByRole('button', { name })).toBeEnabled();
+  });
+
+  it('greys out Hang up while hanging up', async () => {
+    const phone = await setUp();
+    await answer(phone);
+    await phone.user.click(button('Hang up'));
+    expect(status()).toHaveTextContent('Hanging up…');
+    expect(button('Hang up')).toBeDisabled();
+  });
+
+  it('asks for the microphone the visitor chose', async () => {
+    fakeMediaDevices();
+    const phone = await setUp();
+    await phone.user.click(button('Phone menu'));
+    await phone.user.click(screen.getByRole('menuitem', { name: 'Settings' }));
+    await phone.user.click(button('Allow mic to list devices'));
+    await phone.user.selectOptions(screen.getByRole('combobox', { name: 'Microphone' }), 'usb-mic');
+    await phone.user.keyboard('{Escape}');
+    await phone.user.click(button('Call'));
+    expect(phone.latest().microphoneChoices).toEqual([{ deviceId: 'usb-mic' }]);
   });
 
   it('shows the microphone level once the browser hands over the microphone, until the call ends', async () => {
@@ -170,51 +474,102 @@ describe('PhoneWidget', () => {
     act(() => phone.latest().emit({ type: 'ended', by: 'them' }));
     expect(meter()).toBeNull();
     expect(FakeAudioContext.made[0]?.closed).toBe(true);
-    vi.unstubAllGlobals();
   });
 
-  it('shows the microphone notice after two seconds without permission', async () => {
+  it('drops the microphone alert after two seconds of waiting for the browser', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const phone = await setUp({ holdMicrophone: true, fakeTimers: true });
     await phone.user.click(button('Call'));
-    expect(screen.queryByRole('button', { name: 'Microphone permission needed' })).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Microphone' })).toBeNull();
     act(() => vi.advanceTimersByTime(microphoneNoticeDelayMs));
-    const notice = button('Microphone permission needed');
-
-    await phone.user.click(notice);
-    expect(screen.getByText(/This phone needs your microphone/)).toBeInTheDocument();
-    expect(screen.getByText(/Chrome or Edge:/)).toBeInTheDocument();
+    const alert = screen.getByRole('group', { name: 'Microphone' });
+    expect(alert).toHaveTextContent('Choose Allow in your browser’s prompt.');
+    // The call's own request has the browser's prompt up, so the alert asks for nothing more.
+    expect(within(alert).queryByRole('button')).toBeNull();
   });
 
-  it('keeps the notice after the browser refuses the microphone', async () => {
+  it('goes on with silence when the visitor refuses the microphone as a call starts', async () => {
     const phone = await setUp({ holdMicrophone: true });
     await phone.user.click(button('Call'));
     await act(async () => phone.latest().denyMicrophone());
-    expect(status()).toHaveTextContent('The microphone is blocked.');
-    expect(phone.sessions).not.toHaveBeenCalled();
-    expect(button('Microphone permission needed')).toBeInTheDocument();
-    expect(address()).toBeEnabled();
-  });
-
-  it('follows a call to answered', async () => {
-    const phone = await setUp();
-    await phone.user.click(button('Call'));
+    // It asks once more, for silence, which needs no answer from the visitor.
+    expect(phone.latest().microphoneChoices).toEqual([{ orSilence: true }, { none: true }]);
+    await act(async () => phone.latest().grantMicrophone());
+    expect(phone.sessions).toHaveBeenCalledOnce();
     act(() => phone.latest().emit({ type: 'connected' }));
-    expect(status()).toHaveTextContent('Calling…');
-    act(() => phone.latest().emit({ type: 'progress' }));
-    expect(status()).toHaveTextContent('Ringing…');
     act(() => phone.latest().emit({ type: 'answered', remoteStream: {} as MediaStream }));
     expect(status()).toHaveTextContent('Connected');
-    expect(screen.getByText('0:00')).toBeInTheDocument();
+    expect(button('Microphone off')).toBeDisabled();
+    expect(screen.queryByRole('group', { name: 'Microphone' })).toBeNull();
   });
 
-  it('sends digits from the dial pad and the keyboard, and shows them', async () => {
+  it('shows the steps to unblock the microphone when the browser refuses without asking', async () => {
+    const blocked = Object.assign(new Error('blocked'), { name: 'NotAllowedError' });
+    const { devices } = fakeMediaDevices(() => Promise.reject(blocked));
+    // A refusal on a call's own prompt leaves Chrome at "prompt".
+    const permission = { state: 'prompt', addEventListener: vi.fn(), removeEventListener: vi.fn() };
+    Object.defineProperty(navigator, 'permissions', {
+      value: { query: vi.fn(() => Promise.resolve(permission)) },
+      configurable: true,
+    });
+    const phone = await setUp({ holdMicrophone: true });
+    await phone.user.click(button('Call'));
+    await act(async () => phone.latest().denyMicrophone());
+    await act(async () => phone.latest().grantMicrophone());
+    act(() => phone.latest().emit({ type: 'ended', by: 'you' }));
+    await phone.user.click(button('Turn on the microphone'));
+    expect(devices.getUserMedia).toHaveBeenCalledOnce();
+    const alert = screen.getByRole('group', { name: 'Microphone' });
+    expect(within(alert).getByText(/Chrome or Edge:/)).toBeInTheDocument();
+    Reflect.deleteProperty(navigator, 'permissions');
+  });
+
+  it('says the browser uses the system output where it cannot pick a speaker', async () => {
+    fakeMediaDevices();
+    const phone = await setUp();
+    await phone.user.click(button('Phone menu'));
+    await phone.user.click(screen.getByRole('menuitem', { name: 'Settings' }));
+    await phone.user.click(button('Allow mic to list devices'));
+    // jsdom's audio element has no setSinkId.
+    expect(screen.queryByRole('combobox', { name: 'Speaker' })).toBeNull();
+    expect(screen.getByText(/plays calls through your system’s sound output/)).toBeInTheDocument();
+  });
+
+  it('sends digits from the dial pad and the keyboard while the phone has focus, and shows them', async () => {
     const phone = await setUp();
     await answer(phone);
     await phone.user.click(button('4'));
     await phone.user.keyboard('#9x');
     expect(phone.latest().digits).toEqual(['4', '#', '9']);
     expect(screen.getByRole('status', { name: 'Keys sent' })).toHaveTextContent('4#9');
+
+    // Outside the phone, keys are the page's.
+    act(() => button('4').blur());
+    fireEvent.keyDown(document.body, { key: '5' });
+    expect(phone.latest().digits).toEqual(['4', '#', '9']);
+  });
+
+  it('calls with Enter, mutes with Space and hangs up with Enter', async () => {
+    const phone = await setUp();
+    expect(panel()).toHaveFocus();
+    await phone.user.keyboard('{Enter}');
+    expect(phone.sessions).toHaveBeenCalledWith('sip:ivr@example.com');
+    act(() => phone.latest().emit({ type: 'connected' }));
+    act(() => phone.latest().emit({ type: 'answered', remoteStream: {} as MediaStream }));
+    act(() => panel().focus());
+    await phone.user.keyboard(' ');
+    expect(button('Mute')).toHaveAttribute('aria-pressed', 'true');
+    await phone.user.keyboard('{Enter}');
+    expect(phone.latest().hangUps).toBe(1);
+  });
+
+  it('lets a focused button take Enter and Space', async () => {
+    const phone = await setUp();
+    await answer(phone);
+    act(() => button('7').focus());
+    await phone.user.keyboard('{Enter}');
+    expect(phone.latest().digits).toEqual(['7']);
+    expect(phone.latest().hangUps).toBe(0);
   });
 
   it('mutes and unmutes', async () => {
@@ -226,18 +581,30 @@ describe('PhoneWidget', () => {
     expect(phone.latest().muted).toEqual([true, false]);
   });
 
-  it('hangs up, then can call again with a new adapter and a clear key history', async () => {
+  it('rolls the dial pad away at the end, showing the last address and how long it lasted', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const phone = await setUp({ fakeTimers: true });
+    await answer(phone);
+    await phone.user.click(button('1'));
+    act(() => vi.advanceTimersByTime(65_000));
+    await phone.user.click(button('Hang up'));
+    act(() => phone.latest().emit({ type: 'ended', by: 'you' }));
+    expect(status()).toHaveTextContent('Call ended.');
+    expect(within(panel()).getByText('sip:ivr@example.com')).toBeInTheDocument();
+    // On the address's line; the recent calls list it too.
+    expect(within(panel()).getByText('Last call:').closest('div')).toHaveTextContent(
+      'Last call: sip:ivr@example.comCall length 1:05',
+    );
+    expect(screen.queryByRole('group', { name: 'Dial pad' })).not.toBeInTheDocument();
+  });
+
+  it('can call again with a new adapter and a clear key history', async () => {
     const phone = await setUp();
     await answer(phone);
     await phone.user.click(button('1'));
     await phone.user.click(button('Hang up'));
-    expect(phone.latest().hangUps).toBe(1);
-    expect(status()).toHaveTextContent('Hanging up…');
     act(() => phone.latest().emit({ type: 'ended', by: 'you' }));
-    expect(status()).toHaveTextContent('Call ended.');
-    expect(screen.queryByRole('group', { name: 'Dial pad' })).not.toBeInTheDocument();
-
-    await phone.user.click(button('Call'));
+    await answer(phone);
     expect(phone.adapters).toHaveLength(2);
     expect(screen.getByRole('status', { name: 'Keys sent' })).toHaveTextContent('');
   });
@@ -255,10 +622,11 @@ describe('PhoneWidget', () => {
     expect(phone.sessions).toHaveBeenCalledOnce();
   });
 
-  it('says how long to wait when the site has no call token to give', async () => {
+  it('drops a banner saying how long to wait when the site has no call token to give', async () => {
     const phone = await setUp({ getSession: () => Promise.reject(new PhoneError('busy', 12)) });
     await phone.user.click(button('Call'));
-    expect(status()).toHaveTextContent('The phone is busy. Try again in 12 seconds.');
+    expect(status()).toHaveTextContent('Call failed.');
+    expect(banner()).toHaveTextContent('The phone is busy. Try again in 12 seconds.');
     expect(phone.adapters[0]?.started).toBeUndefined();
     expect(phone.adapters[0]?.closed).toBe(true);
   });
@@ -267,53 +635,471 @@ describe('PhoneWidget', () => {
     const phone = await setUp();
     await answer(phone);
     act(() => phone.latest().emit({ type: 'failed', problem: 'audio' }));
-    expect(status()).toHaveTextContent('its audio could not get through');
+    expect(banner()).toHaveTextContent('its audio could not get through');
   });
 
-  it('explains a far end without WebRTC, with the help the host gave for it', async () => {
+  it('explains a far end without WebRTC, with the help the host gave, until the next call', async () => {
     const phone = await setUp();
     expect(screen.queryByRole('link', { name: 'WebRTC setup' })).not.toBeInTheDocument();
     await phone.user.click(button('Call'));
     act(() => phone.latest().emit({ type: 'failed', problem: 'no-webrtc' }));
-    expect(status()).toHaveTextContent('does not take calls from browsers');
-    expect(screen.getByRole('link', { name: 'WebRTC setup' })).toHaveAttribute(
+    expect(banner()).toHaveTextContent('does not take calls from browsers');
+    expect(within(banner()).getByRole('link', { name: 'WebRTC setup' })).toHaveAttribute(
       'href',
       'https://example.com/webrtc',
     );
-    // The help belongs to that failure, so the next call clears it.
     await phone.user.click(button('Call'));
-    expect(screen.queryByRole('link', { name: 'WebRTC setup' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
-  it('keeps the call going when minimized', async () => {
+  it('keeps the call going when minimized, with its timer on the corner button', async () => {
     const phone = await setUp();
     await answer(phone);
     await phone.user.click(button('Minimize the phone'));
-    expect(screen.getByRole('heading', { name: 'IVR demo', hidden: true })).not.toBeVisible();
+    expect(screen.getByRole('heading', { name: 'IVR Demo', hidden: true })).not.toBeVisible();
     const reopen = button('Open the phone, call in progress');
     expect(reopen).toHaveFocus();
+    expect(reopen).toHaveTextContent('0:00');
     expect(phone.latest().closed).toBe(false);
     await phone.user.click(reopen);
     expect(status()).toHaveTextContent('Connected');
   });
 
-  it('opens About, Help and Settings from its menu, and Settings turns the hint off', async () => {
+  it('marks the corner button while a problem needs the visitor', async () => {
+    const phone = await setUp({ getSession: () => Promise.reject(new PhoneError('unavailable')) });
+    await phone.user.click(button('Call'));
+    await phone.user.click(button('Minimize the phone'));
+    expect(button('Open the phone, needs attention')).toHaveTextContent('!');
+  });
+
+  it('jumps, types and mutes the volume', async () => {
+    const phone = await setUp();
+    const slider = screen.getByRole('slider', { name: 'Volume' });
+    const percent = screen.getByRole('spinbutton', { name: 'Volume, percent' });
+    expect(slider).toHaveAttribute('aria-valuenow', '80');
+    await phone.user.clear(percent);
+    await phone.user.type(percent, '35');
+    expect(slider).toHaveAttribute('aria-valuenow', '35');
+    await phone.user.click(button('Mute sound'));
+    expect(button('Mute sound')).toHaveAttribute('aria-pressed', 'true');
+    expect(slider).toHaveAttribute('aria-valuenow', '0');
+    await phone.user.click(button('Mute sound'));
+    expect(slider).toHaveAttribute('aria-valuenow', '35');
+  });
+
+  it('opens About with the footer’s links, and Help with the microphone’s steps', async () => {
     const { user } = await setUp();
-    for (const [item, text] of [
-      ['About', 'About this phone'],
-      ['Help', 'How to call'],
-    ] as const) {
-      await user.click(button('Phone menu'));
-      await user.click(screen.getByRole('menuitem', { name: item }));
-      expect(within(screen.getByRole('dialog', { name: item })).getByText(text)).toBeVisible();
-      await user.keyboard('{Escape}');
-    }
+    await user.click(button('Phone menu'));
+    await user.click(screen.getByRole('menuitem', { name: 'About' }));
+    const about = screen.getByRole('dialog', { name: 'About' });
+    expect(within(about).getByText('About this phone')).toBeVisible();
+    expect(within(about).getByRole('link', { name: 'Privacy notice' })).toBeVisible();
+    await user.keyboard('{Escape}');
+
+    await user.click(button('Phone menu'));
+    await user.click(screen.getByRole('menuitem', { name: 'Help' }));
+    const help = screen.getByRole('dialog', { name: 'Help' });
+    expect(within(help).getByText('How to call')).toBeVisible();
+    expect(within(help).getByText(/Chrome or Edge:/)).toBeVisible();
+    // Its link goes to the microphone setting.
+    await user.click(within(help).getByRole('button', { name: 'Settings' }));
+    expect(
+      within(screen.getByRole('dialog', { name: 'Settings' })).getByRole('checkbox', {
+        name: 'Use the microphone in calls',
+      }),
+    ).toBeChecked();
+  });
+
+  it('moves with the arrow keys once Settings makes it movable, and keeps its place when minimized', async () => {
+    const { user } = await setUp();
+    expect(screen.queryByRole('button', { name: /Move the phone/ })).toBeNull();
     await user.click(button('Phone menu'));
     await user.click(screen.getByRole('menuitem', { name: 'Settings' }));
-    const hints = screen.getByRole('checkbox', { name: /Show the hint/ });
-    expect(hints).toBeChecked();
-    await user.click(hints);
-    expect(window.localStorage.getItem('sip-phone:hints')).toBe('off');
+    await user.click(screen.getByRole('checkbox', { name: 'Let me move the phone' }));
+    expect(window.localStorage.getItem('sip-phone:movable')).toBe('on');
+    await user.keyboard('{Escape}');
+
+    // jsdom lays nothing out: dock the window in a 1024 by 768 screen's corner by hand.
+    layOut(panel(), { left: 648, top: 302, width: 360, height: () => 450 });
+    act(() => button(/Move the phone/).focus());
+    await user.keyboard('{ArrowUp}{ArrowUp}{ArrowLeft}');
+    expect(panel().style.translate).toBe(`${-moveStep}px ${-2 * moveStep}px`);
+    // However far it is pushed, it keeps 8 pixels from the screen's edges.
+    await user.keyboard(
+      '{Shift>}' + '{ArrowLeft}'.repeat(20) + '{ArrowDown}'.repeat(20) + '{/Shift}',
+    );
+    expect(panel().style.translate).toBe('-640px 8px');
+    await user.keyboard('{Shift>}' + '{ArrowUp}'.repeat(20) + '{/Shift}');
+    expect(panel().style.translate).toBe('-640px -294px');
+    await user.click(button('Minimize the phone'));
+    await user.click(button('Open the phone'));
+    expect(panel().style.translate).toBe('-640px -294px');
+    // Turning the setting off docks it again.
+    await user.click(button('Phone menu'));
+    await user.click(screen.getByRole('menuitem', { name: 'Settings' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Let me move the phone' }));
+    await user.keyboard('{Escape}');
+    await vi.waitFor(() => expect(panel().style.translate).toMatch(/^0px( 0px)?$/));
+  });
+
+  it('stays below the page’s header, which it is told about', async () => {
+    window.localStorage.setItem('sip-phone:movable', 'on');
+    const { user } = await setUp({ topInset: () => 80 });
+    layOut(panel(), { left: 648, top: 302, width: 360, height: () => 450 });
+    act(() => button(/Move the phone/).focus());
+    await user.keyboard('{Shift>}' + '{ArrowUp}'.repeat(20) + '{/Shift}');
+    // 8 pixels under the header's bottom edge: 80 + 8 - 302.
+    expect(panel().style.translate).toBe('0px -214px');
+    // jsdom reorders the calc() terms.
+    expect(panel().style.maxHeight).toMatch(/^calc\(100dvh - (2rem - 80px|80px - 2rem)\)$/);
+  });
+
+  it('still opens the menu dialogs once the window is movable and has been moved', async () => {
+    window.localStorage.setItem('sip-phone:movable', 'on');
+    const { user } = await setUp();
+    const title = screen.getByRole('heading', { name: 'IVR Demo' });
+    await user.pointer([
+      { keys: '[MouseLeft>]', target: title, coords: { clientX: 700, clientY: 320 } },
+      { target: title, coords: { clientX: 500, clientY: 200 } },
+      { keys: '[/MouseLeft]', target: title },
+    ]);
+    // The menu renders outside the title bar but is inside it in React, so its clicks reach
+    // the title bar's drag handler. A drag that started there would capture the pointer and
+    // swallow the menu item's click in a browser (jsdom delivers the click anyway).
+    const capture = vi.fn();
+    Object.defineProperty(HTMLElement.prototype, 'setPointerCapture', {
+      value: capture,
+      configurable: true,
+    });
+    for (const item of ['Settings', 'Help', 'About']) {
+      await user.click(button('Phone menu'));
+      await user.click(screen.getByRole('menuitem', { name: item }));
+      expect(screen.getByRole('dialog', { name: item })).toBeVisible();
+      await user.keyboard('{Escape}');
+    }
+    expect(capture).not.toHaveBeenCalled();
+    Reflect.deleteProperty(HTMLElement.prototype, 'setPointerCapture');
+  });
+
+  it('slides back down when the window grows past the top of the screen', async () => {
+    window.localStorage.setItem('sip-phone:movable', 'on');
+    const phone = await setUp();
+    // A 1024 by 768 screen; the window is moved up until its top is 8 pixels from the edge.
+    let height = 300;
+    layOut(panel(), { left: 648, top: () => 752 - height, width: 360, height: () => height });
+    act(() => button(/Move the phone/).focus());
+    await phone.user.keyboard('{Shift>}' + '{ArrowUp}'.repeat(10) + '{/Shift}');
+    expect(panel().style.translate).toMatch(/^0px -444px$/);
+    // The call is answered and the dial pad rolls out: the window grows by 250 pixels.
+    height = 550;
+    await answer(phone);
+    act(() => ResizeObserverFake.resize(panel()));
+    expect(panel().style.translate).toMatch(/^0px -194px$/);
+  });
+
+  it('shrinks into the corner button when minimized, then hides', async () => {
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })),
+    );
+    const phone = await setUp();
+    // jsdom has no Web Animations: record the one asked for, and finish it by hand.
+    const shrink: { onfinish?: () => void; oncancel?: () => void } = {};
+    const animate = vi.fn(() => shrink);
+    Object.defineProperty(panel(), 'animate', { value: animate, configurable: true });
+    vi.spyOn(panel(), 'getBoundingClientRect').mockReturnValue(
+      DOMRect.fromRect({ x: 100, y: 100, width: 360, height: 400 }),
+    );
+    const corner = button('Open the phone', true).parentElement?.parentElement;
+    if (!corner) throw new Error('no corner');
+    vi.spyOn(corner, 'getBoundingClientRect').mockReturnValue(
+      DOMRect.fromRect({ x: 1008, y: 752, width: 0, height: 0 }),
+    );
+    await phone.user.click(button('Minimize the phone'));
+    // From the window's center (280, 300) to the button's (978, 722), at 60 / 400 of its size.
+    expect(animate).toHaveBeenCalledWith(
+      [
+        { transform: 'none', opacity: 1 },
+        { transform: 'translate(698px, 422px) scale(0.15)', opacity: 0.2 },
+      ],
+      expect.objectContaining({ duration: 320 }),
+    );
+    expect(panel()).toBeVisible();
+    act(() => shrink.onfinish?.());
+    expect(screen.getByRole('heading', { name: 'IVR Demo', hidden: true })).not.toBeVisible();
+    expect(button('Open the phone')).toHaveFocus();
+  });
+
+  it('grows out of the corner button when it opens again, the reverse of minimizing', async () => {
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })),
+    );
+    const phone = await setUp();
+    const animation: { onfinish?: () => void } = {};
+    const animate = vi.fn(() => animation);
+    Object.defineProperty(panel(), 'animate', { value: animate, configurable: true });
+    vi.spyOn(panel(), 'getBoundingClientRect').mockReturnValue(
+      DOMRect.fromRect({ x: 100, y: 100, width: 360, height: 400 }),
+    );
+    const corner = button('Open the phone', true).parentElement?.parentElement;
+    if (!corner) throw new Error('no corner');
+    vi.spyOn(corner, 'getBoundingClientRect').mockReturnValue(
+      DOMRect.fromRect({ x: 1008, y: 752, width: 0, height: 0 }),
+    );
+    await phone.user.click(button('Minimize the phone'));
+    act(() => animation.onfinish?.());
+    animate.mockClear();
+    await phone.user.click(button('Open the phone'));
+    expect(animate).toHaveBeenCalledWith(
+      [
+        { transform: 'translate(698px, 422px) scale(0.15)', opacity: 0.2 },
+        { transform: 'none', opacity: 1 },
+      ],
+      expect.objectContaining({ duration: 320 }),
+    );
+  });
+
+  it('draws a call that skipped the bridge between the browser and the far end’s server', async () => {
+    const phone = await setUp({ getSession: () => Promise.resolve({ ...session, direct: true }) });
+    await phone.user.click(button('Call'));
+    act(() => phone.latest().sip({ direction: 'sent', text: 'INVITE sip:a@b SIP/2.0' }));
+    act(() => phone.latest().emit({ type: 'ended', by: 'you' }));
+    const recent = screen.getByRole('region', { name: 'Recent calls' });
+    await phone.user.click(within(recent).getAllByRole('button', { expanded: false })[0]!);
+    expect(within(recent).getByRole('button', { name: /INVITE/ })).toHaveTextContent(
+      'Browser to Server',
+    );
+  });
+
+  it('folds the recent calls away and back', async () => {
+    const phone = await setUp();
+    await phone.user.click(button('Call'));
+    act(() => phone.latest().emit({ type: 'ended', by: 'you' }));
+    const toggle = button('Recent calls');
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('list')).toBeInTheDocument();
+    await phone.user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('list')).toBeNull();
+    await phone.user.click(toggle);
+    expect(screen.getByRole('list')).toBeInTheDocument();
+  });
+
+  it('keeps the keys working after Call is clicked, though the button it was is gone', async () => {
+    const phone = await setUp();
+    await phone.user.click(button('Call'));
+    act(() => phone.latest().emit({ type: 'connected' }));
+    act(() => phone.latest().emit({ type: 'answered', remoteStream: {} as MediaStream }));
+    expect(panel()).toHaveFocus();
+    await phone.user.keyboard('5 ');
+    expect(phone.latest().digits).toEqual(['5']);
+    expect(button('Mute')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('turns the volume with the arrow keys', async () => {
+    const phone = await setUp();
+    const slider = screen.getByRole('slider', { name: 'Volume' });
+    await phone.user.keyboard('{ArrowUp}{ArrowRight}');
+    expect(slider).toHaveAttribute('aria-valuenow', '90');
+    await phone.user.keyboard('{ArrowDown}{ArrowLeft}{ArrowLeft}');
+    expect(slider).toHaveAttribute('aria-valuenow', '75');
+  });
+
+  it('hangs up and minimizes with Escape', async () => {
+    const phone = await setUp();
+    await answer(phone);
+    act(() => panel().focus());
+    await phone.user.keyboard('{Escape}');
+    expect(phone.latest().hangUps).toBe(1);
+    expect(screen.getByRole('heading', { name: 'IVR Demo', hidden: true })).not.toBeVisible();
+  });
+
+  it('offers to turn the microphone on, which asks the browser at once', async () => {
+    const { devices } = fakeMediaDevices();
+    const permission = {
+      state: 'prompt',
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    };
+    Object.defineProperty(navigator, 'permissions', {
+      value: { query: vi.fn(() => Promise.resolve(permission)) },
+      configurable: true,
+    });
+    const phone = await setUp();
+    expect(status()).toHaveTextContent('Ready to call.');
+    expect(button('Microphone off')).toBeDisabled();
+
+    // Until the browser has been asked, a call asks as it starts, and goes on silent on a no.
+    await phone.user.click(button('Call'));
+    expect(phone.latest().microphoneChoices).toEqual([{ orSilence: true }]);
+    act(() => phone.latest().emit({ type: 'ended', by: 'you' }));
+
+    // The link asks the browser itself; no other dialog comes up first.
+    await phone.user.click(button('Turn on the microphone'));
+    expect(devices.getUserMedia).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('group', { name: 'Microphone' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Turn on the microphone' })).toBeNull();
+    expect(button('Mute')).toBeEnabled();
+    await phone.user.click(button('Call'));
+    expect(phone.latest().microphoneChoices).toEqual([{}]);
+    Reflect.deleteProperty(navigator, 'permissions');
+  });
+
+  it('shows how to unblock the microphone when the browser refuses to turn it on', async () => {
+    const { devices } = fakeMediaDevices(() =>
+      Promise.reject(new DOMException('no', 'NotAllowedError')),
+    );
+    const permission = { state: 'denied', addEventListener: vi.fn(), removeEventListener: vi.fn() };
+    Object.defineProperty(navigator, 'permissions', {
+      value: { query: vi.fn(() => Promise.resolve(permission)) },
+      configurable: true,
+    });
+    const phone = await setUp();
+    await phone.user.click(button('Turn on the microphone'));
+    expect(devices.getUserMedia).toHaveBeenCalledOnce();
+    const alert = screen.getByRole('group', { name: 'Microphone' });
+    expect(within(alert).getByText(/Chrome or Edge:/)).toBeInTheDocument();
+    Reflect.deleteProperty(navigator, 'permissions');
+  });
+
+  it('turns the microphone off and on from Settings', async () => {
+    fakeMediaDevices();
+    const phone = await setUp();
+    await phone.user.click(button('Phone menu'));
+    await phone.user.click(screen.getByRole('menuitem', { name: 'Settings' }));
+    const use = screen.getByRole('checkbox', { name: 'Use the microphone in calls' });
+    await phone.user.click(use);
+    expect(use).not.toBeChecked();
+    expect(window.localStorage.getItem('sip-phone:microphone')).toBe('off');
+    await phone.user.keyboard('{Escape}');
+    await phone.user.click(button('Call'));
+    expect(phone.latest().microphoneChoices).toEqual([{ none: true }]);
+  });
+
+  it('stays docked on phone screens, with the setting greyed out', async () => {
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn(() => ({
+        matches: true,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      })),
+    );
+    window.localStorage.setItem('sip-phone:movable', 'on');
+    const { user } = await setUp();
+    expect(screen.queryByRole('button', { name: /Move the phone/ })).toBeNull();
+    await user.click(button('Phone menu'));
+    await user.click(screen.getByRole('menuitem', { name: 'Settings' }));
+    const movable = screen.getByRole('checkbox', { name: 'Let me move the phone' });
+    expect(movable).toBeDisabled();
+    expect(movable).toHaveAccessibleDescription(/phone screens/);
+  });
+
+  it('lists each finished call with its length, or how it went, newest first', async () => {
+    const phone = await setUp();
+    expect(screen.queryByRole('region', { name: 'Recent calls' })).not.toBeInTheDocument();
+    await answer(phone);
+    await phone.user.click(button('Hang up'));
+    act(() => phone.latest().emit({ type: 'ended', by: 'you' }));
+    await phone.user.click(button('Call'));
+    act(() => phone.latest().emit({ type: 'failed', problem: 'busy' }));
+    const recent = screen.getByRole('region', { name: 'Recent calls' });
+    const [newest, older, ...rest] = within(recent).getAllByRole('listitem');
+    expect(rest).toEqual([]);
+    expect(newest).toHaveTextContent('ivr@example.comFailed');
+    expect(older).toHaveTextContent('ivr@example.com0:00');
+  });
+
+  it('opens a call’s log under its listing, in place and wider, with addresses hidden', async () => {
+    const phone = await setUp();
+    await phone.user.click(button('Call'));
+    act(() => {
+      phone.latest().sip({ direction: 'sent', text: 'INVITE sip:ivr@example.com SIP/2.0\r\n' });
+      phone.latest().sip({
+        direction: 'received',
+        text: 'SIP/2.0 486 Busy Here\r\nVia: SIP/2.0/WSS x;received=203.0.113.7',
+      });
+      phone.latest().emit({ type: 'failed', problem: 'busy' });
+    });
+    await phone.user.click(button('Call'));
+    act(() => phone.latest().emit({ type: 'ended', by: 'you' }));
+
+    const recent = screen.getByRole('region', { name: 'Recent calls' });
+    const [, failedCall] = within(recent).getAllByRole('button', { expanded: false });
+    if (failedCall === undefined) throw new Error('no second listing');
+    expect(panel().className).toContain('w-[min(360px');
+    await phone.user.click(failedCall);
+    expect(failedCall).toHaveAttribute('aria-expanded', 'true');
+    // The list keeps its order: the failed call is still second.
+    const [, second] = within(recent).getAllByRole('listitem');
+    expect(second).toContainElement(failedCall);
+    expect(panel().className).toContain('w-[min(560px');
+    // The Flow tab comes first and opens by default, then the Logs and Audio tabs.
+    expect(
+      within(recent)
+        .getAllByRole('tab')
+        .map((tab) => tab.textContent),
+    ).toEqual(['Flow', 'Logs', 'Audio']);
+    expect(within(recent).getByRole('tab', { name: 'Flow' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    const ladder = within(recent).getByRole('list', {
+      name: 'SIP flow of the call to ivr@example.com',
+    });
+    expect(within(ladder).getAllByRole('button')[0]).toHaveTextContent(/INVITE, Browser to Bridge/);
+    await phone.user.click(within(recent).getByRole('tab', { name: 'Logs' }));
+    const log = within(recent).getByLabelText('SIP log of the call to ivr@example.com');
+    expect(log.textContent).toMatch(/^\+0\.\d{3} s {2}→ Sent\nINVITE sip:ivr@example.com/);
+    expect(log).toHaveTextContent('← Received');
+    expect(log).toHaveTextContent('received=[IPv4]');
+    expect(log).not.toHaveTextContent('203.0.113.7');
+
+    // Opening another call closes this one.
+    const [newer] = within(recent).getAllByRole('button', { expanded: false });
+    if (newer === undefined) throw new Error('no first listing');
+    await phone.user.click(newer);
+    expect(newer).toHaveAttribute('aria-expanded', 'true');
+    expect(failedCall).toHaveAttribute('aria-expanded', 'false');
+    await phone.user.click(newer);
+    expect(panel().className).toContain('w-[min(360px');
+  });
+
+  it('says when a call ended before it sent any SIP', async () => {
+    const phone = await setUp({ getSession: () => Promise.reject(new PhoneError('busy')) });
+    await phone.user.click(button('Call'));
+    await phone.user.click(button(/^ivr@example.com/));
+    expect(screen.getByText(/the call ended before it was placed/)).toBeInTheDocument();
+  });
+
+  it('calls a listing’s address again from its redial button, only while idle', async () => {
+    const phone = await setUp();
+    await phone.user.click(button('Call'));
+    act(() => phone.latest().emit({ type: 'ended', by: 'you' }));
+    fireEvent.change(address(), { target: { value: 'echo@example.com' } });
+    expect(address()).toHaveValue('echo@example.com');
+    await phone.user.click(button('Call ivr@example.com again'));
+    expect(phone.adapters).toHaveLength(2);
+    expect(address()).toHaveValue('ivr@example.com');
+    expect(button('Call ivr@example.com again')).toBeDisabled();
+    await waitForSession(phone, 2);
+    expect(phone.sessions).toHaveBeenLastCalledWith('sip:ivr@example.com');
+  });
+
+  it('keeps the calls for the session, and forgets each one 30 minutes after it ends', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const phone = await setUp({ fakeTimers: true });
+    await phone.user.click(button('Call'));
+    act(() => phone.latest().emit({ type: 'ended', by: 'you' }));
+    phone.unmount();
+
+    const again = await setUp({ fakeTimers: true });
+    expect(screen.getByRole('region', { name: 'Recent calls' })).toBeInTheDocument();
+    act(() => vi.advanceTimersByTime(30 * 60_000));
+    expect(screen.queryByRole('region', { name: 'Recent calls' })).not.toBeInTheDocument();
+    expect(window.sessionStorage.length).toBe(0);
+    again.unmount();
   });
 
   it('drops the call when it goes away', async () => {

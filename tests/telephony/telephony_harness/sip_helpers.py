@@ -15,6 +15,8 @@ class SippRun:
     target: str
     calls: int = 1
     extra: tuple[str, ...] = field(default_factory=tuple)
+    messages: Path | None = None
+    """Where SIPp writes every SIP message it sends and gets, when set."""
 
     def argv(self) -> list[str]:
         """Returns the SIPp command line as a list, starting with ``sipp``."""
@@ -27,6 +29,7 @@ class SippRun:
             "-m",
             str(self.calls),
             "-trace_err",
+            *(["-trace_msg", "-message_file", str(self.messages)] if self.messages else []),
             *self.extra,
             self.target,
         ]

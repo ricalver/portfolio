@@ -44,12 +44,21 @@
   /* Scroll reveal: how far back each block lies before it stands (90deg would be flat).
      The angle follows the scroll position, so there is no duration to set. */
   --reveal-tilt: 40deg;
+  /* The same for the company boxes, which are far taller. */
+  --reveal-card-tilt: 14deg;
   /* Where it starts rising: the line, measured down from the top of the window, that the
      block's top edge crosses. 100% is the bottom of the window. */
   --reveal-start: 85%;
   /* Where it is upright: the line the block's bottom edge has reached. Lower it (say 80%)
      to finish rising further up the screen; it should not be more than --reveal-start. */
   --reveal-end: 85%;
+  /* Which edge that is: bottom, or top to finish sooner on tall blocks. */
+  --reveal-end-edge: bottom;
+  /* How visible a block is before it rises, 0 to 1. */
+  --reveal-opacity: 0;
+
+  /* How long "More Projects" takes to open or close. */
+  --more-projects-duration: 700ms;
 
   /* Experience timeline: the break in the line just above each employer's circle. */
   --timeline-gap: 12px;
@@ -361,6 +370,10 @@ a:hover {
 .nav-list a:hover,
 .footer-links a:hover {
   color: var(--signal-strong);
+  text-decoration: underline;
+}
+
+.nav-list .nav-underlined {
   text-decoration: underline;
 }
 
@@ -951,6 +964,19 @@ a:hover {
   font-weight: 650;
 }
 
+/* The hex field, with the eyedropper at the picker's right edge. */
+.color-stop-value {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem;
+  width: 100%;
+}
+
+.color-stop-value hex-input {
+  min-width: 0;
+}
+
 .color-panel-stops:has(> .color-stop + .color-stop) hex-color-picker {
   width: 160px;
   height: 160px;
@@ -973,6 +999,10 @@ a:hover {
 
   .color-panel hex-input,
   .color-panel hex-input input {
+    width: 100%;
+  }
+
+  .color-panel .color-stop-value hex-input input {
     width: 100%;
   }
 
@@ -1014,6 +1044,21 @@ a:hover {
   font-size: var(--step--1);
 }
 
+.call-ivr {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  max-width: 28rem;
+  margin: var(--space-2) auto 0;
+}
+
+.call-ivr a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
 .cf-party text {
   font-family: var(--font-sans);
   font-weight: 700;
@@ -1022,7 +1067,8 @@ a:hover {
 }
 
 .cf-lifeline {
-  stroke: var(--rule);
+  /* A text color, so the lines read on every background a visitor can pick. */
+  stroke: var(--muted);
   stroke-width: 2;
 }
 
@@ -1145,10 +1191,34 @@ a:hover {
 */
 @media (prefers-reduced-motion: no-preference) {
   [data-reveal] {
-    opacity: var(--reveal-progress, 0);
+    opacity: calc(var(--reveal-opacity) + (1 - var(--reveal-opacity)) * var(--reveal-progress, 0));
     transform: perspective(900px)
       rotateX(calc(var(--reveal-tilt) * (1 - var(--reveal-progress, 0))));
     transform-origin: 50% 100%;
+    /* Safari anchors the scroll position to visible content and takes a rising block for a layout
+       shift, so the page would jump under the visitor. */
+    overflow-anchor: none;
+  }
+
+  /*
+    A company box is much taller than its first role but rises in step with it, so it tilts less
+    and is drawn from further away; otherwise its top would sit far below its place and swoop up.
+    Its paint and its name fade in, not the box itself, which would fade the roles twice.
+  */
+  .employer-card[data-reveal] {
+    opacity: 1;
+    border-color: color-mix(
+      in srgb,
+      var(--rule) calc(var(--reveal-progress, 0) * 100%),
+      transparent
+    );
+    background: color-mix(in srgb, var(--card) calc(var(--reveal-progress, 0) * 100%), transparent);
+    transform: perspective(2400px)
+      rotateX(calc(var(--reveal-card-tilt) * (1 - var(--reveal-progress, 0))));
+  }
+
+  .employer-intro {
+    opacity: var(--reveal-progress, 0);
   }
 
   /* Failsafe: if the script that reveals blocks never starts, show everything after 2s. */
@@ -1157,8 +1227,20 @@ a:hover {
   }
 }
 
+/* On paper nothing scrolls, so every block is upright and visible. */
+@media print {
+  [data-reveal] {
+    --reveal-progress: 1 !important;
+
+    opacity: 1;
+    transform: none !important;
+  }
+}
+
 @keyframes reveal-failsafe {
   to {
+    --reveal-progress: 1;
+
     opacity: 1;
     transform: none;
   }
@@ -1308,8 +1390,8 @@ a:hover {
 
 /*
   Projects are a grid of compact tiles, unlike the card timeline in Experience: no box, a heavy
-  top rule, smaller type and two columns from tablet width up. The live site spans the full row and
-  takes the accent color.
+  top rule, smaller type, two columns on tablets and three on wide screens. The live site spans
+  the full row and takes the accent color.
 */
 .project-list {
   list-style: none;
@@ -1323,6 +1405,52 @@ a:hover {
 @media (min-width: 48rem) {
   .project-list {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 64rem) {
+  .project-list {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.more-projects {
+  margin-top: var(--space-4);
+}
+
+/*
+  Opens by growing one grid row from nothing to the list's height. The list keeps its size and
+  stays on the row's bottom edge, so it slides out from under the button and back.
+*/
+.more-projects-slide {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.more-projects-slide > .project-list {
+  flex-shrink: 0;
+}
+
+.more-projects-content {
+  display: grid;
+  grid-template-rows: 0fr;
+  visibility: hidden;
+}
+
+[data-state='open'] > .more-projects-content {
+  grid-template-rows: 1fr;
+  margin-top: var(--space-3);
+  visibility: visible;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .more-projects-content {
+    transition-property: grid-template-rows, margin-top, visibility;
+    transition-duration: var(--more-projects-duration);
+    transition-timing-function: ease-in-out;
   }
 }
 
@@ -1364,14 +1492,7 @@ a:hover {
   width: 10px;
   height: 10px;
   border-radius: 50%;
-}
-
-.status-live .status-dot {
   background: var(--signal);
-}
-
-.status-past-work .status-dot {
-  background: var(--muted);
 }
 
 .project .project-context {
@@ -1491,6 +1612,19 @@ a:hover {
 .run-history,
 .run-browser {
   margin-top: var(--space-5);
+}
+
+/* Hundreds of rows, so they scroll under their headings. */
+.run-history-table [data-slot='table-container'] {
+  max-height: 32rem;
+  overflow-y: auto;
+}
+
+.run-history-table thead th {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  background: var(--card);
 }
 
 .run-browser h3 {
@@ -1622,6 +1756,16 @@ a:hover {
     display: none;
   }
 
+  .call-ivr {
+    max-width: none;
+    margin-top: 0;
+  }
+
+  /* Without the diagram and the phone's button there is nothing left to space out. */
+  .hero-call:not(:has(.call-ivr)) {
+    display: none;
+  }
+
   .practice-list,
   .skills {
     grid-template-columns: minmax(0, 1fr);
@@ -1634,6 +1778,18 @@ a:hover {
 
   :root {
     --header-height: 6.25rem;
+  }
+
+  /* A job's bullet list is often taller than the screen here, so it rises as its top edge comes
+     in, from the bottom of the window to 85% of the way down, and is never fully hidden. */
+  .role {
+    --reveal-end-edge: top;
+    --reveal-opacity: 0.3;
+  }
+
+  .role,
+  .employer-card {
+    --reveal-start: 100%;
   }
 
   .employer {

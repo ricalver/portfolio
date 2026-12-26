@@ -17,11 +17,13 @@ import { usePathname } from 'next/navigation';
 import {
   JsSipAdapter,
   PhoneError,
+  loopbackRelayBug,
   PhoneWidget,
   type PhoneApp,
   type PhoneSession,
 } from '@/apps/sip-phone';
 import { z } from '@/lib/zod';
+import { phoneSettings } from '@portfolio/config/voice';
 
 /** The parts of a `POST /api/voice/token` answer the phone uses. */
 const tokenReply = z.object({
@@ -80,8 +82,11 @@ export async function fetchCallSession(
   const { token, bridgeUrl, iceServers } = parsed.data;
   const url = new URL(bridgeUrl);
   url.searchParams.set('token', token);
+  // ADR 0042: the bridge's copy of its own leg, for each call's ladder diagram.
+  url.searchParams.set('copy', '1');
   return {
     webSocketUrl: url.toString(),
+    bridgeCopies: true,
     iceServers: iceServers.map(({ urls, username, credential }) => ({
       urls,
       ...(username === undefined ? {} : { username }),
@@ -157,6 +162,10 @@ export async function sessionFor(
 
 const createAdapter = () => new JsSipAdapter();
 
+/** Where the site's sticky header ends, so the phone grows and moves only below it. */
+export const headerBottom = () =>
+  document.querySelector('.site-header')?.getBoundingClientRect().bottom ?? 0;
+
 /** Where to read about browser calls to SIP: the standard, the media side, and a server's setup. */
 const webRtcDocs = [
   {
@@ -196,6 +205,22 @@ export const noWebRtcHelp = (
   </>
 );
 
+/**
+ * Help after a call fails because the relay is on a loopback address, as on a local test stack:
+ * Firefox leaves such relays out of calls on purpose, unless a pref turns them back on.
+ */
+export const loopbackRelayHelp = (
+  <p className="m-0">
+    Firefox 143 and later skip relays on loopback addresses (
+    <a href={loopbackRelayBug} target="_blank" rel="noopener noreferrer">
+      Mozilla bug 1973521
+    </a>
+    ). For a local test stack, set <code translate="no">media.peerconnection.ice.loopback</code> to
+    true in <code translate="no">about:config</code>, or give the relay an address that is not
+    loopback.
+  </p>
+);
+
 /** Props of {@link SitePhone}. */
 export interface SitePhoneProps {
   /** The SIP bridge's host name, from `VOICE_BRIDGE_URL`. */
@@ -223,7 +248,9 @@ export function SitePhone({ bridgeHost }: SitePhoneProps) {
       config={{ getSession: (target) => sessionFor(target, bridgeHost) }}
       createAdapter={createAdapter}
       apps={demoAppList(bridgeHost)}
-      title="IVR demo"
+      historyMinutes={phoneSettings.historyMinutes}
+      topInset={headerBottom}
+      title="IVR Demo"
       about={
         <>
           <p className="m-0">
@@ -253,7 +280,7 @@ export function SitePhone({ bridgeHost }: SitePhoneProps) {
           </ul>
         </>
       }
-      problemHelp={{ 'no-webrtc': noWebRtcHelp }}
+      problemHelp={{ 'no-webrtc': noWebRtcHelp, 'loopback-relay': loopbackRelayHelp }}
       footer={
         <p className="m-0">
           Calls are recorded. See the <Link href="/privacy">privacy notice</Link> and{' '}

@@ -28,5 +28,8 @@
   },
   "turn": {
     "credentialSeconds": 300
+  },
+  "phone": {
+    "historyMinutes": 30
   }
 }

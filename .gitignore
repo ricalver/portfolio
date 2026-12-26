@@ -19,7 +19,7 @@ coverage/
 playwright-report/
 smoke-report/
 test-results/
-/test-results.json
+/*-results.json
 blob-report/
 # On-disk API test logs (API_LOG_FILE=1)
 logs/

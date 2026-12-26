@@ -9,8 +9,11 @@
 import { act, render } from '@testing-library/react';
 import {
   RevealOnScroll,
+  defaultRevealLines,
   readRevealLines,
+  revealDistance,
   revealProgress,
+  type RevealLines,
 } from '@/components/layout/RevealOnScroll';
 
 vi.mock('next/navigation', () => ({ usePathname: () => '/' }));
@@ -56,6 +59,15 @@ function renderBlock() {
   return view.getByText('Block');
 }
 
+/** The progress of a block of this height, with its top edge here, for these lines. */
+function progressAt(top: number, height: number, lines: RevealLines = defaultRevealLines) {
+  return revealProgress(
+    top,
+    lines.start * viewportHeight,
+    revealDistance(height, viewportHeight, lines),
+  );
+}
+
 describe('revealProgress', () => {
   it.each([
     { top: 900, expected: 0, why: 'still below the viewport' },
@@ -65,33 +77,41 @@ describe('revealProgress', () => {
     { top: 600, expected: 1, why: 'bottom edge just entered' },
     { top: -300, expected: 1, why: 'scrolled above the viewport' },
   ])('is $expected when the block is $why', ({ top, expected }) => {
-    expect(revealProgress(top, 200, viewportHeight)).toBe(expected);
+    expect(progressAt(top, 200)).toBe(expected);
   });
 
   it('finishes a block taller than the viewport when its top reaches the top', () => {
-    expect(revealProgress(400, 2000, viewportHeight)).toBe(0.5);
-    expect(revealProgress(0, 2000, viewportHeight)).toBe(1);
+    expect(progressAt(400, 2000)).toBe(0.5);
+    expect(progressAt(0, 2000)).toBe(1);
   });
 
   describe('with the lines moved up (start 90%, end 70%)', () => {
-    const lines = { start: 0.9, end: 0.7 };
+    const lines = { start: 0.9, end: 0.7, endEdge: 'bottom' } as const;
 
     it.each([
       { top: 720, expected: 0, why: 'top edge on the start line (720px)' },
       { top: 600, expected: 1 / 3, why: 'top edge 120px past the start line, a third of 360px' },
       { top: 360, expected: 1, why: 'bottom edge on the end line (560px)' },
     ])('is $expected when the $why', ({ top, expected }) => {
-      expect(revealProgress(top, 200, viewportHeight, lines)).toBeCloseTo(expected, 5);
+      expect(progressAt(top, 200, lines)).toBeCloseTo(expected, 5);
     });
   });
 
+  // The small-screen setting: every block rises as its top edge goes from 100% to 85%.
+  it.each([200, 2000])('finishes a %ipx block by its top edge when told to', (height) => {
+    const lines = { start: 1, end: 0.85, endEdge: 'top' } as const;
+    expect(progressAt(800, height, lines)).toBe(0);
+    expect(progressAt(740, height, lines)).toBeCloseTo(0.5, 5);
+    expect(progressAt(680, height, lines)).toBe(1);
+  });
+
   it('counts a block within a pixel of the end as upright', () => {
-    expect(revealProgress(600.6, 200, viewportHeight)).toBe(1);
-    expect(revealProgress(602, 200, viewportHeight)).toBe(0.99);
+    expect(progressAt(600.6, 200)).toBe(1);
+    expect(progressAt(602, 200)).toBe(0.99);
   });
 
   it('does not divide by zero for an empty block', () => {
-    expect(revealProgress(799, 0, viewportHeight)).toBe(1);
+    expect(progressAt(799, 0)).toBe(1);
   });
 });
 
@@ -99,18 +119,32 @@ describe('readRevealLines', () => {
   afterEach(() => {
     document.documentElement.style.removeProperty('--reveal-start');
     document.documentElement.style.removeProperty('--reveal-end');
+    document.documentElement.style.removeProperty('--reveal-end-edge');
   });
 
   it('reads both lines as fractions', () => {
     document.documentElement.style.setProperty('--reveal-start', '90%');
     document.documentElement.style.setProperty('--reveal-end', '70%');
-    expect(readRevealLines()).toEqual({ start: 0.9, end: 0.7 });
+    expect(readRevealLines(document.documentElement)).toEqual({
+      start: 0.9,
+      end: 0.7,
+      endEdge: 'bottom',
+    });
+  });
+
+  it('reads which edge the end line is for', () => {
+    document.documentElement.style.setProperty('--reveal-end-edge', 'top');
+    expect(readRevealLines(document.documentElement).endEdge).toBe('top');
   });
 
   it.each(['', '150%', '12px', 'bottom'])('falls back to the bottom edge for %j', (value) => {
     document.documentElement.style.setProperty('--reveal-start', value);
     document.documentElement.style.setProperty('--reveal-end', value);
-    expect(readRevealLines()).toEqual({ start: 1, end: 1 });
+    expect(readRevealLines(document.documentElement)).toEqual({
+      start: 1,
+      end: 1,
+      endEdge: 'bottom',
+    });
   });
 });
 
@@ -166,6 +200,47 @@ describe('RevealOnScroll', () => {
     const block = renderBlock();
     scrollTo(3000);
     expect(progressOf(block)).toBe(1);
+  });
+
+  it('raises a company box in step with its first role, upright together', () => {
+    const view = render(
+      <>
+        <div
+          data-reveal
+          data-testid="box"
+          ref={(element) => {
+            if (element) place(element, 1000, 2000);
+          }}
+        >
+          <div
+            data-reveal
+            data-reveal-until
+            data-testid="role"
+            ref={(element) => {
+              if (!element) return;
+              place(element, 1100, 300);
+              // The box is the role's offset parent on the page only when it is positioned.
+              Object.defineProperty(element, 'offsetParent', { configurable: true, value: null });
+            }}
+          />
+        </div>
+        <RevealOnScroll />
+      </>,
+    );
+    const box = view.getByTestId('box');
+    const role = view.getByTestId('role');
+    // The box enters at 200; the role is upright once its bottom (1400) has entered, at 600.
+    scrollTo(200);
+    expect(progressOf(box)).toBe(0);
+    scrollTo(400);
+    expect(progressOf(box)).toBe(0.5);
+    expect(progressOf(role)).toBeLessThan(0.5);
+    scrollTo(590);
+    expect(progressOf(box)).toBeLessThan(1);
+    expect(progressOf(role)).toBeLessThan(1);
+    scrollTo(600);
+    expect(progressOf(box)).toBe(1);
+    expect(progressOf(role)).toBe(1);
   });
 
   it('stops listening when it unmounts', () => {

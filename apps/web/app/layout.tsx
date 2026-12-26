@@ -19,11 +19,12 @@ import { phoneBridgeHost } from '@/lib/voice/bridge';
 
 /**
  * Shown only when JavaScript is off: stands every scroll reveal block up, since no script
- * will. This replaces an inline script that marked <html> when JavaScript was on; React does
+ * will, opens collapsed content (`data-collapsed`) and leaves out buttons that need a script
+ * (`data-needs-script`). This replaces an inline script that marked <html> when JavaScript was on; React does
  * not run `<script>` elements it renders and warns about them.
  */
 const noScriptStyle =
-  '<style>[data-reveal] { opacity: 1 !important; transform: none !important; }</style>';
+  '<style>[data-reveal] { --reveal-progress: 1 !important; opacity: 1 !important; transform: none !important; } [data-collapsed] { grid-template-rows: 1fr !important; visibility: visible !important; } [data-needs-script] { display: none !important; }</style>';
 
 /** Default title, title template and description for every page. */
 export const metadata: Metadata = {

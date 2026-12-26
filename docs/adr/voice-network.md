@@ -50,3 +50,13 @@ The issuer, limits and timeouts were written down again in the site, the bridge 
 - **Tests read those same files.** Unit tests check that values which depend on each other agree, that every number is in a sensible range and that every setting is used. The SIP tests go up to each limit on the running stack, and then past it.
 
 Environment variables are for secrets and what differs between hosts.
+
+## 0042 The bridge's copy of its own leg
+
+The phone's ladder diagram shows each call's SIP between the browser, the bridge and Asterisk. The browser sees only its own leg, so the bridge tells it what it did with each frame.
+
+- **Asked for, not pushed:** the bridge sends copies only when the phone's WebSocket URL has `copy=1`. Other clients get plain SIP, as before.
+- **What it sends:** for each frame it forwards, the exact text it sent to Asterisk; for each frame it refuses, a notice with the status code of its answer, if it sent one. Asterisk's messages already reach the browser unchanged, so they get no copy.
+- **Nothing new leaves the DMZ.** The forwarded text is the bridge's rebuild of what the browser itself sent, and a refusal says only its status code, never the bridge's reason or error text. No address, header or timing from Asterisk's side is added.
+- **Never mistaken for SIP:** a copy is a JSON text frame, which can't parse as a SIP message, so a SIP client that didn't ask drops it. The phone takes copies out before JsSIP sees the traffic.
+- **Bounded:** at most one copy per frame the browser sends, so the frame limits that already apply to the browser cap the copies too, and a copy is about the size of the frame it answers.

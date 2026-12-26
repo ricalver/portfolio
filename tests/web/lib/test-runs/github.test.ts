@@ -11,6 +11,7 @@ import { backendFromEnv } from '@/lib/test-runs/backend';
 import { dailyRunCap, githubBackend, testList } from '@/lib/test-runs/github';
 import { savedRuns } from '@/lib/test-runs/saved';
 import { planRun, starterSelection } from '@/lib/test-runs/selection';
+import { callTest, runWithCalls } from '@portfolio/web-tests/fixtures/telephony-run';
 
 const latest = savedRuns.live;
 const plan = planRun(latest, starterSelection(latest));
@@ -20,9 +21,16 @@ const runUrl = 'https://github.com/ricalver/portfolio/actions/runs/900';
 /** GitHub as the tests set it up. */
 interface FakeGitHub {
   /** Visitor runs created today, newest first. */
-  today: { status: string }[];
+  today: { status: string; id?: number; html_url?: string }[];
   /** Runs of `ci.yml`. */
-  ci: { id: number; run_number: number; event: string; head_branch: string; fork?: boolean }[];
+  ci: {
+    id: number;
+    run_number: number;
+    event: string;
+    head_branch: string;
+    conclusion?: string;
+    fork?: boolean;
+  }[];
   /** Ids of runs that uploaded a report. */
   reports: number[];
   /** Finished visitor runs. */
@@ -36,6 +44,9 @@ interface FakeGitHub {
   /** Zips reports without compressing them, which is slow, for a test that reads many. */
   stored: boolean;
 }
+
+/** When GitHub created a run. Later ids are later runs. */
+const createdAt = (id: number) => new Date(Date.UTC(2027, 0, 1) + id * 1000).toISOString();
 
 function setUp(
   changes: Partial<FakeGitHub> = {},
@@ -64,7 +75,8 @@ function setUp(
       return {
         total_count: github.visits.length,
         workflow_runs: github.visits.map((run) => ({
-          ...run,
+          ...{ conclusion: 'success', ...run },
+          ...{ head_sha: `c${run.id}`, created_at: createdAt(run.id) },
           html_url: `${runUrl}${run.id}`,
           head_branch: 'feature/x',
           head_repository: { full_name: 'ricalver/portfolio' },
@@ -79,7 +91,8 @@ function setUp(
       return {
         total_count: github.ci.length,
         workflow_runs: github.ci.map(({ fork, ...run }) => ({
-          ...run,
+          ...{ conclusion: 'success', ...run },
+          ...{ head_sha: `c${run.id}`, created_at: createdAt(run.id) },
           html_url: `${runUrl}${run.id}`,
           head_repository: { full_name: fork ? 'someone/portfolio' : 'ricalver/portfolio' },
         })),
@@ -92,7 +105,11 @@ function setUp(
       return { artifacts: found ? [{ id, expired: false, size_in_bytes: 1000 }] : [] };
     }
     if (path.endsWith('/jobs')) return { jobs: [{ steps: github.steps }] };
-    return { status: github.status, run_number: 12, head_branch: 'feature/x', updated_at: endedAt };
+    return {
+      ...{ id: 900, status: github.status, conclusion: 'success', run_number: 12 },
+      ...{ head_branch: 'feature/x', head_sha: 'c900', created_at: createdAt(900) },
+      updated_at: endedAt,
+    };
   };
   const backend = githubBackend({
     token: 'test-token',
@@ -108,14 +125,12 @@ function setUp(
       if (github.down) return Promise.resolve(Response.json({ message: 'no' }, { status: 401 }));
       if (pathname.endsWith('/zip')) {
         const id = Number(/artifacts\/(\d+)/.exec(pathname)?.[1]);
-        // Later ids are later runs.
-        const startedAt = new Date(Date.UTC(2027, 0, 1) + id * 1000).toISOString();
         const visit = github.visits.some((run) => run.id === id);
         const json = JSON.stringify({
           ...latest.report,
           ...(visit ? { branch: 'main', projects: ['chromium'] } : {}),
           commit: `c${id}`,
-          startedAt,
+          startedAt: createdAt(id),
         });
         const zip = zipSync(
           { 'test-results.json': strToU8(json) },
@@ -125,7 +140,20 @@ function setUp(
           new Response(zip.slice().buffer, { headers: { 'content-type': 'application/zip' } }),
         );
       }
-      return Promise.resolve(Response.json(answer(pathname, searchParams)));
+      const body = answer(pathname, searchParams) as { workflow_runs?: unknown[] };
+      // As GitHub does: a page at a time, with a link to the next one.
+      const perPage = Number(searchParams.get('per_page') ?? 30);
+      const page = Number(searchParams.get('page') ?? 1);
+      const headers = new Headers();
+      if (body.workflow_runs && body.workflow_runs.length > page * perPage) {
+        const next = new URL(String(input));
+        next.searchParams.set('page', String(page + 1));
+        headers.set('link', `<${next.href}>; rel="next"`);
+      }
+      body.workflow_runs &&= body.workflow_runs.slice((page - 1) * perPage, page * perPage);
+      const response = Response.json(body, { headers });
+      Object.defineProperty(response, 'url', { value: String(input) });
+      return Promise.resolve(response);
     },
   });
   return { github, calls, backend };
@@ -156,11 +184,33 @@ describe('GitHub Actions backend', () => {
     });
   });
 
+  it('sends telephony tests apart from the Playwright ones, as pytest names them', async () => {
+    const { backend, calls } = setUp();
+    const mixed = planRun(runWithCalls, {
+      testIds: new Set([callTest.id, ...plan.tests.map(({ id }) => id)]),
+      projects: new Set(['chromium']),
+    });
+    await backend.start(mixed);
+    expect(calls.find((call) => call.method === 'POST')?.body).toMatchObject({
+      inputs: {
+        tests: testList(plan),
+        projects: 'chromium',
+        telephony: `tests/telephony/ivr/test_ivr.py::${callTest.title}`,
+      },
+    });
+  });
+
   it('can use the workflow of another branch, but still says it tests main', async () => {
     const { backend, calls } = setUp({}, { workflowRef: 'feature/x' });
     await backend.start(plan);
     expect(calls.find((call) => call.method === 'POST')?.body).toMatchObject({ ref: 'feature/x' });
     expect(backend.branch).toBe('main');
+  });
+
+  it('has the tests to pick from at once, without asking GitHub', () => {
+    const { backend, calls } = setUp();
+    expect(backend.latest()).toBe(savedRuns.live);
+    expect(calls).toEqual([]);
   });
 
   it('lists tests the way Playwright does, one per line', () => {
@@ -169,17 +219,39 @@ describe('GitHub Actions backend', () => {
     expect(lines).toContain('site/photo.spec.ts › profile photo › is a circle');
   });
 
-  it('runs one at a time', async () => {
-    const { backend, calls } = setUp({ today: [{ status: 'in_progress' }] });
-    expect(await backend.start(plan)).toEqual({ status: 'busy' });
+  it('runs one at a time, and says which run is going so it can be followed', async () => {
+    // As after a restart: GitHub knows the run, and this server did not start it.
+    const { backend, calls } = setUp({
+      today: [{ id: 900, html_url: runUrl, status: 'in_progress' }],
+      status: 'in_progress',
+      steps: [{ name: 'Build the site', status: 'in_progress', conclusion: null }],
+    });
+    expect(await backend.start(plan)).toEqual({ status: 'busy', id: '900', url: runUrl });
     expect(calls.some((call) => call.method === 'POST')).toBe(false);
+
+    vi.advanceTimersByTime(5000);
+    expect(await backend.progress('900')).toEqual({
+      status: 'running',
+      steps: [{ name: 'Build the site', state: 'running' }],
+    });
+    // Asking again keeps what is known of it.
+    await backend.start(plan);
+    expect(await backend.progress('900')).toMatchObject({ status: 'running' });
   });
 
   it('starts one run when two visitors press at once, and before GitHub lists the first', async () => {
     const { backend } = setUp();
     const both = await Promise.all([backend.start(plan), backend.start(plan)]);
-    expect(both.map(({ status }) => status)).toEqual(['started', 'busy']);
-    expect(await backend.start(plan)).toEqual({ status: 'busy' });
+    const busy = { status: 'busy', id: '900', url: runUrl };
+    expect(both).toEqual([{ ...busy, status: 'started' }, busy]);
+    expect(await backend.start(plan)).toEqual(busy);
+  });
+
+  it('names no run when the one being started fails', async () => {
+    const { backend } = setUp({ down: true });
+    const [first, second] = await Promise.allSettled([backend.start(plan), backend.start(plan)]);
+    expect(first.status).toBe('rejected');
+    expect(second).toMatchObject({ status: 'fulfilled', value: { status: 'busy' } });
   });
 
   it('stops at the daily cap', async () => {
@@ -255,25 +327,38 @@ describe('GitHub Actions backend', () => {
     expect(calls).toEqual([]);
   });
 
-  it('lists newer runs of every branch and of visitors, and skips forks', async () => {
+  it('lists every newer run, with results or without, and skips forks', async () => {
     const { backend, calls } = setUp({
       ci: [
         { id: 34, run_number: 104, event: 'pull_request', head_branch: 'develop', fork: true },
         { id: 33, run_number: 103, event: 'workflow_dispatch', head_branch: 'develop' },
         { id: 32, run_number: 102, event: 'pull_request', head_branch: 'feature/x' },
         { id: 31, run_number: 101, event: 'push', head_branch: 'develop' },
+        {
+          ...{ id: 30, run_number: 100, event: 'pull_request', head_branch: 'feature/x' },
+          conclusion: 'cancelled',
+        },
       ],
       visits: [{ id: 40, run_number: 7 }],
       reports: [32, 33, 34, 40],
     });
-    const { history } = await backend.list();
-    expect(history).toHaveLength(savedRuns.history.length + 3);
-    expect(history.slice(-3).map(({ name, branch }) => `${name}: ${branch}`)).toEqual([
+    const { history, checkedAt } = await backend.list();
+    expect(checkedAt).toBe('2026-12-20T12:00:00.000Z');
+    expect(history).toHaveLength(savedRuns.history.length + 5);
+    expect(history.slice(-5).map(({ name, branch }) => `${name}: ${branch}`)).toEqual([
+      'Run 100: feature/x',
+      'Run 101: develop',
       'Run 102: feature/x',
       'Run 103: develop',
       // GitHub lists it under the workflow's branch; its report says what it tested.
       'Visitor run 7: main',
     ]);
+
+    // One was canceled, and one ran no tests.
+    const none = { passed: 0, failed: 0, skipped: 0, detailed: false };
+    expect(history.at(-5)).toMatchObject({ ...none, conclusion: 'cancelled', commit: 'c30' });
+    expect(history.at(-4)).toMatchObject({ ...none, conclusion: 'success' });
+    expect(history.some(({ unread }) => unread)).toBe(false);
 
     const asked = calls.length;
     await backend.list();
@@ -284,6 +369,15 @@ describe('GitHub Actions backend', () => {
     });
     expect(await backend.progress('31')).toBeNull();
     expect(await backend.progress('34')).toBeNull();
+  });
+
+  it('lists every run when there are more than GitHub puts on one page', async () => {
+    const ci = Array.from({ length: 230 }, (_, index) => ({
+      ...{ id: index + 1, run_number: index + 1, event: 'push', head_branch: 'develop' },
+      conclusion: 'cancelled',
+    }));
+    const { backend } = setUp({ ci });
+    expect((await backend.list()).history).toHaveLength(savedRuns.history.length + 230);
   });
 
   it('reads each listed report from GitHub once, however often its page is opened', async () => {
@@ -309,12 +403,14 @@ describe('GitHub Actions backend', () => {
     }));
     const { backend, github } = setUp(
       { ci, reports: [...ids, 900] },
-      { limits: { keptReports: 1, reportReadsPerHour: 3 } },
+      { limits: { keptReports: 1, reportReadsPerHour: 2 } },
     );
-    // Listing reads all three; only the last stays in memory, and looking for a newer
-    // release among the others finds the allowance used up.
+    // The two newest are read and only the last of them stays in memory, so looking for a newer
+    // release finds the allowance used up. All three are listed all the same.
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
-    expect((await backend.list()).history).toHaveLength(savedRuns.history.length + 3);
+    const { history } = await backend.list();
+    expect(history).toHaveLength(savedRuns.history.length + 3);
+    expect(history.slice(-3).map(({ unread }) => unread ?? false)).toEqual([true, false, false]);
     expect(logged).toHaveBeenCalled();
     await expect(backend.progress('101')).rejects.toThrow(/allowance/);
 

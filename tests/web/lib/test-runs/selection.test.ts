@@ -6,7 +6,14 @@
 
 import { savedRuns } from '@/lib/test-runs/saved';
 import {
+  callTest,
+  runWithCalls,
+  slowTest,
+  unitTest,
+} from '@portfolio/web-tests/fixtures/telephony-run';
+import {
   browserProjects,
+  ivrTests,
   planRun,
   runnableTests,
   smokeTests,
@@ -73,5 +80,17 @@ describe('test selection', () => {
     const smoke = smokeTests(tests);
     expect(smoke.length).toBeGreaterThan(0);
     for (const test of smoke) expect(`${test.describe} ${test.title}`).toContain('@smoke');
+  });
+});
+
+describe('telephony tests', () => {
+  it('need no browser, and leave out those that wait minutes for a limit', () => {
+    expect(browserProjects(runWithCalls)).not.toContain('ivr');
+    expect(ivrTests(runnableTests(runWithCalls))).toEqual([callTest, unitTest]);
+    const plan = planRun(runWithCalls, {
+      testIds: new Set([callTest.id, unitTest.id, slowTest.id]),
+      projects: new Set(),
+    });
+    expect(plan).toEqual({ tests: [callTest, unitTest], projects: ['ivr'], count: 2 });
   });
 });

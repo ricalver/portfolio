@@ -1,0 +1,17 @@
+{
+  "mcpServers": {
+    "shadcn": {
+      "command": "pnpm",
+      "args": [
+        "--config.verify-deps-before-run=false",
+        "--filter",
+        "@portfolio/web",
+        "exec",
+        "pnpm",
+        "dlx",
+        "shadcn@4.24.1",
+        "mcp"
+      ]
+    }
+  }
+}

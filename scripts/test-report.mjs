@@ -1,10 +1,11 @@
-// Writes test-results.json from the Playwright HTML reports of the run that just finished:
+// Writes playwright-results.json from the Playwright HTML reports of the run that just finished:
 //   node scripts/test-report.mjs [checkout]
 //
 // `checkout` is the copy of the repo that ran the tests, this one by default. TESTED_BRANCH names its
 // branch, for runs that GitHub lists under another.
 //
-// CI uploads the file as the `test-results` artifact, and the /tests page reads it from there.
+// CI joins it with the telephony results (join-results.mjs) in the `test-results` artifact, which the
+// /tests page reads.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -29,7 +30,9 @@ const report = testReport(htmls, {
   readSpec: (file) => readFileSync(`${e2e}/${file}`, 'utf8'),
 });
 writeFileSync(
-  join(root, 'test-results.json'),
+  join(root, 'playwright-results.json'),
   JSON.stringify({ ...report, ...(branch && { branch }) }),
 );
-console.log(`test-results.json: ${report.tests.length} tests in ${report.projects.join(', ')}`);
+console.log(
+  `playwright-results.json: ${report.tests.length} tests in ${report.projects.join(', ')}`,
+);

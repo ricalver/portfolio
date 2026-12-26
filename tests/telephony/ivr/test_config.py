@@ -65,6 +65,8 @@ VOICE_RANGES: dict[str, Range] = {
     "bridge.maxHandshakeHeaderBytes": (2_048, 16_384),
     "bridge.asteriskConnectSeconds": (1, 15),
     "turn.credentialSeconds": (60, 900),
+    # Long enough to look back at a call, short enough that a shared computer forgets it.
+    "phone.historyMinutes": (5, 240),
 }
 IVR_RANGES: dict[str, Range] = {
     "tts.length": (0.5, 2),
@@ -249,7 +251,10 @@ def sources(*globs: str) -> str:
 def unused() -> Iterator[str]:
     """Yields each setting that nothing it is for reads."""
     typescript = sources(
-        "apps/sip-bridge/src/*.ts", "apps/web/lib/voice/*.ts", "apps/web/app/api/voice/**/*.ts"
+        "apps/sip-bridge/src/*.ts",
+        "apps/web/lib/voice/*.ts",
+        "apps/web/app/api/voice/**/*.ts",
+        "apps/web/components/features/phone/*.tsx",
     )
     python = sources("apps/ivr/ivr_agi/*.py", "apps/ivr/call_apps/**/*.py")
     dialplan = sources("apps/ivr/extensions.conf", "apps/ivr/**/dtmf-echo.conf")

@@ -29,12 +29,14 @@ A first job lists the PR's changed files, and heavy jobs run only when files tha
 
 ## 0022 Visitors can start test runs
 
-The `/tests` page lets visitors start real Playwright runs on GitHub Actions, in a workflow of their own that builds and tests a copy of `main`, never the live site. That workflow has no secrets and a read-only token.
+The `/tests` page lets visitors start real runs of the Playwright and telephony tests on GitHub Actions, in a workflow of their own that builds and tests a copy of `main`, never the live site. That workflow has no secrets and a read-only token.
 
 - **No visitor text reaches GitHub.** The browser sends test ids and browser names, which the server looks up in the newest full run on `main`.
 - **The server's token** is limited to this repo and "Actions: read and write", and is kept in Parameter Store. Without it, the page shows saved runs and starts none. Someone who stole it could start, cancel or delete runs, and start `deploy.yml` within the `production` environment's branch rule, but couldn't change code or read secrets. Revoking it stops that.
 - **Limits:** one visitor run at a time, a minute's wait between runs, 20 per UTC day.
 - **Results** come from a small artifact with only the fields the page shows, because the HTML report holds commit authors' email addresses. Artifacts from forks are ignored.
+- **Telephony results** come from a pytest plugin (`telephony_harness/site_report.py`). Each test call's SIP and IVR log is public, so CI hides addresses, tokens and credentials with the browser phone's own scrubber and uploads only the cleaned file. A last job joins both kinds of results in one `test-results` artifact. Tests that wait minutes for a limit can't be picked.
+- **The run history** lists every finished CI and visitor run on GitHub, also those with no test results. A Playwright test compares it with GitHub's own list, on the live site after each deploy.
 - **Saved runs** in the repo cover older runs and GitHub outages. GitHub deletes artifacts after 90 days, so refresh them with `scripts/pull-test-runs.mjs` around each release.
 - Test suites, and local servers without a token, replay a saved run and say so. Production never simulates.
 

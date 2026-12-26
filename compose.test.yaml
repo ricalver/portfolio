@@ -90,6 +90,8 @@ services:
       - ivr-captures:/captures:ro
       - ivr-listeners:/listeners:ro
       - ./tests/telephony/recordings:/recordings
+      # The results the site's /tests page shows, with --site-report (telephony_harness.site_report).
+      - ./tests/telephony/results:/results
     security_opt:
       - no-new-privileges:true
     cap_drop:

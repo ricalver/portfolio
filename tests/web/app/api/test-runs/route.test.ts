@@ -1,6 +1,6 @@
 // @vitest-environment node
 /**
- * Unit tests for `POST /api/test-runs` and `GET /api/test-runs/[id]`: the request checks, the
+ * Unit tests for `GET` and `POST /api/test-runs`, and `GET /api/test-runs/[id]`: the request checks, the
  * wait between one visitor's runs, and each answer.
  *
  * @packageDocumentation
@@ -11,7 +11,7 @@ import { savedRuns } from '@/lib/test-runs/saved';
 import { starterSelection } from '@/lib/test-runs/selection';
 import { simulatedStepMs } from '@/lib/test-runs/simulated';
 import { GET } from '@/app/api/test-runs/[id]/route';
-import { POST } from '@/app/api/test-runs/route';
+import { GET as LIST, POST } from '@/app/api/test-runs/route';
 
 const site = 'http://localhost:3000';
 const latest = savedRuns.live;
@@ -39,6 +39,26 @@ function post(body: unknown, headers: Record<string, string> = {}) {
 
 const get = (id: string) =>
   GET(new Request(`${site}/api/test-runs/${id}`), { params: Promise.resolve({ id }) });
+
+describe('GET /api/test-runs', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('lists the runs without their results', async () => {
+    const response = await LIST();
+    expect(response.status).toBe(200);
+    const { history, checkedAt } = savedRuns;
+    expect(await response.json()).toEqual({ history, checkedAt });
+  });
+
+  it('keeps the reason to itself when there is no list', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(testRunsBackend(), 'list').mockRejectedValueOnce(new Error('Bad credentials'));
+    const response = await LIST();
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ status: 'error' });
+    expect(logged).toHaveBeenCalled();
+  });
+});
 
 describe('POST /api/test-runs', () => {
   const start = () => vi.spyOn(testRunsBackend(), 'start');
@@ -81,8 +101,10 @@ describe('POST /api/test-runs', () => {
       const response = await post(picked, headers);
       return [response.status, await response.json()];
     };
-    expect((await post(picked, headers)).status).toBe(202);
-    expect(await again()).toEqual([409, { status: 'running' }]);
+    const first = await post(picked, headers);
+    expect(first.status).toBe(202);
+    const { id } = (await first.json()) as { id: string };
+    expect(await again()).toEqual([409, { status: 'running', id }]);
     expect((await post(picked)).status).toBe(202);
 
     // The run takes four seconds, and the simulated wait is ten.
@@ -103,6 +125,14 @@ describe('POST /api/test-runs', () => {
     expect(await response.json()).toEqual({ status });
     expect((await post(picked, headers)).status).toBe(202);
     expect(started).toHaveBeenCalledTimes(2);
+  });
+
+  it("passes on which visitor's run is going", async () => {
+    const busy: StartResult = { status: 'busy', id: '900', url: 'https://github.com/x' };
+    start().mockResolvedValueOnce(busy);
+    const response = await post(picked);
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual(busy);
   });
 
   it('keeps the reason to itself when GitHub refuses', async () => {

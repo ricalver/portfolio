@@ -8,9 +8,11 @@
 import type { CallProblem } from '@/apps/sip-phone/core/call-state';
 import {
   PhoneError,
+  type MicrophoneChoice,
   type PhoneSession,
   type SipAdapter,
   type SipAdapterEvent,
+  type SipTraffic,
 } from '@/apps/sip-phone/core/sip-adapter';
 
 /** A SIP adapter that does nothing until the test tells it what happened. */
@@ -27,9 +29,12 @@ export class FakeAdapter implements SipAdapter {
   closed = false;
   /** How many times the phone asked for the microphone. */
   microphoneRequests = 0;
+  /** The microphone each request asked for. */
+  readonly microphoneChoices: MicrophoneChoice[] = [];
   /** The stream every granted microphone request resolves with. */
   readonly microphone = { getTracks: () => [] } as unknown as MediaStream;
   private readonly listeners = new Set<(event: SipAdapterEvent) => void>();
+  private readonly trafficListeners = new Set<(traffic: SipTraffic) => void>();
   private answerMicrophone: ((problem: CallProblem | undefined) => void) | undefined;
 
   /**
@@ -39,8 +44,9 @@ export class FakeAdapter implements SipAdapter {
   constructor(private readonly autoGrant = true) {}
 
   /** Asks for the microphone: granted at once, or when the test says. */
-  requestMicrophone(): Promise<MediaStream> {
+  requestMicrophone(choice: MicrophoneChoice = {}): Promise<MediaStream> {
     this.microphoneRequests += 1;
+    this.microphoneChoices.push(choice);
     if (this.autoGrant) return Promise.resolve(this.microphone);
     return new Promise((resolve, reject) => {
       this.answerMicrophone = (problem) =>
@@ -86,6 +92,7 @@ export class FakeAdapter implements SipAdapter {
   close(): void {
     this.closed = true;
     this.listeners.clear();
+    this.trafficListeners.clear();
   }
 
   /** Subscribes to the call's events; returns a function that unsubscribes. */
@@ -101,5 +108,20 @@ export class FakeAdapter implements SipAdapter {
    */
   emit(event: SipAdapterEvent): void {
     for (const listener of this.listeners) listener(event);
+  }
+
+  /** Subscribes to the call's SIP messages; returns a function that unsubscribes. */
+  subscribeTraffic(listener: (traffic: SipTraffic) => void): () => void {
+    this.trafficListeners.add(listener);
+    return () => this.trafficListeners.delete(listener);
+  }
+
+  /**
+   * Reports a SIP message to the phone, as a real adapter would.
+   *
+   * @param traffic - The message and which way it went.
+   */
+  sip(traffic: SipTraffic): void {
+    for (const listener of this.trafficListeners) listener(traffic);
   }
 }

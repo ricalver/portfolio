@@ -4,6 +4,8 @@ WebSocket bridge from the browser phone to Asterisk ([ADR 0004](../../docs/adr/v
 
 A browser connects to `/sip?token=<call token>` with the `sip` subprotocol (RFC 7118). The token comes from the site's `POST /api/voice/token`. With a good token the bridge opens its own WebSocket to Asterisk and passes SIP both ways. Every frame from the browser is sanitized, must hold exactly one message (its `Content-Length` matches the body), and may carry only the headers in the allowlist below, each as often as it says and each value checked against its own schema (`headerSchemas` in `src/sip.ts`). A body must be SDP. Asterisk gets each passing frame rebuilt from what was checked, with standard header names, never the browser's own text.
 
+With `copy=1` in the URL as well, the bridge also tells the browser what it did with each frame (ADR 0042), for the phone's ladder diagram: a JSON text frame `{"copy":"forwarded","text":"…"}` with the exact text it sent to Asterisk, or `{"copy":"refused","status":403}` for a frame it refused (no `status` when it sent no answer). It comes just before the bridge's own answer, if any. Without `copy=1` the bridge sends SIP only.
+
 | Rule                                                | What the browser gets otherwise                            |
 | --------------------------------------------------- | ---------------------------------------------------------- |
 | A token, signed by the site                         | HTTP 401 before the WebSocket opens                        |

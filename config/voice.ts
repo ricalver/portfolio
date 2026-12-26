@@ -15,3 +15,5 @@ export const tokenSettings = settings.token;
 export const bridgeSettings = settings.bridge;
 /** Credentials for the TURN relay. */
 export const turnSettings = settings.turn;
+/** The browser phone: how many minutes a call stays in its recent calls after it ends. */
+export const phoneSettings = settings.phone;

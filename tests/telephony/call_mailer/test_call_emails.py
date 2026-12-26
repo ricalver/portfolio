@@ -6,7 +6,9 @@ to Mailpit. With a real mail server in ``.env`` nothing reaches Mailpit, and the
 
 from __future__ import annotations
 
+import array
 import io
+import math
 import re
 import time
 import wave
@@ -78,7 +80,20 @@ def test_a_browser_call_is_emailed_with_its_recording(test_id: str) -> None:
     assert recording["ContentType"] == "audio/wav"
     with wave.open(io.BytesIO(attachment(emails[0]))) as audio:
         seconds = audio.getnframes() / audio.getframerate()
+        channels, width = audio.getnchannels(), audio.getsampwidth()
+        frames = audio.readframes(audio.getnframes())
     assert TALK_SECONDS - 1.5 <= seconds <= TALK_SECONDS + 2
+    # Stereo: the caller on the left, the IVR on the right. This caller sends no audio, so its
+    # side is silent while the IVR's menu plays on the other.
+    assert (channels, width) == (2, 2)
+    samples = array.array("h", frames)
+    left, right = (rms(samples[side::2]) for side in (0, 1))
+    assert left < 50 < right, f"left {left:.0f}, right {right:.0f}"
+
+
+def rms(samples: array.array[int]) -> float:
+    """The root mean square of 16-bit samples."""
+    return math.sqrt(sum(sample * sample for sample in samples) / max(1, len(samples)))
 
 
 def test_a_call_from_the_sip_tester_is_not_emailed(test_id: str) -> None:

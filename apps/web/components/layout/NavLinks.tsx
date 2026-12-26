@@ -21,7 +21,11 @@ export function NavLinks() {
         const current = pathname === item.href || pathname.startsWith(`${item.href}/`);
         return (
           <li key={item.href}>
-            <Link href={item.href} aria-current={current ? 'page' : undefined}>
+            <Link
+              href={item.href}
+              className={'underlined' in item ? 'nav-underlined' : undefined}
+              aria-current={current ? 'page' : undefined}
+            >
               {item.label}
             </Link>
           </li>

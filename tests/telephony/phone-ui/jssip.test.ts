@@ -6,9 +6,13 @@
  */
 
 import { C } from 'jssip';
-import type { PhoneSession, SipAdapterEvent } from '@/apps/sip-phone/core/sip-adapter';
+import type { Socket } from 'jssip/lib/Socket';
+import type { PhoneSession, SipAdapterEvent, SipTraffic } from '@/apps/sip-phone/core/sip-adapter';
 import {
   JsSipAdapter,
+  loopbackRelayBug,
+  readBridgeCopy,
+  TrafficSocket,
   causeProblem,
   microphoneProblem,
   type JsSipModule,
@@ -77,13 +81,16 @@ function fakeJsSip() {
       return fake;
     }
   }
+  const socketObjects: { ondata?: (data: string) => void }[] = [];
   class FakeSocket {
+    ondata?: (data: string) => void;
     constructor(url: string) {
       sockets.push(url);
+      socketObjects.push(this);
     }
   }
   const jsSip = { UA: FakeUa, WebSocketInterface: FakeSocket, C } as unknown as JsSipModule;
-  return { jsSip, made, sockets, calls };
+  return { jsSip, made, sockets, socketObjects, calls };
 }
 
 /** A microphone stream whose tracks remember being stopped. */
@@ -95,7 +102,7 @@ function microphone() {
 /** Lets pending promises in the adapter run. */
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-function setUp(getUserMedia?: () => Promise<MediaStream>) {
+function setUp(getUserMedia?: (constraints: MediaStreamConstraints) => Promise<MediaStream>) {
   const jssip = fakeJsSip();
   const mic = microphone();
   const adapter = new JsSipAdapter({
@@ -232,6 +239,36 @@ describe('JsSipAdapter', () => {
     expect(events.at(-1)).toEqual({ type: 'failed', problem: 'busy' });
   });
 
+  it('writes the far end’s fingerprint hash name in lower case, which Firefox 162.0.1 needs', async () => {
+    const { call } = await placed();
+    const sdp = call.session.handlers.sdp as
+      ((event: { originator: string; type: string; sdp: string }) => void) | undefined;
+    const answer = {
+      originator: 'remote',
+      type: 'answer',
+      sdp: 'v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 0\r\na=fingerprint:SHA-256 AB:CD\r\n',
+    };
+    sdp?.(answer);
+    expect(answer.sdp).toBe(
+      'v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 0\r\na=fingerprint:sha-256 AB:CD\r\n',
+    );
+    const offer = { originator: 'local', type: 'offer', sdp: 'a=fingerprint:SHA-256 AB:CD' };
+    sdp?.(offer);
+    expect(offer.sdp).toBe('a=fingerprint:SHA-256 AB:CD');
+  });
+
+  it('leaves the browser’s reason for refusing the answer in the console', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { call } = await placed();
+    const refused = call.session.handlers['peerconnection:setremotedescriptionfailed'] as
+      ((error: unknown) => void) | undefined;
+    refused?.(new DOMException('Unsupported media line', 'OperationError'));
+    expect(warn).toHaveBeenCalledWith(
+      'The browser refused the answer: OperationError: Unsupported media line',
+    );
+    warn.mockRestore();
+  });
+
   it('reports nothing after the call is over', async () => {
     const { call, events, jssip } = await placed();
     call.session.fire('ended', 'local', C.causes.BYE);
@@ -295,6 +332,19 @@ describe('problem mapping', () => {
     jssip.made[0]?.ua.on_.connected?.();
     expect(getUserMedia).toHaveBeenCalledOnce();
     expect(jssip.calls[0]?.options.mediaStream).toBe(mic.stream);
+  });
+
+  it('asks for the default microphone, or exactly the one the visitor chose', async () => {
+    const mic = microphone();
+    const getUserMedia = vi.fn((_constraints: MediaStreamConstraints) =>
+      Promise.resolve(mic.stream),
+    );
+    await setUp(getUserMedia).adapter.requestMicrophone();
+    await setUp(getUserMedia).adapter.requestMicrophone({ deviceId: 'usb-headset' });
+    expect(getUserMedia.mock.calls.map(([constraints]) => constraints)).toEqual([
+      { audio: true, video: false },
+      { audio: { deviceId: { exact: 'usb-headset' } }, video: false },
+    ]);
   });
 
   it('rejects the microphone request with the problem', async () => {
@@ -411,6 +461,37 @@ describe('problem mapping', () => {
       expect(events.some((event) => event.type === 'failed')).toBe(false);
     });
 
+    it('says a loopback relay is the likely cause, and links the browser bug, when the relay gives no address', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const { call, events } = await placed({
+        ...session,
+        iceServers: [
+          { urls: ['turn:127.0.0.1:3478?transport=udp'], username: 'u', credential: 'c' },
+        ],
+      });
+      gather(call, 'host');
+      vi.advanceTimersByTime(500);
+      expect(events.at(-1)).toEqual({ type: 'failed', problem: 'loopback-relay' });
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining(loopbackRelayBug));
+      warn.mockRestore();
+    });
+
+    it('ends the call at once when gathering ends without a relay address', async () => {
+      const { call, events } = await placed();
+      const connection = Object.assign(new EventTarget(), { iceGatheringState: 'gathering' });
+      const handlers = call.session.handlers as unknown as Record<
+        string,
+        (event: { peerconnection: EventTarget }) => void
+      >;
+      handlers.peerconnection?.({ peerconnection: connection });
+      gather(call, 'host');
+      connection.iceGatheringState = 'complete';
+      connection.dispatchEvent(new Event('icegatheringstatechange'));
+      expect(call.session.terminated).toBe(1);
+      expect(events.at(-1)).toEqual({ type: 'failed', problem: 'relay' });
+    });
+
     it('sends at once without a relay, and never fails for want of one', async () => {
       const { call, events } = await placed({ ...session, iceServers: [], relayOnly: false });
       expect(gather(call, 'host')).toHaveBeenCalledOnce();
@@ -418,5 +499,153 @@ describe('problem mapping', () => {
       vi.advanceTimersByTime(5000);
       expect(events.some((event) => event.type === 'failed')).toBe(false);
     });
+  });
+});
+
+/** A JsSIP socket that remembers what it was asked to send. */
+function innerSocket() {
+  const sent: unknown[] = [];
+  const socket = {
+    url: 'wss://phone.example.com/sip',
+    sip_uri: 'sip:phone.example.com;transport=ws',
+    via_transport: 'WSS',
+    connect: vi.fn(),
+    disconnect: vi.fn(),
+    send: (message: unknown) => {
+      sent.push(message);
+      return true;
+    },
+    isConnected: () => true,
+    isConnecting: () => false,
+    onconnect: () => undefined,
+    ondisconnect: () => undefined,
+    ondata: () => undefined,
+  } as Socket;
+  return { socket, sent };
+}
+
+describe('a call without a microphone', () => {
+  it('sends silence, asks the browser for nothing, and stops the silence when it ends', async () => {
+    const getUserMedia = vi.fn();
+    const stopped = vi.fn();
+    const silent = { getTracks: () => [] } as unknown as MediaStream;
+    const adapter = new JsSipAdapter({
+      loadJsSip: () => Promise.resolve(fakeJsSip().jsSip),
+      getUserMedia,
+      makeSilence: () => ({ stream: silent, stop: stopped }),
+    });
+    await expect(adapter.requestMicrophone({ none: true })).resolves.toBe(silent);
+    expect(getUserMedia).not.toHaveBeenCalled();
+    adapter.close();
+    expect(stopped).toHaveBeenCalledOnce();
+  });
+});
+
+describe('readBridgeCopy', () => {
+  it.each([
+    ['{"copy":"forwarded","text":"BYE"}', { direction: 'forwarded', text: 'BYE' }],
+    ['{"copy":"refused"}', { direction: 'refused', text: '' }],
+    ['{"copy":"refused","status":486}', { direction: 'refused', text: '', status: 486 }],
+  ] as const)('reads %s', (frame, traffic) => {
+    expect(readBridgeCopy(frame)).toEqual(traffic);
+  });
+
+  it.each([
+    'SIP/2.0 200 OK',
+    '{not json',
+    'null',
+    '{"copy":"forwarded"}',
+    '{"copy":"forwarded","text":3}',
+    '{"copy":"refused","status":200}',
+    '{"copy":"refused","status":"403"}',
+    '{"copy":"other"}',
+  ])('is not fooled by %s', (frame) => {
+    expect(readBridgeCopy(frame)).toBeUndefined();
+  });
+});
+
+describe('TrafficSocket', () => {
+  it('reports each message sent and received, and passes everything through', () => {
+    const { socket, sent } = innerSocket();
+    const traffic: SipTraffic[] = [];
+    const wrapped = new TrafficSocket(socket, (message) => traffic.push(message));
+    const received = vi.fn();
+    const connected = vi.fn();
+    const disconnected = vi.fn();
+    // JsSIP sets these after it is given the socket.
+    wrapped.ondata = received;
+    wrapped.onconnect = connected;
+    wrapped.ondisconnect = disconnected;
+
+    wrapped.connect();
+    socket.onconnect();
+    expect(wrapped.send('INVITE sip:ivr@phone.example.com SIP/2.0')).toBe(true);
+    socket.ondata('SIP/2.0 100 Trying');
+    socket.ondisconnect(false, 1000, 'bye');
+
+    expect(socket.connect).toHaveBeenCalledOnce();
+    expect(connected).toHaveBeenCalledOnce();
+    expect(sent).toEqual(['INVITE sip:ivr@phone.example.com SIP/2.0']);
+    expect(received).toHaveBeenCalledWith('SIP/2.0 100 Trying');
+    expect(disconnected).toHaveBeenCalledWith(false, 1000, 'bye');
+    expect(traffic).toEqual([
+      { direction: 'sent', text: 'INVITE sip:ivr@phone.example.com SIP/2.0' },
+      { direction: 'received', text: 'SIP/2.0 100 Trying' },
+    ]);
+    expect([wrapped.url, wrapped.sip_uri, wrapped.via_transport]).toEqual([
+      socket.url,
+      socket.sip_uri,
+      'WSS',
+    ]);
+  });
+
+  it('takes the bridge’s copies out of the SIP, when it asked for them', () => {
+    const { socket } = innerSocket();
+    const traffic: SipTraffic[] = [];
+    const received = vi.fn();
+    const wrapped = new TrafficSocket(socket, (message) => traffic.push(message), true);
+    wrapped.ondata = received;
+    socket.ondata('{"copy":"forwarded","text":"INVITE sip:ivr@x SIP/2.0"}');
+    socket.ondata('{"copy":"refused","status":403}');
+    socket.ondata('SIP/2.0 403 Forbidden');
+    expect(received.mock.calls).toEqual([['SIP/2.0 403 Forbidden']]);
+    expect(traffic).toEqual([
+      { direction: 'forwarded', text: 'INVITE sip:ivr@x SIP/2.0' },
+      { direction: 'refused', text: '', status: 403 },
+      { direction: 'received', text: 'SIP/2.0 403 Forbidden' },
+    ]);
+  });
+
+  it('leaves frames that look like copies to JsSIP when it asked for none', () => {
+    const { socket } = innerSocket();
+    const traffic: SipTraffic[] = [];
+    const received = vi.fn();
+    const wrapped = new TrafficSocket(socket, (message) => traffic.push(message));
+    wrapped.ondata = received;
+    socket.ondata('{"copy":"refused"}');
+    expect(received).toHaveBeenCalledWith('{"copy":"refused"}');
+    expect(traffic).toEqual([{ direction: 'received', text: '{"copy":"refused"}' }]);
+  });
+
+  it('reports nothing that could not be sent', () => {
+    const { socket } = innerSocket();
+    socket.send = () => false;
+    const report = vi.fn();
+    expect(new TrafficSocket(socket, report).send('BYE')).toBe(false);
+    expect(report).not.toHaveBeenCalled();
+  });
+
+  it('carries the adapter’s call, whose messages reach its traffic subscribers', async () => {
+    const { adapter, jssip } = setUp();
+    const traffic: SipTraffic[] = [];
+    adapter.subscribeTraffic((message) => traffic.push(message));
+    adapter.start(session);
+    await settle();
+    const [wrapped] = jssip.made[0]?.config.sockets as TrafficSocket[];
+    expect(wrapped).toBeInstanceOf(TrafficSocket);
+    // The WebSocket underneath gets a message.
+    jssip.socketObjects[0]?.ondata?.('SIP/2.0 180 Ringing');
+    expect(traffic).toEqual([{ direction: 'received', text: 'SIP/2.0 180 Ringing' }]);
+    adapter.close();
   });
 });

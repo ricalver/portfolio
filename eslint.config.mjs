@@ -16,6 +16,8 @@ export default defineConfig([
     'docs/api/**',
     'docs/api-python/**',
     '**/.venv/**',
+    // Locked upstream copy (skills-lock.json).
+    '.claude/skills/shadcn/**',
   ]),
   ...nextVitals,
   ...nextTs,

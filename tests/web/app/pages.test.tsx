@@ -18,7 +18,7 @@ import { site } from '@/lib/site';
 vi.mock('@/app/contact/actions', () => ({ sendMessage: vi.fn() }));
 
 describe.each([
-  ['home', HomePage, /^Senior QA Automation Engineer \| SDET$/],
+  ['home', HomePage, /^Senior QA Automation Engineer \| and SDET$/],
   ['contact', ContactPage, /^Let’s talk$/],
   ['not found', NotFound, /^404 Not Found$/],
   ['terms', TermsPage, /^Terms of use$/],
@@ -81,7 +81,7 @@ describe('home page sections', () => {
     for (const time of times) expect(time.getAttribute('datetime')).toMatch(/^\d{4}-\d{2}$/);
   });
 
-  it('lists only finished projects, each with its status in words', () => {
+  it('leads the projects with this site, marked live, and lists nothing unfinished', () => {
     render(<HomePage />);
     const projects = screen.getByRole('region', { name: 'Projects' });
     expect(
@@ -92,6 +92,29 @@ describe('home page sections', () => {
     expect(
       within(projects).getByRole('link', { name: 'See the code and CI runs' }),
     ).toHaveAttribute('href', site.repoUrl);
+  });
+
+  it('names the heading with "and", not the bar, for screen readers', () => {
+    render(<HomePage />);
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Senior QA Automation Engineer and SDET' }),
+    ).toBeVisible();
+  });
+
+  it('offers the phone and the IVR tests only where the site shows the phone', () => {
+    const { unmount } = render(<HomePage />);
+    expect(screen.queryByRole('button', { name: 'Call the test IVR' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'See the tests that run against it' })).toBeNull();
+    unmount();
+
+    vi.stubEnv('VOICE_ENABLED', 'true');
+    render(<HomePage />);
+    expect(screen.getByRole('button', { name: 'Call the test IVR' })).toBeVisible();
+    expect(screen.getByRole('link', { name: 'See the tests that run against it' })).toHaveAttribute(
+      'href',
+      '/tests',
+    );
+    vi.unstubAllEnvs();
   });
 
   it('leads the hero with the contact and resume buttons and the profile links', () => {
@@ -173,5 +196,10 @@ describe('privacy notice', () => {
     expect(screen.getByRole('heading', { name: 'Visitor statistics' })).toBeInTheDocument();
     expect(screen.getByText(/Web Analytics service/)).toBeInTheDocument();
     expect(screen.queryByText(/no analytics/i)).toBeNull();
+  });
+
+  it('says the phone can keep its own copy of a call, which never leaves the device', () => {
+    render(<PrivacyPage />);
+    expect(screen.getByText(/own copy of each call/)).toHaveTextContent(/never leaves your device/);
   });
 });

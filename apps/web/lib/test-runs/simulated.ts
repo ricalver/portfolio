@@ -1,13 +1,13 @@
 /**
  * Stands in for GitHub Actions on local servers and in tests: a run takes a few seconds and
- * replays results from the newest full run of `main`. The page labels it as simulated.
+ * replays results from the newest full run saved in the repo. The page labels it as simulated.
  *
  * @packageDocumentation
  */
 
 import type { TestRunsBackend } from './backend';
 import { testedBranch, type FullRun } from './model';
-import { savedLive, savedRun, savedRuns } from './saved';
+import { savedNewest, savedRun, savedRuns } from './saved';
 import type { Plan } from './selection';
 
 /** The steps a simulated run goes through, named as in `visitor-tests.yml`. */
@@ -18,7 +18,7 @@ export const simulatedStepMs = 1000;
 
 /** The saved run, cut down to what was picked. */
 function replay(id: string, plan: Plan, startedAt: number): FullRun {
-  const { report } = savedLive;
+  const { report } = savedNewest;
   const results: FullRun['report']['results'] = {};
   let durationMs = 0;
   for (const test of plan.tests) {
@@ -50,7 +50,8 @@ export function simulatedBackend(): TestRunsBackend {
     mode: 'simulated',
     branch: testedBranch,
     waitSeconds: 10,
-    list: () => Promise.resolve(savedRuns),
+    latest: () => savedNewest,
+    list: () => Promise.resolve({ ...savedRuns, live: savedNewest }),
     start(plan) {
       const id = `simulated-${started.size + 1}`;
       started.set(id, { plan, at: Date.now() });
