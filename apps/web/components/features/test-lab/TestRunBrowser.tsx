@@ -9,13 +9,7 @@
 import { ChevronDownIcon, ChevronUpIcon } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { useInView } from 'react-intersection-observer';
-import {
-  Accordion,
-  AccordionContent,
-  AccordionItem,
-  AccordionTrigger,
-} from '@/components/ui/accordion';
+import { AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -56,14 +50,13 @@ import {
   type TestRun,
 } from '@/lib/test-runs/model';
 import { LoadingOver } from './LoadingOver';
+import { PagedTests } from './PagedTests';
+import { defaultPageSize } from './Pagination';
 import { RunLink } from './RunLink';
 
 const TestCode = dynamic(() => import('./TestCode'), {
   loading: () => <p className="text-muted-foreground">Loading the code…</p>,
 });
-
-/** How many tests the list shows at first, and adds each time the visitor nears its end. */
-export const pageSize = 20;
 
 /** How many runs the list shows until the visitor expands it. */
 export const newestRuns = 3;
@@ -277,21 +270,6 @@ function TestRow({
   );
 }
 
-/** Sits below the list and reports when the visitor has scrolled close to it. */
-function MoreBelow({ onVisible }: { onVisible: () => void }) {
-  const { ref } = useInView({
-    rootMargin: '600px 0px',
-    onChange: (visible) => {
-      if (visible) onVisible();
-    },
-  });
-  return (
-    <p ref={ref} className="text-muted-foreground">
-      Loading more tests…
-    </p>
-  );
-}
-
 /** A run's verdict, commit and totals per browser project. */
 function RunSummary({ run }: { run: TestRun }) {
   const { overall, byProject } = countRun(run);
@@ -395,6 +373,8 @@ export function TestRunBrowser({
   failed: boolean;
 }) {
   const newest = loaded[0] ?? history?.find(({ detailed }) => detailed);
+  // Kept from one run to the next.
+  const [pageSize, setPageSize] = useState(defaultPageSize);
   const [runId, setRunId] = useState(newest?.id ?? '');
   const entry = history?.find(({ id }) => id === runId);
   const here = loaded.find(({ id }) => id === runId);
@@ -416,7 +396,7 @@ export function TestRunBrowser({
       )}
       {run ? (
         // A new key per run, so each starts with its own filters and every test closed.
-        <RunResults key={run.id} run={run} />
+        <RunResults key={run.id} run={run} pageSize={pageSize} onPageSize={setPageSize} />
       ) : entry ? (
         <NoResults run={entry} failed={Boolean(error)} />
       ) : null}
@@ -425,10 +405,17 @@ export function TestRunBrowser({
 }
 
 /** One run's totals and its tests, with filters. */
-function RunResults({ run }: { run: TestRun }) {
+function RunResults({
+  run,
+  pageSize,
+  onPageSize,
+}: {
+  run: TestRun;
+  pageSize: number;
+  onPageSize: (size: number) => void;
+}) {
   const id = useId();
   const [filter, setFilter] = useState<TestFilter>({ status: 'all', project: 'all', query: '' });
-  const [limit, setLimit] = useState(pageSize);
   const searchRef = useRef<HTMLInputElement>(null);
 
   // Words typed before React took over the page are in the box but never fired onChange.
@@ -448,7 +435,6 @@ function RunResults({ run }: { run: TestRun }) {
 
   const update = (change: Partial<TestFilter>) => {
     setFilter((current) => ({ ...current, ...change }));
-    setLimit(pageSize);
   };
 
   return (
@@ -536,23 +522,21 @@ function RunResults({ run }: { run: TestRun }) {
       </p>
 
       {tests.length > 0 ? (
-        <Accordion type="multiple" asChild>
-          <ul aria-label="Tests" className="mt-0 mb-4 list-none border-y p-0">
-            {tests.slice(0, limit).map((test) => (
-              <TestRow key={test.id} test={test} run={run} shown={filter.status} />
-            ))}
-          </ul>
-        </Accordion>
+        // A new key per filter, so each starts on its first page.
+        <PagedTests
+          key={JSON.stringify(filter)}
+          tests={tests}
+          pageSize={pageSize}
+          onPageSize={onPageSize}
+          renderTest={(test) => (
+            <TestRow key={test.id} test={test} run={run} shown={filter.status} />
+          )}
+        />
       ) : (
         <p className="py-6 text-muted-foreground">
           No tests match. Try another project or fewer words.
         </p>
       )}
-
-      {tests.length > limit ? (
-        // A new key per page, so a sentinel still in view after loading asks for the next one.
-        <MoreBelow key={limit} onVisible={() => setLimit((current) => current + pageSize)} />
-      ) : null}
     </>
   );
 }

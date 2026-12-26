@@ -264,18 +264,73 @@ test.describe('test run browser', () => {
 
   /**
    * Steps:
-   * 1. Pick a full run and check the list starts with 20 tests.
-   * 2. Keep scrolling to its last test, and check it grows until every test is listed.
+   * 1. Pick a full run and check the list starts with 25 of its first page's 50 tests.
+   * 2. Scroll down, and check the rest of the page loads and no more than that.
    */
-  test('loads more tests while scrolling', async ({ page }) => {
+  test('loads the rest of the first page while scrolling', async ({ page }) => {
     await pickFullRun(page);
-    await expect(testRows(page)).toHaveCount(20);
+    await expect(testRows(page)).toHaveCount(25);
+    await testRows(page).last().scrollIntoViewIfNeeded();
+    await expect(testRows(page)).toHaveCount(50);
+    await expect(page.getByText('Loading more tests…')).toHaveCount(0);
+    await expect(page.getByText('148 tests match.')).toBeVisible();
+  });
+
+  /**
+   * Steps:
+   * 1. Go to the next page from below the list, and check the visitor sees its first row.
+   * 2. Go to the last page, and check the remaining tests show and the page has no sideways scroll.
+   * 3. Show 200 rows a page, and check every test is listed after scrolling.
+   */
+  test('pages through the tests', async ({ page }) => {
+    await pickFullRun(page);
+    const above = page.getByRole('navigation', { name: 'Pages of tests', exact: true });
+    const below = page.getByRole('navigation', { name: 'Pages of tests, below the list' });
+    await below.getByRole('button', { name: 'Next page' }).click();
+    await expect(above.getByText('51–100 of 148')).toBeInViewport();
+    await expect(testRows(page).first()).toBeInViewport();
+    await above.getByRole('button', { name: 'Last page' }).click();
+    await expect(above.getByText('101–148 of 148')).toBeVisible();
+    await expect(testRows(page)).toHaveCount(48);
+    const spare = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(spare).toBeLessThanOrEqual(0);
+
+    await above.getByRole('combobox', { name: 'Rows per page' }).click();
+    await page.getByRole('option', { name: '200', exact: true }).click();
+    await expect(above.getByText('1–148 of 148')).toBeVisible();
     await expect(async () => {
       await testRows(page).last().scrollIntoViewIfNeeded();
-      await expect(page.getByText('Loading more tests…')).toHaveCount(0, { timeout: 250 });
+      await expect(testRows(page)).toHaveCount(148, { timeout: 250 });
     }).toPass();
-    await expect(page.getByText('148 tests match.')).toBeVisible();
-    await expect(testRows(page)).toHaveCount(148);
+  });
+
+  test.describe('page changes', () => {
+    for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+      /**
+       * Steps:
+       * 1. Go to the next page with this motion setting.
+       * 2. Check the list slides over, or changes at once when less motion is asked for.
+       */
+      test(`with reduced motion: ${reducedMotion}`, async ({ page }) => {
+        await page.emulateMedia({ reducedMotion });
+        await pickFullRun(page);
+        const list = page.getByRole('list', { name: 'Tests', exact: true });
+        const pages = page.getByRole('navigation', { name: 'Pages of tests', exact: true });
+        // Counted in the page as the click is handled, so a slow machine can't miss the slide.
+        const moving = await pages.getByRole('button', { name: 'Next page' }).evaluate((button) => {
+          (button as HTMLButtonElement).click();
+          return document
+            .getAnimations()
+            .filter(({ effect }) => (effect as KeyframeEffect).target?.matches('ul')).length;
+        });
+        expect(moving).toBe(reducedMotion === 'reduce' ? 0 : 2);
+        await expect(pages.getByText('51–100 of 148')).toBeVisible();
+        await expect(list).toHaveCount(1);
+        await expect(list.getByRole('listitem')).toHaveCount(50);
+      });
+    }
   });
 
   /**
