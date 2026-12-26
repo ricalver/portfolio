@@ -212,24 +212,32 @@ test.describe('test run browser', () => {
   });
 
   for (const colorScheme of ['light', 'dark'] as const) {
-    /**
-     * Steps (once per color scheme):
-     * 1. Set the color scheme, then load the page in it, so no color is mid-transition.
-     * 2. Finish a run with a failed test, open that test and wait for its code.
-     * 3. Scroll to the top, run axe and check there are no violations, syntax colors included.
-     */
-    test(`an open test in ${colorScheme} mode has no accessibility violations`, async ({
-      page,
-      makeAxeBuilder,
-    }) => {
-      await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
-      await page.reload();
-      await finishWithFailure(page);
-      await testButton(page, brokenTitle).click();
-      await expect(page.getByRole('region', { name: /^Code of/ })).toBeVisible();
-      // From the top, so the sticky header does not happen to cover half of a button.
-      await page.evaluate(() => window.scrollTo(0, 0));
-      expect((await makeAxeBuilder().analyze()).violations).toEqual([]);
+    test.describe(`in ${colorScheme} mode`, () => {
+      // Set before the first load, so no color is mid-transition. Reloading instead can cut off the
+      // code font's download, which Firefox reports as an error.
+      test.use({ colorScheme, contextOptions: { reducedMotion: 'reduce' } });
+
+      /**
+       * Steps (once per color scheme):
+       * 1. Finish a run with a failed test, open that test and wait for its code.
+       * 2. Scroll to the top, run axe and check there are no violations, syntax colors included.
+       */
+      test('an open test has no accessibility violations', async ({ page, makeAxeBuilder }) => {
+        await finishWithFailure(page);
+        await testButton(page, brokenTitle).click();
+        await expect(page.getByRole('region', { name: /^Code of/ })).toBeVisible();
+        // From the top, so the sticky header does not happen to cover half of a button.
+        await page.evaluate(() => window.scrollTo(0, 0));
+        // Proof that both settings reached the page.
+        const media = await page.evaluate(
+          (scheme) =>
+            matchMedia(`(prefers-color-scheme: ${scheme})`).matches &&
+            matchMedia('(prefers-reduced-motion: reduce)').matches,
+          colorScheme,
+        );
+        expect(media).toBe(true);
+        expect((await makeAxeBuilder().analyze()).violations).toEqual([]);
+      });
     });
   }
 
