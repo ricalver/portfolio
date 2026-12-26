@@ -132,6 +132,12 @@ export interface PhoneLabels {
   readonly downloadRecording: string;
   /** Shown in the Audio tab when the browser kept no copy of the call. */
   readonly noRecording: string;
+  /** The button that skips back a few seconds. */
+  readonly skipBack: string;
+  /** The button that skips forward a few seconds. */
+  readonly skipForward: string;
+  /** How to use the waveform. */
+  readonly waveformHelp: string;
   /** The mute button's name while calls go without the microphone. */
   readonly microphoneIsOff: string;
   /** Help's heading over the microphone's part. */
@@ -254,6 +260,9 @@ export const defaultLabels: PhoneLabels = {
   recordingOf: 'Your recording of the call to {address}',
   downloadRecording: 'Download',
   noRecording: 'This browser kept no recording of this call.',
+  skipBack: 'Back 3 s',
+  skipForward: 'Forward 3 s',
+  waveformHelp: 'Click the waveform to jump there, or drag across it to pick a part to play.',
   microphoneIsOff: 'Microphone off',
   microphoneHelp: 'Microphone',
   microphoneHelpText:

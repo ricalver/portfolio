@@ -280,6 +280,16 @@ describe('PhoneWidget', () => {
       'src',
       'blob:recording',
     );
+    const player = screen.getByLabelText<HTMLAudioElement>(
+      'Your recording of the call to ivr@example.com',
+    );
+    player.currentTime = 5;
+    await phone.user.click(within(recent).getByRole('button', { name: 'Back 3 s' }));
+    expect(player.currentTime).toBe(2);
+    await phone.user.click(within(recent).getByRole('button', { name: 'Back 3 s' }));
+    expect(player.currentTime).toBe(0);
+    await phone.user.click(within(recent).getByRole('button', { name: 'Forward 3 s' }));
+    expect(player.currentTime).toBe(3);
     expect(within(recent).getByRole('link', { name: 'Download' })).toHaveAttribute(
       'download',
       expect.stringMatching(/^call-ivr_example\.com-.*\.wav$/),
