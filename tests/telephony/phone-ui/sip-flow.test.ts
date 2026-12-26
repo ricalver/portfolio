@@ -6,8 +6,10 @@
 
 import type { LoggedMessage } from '@/apps/sip-phone/core/call-history';
 import {
+  appLegType,
   flowLanes,
   flowSteps,
+  readAppLeg,
   headerValue,
   splitSipMessage,
   statusClass,
@@ -139,6 +141,102 @@ describe('flowSteps with the bridge’s copy', () => {
     const [sent, forwarded, ok] = flowSteps(log);
     expect(forwarded?.transaction).toBe(sent?.transaction);
     expect(ok?.transaction).toBe(sent?.transaction);
+  });
+});
+
+describe('Asterisk’s summary of its call to an app', () => {
+  const summary = (body: string, type = appLegType) =>
+    [
+      'MESSAGE sip:visitor@h7k2.invalid SIP/2.0',
+      'Call-ID: a1',
+      'CSeq: 9 MESSAGE',
+      `Content-Type: ${type}`,
+      '',
+      body,
+    ].join('\r\n');
+  const log = [
+    message('sent', 'INVITE sip:ivr@localhost SIP/2.0\nCall-ID: a1\nCSeq: 1 INVITE', 10),
+    message('forwarded', 'INVITE sip:ivr@localhost SIP/2.0\nCall-ID: a1\nCSeq: 1 INVITE', 12),
+    message('received', summary('event=invite'), 5000),
+    message('sent', 'SIP/2.0 200 OK\nCall-ID: a1\nCSeq: 9 MESSAGE', 5001),
+    message('received', summary('event=answered&ring=300&talk=4000&by=ivr'), 9400),
+  ];
+
+  it('reads only MESSAGE requests of its own type, with fields it understands', () => {
+    const read = (text: string) => readAppLeg(splitSipMessage(text));
+    expect(read(summary('event=invite'))).toEqual({ event: 'invite' });
+    expect(read(summary('event=answered&ring=300&talk=4000&by=app'))).toEqual({
+      event: 'answered',
+      ringMs: 300,
+      talkMs: 4000,
+      by: 'app',
+    });
+    expect(read(summary('event=failed&status=NOANSWER'))).toEqual({
+      event: 'failed',
+      status: 'NOANSWER',
+    });
+    expect(read(summary('event=invite', 'text/plain'))).toBeUndefined();
+    expect(read(summary('event=answered&ring=-1&talk=4000&by=ivr'))).toBeUndefined();
+    expect(read(summary('event=answered&ring=3&talk=4&by=someone'))).toBeUndefined();
+    expect(read(summary('event=failed&status=<b>'))).toBeUndefined();
+    expect(read(summary('event=boom'))).toBeUndefined();
+    expect(
+      read('SIP/2.0 200 OK\r\nContent-Type: ' + appLegType + '\r\n\r\nevent=invite'),
+    ).toBeUndefined();
+  });
+
+  it('adds an App lane after the server', () => {
+    expect(flowLanes({ kind: 'bridge' }, log)).toEqual(['browser', 'bridge', 'server', 'app']);
+    // Without the bridge's copy the server still gets a lane, for the app's calls to go to.
+    expect(flowLanes({ kind: 'bridge' }, log.slice(2))).toEqual([
+      'browser',
+      'bridge',
+      'server',
+      'app',
+    ]);
+  });
+
+  it('draws the IVR’s call to the app at the times Asterisk gives', () => {
+    const steps = flowSteps(log).map(({ from, to, label, message, summary }) => [
+      from,
+      to,
+      label,
+      message.at,
+      summary ?? false,
+    ]);
+    expect(steps).toEqual([
+      ['browser', 'bridge', 'INVITE', 10, false],
+      ['bridge', 'server', 'INVITE', 12, false],
+      // The summary at the same time as its MESSAGE comes after it.
+      ['server', 'browser', 'MESSAGE', 5000, false],
+      ['server', 'app', 'INVITE', 5000, true],
+      ['browser', 'bridge', '200 OK', 5001, false],
+      ['app', 'server', '200 OK', 5300, true],
+      ['server', 'app', 'ACK', 5300, true],
+      // The IVR hung up the app's leg (the caller pressed 0).
+      ['server', 'app', 'BYE', 9300, true],
+      ['app', 'server', '200 OK', 9300, true],
+      ['server', 'browser', 'MESSAGE', 9400, false],
+    ]);
+  });
+
+  it('ties the app’s answer to the IVR’s INVITE, and its BYE to the BYE’s answer', () => {
+    const app = flowSteps(log).filter((step) => step.summary);
+    const [invite, ok, ack, bye, byeOk] = app;
+    expect(ok?.transaction).toBe(invite?.transaction);
+    expect(ack?.transaction).not.toBe(invite?.transaction);
+    expect(byeOk?.transaction).toBe(bye?.transaction);
+  });
+
+  it('shows a dial the app never answered as a failure from the app', () => {
+    const failed = flowSteps([
+      message('received', summary('event=invite'), 100),
+      message('received', summary('event=failed&status=NOANSWER'), 2100),
+    ]).filter((step) => step.summary);
+    expect(failed.map(({ from, to, label, status }) => [from, to, label, status])).toEqual([
+      ['server', 'app', 'INVITE', undefined],
+      ['app', 'server', '480 NOANSWER', 480],
+    ]);
   });
 });
 

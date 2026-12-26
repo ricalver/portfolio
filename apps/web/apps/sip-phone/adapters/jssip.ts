@@ -408,6 +408,10 @@ export class JsSipAdapter implements SipAdapter {
         problem: session.direct === true && !opened ? 'no-webrtc' : 'connection',
       }),
     );
+    // Asterisk's summaries of the IVR's own calls to apps arrive as MESSAGE requests (ADR 0043).
+    // The traffic log keeps them for the Flow tab; listening lets JsSIP answer each with a 200,
+    // where it would otherwise answer 405.
+    ua.on('newMessage', () => undefined);
     ua.start();
   }
 

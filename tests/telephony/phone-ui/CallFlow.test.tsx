@@ -6,6 +6,7 @@
 
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { appLegType } from '@/apps/sip-phone/core/sip-flow';
 import { CallFlow } from '@/apps/sip-phone/components/CallFlow';
 import { defaultLabels } from '@/apps/sip-phone/components/labels';
 import type { LoggedMessage } from '@/apps/sip-phone/core/call-history';
@@ -99,7 +100,6 @@ describe('CallFlow', () => {
     expect(within(ladder).getAllByRole('button')[0]).toHaveTextContent(
       '+0.2 s, INVITE, Browser to Server',
     );
-    expect(screen.queryByText(defaultLabels.flowAppPlanned)).toBeNull();
   });
 
   it('draws the bridge’s copy between the bridge and Asterisk, and marks a refusal', async () => {
@@ -134,9 +134,29 @@ describe('CallFlow', () => {
         defaultLabels.flowRefusedHelp,
       ),
     ).toBeInTheDocument();
-    // A planned fourth lane, for the app menu option 4 joins, is marked as not built.
-    expect(screen.getByText(defaultLabels.flowAppPlanned)).toBeVisible();
-    expect(screen.getByText('Not implemented yet')).toBeInTheDocument();
+  });
+
+  it('draws the IVR’s call to an app in an App lane, from Asterisk’s summary', async () => {
+    const summary = (body: string) =>
+      `MESSAGE sip:v@x.invalid SIP/2.0\nCall-ID: a1\nCSeq: 9 MESSAGE\nContent-Type: ${appLegType}\n\n${body}`;
+    const { user, ladder, arrow } = setUp([
+      log[0]!,
+      { direction: 'received' as const, text: summary('event=invite'), at: 4000 },
+      {
+        direction: 'received' as const,
+        text: summary('event=answered&ring=200&talk=3000&by=app'),
+        at: 7300,
+      },
+    ]);
+    const names = within(ladder)
+      .getAllByRole('button')
+      .map((button) => button.textContent);
+    expect(names).toContain('+4.0 s, INVITE, Asterisk to App');
+    expect(names).toContain('+7.2 s, BYE, App to Asterisk');
+    await user.click(arrow(/BYE, App to Asterisk/));
+    const details = screen.getByRole('region', { name: 'BYE details' });
+    expect(within(details).getByText(defaultLabels.flowAppHelp)).toBeVisible();
+    expect(within(details).getByText('event=answered&ring=200&talk=3000&by=app')).toBeVisible();
   });
 
   it('says so when the call sent no SIP', () => {

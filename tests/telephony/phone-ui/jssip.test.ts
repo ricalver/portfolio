@@ -205,6 +205,11 @@ describe('JsSipAdapter', () => {
     expect(jssip.made).toEqual([]);
   });
 
+  it('listens for Asterisk’s MESSAGE summaries, so JsSIP answers them with a 200', async () => {
+    const { jssip } = await placed();
+    expect(jssip.made[0]?.ua.on_.newMessage).toBeTypeOf('function');
+  });
+
   it('reports a dropped connection', async () => {
     const { jssip, events } = await placed();
     jssip.made[0]?.ua.on_.disconnected?.();

@@ -154,10 +154,10 @@ export interface PhoneLabels {
   readonly callReturnDelay: string;
   /** A number of seconds, such as "15 seconds". */
   readonly secondsLong: (seconds: number) => string;
-  /** The Flow tab's planned lane for the app option 4 joins the call to. */
+  /** The Flow tab's lane for the app that menu option 4 joins the call to. */
   readonly flowApp: string;
-  /** Says what that lane will show. */
-  readonly flowAppPlanned: string;
+  /** Says where an App lane step comes from. */
+  readonly flowAppHelp: string;
   /** The heading of the recording settings. */
   readonly recordingSettings: string;
   /** The checkbox that keeps the visitor's own copy of each call. */
@@ -326,7 +326,8 @@ export const defaultLabels: PhoneLabels = {
   callReturnDelay: 'Call back after',
   secondsLong: (seconds) => `${new Intl.NumberFormat('en-US').format(seconds)} seconds`,
   flowApp: 'App',
-  flowAppPlanned: 'The App lane will show the call to the app that menu option 4 joins.',
+  flowAppHelp:
+    'Asterisk’s own summary of its call to the app that menu option 4 joins. That call stays inside Asterisk, so the browser sees none of its SIP. Times come from that summary.',
   recordingSettings: 'My own recording',
   keepRecording: 'Call recording',
   recordingChannels: 'Channels',
