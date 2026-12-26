@@ -22,6 +22,11 @@ export type CallProblem =
   | 'connection'
   /** The audio relay gave the call no address, so it could carry no sound. */
   | 'relay'
+  /**
+   * Like `relay`, while the relay is on a loopback address, which some browsers (Firefox 143 and
+   * later) leave out of ICE. Only a local test stack does that.
+   */
+  | 'loopback-relay'
   /** The call was answered, but its audio could not get through. */
   | 'audio'
   /**

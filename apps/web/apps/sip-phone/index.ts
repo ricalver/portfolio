@@ -5,7 +5,7 @@
  */
 
 export * from './core';
-export { JsSipAdapter, TrafficSocket } from './adapters/jssip';
+export { JsSipAdapter, TrafficSocket, loopbackRelayBug } from './adapters/jssip';
 export type { JsSipAdapterOptions, JsSipModule } from './adapters/jssip';
 export { useWebPhone } from './react/use-web-phone';
 export type { LastCall, WebPhone, WebPhoneOptions } from './react/use-web-phone';

@@ -13,6 +13,7 @@ import {
   SitePhone,
   demoAppList,
   fetchCallSession,
+  loopbackRelayHelp,
   noWebRtcHelp,
   parseSipAddress,
   sessionFor,
@@ -167,6 +168,14 @@ describe('SitePhone', () => {
       'https://docs.asterisk.org/Configuration/WebRTC/Configuring-Asterisk-for-WebRTC-Clients/',
     ]);
     for (const link of links) expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+  });
+
+  it('names the pref and links the browser bug when the relay is on a loopback address', () => {
+    render(<>{loopbackRelayHelp}</>);
+    expect(screen.getByText('media.peerconnection.ice.loopback')).toBeVisible();
+    const link = screen.getByRole('link', { name: 'Mozilla bug 1973521' });
+    expect(link).toHaveAttribute('href', 'https://bugzilla.mozilla.org/show_bug.cgi?id=1973521');
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
   });
 
   it('lists the demo apps by the bridge host', () => {

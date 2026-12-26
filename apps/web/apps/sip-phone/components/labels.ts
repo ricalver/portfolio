@@ -277,6 +277,8 @@ export const defaultLabels: PhoneLabels = {
       'The call connected, but its audio could not get through. Check your network, then call again.',
     relay:
       'The phone could not reach its audio relay, so the call would have no sound. Check your network or firewall, then call again.',
+    'loopback-relay':
+      'The audio relay is on a loopback address (such as 127.0.0.1), which this browser leaves out of calls.',
     'no-webrtc':
       'That address does not take calls from browsers: its server has no SIP over secure WebSocket (WebRTC) endpoint.',
     'bad-address': 'That is not a SIP address. Try one like sip:user@example.com.',

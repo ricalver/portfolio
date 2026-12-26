@@ -10,6 +10,7 @@ import type { Socket } from 'jssip/lib/Socket';
 import type { PhoneSession, SipAdapterEvent, SipTraffic } from '@/apps/sip-phone/core/sip-adapter';
 import {
   JsSipAdapter,
+  loopbackRelayBug,
   readBridgeCopy,
   TrafficSocket,
   causeProblem,
@@ -238,6 +239,36 @@ describe('JsSipAdapter', () => {
     expect(events.at(-1)).toEqual({ type: 'failed', problem: 'busy' });
   });
 
+  it('writes the far end’s fingerprint hash name in lower case, which Firefox 162.0.1 needs', async () => {
+    const { call } = await placed();
+    const sdp = call.session.handlers.sdp as
+      ((event: { originator: string; type: string; sdp: string }) => void) | undefined;
+    const answer = {
+      originator: 'remote',
+      type: 'answer',
+      sdp: 'v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 0\r\na=fingerprint:SHA-256 AB:CD\r\n',
+    };
+    sdp?.(answer);
+    expect(answer.sdp).toBe(
+      'v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 0\r\na=fingerprint:sha-256 AB:CD\r\n',
+    );
+    const offer = { originator: 'local', type: 'offer', sdp: 'a=fingerprint:SHA-256 AB:CD' };
+    sdp?.(offer);
+    expect(offer.sdp).toBe('a=fingerprint:SHA-256 AB:CD');
+  });
+
+  it('leaves the browser’s reason for refusing the answer in the console', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { call } = await placed();
+    const refused = call.session.handlers['peerconnection:setremotedescriptionfailed'] as
+      ((error: unknown) => void) | undefined;
+    refused?.(new DOMException('Unsupported media line', 'OperationError'));
+    expect(warn).toHaveBeenCalledWith(
+      'The browser refused the answer: OperationError: Unsupported media line',
+    );
+    warn.mockRestore();
+  });
+
   it('reports nothing after the call is over', async () => {
     const { call, events, jssip } = await placed();
     call.session.fire('ended', 'local', C.causes.BYE);
@@ -428,6 +459,37 @@ describe('problem mapping', () => {
       vi.advanceTimersByTime(5000);
       expect(call.session.terminated).toBe(0);
       expect(events.some((event) => event.type === 'failed')).toBe(false);
+    });
+
+    it('says a loopback relay is the likely cause, and links the browser bug, when the relay gives no address', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const { call, events } = await placed({
+        ...session,
+        iceServers: [
+          { urls: ['turn:127.0.0.1:3478?transport=udp'], username: 'u', credential: 'c' },
+        ],
+      });
+      gather(call, 'host');
+      vi.advanceTimersByTime(500);
+      expect(events.at(-1)).toEqual({ type: 'failed', problem: 'loopback-relay' });
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining(loopbackRelayBug));
+      warn.mockRestore();
+    });
+
+    it('ends the call at once when gathering ends without a relay address', async () => {
+      const { call, events } = await placed();
+      const connection = Object.assign(new EventTarget(), { iceGatheringState: 'gathering' });
+      const handlers = call.session.handlers as unknown as Record<
+        string,
+        (event: { peerconnection: EventTarget }) => void
+      >;
+      handlers.peerconnection?.({ peerconnection: connection });
+      gather(call, 'host');
+      connection.iceGatheringState = 'complete';
+      connection.dispatchEvent(new Event('icegatheringstatechange'));
+      expect(call.session.terminated).toBe(1);
+      expect(events.at(-1)).toEqual({ type: 'failed', problem: 'relay' });
     });
 
     it('sends at once without a relay, and never fails for want of one', async () => {
