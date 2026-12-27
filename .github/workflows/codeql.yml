@@ -1,0 +1,45 @@
+name: CodeQL
+
+# Scans the code for security problems on every PR, so an alert shows on the change that adds it
+# (ADR 0043). Pushes keep each branch's alert list current, and PRs are compared against it. The weekly
+# run finds what newer CodeQL queries catch in code that hasn't changed.
+#
+# GitHub refuses these results while code scanning's default setup is on.
+on:
+  pull_request:
+    branches: [main, develop]
+  push:
+    branches: [main, develop]
+  schedule:
+    - cron: '23 9 * * 1' # GitHub runs schedules from main only.
+
+permissions:
+  contents: read
+
+concurrency:
+  group: codeql-${{ github.event_name }}-${{ github.ref }}
+  # A newer push replaces a PR's scan. Scans of main and develop always finish.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  analyze:
+    name: Analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      security-events: write # uploads the results
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [actions, javascript-typescript, python]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: github/codeql-action/init@v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+      - uses: github/codeql-action/analyze@v4
+        with:
+          # The same category as default setup, so existing alerts and dismissals carry over.
+          category: /language:${{ matrix.language }}
