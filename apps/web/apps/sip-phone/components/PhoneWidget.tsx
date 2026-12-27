@@ -16,7 +16,20 @@
  * @packageDocumentation
  */
 
-import { Grip, Mic, MicOff, Minus, Phone, PhoneIncoming, PhoneOff, Settings } from 'lucide-react';
+import {
+  Grid3x3,
+  Grip,
+  Mic,
+  MicOff,
+  Minus,
+  Phone,
+  PhoneIncoming,
+  PhoneOff,
+  Settings,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
+import { MotionConfig, motion, type Transition } from 'motion/react';
 import { Resizable } from 're-resizable';
 import {
   useEffect,
@@ -46,6 +59,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Label } from '@/components/ui/label';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import PillNav from '@/components/ui/pill-nav';
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable';
@@ -73,6 +87,7 @@ import {
   usePhoneSize,
   type PhoneSize,
 } from '@/apps/sip-phone/react/use-phone-size';
+import { useFitLevel } from '@/apps/sip-phone/react/use-fit-level';
 import { useKeyTones } from '@/apps/sip-phone/react/use-key-tones';
 import { askToNotify, useRinger } from '@/apps/sip-phone/react/use-ringer';
 import { useWebPhone } from '@/apps/sip-phone/react/use-web-phone';
@@ -84,6 +99,24 @@ import { MicrophoneAlert, UnblockSteps, type MicrophoneTrouble } from './Microph
 import { PhoneLauncher } from './PhoneLauncher';
 import styles from './phone.module.css';
 import { VolumeControl } from './VolumeControl';
+
+/** How the controls slide as they fold and unfold. */
+const foldMotion: Transition = { duration: 0.22, ease: [0.2, 0, 0, 1] };
+
+/**
+ * The height a section's content takes: its children in the flow, at their own heights.
+ * (`scrollHeight` would count Motion's transforms mid-slide.)
+ */
+function contentHeight(section: HTMLElement | null): number | undefined {
+  if (section === null) return undefined;
+  let total = 0;
+  for (const child of Array.from(section.children)) {
+    if (!(child instanceof HTMLElement)) continue;
+    const place = getComputedStyle(child).position;
+    if (place !== 'absolute' && place !== 'fixed') total += child.offsetHeight;
+  }
+  return total;
+}
 
 /** The keys of a phone's dial pad, in reading order. */
 export const dialKeys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '*', '0', '#'] as const;
@@ -747,18 +780,165 @@ export function PhoneWidget({
   const lookStyle = { '--phone-log-size': `${look.logSize}px` } as CSSProperties;
   const popup = cn(styles.theme, styles.popup);
 
-  // The call's controls, over the recent calls.
-  const controls = (
-    <>
-      <AddressField
-        apps={apps}
-        value={address}
-        onValueChange={setAddress}
-        disabled={!idle}
-        labels={labels}
-      />
+  const volumeControl = (
+    <VolumeControl
+      volume={volume}
+      muted={soundMuted}
+      onVolumeChange={setVolume}
+      onMutedChange={setSoundMuted}
+      labels={labels}
+    />
+  );
+  // Recent calls get a separator of their own once the window has a set height.
+  const split = shownSize !== undefined && history.calls.length > 0;
 
-      <div className="flex flex-col gap-0.5 px-0.5 text-muted-foreground">
+  // The controls never scroll: as the room shrinks they fold, a step at a time, and unfold as
+  // it grows. 1 tucks the volume into a popover; 2 to 5 make the keys smaller and regroup them,
+  // 3x4, 4x3, 6x2 and 12x1 where the width takes it; 6 tucks them into a popover; 7 moves the
+  // call's buttons beside the address, which then leaves out `sip:` and the host if it must.
+  const controlsBox = useRef<HTMLDivElement>(null);
+  const controlsGrid = useRef<HTMLDivElement>(null);
+  const fit = useFitLevel({
+    box: split ? controlsBox : panel,
+    watch: controlsGrid,
+    need: () => (split ? controlsGrid.current?.offsetHeight : contentHeight(panel.current)),
+    last: 7,
+    content: [
+      split,
+      state.status,
+      ended?.target,
+      alertTrouble,
+      problem?.problem,
+      history.calls.length,
+      logId,
+      usesMicrophone,
+    ].join('|'),
+    enabled: open && !closing,
+  });
+  const volumeTucked = fit >= 1;
+  const keysTucked = inCall && fit >= 6;
+  const beside = fit >= 7;
+  const smallKeys = fit >= 2;
+  const keyColumns = fit >= 5 ? 'wide' : fit >= 4 ? 6 : fit >= 3 ? 4 : 3;
+
+  const keysSent = (small: boolean) => (
+    <div
+      className={cn(
+        styles.well,
+        'flex items-center gap-2 rounded-[10px] px-3.5 text-muted-foreground',
+        small ? 'h-9' : 'h-12',
+      )}
+    >
+      <span id={historyId} className="shrink-0 text-sm">
+        {labels.keysSent}
+      </span>
+      <output
+        aria-labelledby={historyId}
+        className="min-w-0 flex-1 truncate text-right font-mono text-xl tracking-[0.12em] text-foreground tabular-nums"
+      >
+        {sentDigits}
+      </output>
+    </div>
+  );
+  const dialPad = (columns: 3 | 4 | 6 | 'wide', small: boolean) => (
+    <div
+      role="group"
+      aria-label={labels.dialPad}
+      className={cn(
+        'grid p-0.5',
+        small ? 'gap-1.5' : 'gap-2',
+        columns === 3 && 'grid-cols-3',
+        columns === 4 && 'grid-cols-4',
+        columns === 6 && 'grid-cols-6',
+        // 12 in a row only where each key keeps 28 px; 6 in two rows otherwise.
+        columns === 'wide' && 'grid-cols-6 @min-[402px]:grid-cols-12',
+      )}
+    >
+      {dialKeys.map((key) => (
+        <motion.div key={key} layout="position" transition={foldMotion}>
+          <Button
+            type="button"
+            className={cn(
+              styles.key,
+              'w-full rounded-[10px] font-mono text-foreground active:scale-95 motion-reduce:active:scale-100',
+              small ? 'h-9 text-lg' : 'h-12 text-xl',
+            )}
+            onClick={() => pressKey(key)}
+          >
+            {key}
+          </Button>
+        </motion.div>
+      ))}
+    </div>
+  );
+  const callLabel = (icon: ReactNode, text: string) => (
+    <>
+      {icon}
+      {beside ? <span className="sr-only">{text}</span> : text}
+    </>
+  );
+  const callSize = beside ? 'size-12 shrink-0 px-0' : 'h-12 min-w-0 flex-1';
+
+  // The call's controls, over the recent calls: a grid, so a part can move to another row
+  // without being made again (and losing the focus), and Motion slides it there.
+  const controls = (
+    <div
+      ref={controlsGrid}
+      className={cn(
+        // Rows are spaced by margins, not a gap: the closed dial pad's row must take no room.
+        '@container grid grid-cols-[auto_minmax(0,1fr)_auto] gap-x-2',
+        split && 'pb-3',
+      )}
+    >
+      {keysTucked ? (
+        <motion.div
+          className="col-start-1 row-start-1"
+          initial={{ opacity: 0, scale: 0.8 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={foldMotion}
+        >
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button
+                type="button"
+                className={cn(styles.key, 'size-12 rounded-xl text-foreground')}
+                aria-label={labels.dialPad}
+              >
+                <Grid3x3 aria-hidden="true" className="size-[18px]" />
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent
+              align="start"
+              data-phone-theme={look.theme}
+              className={cn(popup, 'flex w-64 flex-col gap-2.5 rounded-xl p-2.5')}
+            >
+              {keysSent(true)}
+              {dialPad(3, false)}
+            </PopoverContent>
+          </Popover>
+        </motion.div>
+      ) : null}
+
+      <motion.div
+        layout="position"
+        transition={foldMotion}
+        className={cn(
+          'row-start-1 min-w-0',
+          keysTucked ? 'col-start-2' : 'col-start-1',
+          beside ? 'col-end-3' : 'col-end-4',
+        )}
+      >
+        <AddressField
+          apps={apps}
+          value={address}
+          onValueChange={setAddress}
+          disabled={!idle}
+          squeeze={beside}
+          labels={labels}
+        />
+      </motion.div>
+
+      <div className="col-span-full mt-3.5 flex flex-col gap-0.5 px-0.5 text-muted-foreground">
         <div className="flex items-baseline justify-between gap-3">
           {/* Announced when it changes. The timer sits outside it, or it would be read every second. */}
           <p className="m-0 min-w-0" role="status">
@@ -807,77 +987,54 @@ export function PhoneWidget({
       </div>
 
       {/* The dial pad rolls out once the call is answered, and back up when it ends. */}
-      <div
-        className={cn(styles.roll, '-mt-3.5 data-[open=true]:mt-0')}
-        data-open={inCall}
-        aria-hidden={!inCall}
-        inert={!inCall}
-      >
-        <div className="flex flex-col gap-3.5">
-          <div
-            className={cn(
-              styles.well,
-              'flex h-12 items-center gap-2 rounded-[10px] px-3.5 text-muted-foreground',
-            )}
-          >
-            <span id={historyId} className="shrink-0 text-sm">
-              {labels.keysSent}
-            </span>
-            <output
-              aria-labelledby={historyId}
-              className="min-w-0 flex-1 truncate text-right font-mono text-xl tracking-[0.12em] text-foreground tabular-nums"
-            >
-              {sentDigits}
-            </output>
-          </div>
-          <div role="group" aria-label={labels.dialPad} className="grid grid-cols-3 gap-2 p-0.5">
-            {dialKeys.map((key) => (
-              <Button
-                key={key}
-                type="button"
-                className={cn(
-                  styles.key,
-                  'h-12 rounded-[10px] font-mono text-xl text-foreground active:scale-95 motion-reduce:active:scale-100',
-                )}
-                onClick={() => pressKey(key)}
-              >
-                {key}
-              </Button>
-            ))}
+      {keysTucked ? null : (
+        <div
+          className={cn(styles.roll, 'col-span-full data-[open=true]:mt-3.5')}
+          data-open={inCall}
+          aria-hidden={!inCall}
+          inert={!inCall}
+        >
+          <div className={cn('flex flex-col', smallKeys ? 'gap-2' : 'gap-3.5')}>
+            {keysSent(smallKeys)}
+            {dialPad(keyColumns, smallKeys)}
           </div>
         </div>
-      </div>
+      )}
 
-      <div className="flex items-center gap-2.5">
+      <motion.div
+        layout="position"
+        transition={foldMotion}
+        className={cn(
+          'flex items-center gap-2.5',
+          beside ? 'col-start-3 row-start-1 gap-2' : 'col-span-full mt-3.5',
+        )}
+      >
         {idle ? (
           <Button
             key="call"
             type="submit"
-            className={cn(styles.call, 'h-12 flex-1 rounded-xl text-base font-semibold')}
+            className={cn(styles.call, callSize, 'rounded-xl text-base font-semibold')}
             disabled={address.trim() === ''}
           >
-            <Phone aria-hidden="true" />
-            {labels.call}
+            {callLabel(<Phone aria-hidden="true" />, labels.call)}
           </Button>
         ) : state.status === 'incoming' ? (
           <>
             <Button
               key="answer"
               type="button"
-              className={cn(styles.call, 'h-12 flex-1 rounded-xl text-base font-semibold')}
+              className={cn(styles.call, callSize, 'rounded-xl text-base font-semibold')}
               onClick={phone.answer}
             >
-              <PhoneIncoming aria-hidden="true" />
-              {labels.answer}
+              {callLabel(<PhoneIncoming aria-hidden="true" />, labels.answer)}
             </Button>
             <Button
               key="decline"
               type="button"
-              className={cn(styles.hangUp, 'h-12 flex-1 rounded-xl text-base font-semibold')}
+              className={cn(styles.hangUp, callSize, 'rounded-xl text-base font-semibold')}
               onClick={phone.hangUp}
             >
-              <PhoneOff aria-hidden="true" />
-              {labels.decline}
+              {callLabel(<PhoneOff aria-hidden="true" />, labels.decline)}
             </Button>
           </>
         ) : state.status === 'connecting' ||
@@ -888,12 +1045,12 @@ export function PhoneWidget({
             type="button"
             className={cn(
               styles.key,
-              'h-12 flex-1 rounded-xl text-base font-semibold text-foreground',
+              callSize,
+              'rounded-xl text-base font-semibold text-foreground',
             )}
             onClick={phone.hangUp}
           >
-            <PhoneOff aria-hidden="true" />
-            {labels.cancel}
+            {callLabel(<PhoneOff aria-hidden="true" />, labels.cancel)}
           </Button>
         ) : (
           <Button
@@ -901,19 +1058,19 @@ export function PhoneWidget({
             type="button"
             className={cn(
               styles.hangUp,
-              'h-12 flex-1 rounded-xl text-base font-semibold disabled:opacity-50',
+              callSize,
+              'rounded-xl text-base font-semibold disabled:opacity-50',
             )}
             disabled={state.status === 'ending'}
             onClick={phone.hangUp}
           >
-            <PhoneOff aria-hidden="true" />
-            {labels.hangUp}
+            {callLabel(<PhoneOff aria-hidden="true" />, labels.hangUp)}
           </Button>
         )}
         <Toggle
           className={cn(
             styles.key,
-            'size-12 rounded-xl text-foreground data-[state=on]:text-(--phone-muted-on) disabled:opacity-50',
+            'size-12 shrink-0 rounded-xl text-foreground data-[state=on]:text-(--phone-muted-on) disabled:opacity-50',
             microphoneOff && 'text-muted-foreground',
           )}
           aria-label={microphoneOff ? labels.microphoneIsOff : labels.mute}
@@ -932,24 +1089,51 @@ export function PhoneWidget({
         {microphone === undefined ? null : (
           <MicrophoneLevel level={micLevel} label={labels.microphoneLevel} />
         )}
-      </div>
+        {volumeTucked ? (
+          <motion.div
+            className="shrink-0"
+            initial={{ opacity: 0, scale: 0.8 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={foldMotion}
+          >
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button
+                  type="button"
+                  className={cn(styles.key, 'size-12 rounded-xl text-foreground')}
+                  aria-label={labels.volume}
+                >
+                  {soundMuted ? (
+                    <VolumeX aria-hidden="true" className="size-[18px]" />
+                  ) : (
+                    <Volume2 aria-hidden="true" className="size-[18px]" />
+                  )}
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent
+                align="end"
+                data-phone-theme={look.theme}
+                className={cn(popup, 'w-72 rounded-xl p-2.5')}
+              >
+                {volumeControl}
+              </PopoverContent>
+            </Popover>
+          </motion.div>
+        ) : null}
+      </motion.div>
 
-      <div className={cn(styles.divider, 'border-t pt-3')}>
-        <VolumeControl
-          volume={volume}
-          muted={soundMuted}
-          onVolumeChange={setVolume}
-          onMutedChange={setSoundMuted}
-          labels={labels}
-        />
-      </div>
+      {volumeTucked ? null : (
+        <div className={cn(styles.divider, 'col-span-full mt-3.5 border-t pt-3')}>
+          {volumeControl}
+        </div>
+      )}
 
       {footer === undefined ? null : (
-        <div className="-mt-1 text-xs text-muted-foreground [&_a]:text-foreground [&_a]:underline">
+        <div className="col-span-full mt-2.5 text-xs text-muted-foreground [&_a]:text-foreground [&_a]:underline">
           {footer}
         </div>
       )}
-    </>
+    </div>
   );
   const recentCalls = (fill: boolean) => (
     <CallHistory
@@ -962,468 +1146,475 @@ export function PhoneWidget({
       labels={labels}
     />
   );
-  // Recent calls get a separator of their own once the window has a set height.
-  const split = shownSize !== undefined && history.calls.length > 0;
-
   return (
     <PhoneThemeContext.Provider value={look.theme}>
-      {/* re-resizable sizes the window: from its top and left edges and top-left corner, since
+      <MotionConfig reducedMotion="user">
+        {/* re-resizable sizes the window: from its top and left edges and top-left corner, since
           it sits in the bottom-right corner. Without a size of the visitor's, it keeps its own. */}
-      <Resizable
-        as="section"
-        ref={(made: Resizable | null) => {
-          panel.current = made?.resizable ?? null;
-        }}
-        size={{
-          width: phoneScreen
-            ? 'auto'
-            : shownSize !== undefined
-              ? `${shownSize.width}px`
-              : // In pixels while it can be resized: re-resizable can't measure from min().
-                resizable && typeof window !== 'undefined'
-                ? `${Math.min(logOpen ? 560 : 360, window.innerWidth - 32)}px`
-                : logOpen
-                  ? 'min(560px, calc(100vw - 2rem))'
-                  : 'min(360px, calc(100vw - 2rem))',
-          height: shownSize === undefined ? 'auto' : `${shownSize.height}px`,
-        }}
-        enable={resizable && open ? allEdges : false}
-        {...(resizable ? { minWidth: minPhoneSize.width, minHeight: minPhoneSize.height } : {})}
-        // re-resizable writes its own limits over the style's, and measures from them during a
-        // drag, which it can't do from calc(): pixels while it can be resized.
-        {...(resizable
-          ? { maxWidth: room().width, maxHeight: room().height }
-          : { maxWidth: 'calc(100vw - 2rem)', maxHeight: String(position.maxHeight ?? 'none') })}
-        // The size is the app's, so each step of a drag sets it; the end keeps it.
-        onResizeStart={() => {
-          const element = panel.current;
-          if (element !== null)
-            dragStart.current = { width: element.offsetWidth, height: element.offsetHeight };
-        }}
-        onResize={(_event, direction, _element, delta) => {
-          const next = clampPhoneSize(
-            {
-              width: dragStart.current.width + delta.width,
-              height: dragStart.current.height + delta.height,
-            },
-            room(),
-          );
-          setDragSize(next);
-          if (movable) setDragShift(edgeShift(direction, dragStart.current, next));
-        }}
-        onResizeStop={(_event, direction, _element, delta) => {
-          const next = clampPhoneSize(
-            {
-              width: dragStart.current.width + delta.width,
-              height: dragStart.current.height + delta.height,
-            },
-            room(),
-          );
-          setDragSize(undefined);
-          setDragShift({ x: 0, y: 0 });
-          move.nudge(edgeShift(direction, dragStart.current, next));
-          setSize(next);
-        }}
-        // Inside the window, whose overflow and rounded corners would clip handles that hang
-        // over its edges as re-resizable places them.
-        handleStyles={edgeHandles}
-        handleComponent={{
-          // No icon: every edge and corner takes a drag. The corner is a button for the keyboard,
-          // seen only when it has the focus.
-          topLeft: (
-            <button
-              type="button"
-              aria-label={labels.resizeHandle}
-              className={cn(styles.resizeHandle, 'block size-full cursor-nwse-resize rounded-md')}
-              onKeyDown={onResizeKey}
-            />
-          ),
-        }}
-        {...sectionProps}
-        style={{ ...position, ...lookStyle, position: 'fixed' }}
-        className={cn(
-          styles.theme,
-          styles.panel,
-          // A short screen scrolls the window rather than pushing it off the top.
-          'fixed z-40 flex-col overflow-y-auto text-[15px] outline-none',
-          phoneScreen ? 'inset-x-0 bottom-0 rounded-t-[20px] border-b-0' : 'rounded-[20px]',
-          closing && 'pointer-events-none',
-          // While a dialog hides the page's scroll bar, keep the window where it was.
-          'width-before-scroll-bar',
-          // The hidden attribute hides it only without a display class.
-          open && 'flex',
-        )}
-      >
-        <div
-          {...(movable ? move.dragHandlers : {})}
+        <Resizable
+          as="section"
+          ref={(made: Resizable | null) => {
+            panel.current = made?.resizable ?? null;
+          }}
+          size={{
+            width: phoneScreen
+              ? 'auto'
+              : shownSize !== undefined
+                ? `${shownSize.width}px`
+                : // In pixels while it can be resized: re-resizable can't measure from min().
+                  resizable && typeof window !== 'undefined'
+                  ? `${Math.min(logOpen ? 560 : 360, window.innerWidth - 32)}px`
+                  : logOpen
+                    ? 'min(560px, calc(100vw - 2rem))'
+                    : 'min(360px, calc(100vw - 2rem))',
+            height: shownSize === undefined ? 'auto' : `${shownSize.height}px`,
+          }}
+          enable={resizable && open ? allEdges : false}
+          {...(resizable ? { minWidth: minPhoneSize.width, minHeight: minPhoneSize.height } : {})}
+          // re-resizable writes its own limits over the style's, and measures from them during a
+          // drag, which it can't do from calc(): pixels while it can be resized.
+          {...(resizable
+            ? { maxWidth: room().width, maxHeight: room().height }
+            : { maxWidth: 'calc(100vw - 2rem)', maxHeight: String(position.maxHeight ?? 'none') })}
+          // The size is the app's, so each step of a drag sets it; the end keeps it.
+          onResizeStart={() => {
+            const element = panel.current;
+            if (element !== null)
+              dragStart.current = { width: element.offsetWidth, height: element.offsetHeight };
+          }}
+          onResize={(_event, direction, _element, delta) => {
+            const next = clampPhoneSize(
+              {
+                width: dragStart.current.width + delta.width,
+                height: dragStart.current.height + delta.height,
+              },
+              room(),
+            );
+            setDragSize(next);
+            if (movable) setDragShift(edgeShift(direction, dragStart.current, next));
+          }}
+          onResizeStop={(_event, direction, _element, delta) => {
+            const next = clampPhoneSize(
+              {
+                width: dragStart.current.width + delta.width,
+                height: dragStart.current.height + delta.height,
+              },
+              room(),
+            );
+            setDragSize(undefined);
+            setDragShift({ x: 0, y: 0 });
+            move.nudge(edgeShift(direction, dragStart.current, next));
+            setSize(next);
+          }}
+          // Inside the window, whose overflow and rounded corners would clip handles that hang
+          // over its edges as re-resizable places them.
+          handleStyles={edgeHandles}
+          handleComponent={{
+            // No icon: every edge and corner takes a drag. The corner is a button for the keyboard,
+            // seen only when it has the focus.
+            topLeft: (
+              <button
+                type="button"
+                aria-label={labels.resizeHandle}
+                className={cn(styles.resizeHandle, 'block size-full cursor-nwse-resize rounded-md')}
+                onKeyDown={onResizeKey}
+              />
+            ),
+          }}
+          {...sectionProps}
+          style={{ ...position, ...lookStyle, position: 'fixed' }}
           className={cn(
-            styles.divider,
-            'flex items-center gap-1 border-b py-2.5 pr-2.5 pl-[18px]',
-            movable && 'cursor-move touch-none select-none',
+            styles.theme,
+            styles.panel,
+            // Never a scroll bar: the controls fold to fit instead (see useFitLevel).
+            'fixed z-40 flex-col overflow-hidden text-[15px] outline-none',
+            phoneScreen ? 'inset-x-0 bottom-0 rounded-t-[20px] border-b-0' : 'rounded-[20px]',
+            closing && 'pointer-events-none',
+            // While a dialog hides the page's scroll bar, keep the window where it was.
+            'width-before-scroll-bar',
+            // The hidden attribute hides it only without a display class.
+            open && 'flex',
           )}
         >
-          <h2 id={headingId} className="m-0 min-w-0 flex-1 truncate text-base font-semibold">
-            {title}
-          </h2>
-          {movable ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              data-move=""
-              className="size-9 cursor-move rounded-[9px] text-muted-foreground"
-              aria-label={labels.move}
-              onKeyDown={move.onHandleKeyDown}
-            >
-              <Grip aria-hidden="true" />
-            </Button>
-          ) : null}
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
+          <div
+            {...(movable ? move.dragHandlers : {})}
+            className={cn(
+              styles.divider,
+              'flex items-center gap-1 border-b py-2.5 pr-2.5 pl-[18px]',
+              movable && 'cursor-move touch-none select-none',
+            )}
+          >
+            <h2 id={headingId} className="m-0 min-w-0 flex-1 truncate text-base font-semibold">
+              {title}
+            </h2>
+            {movable ? (
               <Button
                 type="button"
                 variant="ghost"
                 size="icon"
-                className="size-9 rounded-[9px] text-muted-foreground hover:text-foreground"
-                aria-label={labels.menu}
+                data-move=""
+                className="size-9 cursor-move rounded-[9px] text-muted-foreground"
+                aria-label={labels.move}
+                onKeyDown={move.onHandleKeyDown}
               >
-                <Settings aria-hidden="true" />
+                <Grip aria-hidden="true" />
               </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent
-              align="end"
-              data-phone-theme={look.theme}
-              className={cn(popup, 'min-w-44 rounded-[10px] p-1.5')}
-            >
-              <DropdownMenuItem
-                onSelect={() => {
-                  setSettingsTab('window');
-                  setDialog('settings');
-                }}
-              >
-                {labels.settings}
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => setDialog('help')}>{labels.help}</DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => setDialog('about')}>
-                {labels.about}
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="size-9 rounded-[9px] text-muted-foreground hover:text-foreground"
-            aria-label={labels.minimize}
-            aria-controls={panelId}
-            aria-expanded={open}
-            onClick={minimize}
-          >
-            <Minus aria-hidden="true" />
-          </Button>
-        </div>
-
-        {alertTrouble === undefined ? null : (
-          <div className="px-3 pt-3">
-            <MicrophoneAlert
-              trouble={alertTrouble}
-              unblocking={askMicrophone && microphoneTrouble === undefined}
-              devices={devices}
-              labels={labels}
-              onDone={() => {
-                setFixed(state);
-                setAskMicrophone(false);
-              }}
-            />
-          </div>
-        )}
-        {problem === undefined ? null : (
-          <div className="px-3 pt-3">
-            <div
-              role="alert"
-              className={cn(
-                styles.banner,
-                'flex flex-col gap-2 rounded-xl px-3.5 py-2.5 text-[0.92rem] leading-snug',
-                'animate-in fade-in-0 slide-in-from-top-5 duration-300 motion-reduce:animate-none',
-                '[&_a]:text-(--phone-banner-link) [&_a]:underline',
-              )}
-            >
-              <p className="m-0">{outcomeText(problem, labels)}</p>
-              {problemHelp?.[problem.problem]}
-            </div>
-          </div>
-        )}
-
-        <form
-          className={cn('flex flex-col gap-3.5 px-4 pt-3.5 pb-4', split && 'min-h-0 flex-1')}
-          onSubmit={onSubmit}
-        >
-          {split ? (
-            // With a height of the visitor's, a separator shares it between the controls and
-            // the recent calls (shadcn's Resizable, which takes the arrow keys too).
-            <ResizablePanelGroup orientation="vertical" className="min-h-0 flex-1">
-              <ResizablePanel defaultSize="55" minSize={160} className="flex flex-col">
-                <div className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto pb-3">
-                  {controls}
-                </div>
-              </ResizablePanel>
-              <ResizableHandle
-                withHandle
-                aria-label={labels.splitHandle}
-                className={styles.splitHandle}
-              />
-              <ResizablePanel minSize={96} className="flex flex-col">
-                <div className="flex min-h-0 flex-1 flex-col pt-3">{recentCalls(true)}</div>
-              </ResizablePanel>
-            </ResizablePanelGroup>
-          ) : (
-            <>
-              {controls}
-              {history.calls.length === 0 ? null : (
-                <div className={cn(styles.divider, 'border-t pt-3')}>{recentCalls(false)}</div>
-              )}
-            </>
-          )}
-        </form>
-      </Resizable>
-
-      <div
-        ref={corner}
-        // While a dialog hides the page's scroll bar, keep the button where it was.
-        className="width-before-scroll-bar fixed z-40"
-        style={{
-          right: 'max(1rem, env(safe-area-inset-right))',
-          bottom: 'max(1rem, env(safe-area-inset-bottom))',
-        }}
-      >
-        <PhoneLauncher
-          ref={launcher}
-          hidden={open}
-          onOpen={expand}
-          controls={panelId}
-          callSeconds={inCall && !open ? seconds : undefined}
-          busy={!idle}
-          problem={microphoneTrouble !== undefined || problem !== undefined}
-          labels={labels}
-        />
-      </div>
-
-      <Dialog
-        open={dialog !== undefined}
-        onOpenChange={(next) => {
-          if (next) return;
-          setDialog(undefined);
-          setSettingsAllow(undefined);
-        }}
-      >
-        <DialogContent
-          data-phone-theme={look.theme}
-          style={lookStyle}
-          className={cn(popup, 'rounded-2xl text-[15px]')}
-        >
-          <DialogHeader>
-            {/* m-0: the site's h2 margin would push the content down. Settings shows its gear
-                instead, at the start of its menu. */}
-            <DialogTitle className={cn('m-0', dialog === 'settings' && 'sr-only')}>
-              {dialog === 'about'
-                ? labels.about
-                : dialog === 'help'
-                  ? labels.help
-                  : labels.settings}
-            </DialogTitle>
-            <DialogDescription className="sr-only">{title}</DialogDescription>
-            {dialog === 'settings' ? (
-              <PillNav
-                ariaLabel={labels.settingsSections}
-                logo={<Settings aria-hidden="true" />}
-                logoAlt={labels.settings}
-                logoSpin={false}
-                items={settingsTabs.map((tab) => ({ label: labels.settingsTabNames[tab] }))}
-                activeIndex={settingsTabs.indexOf(settingsTab)}
-                onItemClick={(_item, index) => setSettingsTab(settingsTabs[index] ?? 'window')}
-                theme={look.theme === 'light' ? 'light' : 'dark'}
-                size="sm"
-                itemStyle="plain"
-                hoverEffect="glide"
-                indicator="dot"
-                layout="split"
-                surface="glass"
-                bounce={0.5}
-                stretch={0.5}
-                collapse="auto"
-                intro={false}
-                className="mr-8 self-start"
-              />
             ) : null}
-          </DialogHeader>
-          {dialog === 'about' ? (
-            <div className="flex flex-col gap-3 text-sm [&_a]:underline">
-              {about}
-              {footer}
-            </div>
-          ) : dialog === 'help' ? (
-            <div className="flex flex-col gap-3 text-sm [&_a]:underline">
-              {help}
-              <h3 className="m-0 text-base font-semibold">{labels.microphoneHelp}</h3>
-              <p className="m-0">
-                {labels.microphoneHelpText}{' '}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
                 <Button
                   type="button"
-                  variant="link"
-                  className="inline h-auto min-h-0 p-0 align-baseline text-[length:inherit] leading-[inherit] text-foreground underline"
-                  onClick={() => {
-                    setSettingsTab('audio');
+                  variant="ghost"
+                  size="icon"
+                  className="size-9 rounded-[9px] text-muted-foreground hover:text-foreground"
+                  aria-label={labels.menu}
+                >
+                  <Settings aria-hidden="true" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent
+                align="end"
+                data-phone-theme={look.theme}
+                className={cn(popup, 'min-w-44 rounded-[10px] p-1.5')}
+              >
+                <DropdownMenuItem
+                  onSelect={() => {
+                    setSettingsTab('window');
                     setDialog('settings');
                   }}
                 >
-                  {labels.openMicrophoneSetting}
-                </Button>
-                .
-              </p>
-              <UnblockSteps />
+                  {labels.settings}
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setDialog('help')}>
+                  {labels.help}
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setDialog('about')}>
+                  {labels.about}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="size-9 rounded-[9px] text-muted-foreground hover:text-foreground"
+              aria-label={labels.minimize}
+              aria-controls={panelId}
+              aria-expanded={open}
+              onClick={minimize}
+            >
+              <Minus aria-hidden="true" />
+            </Button>
+          </div>
+
+          {alertTrouble === undefined ? null : (
+            <div className="px-3 pt-3">
+              <MicrophoneAlert
+                trouble={alertTrouble}
+                unblocking={askMicrophone && microphoneTrouble === undefined}
+                devices={devices}
+                labels={labels}
+                onDone={() => {
+                  setFixed(state);
+                  setAskMicrophone(false);
+                }}
+              />
             </div>
-          ) : (
-            <>
-              {/* The panels share one grid cell and the hidden ones keep their space, so the
+          )}
+          {problem === undefined ? null : (
+            <div className="px-3 pt-3">
+              <div
+                role="alert"
+                className={cn(
+                  styles.banner,
+                  'flex flex-col gap-2 rounded-xl px-3.5 py-2.5 text-[0.92rem] leading-snug',
+                  'animate-in fade-in-0 slide-in-from-top-5 duration-300 motion-reduce:animate-none',
+                  '[&_a]:text-(--phone-banner-link) [&_a]:underline',
+                )}
+              >
+                <p className="m-0">{outcomeText(problem, labels)}</p>
+                {problemHelp?.[problem.problem]}
+              </div>
+            </div>
+          )}
+
+          <form
+            className={cn('flex flex-col gap-3.5 px-4 pt-3.5 pb-4', split && 'min-h-0 flex-1')}
+            onSubmit={onSubmit}
+          >
+            {split ? (
+              // With a height of the visitor's, a separator shares it between the controls and
+              // the recent calls (shadcn's Resizable, which takes the arrow keys too).
+              <ResizablePanelGroup orientation="vertical" className="min-h-0 flex-1">
+                <ResizablePanel defaultSize="55" minSize={140} className="flex flex-col">
+                  <div ref={controlsBox} className="flex min-h-0 flex-1 flex-col overflow-hidden">
+                    {controls}
+                  </div>
+                </ResizablePanel>
+                <ResizableHandle
+                  withHandle
+                  aria-label={labels.splitHandle}
+                  className={styles.splitHandle}
+                />
+                <ResizablePanel minSize={96} className="flex flex-col">
+                  <div className="flex min-h-0 flex-1 flex-col pt-3">{recentCalls(true)}</div>
+                </ResizablePanel>
+              </ResizablePanelGroup>
+            ) : (
+              <>
+                {controls}
+                {history.calls.length === 0 ? null : (
+                  <div className={cn(styles.divider, 'border-t pt-3')}>{recentCalls(false)}</div>
+                )}
+              </>
+            )}
+          </form>
+        </Resizable>
+
+        <div
+          ref={corner}
+          // While a dialog hides the page's scroll bar, keep the button where it was.
+          className="width-before-scroll-bar fixed z-40"
+          style={{
+            right: 'max(1rem, env(safe-area-inset-right))',
+            bottom: 'max(1rem, env(safe-area-inset-bottom))',
+          }}
+        >
+          <PhoneLauncher
+            ref={launcher}
+            hidden={open}
+            onOpen={expand}
+            controls={panelId}
+            callSeconds={inCall && !open ? seconds : undefined}
+            busy={!idle}
+            problem={microphoneTrouble !== undefined || problem !== undefined}
+            labels={labels}
+          />
+        </div>
+
+        <Dialog
+          open={dialog !== undefined}
+          onOpenChange={(next) => {
+            if (next) return;
+            setDialog(undefined);
+            setSettingsAllow(undefined);
+          }}
+        >
+          <DialogContent
+            data-phone-theme={look.theme}
+            style={lookStyle}
+            className={cn(popup, 'rounded-2xl text-[15px]')}
+          >
+            <DialogHeader>
+              {/* m-0: the site's h2 margin would push the content down. Settings shows its gear
+                instead, at the start of its menu. */}
+              <DialogTitle className={cn('m-0', dialog === 'settings' && 'sr-only')}>
+                {dialog === 'about'
+                  ? labels.about
+                  : dialog === 'help'
+                    ? labels.help
+                    : labels.settings}
+              </DialogTitle>
+              <DialogDescription className="sr-only">{title}</DialogDescription>
+              {dialog === 'settings' ? (
+                <PillNav
+                  ariaLabel={labels.settingsSections}
+                  logo={<Settings aria-hidden="true" />}
+                  logoAlt={labels.settings}
+                  logoSpin={false}
+                  items={settingsTabs.map((tab) => ({ label: labels.settingsTabNames[tab] }))}
+                  activeIndex={settingsTabs.indexOf(settingsTab)}
+                  onItemClick={(_item, index) => setSettingsTab(settingsTabs[index] ?? 'window')}
+                  theme={look.theme === 'light' ? 'light' : 'dark'}
+                  size="sm"
+                  itemStyle="plain"
+                  hoverEffect="glide"
+                  indicator="dot"
+                  layout="split"
+                  surface="glass"
+                  bounce={0.5}
+                  stretch={0.5}
+                  collapse="auto"
+                  intro={false}
+                  className="mr-8 self-start"
+                />
+              ) : null}
+            </DialogHeader>
+            {dialog === 'about' ? (
+              <div className="flex flex-col gap-3 text-sm [&_a]:underline">
+                {about}
+                {footer}
+              </div>
+            ) : dialog === 'help' ? (
+              <div className="flex flex-col gap-3 text-sm [&_a]:underline">
+                {help}
+                <h3 className="m-0 text-base font-semibold">{labels.microphoneHelp}</h3>
+                <p className="m-0">
+                  {labels.microphoneHelpText}{' '}
+                  <Button
+                    type="button"
+                    variant="link"
+                    className="inline h-auto min-h-0 p-0 align-baseline text-[length:inherit] leading-[inherit] text-foreground underline"
+                    onClick={() => {
+                      setSettingsTab('audio');
+                      setDialog('settings');
+                    }}
+                  >
+                    {labels.openMicrophoneSetting}
+                  </Button>
+                  .
+                </p>
+                <UnblockSteps />
+              </div>
+            ) : (
+              <>
+                {/* The panels share one grid cell and the hidden ones keep their space, so the
                   dialog is as tall as the tallest and the menu never moves. */}
-              <div className="grid min-w-0 overflow-x-clip [overflow-clip-margin:6px]">
-                <section
-                  aria-label={labels.settingsTabNames.window}
-                  inert={settingsTab !== 'window'}
-                  data-shown={settingsTab === 'window' ? '' : undefined}
-                  style={slideFrom('window')}
-                  className={cn(tabPanel, styles.settingsPanel)}
-                >
-                  <SettingsGroup title={labels.windowGroup}>
-                    <div className="flex flex-col gap-1">
+                <div className="grid min-w-0 overflow-x-clip [overflow-clip-margin:6px]">
+                  <section
+                    aria-label={labels.settingsTabNames.window}
+                    inert={settingsTab !== 'window'}
+                    data-shown={settingsTab === 'window' ? '' : undefined}
+                    style={slideFrom('window')}
+                    className={cn(tabPanel, styles.settingsPanel)}
+                  >
+                    <SettingsGroup title={labels.windowGroup}>
+                      <div className="flex flex-col gap-1">
+                        <div className="flex items-center gap-3">
+                          <Checkbox
+                            id={`${panelId}-movable`}
+                            checked={movable}
+                            disabled={phoneScreen}
+                            aria-describedby={phoneScreen ? movableNoteId : undefined}
+                            onCheckedChange={(checked) => setMovable(checked === true)}
+                          />
+                          <Label
+                            htmlFor={`${panelId}-movable`}
+                            className="peer-disabled:opacity-60"
+                          >
+                            {labels.movable}
+                          </Label>
+                        </div>
+                        {phoneScreen ? (
+                          <p id={movableNoteId} className="m-0 pl-7 text-sm text-muted-foreground">
+                            {labels.movableOnPhones}
+                          </p>
+                        ) : null}
+                      </div>
                       <div className="flex items-center gap-3">
                         <Checkbox
-                          id={`${panelId}-movable`}
-                          checked={movable}
+                          id={`${panelId}-resizable`}
+                          checked={resizable}
                           disabled={phoneScreen}
                           aria-describedby={phoneScreen ? movableNoteId : undefined}
-                          onCheckedChange={(checked) => setMovable(checked === true)}
+                          // Turned off, the window keeps the size it has.
+                          onCheckedChange={(checked) => setResizable(checked === true)}
                         />
-                        <Label htmlFor={`${panelId}-movable`} className="peer-disabled:opacity-60">
-                          {labels.movable}
+                        <Label
+                          htmlFor={`${panelId}-resizable`}
+                          className="peer-disabled:opacity-60"
+                        >
+                          {labels.resizable}
                         </Label>
                       </div>
-                      {phoneScreen ? (
-                        <p id={movableNoteId} className="m-0 pl-7 text-sm text-muted-foreground">
-                          {labels.movableOnPhones}
-                        </p>
-                      ) : null}
-                    </div>
-                    <div className="flex items-center gap-3">
-                      <Checkbox
-                        id={`${panelId}-resizable`}
-                        checked={resizable}
-                        disabled={phoneScreen}
-                        aria-describedby={phoneScreen ? movableNoteId : undefined}
-                        // Turned off, the window keeps the size it has.
-                        onCheckedChange={(checked) => setResizable(checked === true)}
-                      />
-                      <Label htmlFor={`${panelId}-resizable`} className="peer-disabled:opacity-60">
-                        {labels.resizable}
-                      </Label>
-                    </div>
-                    <ThemeField look={look} onChange={changeLook} labels={labels} />
-                  </SettingsGroup>
-                  <SettingsGroup title={labels.logGroup}>
-                    <LogSizeField look={look} onChange={changeLook} labels={labels} />
-                  </SettingsGroup>
-                </section>
-                <section
-                  aria-label={labels.settingsTabNames.audio}
-                  inert={settingsTab !== 'audio'}
-                  data-shown={settingsTab === 'audio' ? '' : undefined}
-                  style={slideFrom('audio')}
-                  className={cn(tabPanel, styles.settingsPanel)}
-                >
-                  <SettingsGroup title={labels.audioSettings}>
-                    <div className="flex items-center gap-3">
-                      <Checkbox
-                        id={`${panelId}-microphone`}
-                        checked={usesMicrophone}
-                        onCheckedChange={(checked) => {
-                          if (checked !== true) {
-                            setSettingsAllow(undefined);
-                            setMicrophoneWanted(false);
-                            return;
-                          }
-                          void turnOnMicrophone().then(setSettingsAllow);
-                        }}
-                      />
-                      <Label htmlFor={`${panelId}-microphone`}>{labels.useMicrophone}</Label>
-                    </div>
-                    {settingsAllow === undefined || settingsAllow === 'granted' ? null : (
-                      <div role="alert" className="flex flex-col gap-2 text-sm">
-                        <p className="m-0">{labels.problems[settingsAllow]}</p>
-                        {settingsAllow === 'microphone-blocked' ? <UnblockSteps /> : null}
+                      <ThemeField look={look} onChange={changeLook} labels={labels} />
+                    </SettingsGroup>
+                    <SettingsGroup title={labels.logGroup}>
+                      <LogSizeField look={look} onChange={changeLook} labels={labels} />
+                    </SettingsGroup>
+                  </section>
+                  <section
+                    aria-label={labels.settingsTabNames.audio}
+                    inert={settingsTab !== 'audio'}
+                    data-shown={settingsTab === 'audio' ? '' : undefined}
+                    style={slideFrom('audio')}
+                    className={cn(tabPanel, styles.settingsPanel)}
+                  >
+                    <SettingsGroup title={labels.audioSettings}>
+                      <div className="flex items-center gap-3">
+                        <Checkbox
+                          id={`${panelId}-microphone`}
+                          checked={usesMicrophone}
+                          onCheckedChange={(checked) => {
+                            if (checked !== true) {
+                              setSettingsAllow(undefined);
+                              setMicrophoneWanted(false);
+                              return;
+                            }
+                            void turnOnMicrophone().then(setSettingsAllow);
+                          }}
+                        />
+                        <Label htmlFor={`${panelId}-microphone`}>{labels.useMicrophone}</Label>
                       </div>
-                    )}
-                    {/* Off, the lists stay in place but disabled, so the dialog keeps its size. */}
-                    {!usesMicrophone || devices.listed ? (
-                      <DevicePicker
-                        devices={devices}
-                        callMicrophone={microphone}
-                        disabled={!usesMicrophone}
+                      {settingsAllow === undefined || settingsAllow === 'granted' ? null : (
+                        <div role="alert" className="flex flex-col gap-2 text-sm">
+                          <p className="m-0">{labels.problems[settingsAllow]}</p>
+                          {settingsAllow === 'microphone-blocked' ? <UnblockSteps /> : null}
+                        </div>
+                      )}
+                      {/* Off, the lists stay in place but disabled, so the dialog keeps its size. */}
+                      {!usesMicrophone || devices.listed ? (
+                        <DevicePicker
+                          devices={devices}
+                          callMicrophone={microphone}
+                          disabled={!usesMicrophone}
+                          labels={labels}
+                        />
+                      ) : (
+                        // The browser names its devices only once the microphone is allowed.
+                        <Button
+                          type="button"
+                          className={cn(styles.askButton, 'h-10 rounded-lg font-semibold')}
+                          onClick={() => void devices.allow().then(setSettingsAllow)}
+                        >
+                          {labels.allowMicrophone}
+                        </Button>
+                      )}
+                    </SettingsGroup>
+                    <SettingsGroup title={labels.recordingSettings}>
+                      <RecordingFields
+                        settings={recordingSettings}
+                        onChange={changeRecording}
                         labels={labels}
                       />
-                    ) : (
-                      // The browser names its devices only once the microphone is allowed.
-                      <Button
-                        type="button"
-                        className={cn(styles.askButton, 'h-10 rounded-lg font-semibold')}
-                        onClick={() => void devices.allow().then(setSettingsAllow)}
-                      >
-                        {labels.allowMicrophone}
-                      </Button>
-                    )}
-                  </SettingsGroup>
-                  <SettingsGroup title={labels.recordingSettings}>
-                    <RecordingFields
-                      settings={recordingSettings}
-                      onChange={changeRecording}
-                      labels={labels}
-                    />
-                  </SettingsGroup>
-                </section>
-                <section
-                  aria-label={labels.settingsTabNames.apps}
-                  inert={settingsTab !== 'apps'}
-                  data-shown={settingsTab === 'apps' ? '' : undefined}
-                  style={slideFrom('apps')}
-                  className={cn(tabPanel, styles.settingsPanel)}
-                >
-                  <SettingsGroup title={labels.callReturn}>
-                    <div className="flex flex-col gap-1">
-                      <span className="flex items-center gap-1.5">
-                        <label htmlFor={`${panelId}-call-return`}>{labels.callReturnDelay}</label>
-                      </span>
-                      <NativeSelect
-                        id={`${panelId}-call-return`}
-                        className={cn(styles.well, 'h-10 rounded-lg border-0 text-[0.95rem]')}
-                        value={String(callReturnDelay)}
-                        onChange={(event) => setCallReturnDelay(Number(event.target.value))}
-                      >
-                        {callReturnDelays.map((seconds) => (
-                          <NativeSelectOption key={seconds} value={String(seconds)}>
-                            {labels.secondsLong(seconds)}
-                          </NativeSelectOption>
-                        ))}
-                      </NativeSelect>
-                    </div>
-                  </SettingsGroup>
-                </section>
-              </div>
-            </>
-          )}
-        </DialogContent>
-      </Dialog>
+                    </SettingsGroup>
+                  </section>
+                  <section
+                    aria-label={labels.settingsTabNames.apps}
+                    inert={settingsTab !== 'apps'}
+                    data-shown={settingsTab === 'apps' ? '' : undefined}
+                    style={slideFrom('apps')}
+                    className={cn(tabPanel, styles.settingsPanel)}
+                  >
+                    <SettingsGroup title={labels.callReturn}>
+                      <div className="flex flex-col gap-1">
+                        <span className="flex items-center gap-1.5">
+                          <label htmlFor={`${panelId}-call-return`}>{labels.callReturnDelay}</label>
+                        </span>
+                        <NativeSelect
+                          id={`${panelId}-call-return`}
+                          className={cn(styles.well, 'h-10 rounded-lg border-0 text-[0.95rem]')}
+                          value={String(callReturnDelay)}
+                          onChange={(event) => setCallReturnDelay(Number(event.target.value))}
+                        >
+                          {callReturnDelays.map((seconds) => (
+                            <NativeSelectOption key={seconds} value={String(seconds)}>
+                              {labels.secondsLong(seconds)}
+                            </NativeSelectOption>
+                          ))}
+                        </NativeSelect>
+                      </div>
+                    </SettingsGroup>
+                  </section>
+                </div>
+              </>
+            )}
+          </DialogContent>
+        </Dialog>
 
-      {/* The far end's audio. No controls: the phone's own buttons and slider are the controls. */}
-      <audio ref={audio} autoPlay hidden />
+        {/* The far end's audio. No controls: the phone's own buttons and slider are the controls. */}
+        <audio ref={audio} autoPlay hidden />
+      </MotionConfig>
     </PhoneThemeContext.Provider>
   );
 }

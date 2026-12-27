@@ -232,6 +232,33 @@ describe('requestPhoneOpen', () => {
 const headerWidth = 448;
 
 describe('PhoneWidget', () => {
+  it('folds the controls rather than scroll when the window is short', async () => {
+    // jsdom lays nothing out: every part takes 60 px, and the window has room for 100.
+    const restore = [
+      vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(60),
+      vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(100),
+    ];
+    try {
+      const phone = await setUp();
+      // The volume is a button beside the microphone's, and the bar opens from it.
+      expect(screen.queryByRole('slider', { name: 'Volume' })).not.toBeInTheDocument();
+      await phone.user.click(button('Volume'));
+      expect(await screen.findByRole('slider', { name: 'Volume' })).toBeInTheDocument();
+      await phone.user.keyboard('{Escape}');
+      // In a call, the dial pad is a button too, left of the address.
+      await answer(phone);
+      expect(screen.queryByRole('group', { name: 'Dial pad' })).not.toBeInTheDocument();
+      await phone.user.click(button('Dial pad'));
+      const pad = await screen.findByRole('group', { name: 'Dial pad' });
+      await phone.user.click(within(pad).getByRole('button', { name: '5' }));
+      expect(phone.latest().digits).toEqual(['5']);
+      // The call's button keeps its name, though it shows only its icon.
+      expect(button('Hang up')).toBeInTheDocument();
+    } finally {
+      for (const spy of restore) spy.mockRestore();
+    }
+  });
+
   beforeEach(() => vi.stubGlobal('ResizeObserver', ResizeObserverFake));
   // With no width the Settings menu would fold into its burger button, as it does when the
   // dialog is too narrow for it; give its header a laptop's room.
