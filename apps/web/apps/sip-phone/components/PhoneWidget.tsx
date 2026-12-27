@@ -415,6 +415,10 @@ export function PhoneWidget({
   const [soundMuted, setSoundMuted] = useState(false);
   const [dialog, setDialog] = useState<MenuDialog | undefined>();
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('window');
+  /** Each settings page sits beside the shown one, so a change of tab slides them sideways. */
+  const slideFrom = (tab: SettingsTab): CSSProperties => ({
+    translate: `${(settingsTabs.indexOf(tab) - settingsTabs.indexOf(settingsTab)) * 100}% 0`,
+  });
   const [movableSetting, setMovable] = useStoredSetting(movableKey, false);
   const [resizableSetting, setResizable] = useStoredSetting(resizableKey, false);
   const [size, setSize] = usePhoneSize();
@@ -1282,11 +1286,13 @@ export function PhoneWidget({
             <>
               {/* The panels share one grid cell and the hidden ones keep their space, so the
                   dialog is as tall as the tallest and the menu never moves. */}
-              <div className="grid min-w-0">
+              <div className="grid min-w-0 overflow-x-clip [overflow-clip-margin:6px]">
                 <section
                   aria-label={labels.settingsTabNames.window}
                   inert={settingsTab !== 'window'}
-                  className={cn(tabPanel, settingsTab !== 'window' && 'invisible')}
+                  data-shown={settingsTab === 'window' ? '' : undefined}
+                  style={slideFrom('window')}
+                  className={cn(tabPanel, styles.settingsPanel)}
                 >
                   <SettingsGroup title={labels.windowGroup}>
                     <div className="flex flex-col gap-1">
@@ -1330,7 +1336,9 @@ export function PhoneWidget({
                 <section
                   aria-label={labels.settingsTabNames.audio}
                   inert={settingsTab !== 'audio'}
-                  className={cn(tabPanel, settingsTab !== 'audio' && 'invisible')}
+                  data-shown={settingsTab === 'audio' ? '' : undefined}
+                  style={slideFrom('audio')}
+                  className={cn(tabPanel, styles.settingsPanel)}
                 >
                   <SettingsGroup title={labels.audioSettings}>
                     <div className="flex items-center gap-3">
@@ -1384,7 +1392,9 @@ export function PhoneWidget({
                 <section
                   aria-label={labels.settingsTabNames.apps}
                   inert={settingsTab !== 'apps'}
-                  className={cn(tabPanel, settingsTab !== 'apps' && 'invisible')}
+                  data-shown={settingsTab === 'apps' ? '' : undefined}
+                  style={slideFrom('apps')}
+                  className={cn(tabPanel, styles.settingsPanel)}
                 >
                   <SettingsGroup title={labels.callReturn}>
                     <div className="flex flex-col gap-1">

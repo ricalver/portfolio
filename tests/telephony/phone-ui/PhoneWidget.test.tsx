@@ -1414,6 +1414,21 @@ describe('PhoneWidget', () => {
     expect(edgeShift('bottomLeft', from, to)).toEqual({ x: 0, y: 40 });
   });
 
+  it('slides the settings pages sideways as the tab changes', async () => {
+    const { user } = await setUp();
+    await user.click(button('Phone menu'));
+    await user.click(screen.getByRole('menuitem', { name: 'Settings' }));
+    const page = (name: string) => screen.getByRole('region', { name, hidden: true });
+    expect(page('UI').style.translate).toBe('0%');
+    expect(page('Audio').style.translate).toBe('100%');
+    await user.click(section('Apps'));
+    expect(page('UI').style.translate).toBe('-200%');
+    expect(page('Audio').style.translate).toBe('-100%');
+    expect(page('Apps').style.translate).toBe('0%');
+    expect(page('Apps')).toHaveAttribute('data-shown');
+    expect(page('UI')).not.toHaveAttribute('data-shown');
+  });
+
   it('resizes from its edges once Settings allows it, by keys too, and keeps the size', async () => {
     window.localStorage.setItem('sip-phone:size', '{"width":400,"height":500}');
     const { user } = await setUp();
