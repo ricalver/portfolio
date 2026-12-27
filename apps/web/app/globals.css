@@ -1557,8 +1557,9 @@ a:hover {
   flex: 1;
   align-items: start;
   gap: var(--space-2);
-  /* Room for focus rings, which the scrolling box would cut off. */
+  /* Room for focus rings, which the scrolling box would cut off, without moving its edges in. */
   padding: 4px;
+  margin: -4px;
 }
 
 .run-list-expanded {

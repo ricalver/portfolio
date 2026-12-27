@@ -164,7 +164,7 @@ function RunPicker({
             aria-expanded={expanded}
             aria-controls={`${id}-list`}
             onClick={() => setExpanded(!expanded)}
-            className="h-11 bg-background text-base text-foreground md:mt-1"
+            className="h-11 bg-background text-base text-foreground"
           >
             {expanded ? 'Show fewer' : `Show all ${matching.length}`}
             {expanded ? (
@@ -209,7 +209,7 @@ function TestRow({
               {[test.describe, `${test.file}:${test.line}`].filter(Boolean).join(' · ')}
             </span>
           </span>
-          <span className="hidden max-w-88 flex-wrap justify-end gap-1 md:flex" aria-hidden="true">
+          <span className="hidden max-w-104 flex-wrap justify-end gap-1 md:flex" aria-hidden="true">
             {(telephony ? [] : results).map((result) => (
               <Badge
                 key={result.project}
