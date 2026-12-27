@@ -7,6 +7,7 @@ Asterisk's one callback, which the bridge lets through to that connection only.
 from __future__ import annotations
 
 import re
+import time
 
 import pytest
 from websockets.exceptions import ConnectionClosed
@@ -36,6 +37,17 @@ DELAY = CALLBACK["minDelaySeconds"]
 """The shortest delay the bridge allows, so the tests wait as little as they can."""
 RING = DIALPLAN.getint("CALLBACK_RING")
 """How long the callback rings."""
+
+
+def hangups(test_id: str, want: int = 2, wait: float = 10) -> int:
+    """Counts the app's hangup notices for ``test_id``, waiting up to ``wait`` s for ``want``."""
+    deadline = time.monotonic() + wait
+    while True:
+        events = ivr_events(test_id, until="hangup", app="call-return", wait=0)
+        count = sum(event["event"] == "hangup" for event in events)
+        if count >= want or time.monotonic() > deadline:
+            return count
+        time.sleep(0.5)
 
 
 def closed_for(socket: ClientConnection) -> str:
@@ -84,12 +96,11 @@ def test_the_app_calls_the_browser_back_on_the_same_connection(test_id: str) -> 
         bye = next_request(socket, "BYE", wait=30)
         socket.send(answer_to(bye, "200 OK"))
         assert closed_for(socket) == "call ended"
-    app = [
-        event["event"] for event in ivr_events(test_id, until="callback-ended", app="call-return")
-    ]
-    assert app[:2] == ["answer", "callback-due"]
-    assert "callback-answer" in app
-    assert app[-1] == "callback-ended"
+    events = ivr_events(test_id, until="callback-answer", app="call-return")
+    steps = [event["event"] for event in events if event["event"] != "hangup"]
+    assert steps == ["answer", "callback-due", "callback-ring", "callback-answer"]
+    # The app's call and the callback each end with a hangup notice of their own.
+    assert hangups(test_id) == 2
 
 
 def test_a_declined_callback_ends_there(test_id: str) -> None:
