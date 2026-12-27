@@ -14,6 +14,11 @@ This works from a laptop and from a Claude Code cloud session: both start and wa
 2. Pick the version. With no argument, read `git log --first-parent --pretty='%s' <latest tag>..origin/develop`: any breaking change means a major bump, any `feat` a minor bump, otherwise a patch. Say which version you picked and why in one line.
 3. Stop and say why if `release/<version>` exists on origin (`git ls-remote origin 'refs/heads/release/*'`), the tag `v<version>` exists, or a release PR into `main` is already open (`gh api 'repos/{owner}/{repo}/pulls?base=main&state=open'`).
 4. Stop if `origin/develop` has no commits since the latest tag: there is nothing to release.
+5. Check for open code scanning alerts:
+   - The latest CodeQL run on `develop` (`gh api 'repos/{owner}/{repo}/actions/workflows/codeql.yml/runs?branch=develop&event=push&per_page=1'`) must have passed for the `origin/develop` commit. If it is still running, wait for it.
+   - List the high and critical alerts: `gh api 'repos/{owner}/{repo}/code-scanning/alerts?ref=refs/heads/develop&state=open&per_page=100' --jq '.[] | select(.rule.security_severity_level == "high" or .rule.security_severity_level == "critical") | [.number, .rule.id, .most_recent_instance.location.path, .most_recent_instance.location.start_line] | @tsv'`.
+   - If there are any, stop. Check each against the code and tell the owner which are real and which are false alarms, with the reason. Real ones get a `bugfix/*` PR. Dismiss a false alarm only after the owner agrees.
+   - Cloud sessions can't read alerts (403). There, run the same command with `gh` on the owner's laptop, or ask the owner to check the repo's Security tab. Never skip this check silently.
 
 ## 2. Run the full suite on develop
 

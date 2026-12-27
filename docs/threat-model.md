@@ -1,6 +1,6 @@
 # Threat model
 
-Status: covers the live site. The SIP, TURN and call rows are planned controls until M2 and M3, and CodeQL, Trivy, gitleaks and dependency review are not in CI yet (Dependabot is). The full model is written in M3 and M4; the `security-reviewer` agent checks changes against it.
+Status: covers the live site. The SIP, TURN and call rows are planned controls until M2 and M3, and Trivy, gitleaks and dependency review are not in CI yet (CodeQL and Dependabot are). The full model is written in M3 and M4; the `security-reviewer` agent checks changes against it.
 
 ## Assets
 
