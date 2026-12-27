@@ -381,6 +381,24 @@ describe('the bridge', () => {
     expect(asterisk.received).toEqual([]);
   });
 
+  it('cuts off a client that ignores the close, and logs nothing more it sends', async () => {
+    const { open, events } = await setUp({ maxCalls: 1 });
+    const browser = open(`?token=${await token()}`);
+    running.push({ close: async () => browser.terminate() });
+    await opened(browser);
+    // The library answers a close by itself; this client doesn't.
+    browser.close = () => undefined;
+    const closed = new Promise<void>((resolve) => browser.once('close', () => resolve()));
+    for (let count = 0; count < maxRefusedFrames + 200; count += 1) browser.send('garbage');
+    await until(() => events.some(({ event }) => event === 'closed'));
+    await closed;
+
+    expect(events.filter(({ event }) => event === 'blocked')).toHaveLength(maxRefusedFrames);
+    const next = open(`?token=${await token()}`);
+    running.push({ close: async () => next.terminate() });
+    expect(await opened(next)).toBe('open');
+  });
+
   it('closes a connection that sends a binary frame', async () => {
     const { open } = await setUp();
     const browser = open(`?token=${await token()}`);
