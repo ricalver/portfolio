@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs on the DMZ host, as root through Systems Manager Run Command, from /opt/portfolio.
-# The deploy workflow copies compose.yaml, Caddyfile and this script here first.
+# The deploy workflow copies the files in deploy/dmz here first.
 #
 #   WEB_IMAGE=ghcr.io/ricalver/portfolio-web:sha-<commit> AWS_REGION=us-east-2 ./deploy.sh
 #
@@ -44,6 +44,9 @@ CONTACT_FROM="$(param contact-from)"
 TEST_RUNS_TOKEN="$(param test-runs-token 2>/dev/null)" || TEST_RUNS_TOKEN=""
 export WEB_IMAGE CONTACT_TO CONTACT_FROM TEST_RUNS_TOKEN AWS_REGION="$REGION"
 
+# The web container's own AWS credentials. This stops the deploy if the mail role can't be used.
+./mail-credentials.sh
+
 if [ -f .env ]; then cp .env .env.previous; fi
 # Still under umask 077: .env holds the owner's inbox address and the GitHub token.
 {
@@ -61,6 +64,10 @@ docker compose pull --quiet
 # Check the config with the real certificates while the old containers still serve the site.
 docker compose run --rm --no-deps -T caddy \
   caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+# Keeps those credentials fresh from here on, and after a reboot.
+install -m 0644 portfolio-mail-credentials.service portfolio-mail-credentials.timer /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now portfolio-mail-credentials.timer
 mv .env.new .env
 docker compose up -d --remove-orphans --wait --wait-timeout 120
 
