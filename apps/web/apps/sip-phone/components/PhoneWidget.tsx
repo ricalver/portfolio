@@ -16,17 +16,7 @@
  * @packageDocumentation
  */
 
-import {
-  Grip,
-  Mic,
-  MicOff,
-  Minus,
-  MoveDiagonal2,
-  Phone,
-  PhoneIncoming,
-  PhoneOff,
-  Settings,
-} from 'lucide-react';
+import { Grip, Mic, MicOff, Minus, Phone, PhoneIncoming, PhoneOff, Settings } from 'lucide-react';
 import { Resizable } from 're-resizable';
 import {
   useEffect,
@@ -75,7 +65,7 @@ import { useCallHistory } from '@/apps/sip-phone/react/use-call-history';
 import type { startCallRecording } from '@/apps/sip-phone/adapters/call-recorder';
 import { RecordingFields, useRecordingSettings } from './RecordingFields';
 import { LogSizeField, PhoneThemeContext, ThemeField, useLookSettings } from './LookFields';
-import { useMovable, usePhoneScreen } from '@/apps/sip-phone/react/use-movable';
+import { useMovable, usePhoneScreen, type Offset } from '@/apps/sip-phone/react/use-movable';
 import {
   clampPhoneSize,
   resizeStep,
@@ -244,6 +234,46 @@ const defaultCallReturnDelay = 15;
 /** Where the call return delay is kept, in localStorage. */
 const callReturnKey = 'sip-phone:call-return-delay';
 
+/** Every edge and corner of the window takes a drag that resizes it. */
+const allEdges = {
+  top: true,
+  right: true,
+  bottom: true,
+  left: true,
+  topRight: true,
+  bottomRight: true,
+  bottomLeft: true,
+  topLeft: true,
+} as const;
+
+/** The edges' handles, inside the window, whose overflow and corners would clip them outside. */
+const edgeHandles: Record<keyof typeof allEdges, CSSProperties> = {
+  top: { top: 0, height: 6 },
+  right: { right: 0, width: 6 },
+  bottom: { bottom: 0, height: 6 },
+  left: { left: 0, width: 6 },
+  topRight: { top: 0, right: 0, width: 20, height: 20 },
+  bottomRight: { bottom: 0, right: 0, width: 20, height: 20 },
+  bottomLeft: { bottom: 0, left: 0, width: 20, height: 20 },
+  topLeft: { top: 0, left: 0, width: 20, height: 20 },
+};
+
+/**
+ * How far to move a window anchored at its bottom-right corner, so the edge being dragged
+ * follows the pointer: a right or bottom edge moves with the size; the others stay put.
+ *
+ * @param direction - The edge or corner dragged, as re-resizable names it, such as `bottomRight`.
+ * @param from - The size as the drag began.
+ * @param to - The size now.
+ * @returns The move, in pixels.
+ */
+export function edgeShift(direction: string, from: PhoneSize, to: PhoneSize): Offset {
+  return {
+    x: /right/i.test(direction) ? to.width - from.width : 0,
+    y: /bottom/i.test(direction) ? to.height - from.height : 0,
+  };
+}
+
 /** The call return delay kept in local storage, read after hydration. */
 function useCallReturnDelay(): [number, (seconds: number) => void] {
   const [seconds, setSeconds] = useState(defaultCallReturnDelay);
@@ -399,7 +429,10 @@ export function PhoneWidget({
   const [dragSize, setDragSize] = useState<PhoneSize | undefined>();
   // The window's size as a drag began, which re-resizable's changes are measured from.
   const dragStart = useRef<PhoneSize>(minPhoneSize);
-  const shownSize = resizable ? (dragSize ?? size) : undefined;
+  // Turning Resize controls off keeps the size the visitor gave it; phones keep their own.
+  const shownSize = phoneScreen ? undefined : resizable ? (dragSize ?? size) : size;
+  // How far a drag on the right or bottom edge has moved the window, so that edge follows.
+  const [dragShift, setDragShift] = useState<Offset>({ x: 0, y: 0 });
   const audio = useRef<HTMLAudioElement>(null);
   const panel = useRef<HTMLElement>(null);
   const launcher = useRef<HTMLButtonElement>(null);
@@ -705,7 +738,7 @@ export function PhoneWidget({
         maxHeight: `calc(100dvh - 2rem - ${inset}px)`,
         right: 'max(1rem, env(safe-area-inset-right))',
         bottom: 'max(1rem, env(safe-area-inset-bottom))',
-        translate: `${move.offset.x}px ${move.offset.y}px`,
+        translate: `${move.offset.x + dragShift.x}px ${move.offset.y + dragShift.y}px`,
       };
   const lookStyle = { '--phone-log-size': `${look.logSize}px` } as CSSProperties;
   const popup = cn(styles.theme, styles.popup);
@@ -950,7 +983,7 @@ export function PhoneWidget({
                   : 'min(360px, calc(100vw - 2rem))',
           height: shownSize === undefined ? 'auto' : `${shownSize.height}px`,
         }}
-        enable={resizable && open ? { top: true, left: true, topLeft: true } : false}
+        enable={resizable && open ? allEdges : false}
         {...(resizable ? { minWidth: minPhoneSize.width, minHeight: minPhoneSize.height } : {})}
         // re-resizable writes its own limits over the style's, and measures from them during a
         // drag, which it can't do from calc(): pixels while it can be resized.
@@ -963,49 +996,43 @@ export function PhoneWidget({
           if (element !== null)
             dragStart.current = { width: element.offsetWidth, height: element.offsetHeight };
         }}
-        onResize={(_event, _direction, _element, delta) =>
-          setDragSize(
-            clampPhoneSize(
-              {
-                width: dragStart.current.width + delta.width,
-                height: dragStart.current.height + delta.height,
-              },
-              room(),
-            ),
-          )
-        }
-        onResizeStop={(_event, _direction, _element, delta) => {
-          setDragSize(undefined);
-          setSize(
-            clampPhoneSize(
-              {
-                width: dragStart.current.width + delta.width,
-                height: dragStart.current.height + delta.height,
-              },
-              room(),
-            ),
+        onResize={(_event, direction, _element, delta) => {
+          const next = clampPhoneSize(
+            {
+              width: dragStart.current.width + delta.width,
+              height: dragStart.current.height + delta.height,
+            },
+            room(),
           );
+          setDragSize(next);
+          if (movable) setDragShift(edgeShift(direction, dragStart.current, next));
+        }}
+        onResizeStop={(_event, direction, _element, delta) => {
+          const next = clampPhoneSize(
+            {
+              width: dragStart.current.width + delta.width,
+              height: dragStart.current.height + delta.height,
+            },
+            room(),
+          );
+          setDragSize(undefined);
+          setDragShift({ x: 0, y: 0 });
+          move.nudge(edgeShift(direction, dragStart.current, next));
+          setSize(next);
         }}
         // Inside the window, whose overflow and rounded corners would clip handles that hang
         // over its edges as re-resizable places them.
-        handleStyles={{
-          top: { top: 0, height: 8 },
-          left: { left: 0, width: 8 },
-          topLeft: { top: 0, left: 0, width: 28, height: 28 },
-        }}
+        handleStyles={edgeHandles}
         handleComponent={{
+          // No icon: every edge and corner takes a drag. The corner is a button for the keyboard,
+          // seen only when it has the focus.
           topLeft: (
             <button
               type="button"
               aria-label={labels.resizeHandle}
-              className={cn(
-                styles.resizeHandle,
-                'grid size-5 cursor-nwse-resize place-items-center rounded-md',
-              )}
+              className={cn(styles.resizeHandle, 'block size-full cursor-nwse-resize rounded-md')}
               onKeyDown={onResizeKey}
-            >
-              <MoveDiagonal2 aria-hidden="true" className="size-3" />
-            </button>
+            />
           ),
         }}
         {...sectionProps}
@@ -1283,11 +1310,8 @@ export function PhoneWidget({
                         checked={resizable}
                         disabled={phoneScreen}
                         aria-describedby={phoneScreen ? movableNoteId : undefined}
-                        onCheckedChange={(checked) => {
-                          setResizable(checked === true);
-                          // Turned off, the window goes back to its own size.
-                          if (checked !== true) setSize(undefined);
-                        }}
+                        // Turned off, the window keeps the size it has.
+                        onCheckedChange={(checked) => setResizable(checked === true)}
                       />
                       <Label htmlFor={`${panelId}-resizable`} className="peer-disabled:opacity-60">
                         {labels.resizable}

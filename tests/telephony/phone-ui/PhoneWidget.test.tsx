@@ -17,6 +17,7 @@ import { hintDelayMs, hintShownMs } from '@/apps/sip-phone/components/PhoneLaunc
 import {
   PhoneWidget,
   dialKeys,
+  edgeShift,
   microphoneNoticeDelayMs,
   type PhoneWidgetProps,
 } from '@/apps/sip-phone/components/PhoneWidget';
@@ -1403,11 +1404,21 @@ describe('PhoneWidget', () => {
     expect(screen.getByRole('region', { name: 'Recent calls' })).toBeInTheDocument();
   });
 
-  it('resizes from its top-left corner once Settings allows it, by keys too, and keeps the size', async () => {
+  it('moves the window as its right or bottom edge is dragged, so that edge follows', () => {
+    const from = { width: 360, height: 500 };
+    const to = { width: 400, height: 540 };
+    expect(edgeShift('bottomRight', from, to)).toEqual({ x: 40, y: 40 });
+    expect(edgeShift('right', from, to)).toEqual({ x: 40, y: 0 });
+    expect(edgeShift('bottom', from, to)).toEqual({ x: 0, y: 40 });
+    expect(edgeShift('topLeft', from, to)).toEqual({ x: 0, y: 0 });
+    expect(edgeShift('bottomLeft', from, to)).toEqual({ x: 0, y: 40 });
+  });
+
+  it('resizes from its edges once Settings allows it, by keys too, and keeps the size', async () => {
     window.localStorage.setItem('sip-phone:size', '{"width":400,"height":500}');
     const { user } = await setUp();
-    // Off by default: the window keeps its own size and has no handle.
-    expect(panel().style.width).toMatch(/^min\(360px,/);
+    // Off by default: no handles, though a size given on an earlier visit stays.
+    expect(panel().style.width).toBe('400px');
     expect(screen.queryByRole('button', { name: 'Resize the phone' })).toBeNull();
     await user.click(button('Phone menu'));
     await user.click(screen.getByRole('menuitem', { name: 'Settings' }));
@@ -1416,7 +1427,6 @@ describe('PhoneWidget', () => {
     expect(window.localStorage.getItem('sip-phone:resizable')).toBe('on');
     await user.keyboard('{Escape}');
 
-    // The size kept from before comes back.
     expect(panel().style.width).toBe('400px');
     expect(panel().style.height).toBe('500px');
     const handle = button('Resize the phone');
@@ -1433,13 +1443,16 @@ describe('PhoneWidget', () => {
     for (let press = 0; press < 20; press += 1) fireEvent.keyDown(handle, { key: 'ArrowRight' });
     expect(panel().style.width).toBe('320px');
 
-    // Turned off, the window goes back to its own size and forgets the visitor's.
+    // Turned off, the window keeps the size it has, without handles.
     await user.click(button('Phone menu'));
     await user.click(screen.getByRole('menuitem', { name: 'Settings' }));
     await user.click(screen.getByRole('checkbox', { name: 'Resize controls' }));
     await user.keyboard('{Escape}');
-    expect(panel().style.width).toMatch(/^min\(360px,/);
-    expect(window.localStorage.getItem('sip-phone:size')).toBeNull();
+    expect(panel().style.width).toBe('320px');
+    expect(screen.queryByRole('button', { name: 'Resize the phone' })).toBeNull();
+    expect(JSON.parse(window.localStorage.getItem('sip-phone:size') ?? '{}')).toMatchObject({
+      width: 320,
+    });
   });
 
   it('lists each finished call with its length, or how it went, newest first', async () => {

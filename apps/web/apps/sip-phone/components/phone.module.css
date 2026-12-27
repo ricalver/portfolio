@@ -162,18 +162,17 @@
 /* The resize handle in the window's top-left corner: drawn over the corner, inside it. */
 .resizeHandle {
   position: absolute;
-  top: 4px;
-  left: 4px;
+  inset: 0;
   z-index: 1;
-  color: var(--muted-foreground);
   background: transparent;
   border: 0;
   padding: 0;
 }
 
-.resizeHandle:hover,
+/* Seen only from the keyboard: the corner's ring, where the arrow keys resize. */
 .resizeHandle:focus-visible {
-  color: var(--ink);
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
 }
 
 .well {
