@@ -1190,12 +1190,6 @@ export function PhoneWidget({
           {volumeControl}
         </div>
       )}
-
-      {footer === undefined ? null : (
-        <div className="col-span-full mt-2.5 text-xs text-muted-foreground [&_a]:text-foreground [&_a]:underline">
-          {footer}
-        </div>
-      )}
     </div>
   );
   const recentCalls = (fill: boolean) => (
@@ -1393,7 +1387,7 @@ export function PhoneWidget({
           )}
 
           <form
-            className={cn('flex flex-col gap-3.5 px-4 pt-3.5 pb-4', split && 'min-h-0 flex-1')}
+            className={cn('flex flex-col gap-3.5 px-4 pt-3.5 pb-3', split && 'min-h-0 flex-1')}
             onSubmit={onSubmit}
           >
             {split ? (
@@ -1423,6 +1417,19 @@ export function PhoneWidget({
               </>
             )}
           </form>
+
+          {footer === undefined ? null : (
+            // A slim bar along the window's bottom, like the title bar along its top.
+            <div
+              className={cn(
+                styles.divider,
+                'shrink-0 border-t px-4 py-1.5 text-xs leading-snug text-muted-foreground',
+                '[&_a]:text-foreground [&_a]:underline',
+              )}
+            >
+              {footer}
+            </div>
+          )}
         </Resizable>
 
         <div
