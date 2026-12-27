@@ -296,7 +296,8 @@ export function CallHistory({
                       size="icon"
                       className="size-10 shrink-0 rounded-[10px] text-foreground"
                       aria-label={labels.redial.replace('{address}', address)}
-                      disabled={!canCall}
+                      // A callback came from an app; calling it back isn't a call to make again.
+                      disabled={!canCall || call.incoming === true}
                       onClick={() => onRedial(call.target)}
                     >
                       <RedialIcon aria-hidden="true" className="size-[18px]" />
