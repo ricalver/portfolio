@@ -28,6 +28,8 @@ export interface PhoneApp {
   readonly name: string;
   /** Its SIP address, such as `sip:ivr@example.com`. */
   readonly uri: string;
+  /** True for an app that calls the phone back, such as the call return app. */
+  readonly callsBack?: boolean;
 }
 
 /** Props of {@link AddressField}. */

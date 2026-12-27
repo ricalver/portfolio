@@ -57,7 +57,11 @@ export const pagesWithoutPhone: readonly string[] = ['/privacy', '/terms'];
  * @returns The apps, the sample IVR first.
  */
 export function demoAppList(bridgeHost: string): readonly PhoneApp[] {
-  return demoApps.map(({ name, user }) => ({ name, uri: `sip:${user}@${bridgeHost}` }));
+  return demoApps.map(({ name, user, callsBack }) => ({
+    name,
+    uri: `sip:${user}@${bridgeHost}`,
+    ...(callsBack === true ? { callsBack } : {}),
+  }));
 }
 
 /**

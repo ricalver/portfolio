@@ -33,6 +33,8 @@ export class FakeAudioContext {
   closed = false;
   /** The frequency of every oscillator started, such as a key's two tones. */
   readonly tones: number[] = [];
+  /** The frequency of every oscillator stopped. */
+  readonly stopped: number[] = [];
   /** The clock, which stays still. */
   readonly currentTime = 0;
   /** Where sound goes out. */
@@ -58,19 +60,22 @@ export class FakeAudioContext {
     return {
       gain: { value: 1, setValueAtTime: () => undefined, linearRampToValueAtTime: () => undefined },
       connect: () => undefined,
+      disconnect: () => undefined,
     };
   }
 
   /** @returns An oscillator whose frequency is noted in {@link FakeAudioContext.tones} as it starts. */
   createOscillator() {
-    const tones = this.tones;
+    const { tones, stopped } = this;
     return {
       frequency: { value: 0 },
       connect: () => undefined,
       start() {
         tones.push(this.frequency.value);
       },
-      stop: () => undefined,
+      stop() {
+        stopped.push(this.frequency.value);
+      },
     };
   }
 

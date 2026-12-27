@@ -39,6 +39,7 @@ import {
 function sipCallId(text: string): string | undefined {
   return text === '' ? undefined : headerValue(splitSipMessage(text), 'Call-ID');
 }
+
 /** The call before this one: where it went and, if it was answered, how long it lasted. */
 export interface LastCall {
   /** The address called, as passed to `call`. */

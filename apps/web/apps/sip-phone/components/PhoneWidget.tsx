@@ -84,6 +84,7 @@ import {
   type PhoneSize,
 } from '@/apps/sip-phone/react/use-phone-size';
 import { useKeyTones } from '@/apps/sip-phone/react/use-key-tones';
+import { askToNotify, useRinger } from '@/apps/sip-phone/react/use-ringer';
 import { useWebPhone } from '@/apps/sip-phone/react/use-web-phone';
 import { AddressField, withoutScheme, withScheme, type PhoneApp } from './AddressField';
 import { CallHistory } from './CallHistory';
@@ -474,6 +475,19 @@ export function PhoneWidget({
     volume: soundMuted ? 0 : volume / 100,
     speakerId: devices.canPickSpeaker ? devices.speakerId : undefined,
   });
+  // A call coming in, such as an app's callback, rings, and opens the phone if it is minimized.
+  useRinger({
+    ringing: state.status === 'incoming',
+    volume: soundMuted ? 0 : volume / 100,
+    speakerId: devices.canPickSpeaker ? devices.speakerId : undefined,
+    title: labels.incoming,
+    body: `${labels.callback} ${address}`,
+  });
+  const [seenStatus, setSeenStatus] = useState(state.status);
+  if (seenStatus !== state.status) {
+    setSeenStatus(state.status);
+    if (state.status === 'incoming') setOpen(true);
+  }
   const pressKey = (key: string) => {
     if (phone.state.status !== 'in-call') return;
     phone.sendDigit(key);
@@ -586,7 +600,10 @@ export function PhoneWidget({
             ...(microphoneId === undefined ? {} : { deviceId: microphoneId }),
             ...(permission === 'granted' ? {} : { orSilence: true }),
           };
-    phone.call(withScheme(text), choice, { callbackDelaySeconds: callReturnDelay });
+    const target = withScheme(text);
+    // An app that calls back may ring while the visitor is on another tab.
+    if (apps.some((app) => app.callsBack === true && app.uri === target)) askToNotify();
+    phone.call(target, choice, { callbackDelaySeconds: callReturnDelay });
   };
   const placeCall = () => callAddress(address);
   const redial = (target: string) => {

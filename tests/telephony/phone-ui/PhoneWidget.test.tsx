@@ -42,6 +42,7 @@ interface SetUpOptions {
   readonly fakeTimers?: boolean;
   readonly topInset?: () => number;
   readonly startRecording?: PhoneWidgetProps['startRecording'];
+  readonly apps?: PhoneWidgetProps['apps'];
 }
 
 /** Renders the widget, opens it, and hands back the fake adapters it made. */
@@ -51,6 +52,7 @@ async function setUp({
   fakeTimers = false,
   topInset,
   startRecording,
+  apps: shownApps = apps,
 }: SetUpOptions = {}) {
   const adapters: FakeAdapter[] = [];
   const sessions = vi.fn(getSession);
@@ -62,7 +64,7 @@ async function setUp({
         adapters.push(adapter);
         return adapter;
       }}
-      apps={apps}
+      apps={shownApps}
       title="IVR Demo"
       about={<p>About this phone</p>}
       help={<p>How to call</p>}
@@ -755,6 +757,68 @@ describe('PhoneWidget', () => {
       expect(callback).toContain('Call-ID: callback');
       expect(callback).not.toContain('Call-ID: app');
       expect(callback).not.toMatch(/→ Sent\n\s*\n/);
+    });
+
+    it('rings while the callback comes in, and stops once it is answered', async () => {
+      FakeAudioContext.reset();
+      vi.stubGlobal('AudioContext', FakeAudioContext);
+      const phone = await waitForCallback();
+      const ringing = () => FakeAudioContext.made.filter((made) => made.tones.includes(440));
+      expect(ringing()).toHaveLength(0);
+      act(() => phone.latest().emit({ type: 'incoming' }));
+      const [ring] = ringing();
+      expect(ring?.tones).toEqual([440, 480]);
+      await phone.user.click(button('Answer'));
+      act(() =>
+        phone.latest().emit({ type: 'answered', remoteStream: {} as unknown as MediaStream }),
+      );
+      expect(ring?.stopped).toEqual([440, 480]);
+      expect(ring?.closed).toBe(true);
+    });
+
+    it('notifies the visitor when the callback rings on a page out of sight', async () => {
+      const shown: { title: string; options: NotificationOptions; closed: boolean }[] = [];
+      class FakeNotification extends EventTarget {
+        static permission: NotificationPermission = 'granted';
+        static requestPermission = vi.fn(() => Promise.resolve('granted'));
+        readonly record: (typeof shown)[number];
+        constructor(title: string, options: NotificationOptions) {
+          super();
+          this.record = { title, options, closed: false };
+          shown.push(this.record);
+        }
+        close() {
+          this.record.closed = true;
+        }
+      }
+      vi.stubGlobal('Notification', FakeNotification);
+      const hidden = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+      const phone = await waitForCallback();
+      act(() => phone.latest().emit({ type: 'incoming' }));
+      expect(shown).toEqual([
+        expect.objectContaining({
+          title: 'Calling you back…',
+          options: expect.objectContaining({ body: 'Callback from ivr@example.com' }),
+        }),
+      ]);
+      await phone.user.click(button('Decline'));
+      act(() => phone.latest().emit({ type: 'ended', by: 'you' }));
+      expect(shown[0]?.closed).toBe(true);
+      hidden.mockRestore();
+    });
+
+    it('asks to notify only when calling an app that calls back', async () => {
+      const requestPermission = vi.fn(() => Promise.resolve('granted' as const));
+      vi.stubGlobal('Notification', { permission: 'default', requestPermission });
+      const callReturn = { name: 'Call return', uri: 'sip:callback@example.com', callsBack: true };
+      const phone = await setUp({ apps: [...apps, callReturn] });
+      await phone.user.click(button('Call'));
+      expect(requestPermission).not.toHaveBeenCalled();
+      phone.unmount();
+      const again = await setUp({ apps: [callReturn, ...apps] });
+      await again.user.click(button('Call'));
+      expect(address()).toHaveValue('callback@example.com');
+      expect(requestPermission).toHaveBeenCalledOnce();
     });
 
     it('turns the callback down with Decline', async () => {

@@ -181,7 +181,7 @@ describe('SitePhone', () => {
   it('lists the demo apps by the bridge host', () => {
     expect(demoAppList('localhost')).toEqual([
       { name: 'Sample IVR', uri: 'sip:ivr@localhost' },
-      { name: 'Call return', uri: 'sip:callback@localhost' },
+      { name: 'Call return', uri: 'sip:callback@localhost', callsBack: true },
     ]);
   });
 });
