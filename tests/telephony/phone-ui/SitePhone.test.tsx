@@ -151,6 +151,10 @@ describe('SitePhone', () => {
       '/privacy',
     );
     expect(screen.getByRole('link', { name: 'terms of use' })).toHaveAttribute('href', '/terms');
+    // Those pages have no phone: opened in this tab, they would end the call.
+    for (const name of ['privacy notice', 'terms of use']) {
+      expect(screen.getByRole('link', { name })).toHaveAttribute('target', '_blank');
+    }
   });
 
   it.each(['/privacy', '/terms'])('stays off %s', (path) => {

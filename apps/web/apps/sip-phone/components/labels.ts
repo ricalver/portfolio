@@ -70,8 +70,6 @@ export interface PhoneLabels {
   readonly settings: string;
   /** Menu item and dialog title: how to use the phone. */
   readonly help: string;
-  /** The Settings dialog's heading over the window's settings. */
-  readonly windowSettings: string;
   /** The name of the menu of the Settings dialog's sections. */
   readonly settingsSections: string;
   /** Each section's name in that menu. */
@@ -160,15 +158,15 @@ export interface PhoneLabels {
   readonly matchCallAudio: string;
   /** Beside a control for a planned feature that isn't built yet. */
   readonly notImplemented: string;
+  /** Beside a recording format that this browser can't record. */
+  readonly unsupportedHere: string;
   /** The button that shows the microphone's level until pressed again. */
   readonly testMicrophone: string;
-  /** The planned setting that lets the visitor resize the window. */
+  /** The setting that lets the visitor resize the window. */
   readonly resizable: string;
-  /** The Apps settings tab. */
-  readonly appsSettings: string;
   /** The heading over the call return app's settings. */
   readonly callReturn: string;
-  /** The planned call return delay field. */
+  /** The call return delay field. */
   readonly callReturnDelay: string;
   /** A number of seconds, such as "15 seconds". */
   readonly secondsLong: (seconds: number) => string;
@@ -302,7 +300,6 @@ export const defaultLabels: PhoneLabels = {
   about: 'About',
   settings: 'Settings',
   help: 'Help',
-  windowSettings: 'UI',
   settingsSections: 'Settings sections',
   settingsTabNames: { window: 'UI', audio: 'Audio', apps: 'Apps' },
   windowGroup: 'Window',
@@ -355,9 +352,9 @@ export const defaultLabels: PhoneLabels = {
   kilohertz: (rate) => `${rate} kHz`,
   matchCallAudio: 'Use these for the call itself',
   notImplemented: 'Not implemented yet',
+  unsupportedHere: 'not supported by this browser',
   testMicrophone: 'Test microphone',
   resizable: 'Resize controls',
-  appsSettings: 'Apps',
   callReturn: 'Call return',
   callReturnDelay: 'Call back after',
   secondsLong: (seconds) => `${new Intl.NumberFormat('en-US').format(seconds)} seconds`,

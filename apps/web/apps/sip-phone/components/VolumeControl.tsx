@@ -82,6 +82,7 @@ export function VolumeControl({
         }}
       />
       <input
+        data-slot="volume-input"
         type="number"
         inputMode="numeric"
         min={0}
@@ -93,6 +94,12 @@ export function VolumeControl({
           setTyped(event.target.value);
           const next = levelFrom(event.target.value);
           if (next !== undefined) change(next);
+        }}
+        onKeyDown={(event) => {
+          // Enter ends the typing. Left alone, it would submit the phone's form and place a call.
+          if (event.key !== 'Enter') return;
+          event.preventDefault();
+          setTyped(undefined);
         }}
         onBlur={() => setTyped(undefined)}
         className={cn(

@@ -409,7 +409,8 @@ export class JsSipAdapter implements SipAdapter {
     this.jssip = jssip;
     this.placed = session;
 
-    const host = new URL(session.webSocketUrl).hostname;
+    const host = URL.parse(session.webSocketUrl)?.hostname;
+    if (host === undefined) return this.finish({ type: 'failed', problem: 'bad-address' });
     const ua = new jssip.UA({
       sockets: [
         new TrafficSocket(

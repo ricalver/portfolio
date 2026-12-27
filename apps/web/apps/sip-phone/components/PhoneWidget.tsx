@@ -91,6 +91,7 @@ import { useFitLevel } from '@/apps/sip-phone/react/use-fit-level';
 import { useKeyTones } from '@/apps/sip-phone/react/use-key-tones';
 import { askToNotify, useRinger } from '@/apps/sip-phone/react/use-ringer';
 import { useWebPhone } from '@/apps/sip-phone/react/use-web-phone';
+import { readStored, writeStored } from '@/apps/sip-phone/core/local-store';
 import { AddressField, withoutScheme, withScheme, type PhoneApp } from './AddressField';
 import { CallHistory } from './CallHistory';
 import { DevicePicker } from './DeviceFields';
@@ -181,8 +182,8 @@ export interface PhoneWidgetProps {
   /** More help to show in the banner after a call fails with a problem, such as links. */
   readonly problemHelp?: Partial<Readonly<Record<CallProblem, ReactNode>>>;
   /**
-   * How many minutes each call stays in the recent calls after it ends, at most; the list
-   * also ends with the browser session. Defaults to {@link defaultHistoryMinutes}.
+   * How many minutes after a call ends a newly loaded page still lists it. While the page stays
+   * open, nothing leaves the list for its age; the list also ends with the browser session. Defaults to {@link defaultHistoryMinutes}.
    */
   readonly historyMinutes?: number;
   /**
@@ -356,12 +357,12 @@ export function edgeShift(direction: string, from: PhoneSize, to: PhoneSize): Of
 function useCallReturnDelay(): [number, (seconds: number) => void] {
   const [seconds, setSeconds] = useState(defaultCallReturnDelay);
   useEffect(() => {
-    const saved = Number(window.localStorage.getItem(callReturnKey));
+    const saved = Number(readStored(callReturnKey));
     if (callReturnDelays.includes(saved)) queueMicrotask(() => setSeconds(saved));
   }, []);
   const change = (next: number) => {
     setSeconds(next);
-    window.localStorage.setItem(callReturnKey, String(next));
+    writeStored(callReturnKey, String(next));
   };
   return [seconds, change];
 }
@@ -410,22 +411,26 @@ function useMicrophoneTrouble(state: CallState): MicrophoneTrouble | undefined {
 function useStoredSetting(key: string, initial: boolean): [boolean, (on: boolean) => void] {
   const [on, setOn] = useState(initial);
   useEffect(() => {
-    const saved = window.localStorage.getItem(key);
+    const saved = readStored(key);
     // Read after hydration, so the server and the first render agree.
     if (saved !== null) queueMicrotask(() => setOn(saved === 'on'));
   }, [key]);
   const change = (next: boolean) => {
     setOn(next);
-    window.localStorage.setItem(key, next ? 'on' : 'off');
+    writeStored(key, next ? 'on' : 'off');
   };
   return [on, change];
 }
 
-/** Whether a key press comes from a field that takes typing, where keys must type. */
+/**
+ * Whether a key press comes from a field that takes typing, where keys must type, or from a
+ * recording's player, which has keys of its own.
+ */
 function typingIn(target: EventTarget): boolean {
   return (
     target instanceof Element &&
-    target.closest('input, textarea, select, [contenteditable="true"], [role="slider"]') !== null
+    target.closest('input, textarea, select, audio, [contenteditable="true"], [role="slider"]') !==
+      null
   );
 }
 
@@ -442,11 +447,14 @@ function inList(target: EventTarget): boolean {
   );
 }
 
-/** Whether a key press comes from a control, where Enter and Space press that control. */
+/**
+ * Whether a key press comes from a control, where Enter and Space press that control, or from a
+ * call log, where Space scrolls.
+ */
 function onControl(target: EventTarget): boolean {
   return (
     target instanceof Element &&
-    target.closest('button, a[href], [role="menuitem"], [role="option"]') !== null
+    target.closest('button, a[href], [role="menuitem"], [role="option"], [data-call-log]') !== null
   );
 }
 
@@ -630,6 +638,7 @@ export function PhoneWidget({
   // Minimizing shrinks the window into the corner button, then hides it. Where nothing can
   // animate (reduced motion, or no Web Animations), it hides at once.
   const [closing, setClosing] = useState(false);
+  const shrinking = useRef<Animation | undefined>(undefined);
   const finishClosing = () => {
     returnFocus.current = true;
     setClosing(false);
@@ -666,9 +675,11 @@ export function PhoneWidget({
         { transform: 'none', opacity: 1 },
         { transform: corner, opacity: 0.2 },
       ],
-      { duration: 320, easing: 'cubic-bezier(0.4, 0, 0.6, 1)' },
+      // It holds its end until the window is hidden, or the window would flash back to full size.
+      { duration: 320, easing: 'cubic-bezier(0.4, 0, 0.6, 1)', fill: 'forwards' },
     );
     if (shrink === undefined) return finishClosing();
+    shrinking.current = shrink;
     shrink.onfinish = finishClosing;
     shrink.oncancel = finishClosing;
   };
@@ -677,6 +688,12 @@ export function PhoneWidget({
   useLayoutEffect(() => {
     const opened = open && !wasOpen.current;
     wasOpen.current = open;
+    if (!open && shrinking.current !== undefined) {
+      const done = shrinking.current;
+      shrinking.current = undefined;
+      done.oncancel = null;
+      done.cancel();
+    }
     if (!opened) return;
     const corner = toCorner();
     if (corner === undefined) return;
@@ -739,9 +756,10 @@ export function PhoneWidget({
     setSoundMuted(false);
   };
 
-  // While the window has focus: the number keys press the dial pad, Enter calls or hangs up,
-  // Space mutes, the arrow keys change the volume, and Escape hangs up and minimizes. In a
-  // field keys type, and on a button Enter and Space press it.
+  // While the window has focus: the number keys press the dial pad, Enter calls, answers or
+  // hangs up, Space mutes, the arrow keys change the volume, and Escape hangs up and minimizes.
+  // In a field keys type, and on a button Enter and Space press it. Of these only the arrows
+  // repeat while held.
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.defaultPrevented) return;
     if (event.key === 'Escape') {
@@ -766,17 +784,19 @@ export function PhoneWidget({
     if ((dialKeys as readonly string[]).includes(event.key)) {
       if (!inCall) return;
       event.preventDefault();
-      pressKey(event.key);
+      if (!event.repeat) pressKey(event.key);
       return;
     }
     if (onControl(event.target)) return;
     if (event.key === 'Enter') {
       event.preventDefault();
+      if (event.repeat) return;
       if (idle) placeCall();
+      else if (state.status === 'incoming') phone.answer();
       else phone.hangUp();
     } else if (event.key === ' ' && !microphoneOff) {
       event.preventDefault();
-      phone.toggleMute();
+      if (!event.repeat) phone.toggleMute();
     }
   };
 
@@ -1259,7 +1279,11 @@ export function PhoneWidget({
           // drag, which it can't do from calc(): pixels while it can be resized.
           {...(resizable
             ? { maxWidth: room().width, maxHeight: room().height }
-            : { maxWidth: 'calc(100vw - 2rem)', maxHeight: String(position.maxHeight ?? 'none') })}
+            : {
+                // On a phone's screen the window is a sheet from edge to edge.
+                maxWidth: phoneScreen ? '100vw' : 'calc(100vw - 2rem)',
+                maxHeight: String(position.maxHeight ?? 'none'),
+              })}
           // The size is the app's, so each step of a drag sets it; the end keeps it.
           onResizeStart={() => {
             const element = panel.current;
@@ -1492,7 +1516,11 @@ export function PhoneWidget({
           <DialogContent
             data-phone-theme={look.theme}
             style={lookStyle}
-            className={cn(popup, 'rounded-2xl text-[15px]')}
+            // On a short screen the part below the heading scrolls; the close button stays put.
+            className={cn(
+              popup,
+              'max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)] rounded-2xl text-[15px]',
+            )}
           >
             <DialogHeader>
               {/* m-0: the site's h2 margin would push the content down. Settings shows its gear
@@ -1529,175 +1557,184 @@ export function PhoneWidget({
                 />
               ) : null}
             </DialogHeader>
-            {dialog === 'about' ? (
-              <div className="flex flex-col gap-3 text-sm [&_a]:underline">
-                {about}
-                {footer}
-              </div>
-            ) : dialog === 'help' ? (
-              <div className="flex flex-col gap-3 text-sm [&_a]:underline">
-                {help}
-                <h3 className="m-0 text-base font-semibold">{labels.microphoneHelp}</h3>
-                <p className="m-0">
-                  {labels.microphoneHelpText}{' '}
-                  <Button
-                    type="button"
-                    variant="link"
-                    className="inline h-auto min-h-0 p-0 align-baseline text-[length:inherit] leading-[inherit] text-foreground underline"
-                    onClick={() => {
-                      setSettingsTab('audio');
-                      setDialog('settings');
-                    }}
-                  >
-                    {labels.openMicrophoneSetting}
-                  </Button>
-                  .
-                </p>
-                <UnblockSteps />
-              </div>
-            ) : (
-              <>
-                {/* The panels share one grid cell and the hidden ones keep their space, so the
+            {/* The margin and padding cancel out: they leave room for focus rings. */}
+            <div className="-m-1.5 overflow-x-hidden overflow-y-auto p-1.5">
+              {dialog === 'about' ? (
+                <div className="flex flex-col gap-3 text-sm [&_a]:underline">
+                  {about}
+                  {footer}
+                </div>
+              ) : dialog === 'help' ? (
+                <div className="flex flex-col gap-3 text-sm [&_a]:underline">
+                  {help}
+                  <h3 className="m-0 text-base font-semibold">{labels.microphoneHelp}</h3>
+                  <p className="m-0">
+                    {labels.microphoneHelpText}{' '}
+                    <Button
+                      type="button"
+                      variant="link"
+                      className="inline h-auto min-h-0 p-0 align-baseline text-[length:inherit] leading-[inherit] text-foreground underline"
+                      onClick={() => {
+                        setSettingsTab('audio');
+                        setDialog('settings');
+                      }}
+                    >
+                      {labels.openMicrophoneSetting}
+                    </Button>
+                    .
+                  </p>
+                  <UnblockSteps />
+                </div>
+              ) : (
+                <>
+                  {/* The panels share one grid cell and the hidden ones keep their space, so the
                   dialog is as tall as the tallest and the menu never moves. */}
-                <div className="grid min-w-0 overflow-x-clip [overflow-clip-margin:6px]">
-                  <section
-                    aria-label={labels.settingsTabNames.window}
-                    inert={settingsTab !== 'window'}
-                    data-shown={settingsTab === 'window' ? '' : undefined}
-                    style={slideFrom('window')}
-                    className={cn(tabPanel, styles.settingsPanel)}
-                  >
-                    <SettingsGroup title={labels.windowGroup}>
-                      <div className="flex flex-col gap-1">
+                  <div className="grid min-w-0 overflow-x-clip [overflow-clip-margin:6px]">
+                    <section
+                      aria-label={labels.settingsTabNames.window}
+                      inert={settingsTab !== 'window'}
+                      data-shown={settingsTab === 'window' ? '' : undefined}
+                      style={slideFrom('window')}
+                      className={cn(tabPanel, styles.settingsPanel)}
+                    >
+                      <SettingsGroup title={labels.windowGroup}>
+                        <div className="flex flex-col gap-1">
+                          <div className="flex items-center gap-3">
+                            <Checkbox
+                              id={`${panelId}-movable`}
+                              checked={movable}
+                              disabled={phoneScreen}
+                              aria-describedby={phoneScreen ? movableNoteId : undefined}
+                              onCheckedChange={(checked) => setMovable(checked === true)}
+                            />
+                            <Label
+                              htmlFor={`${panelId}-movable`}
+                              className="peer-disabled:opacity-60"
+                            >
+                              {labels.movable}
+                            </Label>
+                          </div>
+                          {phoneScreen ? (
+                            <p
+                              id={movableNoteId}
+                              className="m-0 pl-7 text-sm text-muted-foreground"
+                            >
+                              {labels.movableOnPhones}
+                            </p>
+                          ) : null}
+                        </div>
                         <div className="flex items-center gap-3">
                           <Checkbox
-                            id={`${panelId}-movable`}
-                            checked={movable}
+                            id={`${panelId}-resizable`}
+                            checked={resizable}
                             disabled={phoneScreen}
                             aria-describedby={phoneScreen ? movableNoteId : undefined}
-                            onCheckedChange={(checked) => setMovable(checked === true)}
+                            // Turned off, the window keeps the size it has.
+                            onCheckedChange={(checked) => setResizable(checked === true)}
                           />
                           <Label
-                            htmlFor={`${panelId}-movable`}
+                            htmlFor={`${panelId}-resizable`}
                             className="peer-disabled:opacity-60"
                           >
-                            {labels.movable}
+                            {labels.resizable}
                           </Label>
                         </div>
-                        {phoneScreen ? (
-                          <p id={movableNoteId} className="m-0 pl-7 text-sm text-muted-foreground">
-                            {labels.movableOnPhones}
-                          </p>
-                        ) : null}
-                      </div>
-                      <div className="flex items-center gap-3">
-                        <Checkbox
-                          id={`${panelId}-resizable`}
-                          checked={resizable}
-                          disabled={phoneScreen}
-                          aria-describedby={phoneScreen ? movableNoteId : undefined}
-                          // Turned off, the window keeps the size it has.
-                          onCheckedChange={(checked) => setResizable(checked === true)}
-                        />
-                        <Label
-                          htmlFor={`${panelId}-resizable`}
-                          className="peer-disabled:opacity-60"
-                        >
-                          {labels.resizable}
-                        </Label>
-                      </div>
-                      <ThemeField look={look} onChange={changeLook} labels={labels} />
-                    </SettingsGroup>
-                    <SettingsGroup title={labels.logGroup}>
-                      <LogSizeField look={look} onChange={changeLook} labels={labels} />
-                    </SettingsGroup>
-                  </section>
-                  <section
-                    aria-label={labels.settingsTabNames.audio}
-                    inert={settingsTab !== 'audio'}
-                    data-shown={settingsTab === 'audio' ? '' : undefined}
-                    style={slideFrom('audio')}
-                    className={cn(tabPanel, styles.settingsPanel)}
-                  >
-                    <SettingsGroup title={labels.audioSettings}>
-                      <div className="flex items-center gap-3">
-                        <Checkbox
-                          id={`${panelId}-microphone`}
-                          checked={usesMicrophone}
-                          onCheckedChange={(checked) => {
-                            if (checked !== true) {
-                              setSettingsAllow(undefined);
-                              setMicrophoneWanted(false);
-                              return;
-                            }
-                            void turnOnMicrophone().then(setSettingsAllow);
-                          }}
-                        />
-                        <Label htmlFor={`${panelId}-microphone`}>{labels.useMicrophone}</Label>
-                      </div>
-                      {settingsAllow === undefined || settingsAllow === 'granted' ? null : (
-                        <div role="alert" className="flex flex-col gap-2 text-sm">
-                          <p className="m-0">{labels.problems[settingsAllow]}</p>
-                          {settingsAllow === 'microphone-blocked' ? <UnblockSteps /> : null}
+                        <ThemeField look={look} onChange={changeLook} labels={labels} />
+                      </SettingsGroup>
+                      <SettingsGroup title={labels.logGroup}>
+                        <LogSizeField look={look} onChange={changeLook} labels={labels} />
+                      </SettingsGroup>
+                    </section>
+                    <section
+                      aria-label={labels.settingsTabNames.audio}
+                      inert={settingsTab !== 'audio'}
+                      data-shown={settingsTab === 'audio' ? '' : undefined}
+                      style={slideFrom('audio')}
+                      className={cn(tabPanel, styles.settingsPanel)}
+                    >
+                      <SettingsGroup title={labels.audioSettings}>
+                        <div className="flex items-center gap-3">
+                          <Checkbox
+                            id={`${panelId}-microphone`}
+                            checked={usesMicrophone}
+                            onCheckedChange={(checked) => {
+                              if (checked !== true) {
+                                setSettingsAllow(undefined);
+                                setMicrophoneWanted(false);
+                                return;
+                              }
+                              void turnOnMicrophone().then(setSettingsAllow);
+                            }}
+                          />
+                          <Label htmlFor={`${panelId}-microphone`}>{labels.useMicrophone}</Label>
                         </div>
-                      )}
-                      {/* Off, the lists stay in place but disabled, so the dialog keeps its size. */}
-                      {!usesMicrophone || devices.listed ? (
-                        <DevicePicker
-                          devices={devices}
-                          callMicrophone={microphone}
-                          disabled={!usesMicrophone}
+                        {settingsAllow === undefined || settingsAllow === 'granted' ? null : (
+                          <div role="alert" className="flex flex-col gap-2 text-sm">
+                            <p className="m-0">{labels.problems[settingsAllow]}</p>
+                            {settingsAllow === 'microphone-blocked' ? <UnblockSteps /> : null}
+                          </div>
+                        )}
+                        {/* Off, the lists stay in place but disabled, so the dialog keeps its size. */}
+                        {!usesMicrophone || devices.listed ? (
+                          <DevicePicker
+                            devices={devices}
+                            callMicrophone={microphone}
+                            disabled={!usesMicrophone}
+                            shown={settingsTab === 'audio'}
+                            labels={labels}
+                          />
+                        ) : (
+                          // The browser names its devices only once the microphone is allowed.
+                          <Button
+                            type="button"
+                            className={cn(styles.askButton, 'h-10 rounded-lg font-semibold')}
+                            onClick={() => void devices.allow().then(setSettingsAllow)}
+                          >
+                            {labels.allowMicrophone}
+                          </Button>
+                        )}
+                      </SettingsGroup>
+                      <SettingsGroup title={labels.recordingSettings}>
+                        <RecordingFields
+                          settings={recordingSettings}
+                          onChange={changeRecording}
                           labels={labels}
                         />
-                      ) : (
-                        // The browser names its devices only once the microphone is allowed.
-                        <Button
-                          type="button"
-                          className={cn(styles.askButton, 'h-10 rounded-lg font-semibold')}
-                          onClick={() => void devices.allow().then(setSettingsAllow)}
-                        >
-                          {labels.allowMicrophone}
-                        </Button>
-                      )}
-                    </SettingsGroup>
-                    <SettingsGroup title={labels.recordingSettings}>
-                      <RecordingFields
-                        settings={recordingSettings}
-                        onChange={changeRecording}
-                        labels={labels}
-                      />
-                    </SettingsGroup>
-                  </section>
-                  <section
-                    aria-label={labels.settingsTabNames.apps}
-                    inert={settingsTab !== 'apps'}
-                    data-shown={settingsTab === 'apps' ? '' : undefined}
-                    style={slideFrom('apps')}
-                    className={cn(tabPanel, styles.settingsPanel)}
-                  >
-                    <SettingsGroup title={labels.callReturn}>
-                      <div className="flex flex-col gap-1">
-                        <span className="flex items-center gap-1.5">
-                          <label htmlFor={`${panelId}-call-return`}>{labels.callReturnDelay}</label>
-                        </span>
-                        <NativeSelect
-                          id={`${panelId}-call-return`}
-                          className={cn(styles.well, 'h-10 rounded-lg border-0 text-[0.95rem]')}
-                          value={String(callReturnDelay)}
-                          onChange={(event) => setCallReturnDelay(Number(event.target.value))}
-                        >
-                          {callReturnDelays.map((seconds) => (
-                            <NativeSelectOption key={seconds} value={String(seconds)}>
-                              {labels.secondsLong(seconds)}
-                            </NativeSelectOption>
-                          ))}
-                        </NativeSelect>
-                      </div>
-                    </SettingsGroup>
-                  </section>
-                </div>
-              </>
-            )}
+                      </SettingsGroup>
+                    </section>
+                    <section
+                      aria-label={labels.settingsTabNames.apps}
+                      inert={settingsTab !== 'apps'}
+                      data-shown={settingsTab === 'apps' ? '' : undefined}
+                      style={slideFrom('apps')}
+                      className={cn(tabPanel, styles.settingsPanel)}
+                    >
+                      <SettingsGroup title={labels.callReturn}>
+                        <div className="flex flex-col gap-1">
+                          <span className="flex items-center gap-1.5">
+                            <label htmlFor={`${panelId}-call-return`}>
+                              {labels.callReturnDelay}
+                            </label>
+                          </span>
+                          <NativeSelect
+                            id={`${panelId}-call-return`}
+                            className={cn(styles.well, 'h-10 rounded-lg border-0 text-[0.95rem]')}
+                            value={String(callReturnDelay)}
+                            onChange={(event) => setCallReturnDelay(Number(event.target.value))}
+                          >
+                            {callReturnDelays.map((seconds) => (
+                              <NativeSelectOption key={seconds} value={String(seconds)}>
+                                {labels.secondsLong(seconds)}
+                              </NativeSelectOption>
+                            ))}
+                          </NativeSelect>
+                        </div>
+                      </SettingsGroup>
+                    </section>
+                  </div>
+                </>
+              )}
+            </div>
           </DialogContent>
         </Dialog>
 

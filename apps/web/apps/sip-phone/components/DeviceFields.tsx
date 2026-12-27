@@ -114,6 +114,8 @@ export interface DevicePickerProps {
   readonly callMicrophone: MediaStream | undefined;
   /** Shows the lists and the test button disabled. */
   readonly disabled?: boolean;
+  /** False while the lists are out of sight, such as on another settings tab: ends the test. */
+  readonly shown?: boolean;
   /** The phone's words. */
   readonly labels: PhoneLabels;
 }
@@ -121,7 +123,7 @@ export interface DevicePickerProps {
 /**
  * The device lists with a live level. During a call it shows the call's microphone. Without one
  * it opens the chosen microphone only after the visitor presses Test microphone, and lets go of
- * it when they stop the test or close the lists.
+ * it when they stop the test, or close or leave the lists.
  *
  * @param props - See {@link DevicePickerProps}.
  * @returns The lists and the level.
@@ -130,9 +132,11 @@ export function DevicePicker({
   devices,
   callMicrophone,
   disabled = false,
+  shown = true,
   labels,
 }: DevicePickerProps) {
   const [testingChosen, setTesting] = useState(false);
+  if (testingChosen && !shown) setTesting(false);
   const testing = testingChosen && !disabled;
   const inCall = callMicrophone !== undefined;
   const preview = useMicrophonePreview(testing && !inCall, devices.microphoneId);

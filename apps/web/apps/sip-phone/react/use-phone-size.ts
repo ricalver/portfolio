@@ -8,6 +8,7 @@
  */
 
 import { useEffect, useState } from 'react';
+import { readStored, writeStored } from '@/apps/sip-phone/core/local-store';
 
 /** A window size, in pixels. */
 export interface PhoneSize {
@@ -70,13 +71,12 @@ export function clampPhoneSize(size: PhoneSize, largest?: PhoneSize): PhoneSize 
 export function usePhoneSize(): [PhoneSize | undefined, (next: PhoneSize | undefined) => void] {
   const [size, setSize] = useState<PhoneSize | undefined>();
   useEffect(() => {
-    const stored = readPhoneSize(window.localStorage.getItem(phoneSizeKey));
+    const stored = readPhoneSize(readStored(phoneSizeKey));
     if (stored !== undefined) queueMicrotask(() => setSize(stored));
   }, []);
   const change = (next: PhoneSize | undefined) => {
     setSize(next);
-    if (next === undefined) window.localStorage.removeItem(phoneSizeKey);
-    else window.localStorage.setItem(phoneSizeKey, JSON.stringify(next));
+    writeStored(phoneSizeKey, next === undefined ? null : JSON.stringify(next));
   };
   return [size, change];
 }

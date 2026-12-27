@@ -26,7 +26,7 @@ export const dtmfFrequencies: Readonly<Record<string, readonly [number, number]>
   D: [941, 1633],
 };
 
-/** How long a tone lasts, in seconds: JsSIP's own length for a key's event. */
+/** How long the tone the visitor hears lasts, in seconds. The key sent to the call is separate. */
 export const dtmfToneSeconds = 0.1;
 
 /** Each frequency's level, low enough that both together stay well under full scale. */

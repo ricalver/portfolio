@@ -25,6 +25,7 @@ import {
   type RecordingCodec,
   type RecordingSettings,
 } from '@/apps/sip-phone/adapters/call-recorder';
+import { readStored, writeStored } from '@/apps/sip-phone/core/local-store';
 import type { PhoneLabels } from './labels';
 import { NotImplemented } from './NotImplemented';
 import styles from './phone.module.css';
@@ -79,7 +80,7 @@ export function useRecordingSettings(): [
   useEffect(() => {
     // Read after hydration, so the server and the first render agree. A pair this browser
     // can't record shows as the one it records instead.
-    const saved = readRecordingSettings(window.localStorage.getItem(recordingKey));
+    const saved = readRecordingSettings(readStored(recordingKey));
     const pair = pairFor(saved);
     queueMicrotask(() =>
       setSettings(
@@ -90,7 +91,7 @@ export function useRecordingSettings(): [
   const change = (next: Partial<RecordingSettings>) => {
     setSettings((current) => {
       const updated = { ...current, ...next };
-      window.localStorage.setItem(recordingKey, JSON.stringify(updated));
+      writeStored(recordingKey, JSON.stringify(updated));
       return updated;
     });
   };
@@ -171,8 +172,7 @@ export function RecordingFields({ settings, onChange, labels, supports }: Record
             >
               {recordingCodecs.map((codec) => (
                 <NativeSelectOption key={codec} value={codec} disabled={!recordable(codec)}>
-                  {labels.codecs[codec] +
-                    (recordable(codec) ? '' : ` (${labels.notImplemented.toLowerCase()})`)}
+                  {labels.codecs[codec] + (recordable(codec) ? '' : ` (${labels.unsupportedHere})`)}
                 </NativeSelectOption>
               ))}
             </NativeSelect>
@@ -197,7 +197,7 @@ export function RecordingFields({ settings, onChange, labels, supports }: Record
                   disabled={!canRecord(pair, supports)}
                 >
                   {labels.containers[pair.container] +
-                    (canRecord(pair, supports) ? '' : ` (${labels.notImplemented.toLowerCase()})`)}
+                    (canRecord(pair, supports) ? '' : ` (${labels.unsupportedHere})`)}
                 </NativeSelectOption>
               ))}
             </NativeSelect>

@@ -310,8 +310,16 @@ export function SitePhone({ bridgeHost }: SitePhoneProps) {
       ringTone={['/sounds/sip-phone-ring.ogg', '/sounds/sip-phone-ring.m4a']}
       footer={
         <p className="m-0">
-          Calls are recorded. See the <Link href="/privacy">privacy notice</Link> and{' '}
-          <Link href="/terms">terms of use</Link>.
+          {/* In a new tab: those pages have no phone, so going there would drop the call. */}
+          Calls are recorded. See the{' '}
+          <Link href="/privacy" target="_blank">
+            privacy notice
+          </Link>{' '}
+          and{' '}
+          <Link href="/terms" target="_blank">
+            terms of use
+          </Link>
+          .
         </p>
       }
     />
