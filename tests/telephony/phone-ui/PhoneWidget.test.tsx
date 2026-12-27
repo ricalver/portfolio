@@ -1668,6 +1668,50 @@ describe('PhoneWidget', () => {
     expect(panel().style.maxWidth).toBe('100vw');
   });
 
+  it('answers a ringing callback with Enter', async () => {
+    const phone = await setUp();
+    await answer(phone);
+    act(() => phone.latest().emit({ type: 'awaiting-callback', seconds: 30 }));
+    act(() => phone.latest().emit({ type: 'incoming' }));
+    act(() => panel().focus());
+    await phone.user.keyboard('{Enter}');
+    expect(phone.latest().answers).toBe(1);
+    expect(phone.latest().hangUps).toBe(0);
+  });
+
+  it('takes a held key once', async () => {
+    const phone = await setUp();
+    await answer(phone);
+    act(() => panel().focus());
+    await phone.user.keyboard('{5>3/}');
+    expect(phone.latest().digits).toEqual(['5']);
+    await phone.user.keyboard('{ >4/}');
+    expect(button('Mute')).toHaveAttribute('aria-pressed', 'true');
+    await phone.user.keyboard('{Enter>3/}');
+    expect(phone.latest().hangUps).toBe(1);
+  });
+
+  it('places no call when Enter ends a typed volume', async () => {
+    const phone = await setUp();
+    const percent = screen.getByRole('spinbutton', { name: 'Volume, percent' });
+    await phone.user.clear(percent);
+    await phone.user.type(percent, '40{Enter}');
+    expect(percent).toHaveValue(40);
+    expect(phone.sessions).not.toHaveBeenCalled();
+  });
+
+  it('leaves the keys of a recording’s player alone', async () => {
+    const phone = await setUp();
+    const player = document.createElement('audio');
+    player.tabIndex = 0;
+    panel().append(player);
+    act(() => player.focus());
+    await phone.user.keyboard('{Enter}{ArrowUp}');
+    expect(phone.sessions).not.toHaveBeenCalled();
+    expect(screen.getByRole('slider', { name: 'Volume' })).toHaveAttribute('aria-valuenow', '80');
+    player.remove();
+  });
+
   it('drops the call when it goes away', async () => {
     const phone = await setUp();
     await phone.user.click(button('Call'));

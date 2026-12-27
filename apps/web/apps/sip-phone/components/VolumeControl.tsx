@@ -94,6 +94,12 @@ export function VolumeControl({
           const next = levelFrom(event.target.value);
           if (next !== undefined) change(next);
         }}
+        onKeyDown={(event) => {
+          // Enter ends the typing. Left alone, it would submit the phone's form and place a call.
+          if (event.key !== 'Enter') return;
+          event.preventDefault();
+          setTyped(undefined);
+        }}
         onBlur={() => setTyped(undefined)}
         className={cn(
           styles.well,

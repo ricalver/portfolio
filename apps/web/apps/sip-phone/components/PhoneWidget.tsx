@@ -422,11 +422,15 @@ function useStoredSetting(key: string, initial: boolean): [boolean, (on: boolean
   return [on, change];
 }
 
-/** Whether a key press comes from a field that takes typing, where keys must type. */
+/**
+ * Whether a key press comes from a field that takes typing, where keys must type, or from a
+ * recording's player, which has keys of its own.
+ */
 function typingIn(target: EventTarget): boolean {
   return (
     target instanceof Element &&
-    target.closest('input, textarea, select, [contenteditable="true"], [role="slider"]') !== null
+    target.closest('input, textarea, select, audio, [contenteditable="true"], [role="slider"]') !==
+      null
   );
 }
 
@@ -443,11 +447,14 @@ function inList(target: EventTarget): boolean {
   );
 }
 
-/** Whether a key press comes from a control, where Enter and Space press that control. */
+/**
+ * Whether a key press comes from a control, where Enter and Space press that control, or from a
+ * call log, where Space scrolls.
+ */
 function onControl(target: EventTarget): boolean {
   return (
     target instanceof Element &&
-    target.closest('button, a[href], [role="menuitem"], [role="option"]') !== null
+    target.closest('button, a[href], [role="menuitem"], [role="option"], [data-call-log]') !== null
   );
 }
 
@@ -740,9 +747,10 @@ export function PhoneWidget({
     setSoundMuted(false);
   };
 
-  // While the window has focus: the number keys press the dial pad, Enter calls or hangs up,
-  // Space mutes, the arrow keys change the volume, and Escape hangs up and minimizes. In a
-  // field keys type, and on a button Enter and Space press it.
+  // While the window has focus: the number keys press the dial pad, Enter calls, answers or
+  // hangs up, Space mutes, the arrow keys change the volume, and Escape hangs up and minimizes.
+  // In a field keys type, and on a button Enter and Space press it. Of these only the arrows
+  // repeat while held.
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.defaultPrevented) return;
     if (event.key === 'Escape') {
@@ -767,17 +775,19 @@ export function PhoneWidget({
     if ((dialKeys as readonly string[]).includes(event.key)) {
       if (!inCall) return;
       event.preventDefault();
-      pressKey(event.key);
+      if (!event.repeat) pressKey(event.key);
       return;
     }
     if (onControl(event.target)) return;
     if (event.key === 'Enter') {
       event.preventDefault();
+      if (event.repeat) return;
       if (idle) placeCall();
+      else if (state.status === 'incoming') phone.answer();
       else phone.hangUp();
     } else if (event.key === ' ' && !microphoneOff) {
       event.preventDefault();
-      phone.toggleMute();
+      if (!event.repeat) phone.toggleMute();
     }
   };
 

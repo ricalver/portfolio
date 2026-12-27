@@ -308,7 +308,7 @@ function MessageDetails({
         className="flex flex-col gap-2"
       >
         <p className="m-0 text-xs text-muted-foreground">{labels.flowAppHelp}</p>
-        <pre tabIndex={0} translate="no" className={pre}>
+        <pre tabIndex={0} data-call-log="" translate="no" className={pre}>
           {step.parts.body}
         </pre>
       </section>
@@ -329,7 +329,11 @@ function MessageDetails({
           </TabsTrigger>
         </TabsList>
         <TabsContent value="headers">
-          <div tabIndex={0} className={cn(styles.well, 'max-h-48 overflow-auto rounded-lg')}>
+          <div
+            tabIndex={0}
+            data-call-log=""
+            className={cn(styles.well, 'max-h-48 overflow-auto rounded-lg')}
+          >
             <table
               className="w-full border-collapse font-mono text-(length:--phone-log-size)"
               translate="no"
@@ -354,13 +358,13 @@ function MessageDetails({
           {step.parts.body === '' ? (
             <p className="m-0 text-xs text-muted-foreground">{labels.flowNoSdp}</p>
           ) : (
-            <pre tabIndex={0} translate="no" className={pre}>
+            <pre tabIndex={0} data-call-log="" translate="no" className={pre}>
               {step.parts.body}
             </pre>
           )}
         </TabsContent>
         <TabsContent value="raw">
-          <pre tabIndex={0} translate="no" className={pre}>
+          <pre tabIndex={0} data-call-log="" translate="no" className={pre}>
             {step.message.text}
           </pre>
         </TabsContent>
