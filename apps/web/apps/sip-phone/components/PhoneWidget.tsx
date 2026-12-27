@@ -1163,7 +1163,11 @@ export function PhoneWidget({
                   {controls}
                 </div>
               </ResizablePanel>
-              <ResizableHandle withHandle aria-label={labels.splitHandle} />
+              <ResizableHandle
+                withHandle
+                aria-label={labels.splitHandle}
+                className={styles.splitHandle}
+              />
               <ResizablePanel minSize={96} className="flex flex-col">
                 <div className="flex min-h-0 flex-1 flex-col pt-3">{recentCalls(true)}</div>
               </ResizablePanel>
