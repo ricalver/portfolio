@@ -84,6 +84,8 @@ export interface PhoneLabels {
   readonly movableOnPhones: string;
   /** The handle at the window's top-left corner that resizes it, by drag or arrow keys. */
   readonly resizeHandle: string;
+  /** The separator between the call's controls and the recent calls. */
+  readonly splitHandle: string;
   /** The handle that moves the window. */
   readonly move: string;
   /** The address field's label. */
@@ -301,6 +303,7 @@ export const defaultLabels: PhoneLabels = {
   logSize: 'Font Size',
   movableOnPhones: 'On phone screens the phone stays docked at the bottom.',
   resizeHandle: 'Resize the phone',
+  splitHandle: 'Share the height between the call and recent calls',
   move: 'Move the phone. Drag it, or use the arrow keys.',
   address: 'Address',
   addressPlaceholder: 'user@example.com…',

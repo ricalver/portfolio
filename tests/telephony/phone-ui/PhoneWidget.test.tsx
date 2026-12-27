@@ -1165,6 +1165,35 @@ describe('PhoneWidget', () => {
     expect(screen.getByRole('checkbox', { name: 'Resize controls' })).toBeDisabled();
   });
 
+  it('shares a set height between the call and recent calls with a separator', async () => {
+    const at = Date.now() - 60_000;
+    window.sessionStorage.setItem(
+      'sip-phone:history',
+      JSON.stringify([
+        {
+          id: 'c1',
+          target: 'sip:ivr@example.com',
+          startedAt: at,
+          endedAt: at + 5000,
+          result: { kind: 'answered', seconds: 5 },
+          log: [],
+        },
+      ]),
+    );
+    window.localStorage.setItem('sip-phone:resizable', 'on');
+    await setUp();
+    // The window keeps its own height, so the recent calls keep theirs.
+    expect(screen.getByRole('region', { name: 'Recent calls' })).toBeInTheDocument();
+    expect(screen.queryByRole('separator')).toBeNull();
+    // Once the visitor gives it a height, a separator shares it out, and takes the arrow keys.
+    fireEvent.keyDown(button('Resize the phone'), { key: 'ArrowUp' });
+    const separator = screen.getByRole('separator', {
+      name: 'Share the height between the call and recent calls',
+    });
+    expect(separator).toHaveAttribute('tabindex', '0');
+    expect(screen.getByRole('region', { name: 'Recent calls' })).toBeInTheDocument();
+  });
+
   it('resizes from its top-left corner once Settings allows it, by keys too, and keeps the size', async () => {
     window.localStorage.setItem('sip-phone:size', '{"width":400,"height":500}');
     const { user } = await setUp();

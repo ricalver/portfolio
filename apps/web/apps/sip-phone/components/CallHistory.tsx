@@ -42,6 +42,8 @@ export interface CallHistoryProps {
    * out when the visitor keeps no recordings, and the tab goes too.
    */
   readonly recordings?: ReadonlyMap<string, CallRecording> | undefined;
+  /** Fill the height it is given and scroll in it, rather than keep its own list heights. */
+  readonly fill?: boolean | undefined;
   /** The words to use. */
   readonly labels: PhoneLabels;
 }
@@ -179,6 +181,7 @@ export function CallHistory({
   onRedial,
   onDrawerChange,
   recordings,
+  fill = false,
   labels,
 }: CallHistoryProps) {
   const [openId, setOpenId] = useState<string | undefined>();
@@ -189,7 +192,10 @@ export function CallHistory({
   if (calls.length === 0) return null;
   return (
     <Collapsible open={listOpen} onOpenChange={setListOpen} asChild>
-      <section aria-labelledby={headingId} className="flex flex-col gap-1.5">
+      <section
+        aria-labelledby={headingId}
+        className={cn('flex flex-col gap-1.5', fill && 'min-h-0 flex-1')}
+      >
         <h3 id={headingId} className="m-0 text-sm font-semibold text-muted-foreground">
           <CollapsibleTrigger className="flex w-full cursor-pointer items-center gap-1.5 rounded-md bg-transparent px-0.5 py-0.5 text-left text-inherit">
             <ChevronDown
@@ -202,12 +208,12 @@ export function CallHistory({
             {labels.recentCalls}
           </CollapsibleTrigger>
         </h3>
-        <CollapsibleContent>
+        <CollapsibleContent className={cn(fill && 'flex min-h-0 flex-1 flex-col')}>
           {/* Two calls tall, then it scrolls; an open drawer gets room for its log. */}
           <ul
             className={cn(
               'm-0 flex list-none flex-col gap-1 overflow-y-auto p-0.5',
-              openId === undefined ? 'max-h-[5.5rem]' : 'max-h-[24rem]',
+              fill ? 'min-h-0 flex-1' : openId === undefined ? 'max-h-[5.5rem]' : 'max-h-[24rem]',
             )}
           >
             {calls.map((call) => {

@@ -48,6 +48,7 @@ import {
 import { Label } from '@/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import PillNav from '@/components/ui/pill-nav';
+import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable';
 import { Toggle } from '@/components/ui/toggle';
 import { cn } from '@/lib/utils';
 import type { CallProblem, CallState } from '@/apps/sip-phone/core/call-state';
@@ -662,6 +663,201 @@ export function PhoneWidget({
   const lookStyle = { '--phone-log-size': `${look.logSize}px` } as CSSProperties;
   const popup = cn(styles.theme, styles.popup);
 
+  // The call's controls, over the recent calls.
+  const controls = (
+    <>
+      <AddressField
+        apps={apps}
+        value={address}
+        onValueChange={setAddress}
+        disabled={!idle}
+        labels={labels}
+      />
+
+      <div className="flex flex-col gap-0.5 px-0.5 text-muted-foreground">
+        <div className="flex items-baseline justify-between gap-3">
+          {/* Announced when it changes. The timer sits outside it, or it would be read every second. */}
+          <p className="m-0 min-w-0" role="status">
+            {statusText(state, labels)}
+          </p>
+          {inCall ? (
+            <p className="m-0 shrink-0 font-semibold text-foreground tabular-nums">
+              <span className="sr-only">{labels.callLength} </span>
+              {formatDuration(seconds)}
+            </p>
+          ) : null}
+        </div>
+        {idle && !usesMicrophone && alertTrouble === undefined ? (
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="link"
+              className="h-auto p-0 text-sm text-foreground underline"
+              onClick={() => void turnOnMicrophone()}
+            >
+              {labels.turnOnMicrophone}
+            </Button>
+            <span
+              aria-hidden="true"
+              className="size-5 rounded-full bg-(--phone-badge) text-center text-[13px] leading-5 font-bold text-white"
+            >
+              !
+            </span>
+          </div>
+        ) : null}
+        {ended === undefined ? null : (
+          // The address and the call's length on one line.
+          <div className="flex items-baseline justify-between gap-3 text-sm">
+            <p className="m-0 min-w-0 truncate font-mono" translate="no">
+              <span className="sr-only">{labels.lastCall}: </span>
+              {ended.target}
+            </p>
+            {ended.seconds === undefined ? null : (
+              <p className="m-0 shrink-0 tabular-nums">
+                <span className="sr-only">{labels.callLength} </span>
+                {formatDuration(ended.seconds)}
+              </p>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* The dial pad rolls out once the call is answered, and back up when it ends. */}
+      <div
+        className={cn(styles.roll, '-mt-3.5 data-[open=true]:mt-0')}
+        data-open={inCall}
+        aria-hidden={!inCall}
+        inert={!inCall}
+      >
+        <div className="flex flex-col gap-3.5">
+          <div
+            className={cn(
+              styles.well,
+              'flex h-12 items-center gap-2 rounded-[10px] px-3.5 text-muted-foreground',
+            )}
+          >
+            <span id={historyId} className="shrink-0 text-sm">
+              {labels.keysSent}
+            </span>
+            <output
+              aria-labelledby={historyId}
+              className="min-w-0 flex-1 truncate text-right font-mono text-xl tracking-[0.12em] text-foreground tabular-nums"
+            >
+              {sentDigits}
+            </output>
+          </div>
+          <div role="group" aria-label={labels.dialPad} className="grid grid-cols-3 gap-2 p-0.5">
+            {dialKeys.map((key) => (
+              <Button
+                key={key}
+                type="button"
+                className={cn(
+                  styles.key,
+                  'h-12 rounded-[10px] font-mono text-xl text-foreground active:scale-95 motion-reduce:active:scale-100',
+                )}
+                onClick={() => pressKey(key)}
+              >
+                {key}
+              </Button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div className="flex items-center gap-2.5">
+        {idle ? (
+          <Button
+            key="call"
+            type="submit"
+            className={cn(styles.call, 'h-12 flex-1 rounded-xl text-base font-semibold')}
+            disabled={address.trim() === ''}
+          >
+            <Phone aria-hidden="true" />
+            {labels.call}
+          </Button>
+        ) : state.status === 'connecting' || state.status === 'calling' ? (
+          <Button
+            key="cancel"
+            type="button"
+            className={cn(
+              styles.key,
+              'h-12 flex-1 rounded-xl text-base font-semibold text-foreground',
+            )}
+            onClick={phone.hangUp}
+          >
+            <PhoneOff aria-hidden="true" />
+            {labels.cancel}
+          </Button>
+        ) : (
+          <Button
+            key="hang-up"
+            type="button"
+            className={cn(
+              styles.hangUp,
+              'h-12 flex-1 rounded-xl text-base font-semibold disabled:opacity-50',
+            )}
+            disabled={state.status === 'ending'}
+            onClick={phone.hangUp}
+          >
+            <PhoneOff aria-hidden="true" />
+            {labels.hangUp}
+          </Button>
+        )}
+        <Toggle
+          className={cn(
+            styles.key,
+            'size-12 rounded-xl text-foreground data-[state=on]:text-(--phone-muted-on) disabled:opacity-50',
+            microphoneOff && 'text-muted-foreground',
+          )}
+          aria-label={microphoneOff ? labels.microphoneIsOff : labels.mute}
+          pressed={!microphoneOff && phone.muted}
+          disabled={microphoneOff}
+          onPressedChange={phone.toggleMute}
+        >
+          {microphoneOff || phone.muted ? (
+            <MicOff aria-hidden="true" className="size-[18px]" />
+          ) : microphone === undefined ? (
+            <Mic aria-hidden="true" className="size-[18px]" />
+          ) : (
+            <MicrophoneFill level={micLevel} />
+          )}
+        </Toggle>
+        {microphone === undefined ? null : (
+          <MicrophoneLevel level={micLevel} label={labels.microphoneLevel} />
+        )}
+      </div>
+
+      <div className={cn(styles.divider, 'border-t pt-3')}>
+        <VolumeControl
+          volume={volume}
+          muted={soundMuted}
+          onVolumeChange={setVolume}
+          onMutedChange={setSoundMuted}
+          labels={labels}
+        />
+      </div>
+
+      {footer === undefined ? null : (
+        <div className="-mt-1 text-xs text-muted-foreground [&_a]:text-foreground [&_a]:underline">
+          {footer}
+        </div>
+      )}
+    </>
+  );
+  const recentCalls = (fill: boolean) => (
+    <CallHistory
+      calls={history.calls}
+      canCall={idle}
+      onRedial={redial}
+      onDrawerChange={setLogId}
+      recordings={recordingSettings.keep ? history.recordings : undefined}
+      fill={fill}
+      labels={labels}
+    />
+  );
+  // Recent calls get a separator of their own once the window has a set height.
+  const split = shownSize !== undefined && history.calls.length > 0;
+
   return (
     <PhoneThemeContext.Provider value={look.theme}>
       {/* re-resizable sizes the window: from its top and left edges and top-left corner, since
@@ -857,199 +1053,31 @@ export function PhoneWidget({
           </div>
         )}
 
-        <form className="flex flex-col gap-3.5 px-4 pt-3.5 pb-4" onSubmit={onSubmit}>
-          <AddressField
-            apps={apps}
-            value={address}
-            onValueChange={setAddress}
-            disabled={!idle}
-            labels={labels}
-          />
-
-          <div className="flex flex-col gap-0.5 px-0.5 text-muted-foreground">
-            <div className="flex items-baseline justify-between gap-3">
-              {/* Announced when it changes. The timer sits outside it, or it would be read every second. */}
-              <p className="m-0 min-w-0" role="status">
-                {statusText(state, labels)}
-              </p>
-              {inCall ? (
-                <p className="m-0 shrink-0 font-semibold text-foreground tabular-nums">
-                  <span className="sr-only">{labels.callLength} </span>
-                  {formatDuration(seconds)}
-                </p>
-              ) : null}
-            </div>
-            {idle && !usesMicrophone && alertTrouble === undefined ? (
-              <div className="flex items-center gap-2">
-                <Button
-                  type="button"
-                  variant="link"
-                  className="h-auto p-0 text-sm text-foreground underline"
-                  onClick={() => void turnOnMicrophone()}
-                >
-                  {labels.turnOnMicrophone}
-                </Button>
-                <span
-                  aria-hidden="true"
-                  className="size-5 rounded-full bg-(--phone-badge) text-center text-[13px] leading-5 font-bold text-white"
-                >
-                  !
-                </span>
-              </div>
-            ) : null}
-            {ended === undefined ? null : (
-              // The address and the call's length on one line.
-              <div className="flex items-baseline justify-between gap-3 text-sm">
-                <p className="m-0 min-w-0 truncate font-mono" translate="no">
-                  <span className="sr-only">{labels.lastCall}: </span>
-                  {ended.target}
-                </p>
-                {ended.seconds === undefined ? null : (
-                  <p className="m-0 shrink-0 tabular-nums">
-                    <span className="sr-only">{labels.callLength} </span>
-                    {formatDuration(ended.seconds)}
-                  </p>
-                )}
-              </div>
-            )}
-          </div>
-
-          {/* The dial pad rolls out once the call is answered, and back up when it ends. */}
-          <div
-            className={cn(styles.roll, '-mt-3.5 data-[open=true]:mt-0')}
-            data-open={inCall}
-            aria-hidden={!inCall}
-            inert={!inCall}
-          >
-            <div className="flex flex-col gap-3.5">
-              <div
-                className={cn(
-                  styles.well,
-                  'flex h-12 items-center gap-2 rounded-[10px] px-3.5 text-muted-foreground',
-                )}
-              >
-                <span id={historyId} className="shrink-0 text-sm">
-                  {labels.keysSent}
-                </span>
-                <output
-                  aria-labelledby={historyId}
-                  className="min-w-0 flex-1 truncate text-right font-mono text-xl tracking-[0.12em] text-foreground tabular-nums"
-                >
-                  {sentDigits}
-                </output>
-              </div>
-              <div
-                role="group"
-                aria-label={labels.dialPad}
-                className="grid grid-cols-3 gap-2 p-0.5"
-              >
-                {dialKeys.map((key) => (
-                  <Button
-                    key={key}
-                    type="button"
-                    className={cn(
-                      styles.key,
-                      'h-12 rounded-[10px] font-mono text-xl text-foreground active:scale-95 motion-reduce:active:scale-100',
-                    )}
-                    onClick={() => pressKey(key)}
-                  >
-                    {key}
-                  </Button>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2.5">
-            {idle ? (
-              <Button
-                key="call"
-                type="submit"
-                className={cn(styles.call, 'h-12 flex-1 rounded-xl text-base font-semibold')}
-                disabled={address.trim() === ''}
-              >
-                <Phone aria-hidden="true" />
-                {labels.call}
-              </Button>
-            ) : state.status === 'connecting' || state.status === 'calling' ? (
-              <Button
-                key="cancel"
-                type="button"
-                className={cn(
-                  styles.key,
-                  'h-12 flex-1 rounded-xl text-base font-semibold text-foreground',
-                )}
-                onClick={phone.hangUp}
-              >
-                <PhoneOff aria-hidden="true" />
-                {labels.cancel}
-              </Button>
-            ) : (
-              <Button
-                key="hang-up"
-                type="button"
-                className={cn(
-                  styles.hangUp,
-                  'h-12 flex-1 rounded-xl text-base font-semibold disabled:opacity-50',
-                )}
-                disabled={state.status === 'ending'}
-                onClick={phone.hangUp}
-              >
-                <PhoneOff aria-hidden="true" />
-                {labels.hangUp}
-              </Button>
-            )}
-            <Toggle
-              className={cn(
-                styles.key,
-                'size-12 rounded-xl text-foreground data-[state=on]:text-(--phone-muted-on) disabled:opacity-50',
-                microphoneOff && 'text-muted-foreground',
+        <form
+          className={cn('flex flex-col gap-3.5 px-4 pt-3.5 pb-4', split && 'min-h-0 flex-1')}
+          onSubmit={onSubmit}
+        >
+          {split ? (
+            // With a height of the visitor's, a separator shares it between the controls and
+            // the recent calls (shadcn's Resizable, which takes the arrow keys too).
+            <ResizablePanelGroup orientation="vertical" className="min-h-0 flex-1">
+              <ResizablePanel defaultSize="55" minSize={160} className="flex flex-col">
+                <div className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto pb-3">
+                  {controls}
+                </div>
+              </ResizablePanel>
+              <ResizableHandle withHandle aria-label={labels.splitHandle} />
+              <ResizablePanel minSize={96} className="flex flex-col">
+                <div className="flex min-h-0 flex-1 flex-col pt-3">{recentCalls(true)}</div>
+              </ResizablePanel>
+            </ResizablePanelGroup>
+          ) : (
+            <>
+              {controls}
+              {history.calls.length === 0 ? null : (
+                <div className={cn(styles.divider, 'border-t pt-3')}>{recentCalls(false)}</div>
               )}
-              aria-label={microphoneOff ? labels.microphoneIsOff : labels.mute}
-              pressed={!microphoneOff && phone.muted}
-              disabled={microphoneOff}
-              onPressedChange={phone.toggleMute}
-            >
-              {microphoneOff || phone.muted ? (
-                <MicOff aria-hidden="true" className="size-[18px]" />
-              ) : microphone === undefined ? (
-                <Mic aria-hidden="true" className="size-[18px]" />
-              ) : (
-                <MicrophoneFill level={micLevel} />
-              )}
-            </Toggle>
-            {microphone === undefined ? null : (
-              <MicrophoneLevel level={micLevel} label={labels.microphoneLevel} />
-            )}
-          </div>
-
-          <div className={cn(styles.divider, 'border-t pt-3')}>
-            <VolumeControl
-              volume={volume}
-              muted={soundMuted}
-              onVolumeChange={setVolume}
-              onMutedChange={setSoundMuted}
-              labels={labels}
-            />
-          </div>
-
-          {footer === undefined ? null : (
-            <div className="-mt-1 text-xs text-muted-foreground [&_a]:text-foreground [&_a]:underline">
-              {footer}
-            </div>
-          )}
-
-          {history.calls.length === 0 ? null : (
-            <div className={cn(styles.divider, 'border-t pt-3')}>
-              <CallHistory
-                calls={history.calls}
-                canCall={idle}
-                onRedial={redial}
-                onDrawerChange={setLogId}
-                recordings={recordingSettings.keep ? history.recordings : undefined}
-                labels={labels}
-              />
-            </div>
+            </>
           )}
         </form>
       </Resizable>
