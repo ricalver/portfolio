@@ -174,6 +174,16 @@ def test_an_old_recording_is_deleted_unsent(settings: Settings, inbox: Inbox, na
     assert not recording.exists()
 
 
+def test_a_recording_that_vanishes_does_not_stop_the_mailer(
+    settings: Settings, inbox: Inbox
+) -> None:
+    # Listed but gone by the time it is read, like a file Asterisk removes in between.
+    (settings.folder / ".1.1.wav").symlink_to(settings.folder / "gone")
+    record(settings.folder, "2.2.wav")
+    assert Mailer(settings).run_once()
+    assert len(inbox.emails) == 1
+
+
 def test_settings_come_from_the_environment() -> None:
     settings = Settings.from_env(ENV)
     assert (settings.host, settings.port, settings.daily_limit) == (
