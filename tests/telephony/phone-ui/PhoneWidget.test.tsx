@@ -4,7 +4,7 @@
  * @packageDocumentation
  */
 
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
   PhoneError,
@@ -23,6 +23,7 @@ import {
   type PhoneWidgetProps,
 } from '@/apps/sip-phone/components/PhoneWidget';
 import { requestPhoneOpen } from '@/apps/sip-phone/core/open-request';
+import { useMediaDevices } from '@/apps/sip-phone/react/use-media-devices';
 import { moveStep } from '@/apps/sip-phone/react/use-movable';
 
 const session: PhoneSession = {
@@ -1719,6 +1720,21 @@ describe('PhoneWidget', () => {
     expect(phone.sessions).not.toHaveBeenCalled();
     expect(screen.getByRole('slider', { name: 'Volume' })).toHaveAttribute('aria-valuenow', '80');
     player.remove();
+  });
+
+  it('goes back to the default microphone when the chosen one is unplugged', async () => {
+    const { devices } = fakeMediaDevices();
+    await devices.getUserMedia();
+    const { result } = renderHook(() => useMediaDevices());
+    await vi.waitFor(() => expect(result.current.microphones).toHaveLength(1));
+    act(() => result.current.setMicrophoneId('usb-mic'));
+    expect(result.current.microphoneId).toBe('usb-mic');
+    devices.enumerateDevices.mockResolvedValue([
+      { kind: 'audioinput', deviceId: 'default', label: 'Default' },
+    ] as MediaDeviceInfo[]);
+    const changed = devices.addEventListener.mock.calls[0]?.[1] as () => Promise<void>;
+    await act(() => changed());
+    expect(result.current.microphoneId).toBeUndefined();
   });
 
   it('drops the call when it goes away', async () => {
