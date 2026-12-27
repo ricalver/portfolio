@@ -884,6 +884,20 @@ export function PhoneWidget({
     ].join('|'),
     enabled: open && !closing,
   });
+  // How short the controls can get, folded all the way: the address row, the status under it
+  // and the padding. The separator can go up to there. Worked out from the status, not by
+  // folding, so it changes with what the status says but never in the middle of a drag (a new
+  // limit then would end the drag).
+  const statusBlock = useRef<HTMLDivElement>(null);
+  const [controlsFloor, setControlsFloor] = useState(120);
+  useLayoutEffect(() => {
+    const keepFloor = () => {
+      const status = statusBlock.current?.offsetHeight;
+      // The row is 48 px, 14 px over the status, and 12 px of padding close the panel.
+      if (status !== undefined && status > 0) setControlsFloor(48 + 14 + status + 12);
+    };
+    keepFloor();
+  });
   const volumeTucked = fit >= 1;
   const keysTucked = inCall && fit >= 6;
   const beside = fit >= 7;
@@ -1008,7 +1022,10 @@ export function PhoneWidget({
         />
       </motion.div>
 
-      <div className="col-span-full mt-3.5 flex flex-col gap-0.5 px-0.5 text-muted-foreground">
+      <div
+        ref={statusBlock}
+        className="col-span-full mt-3.5 flex flex-col gap-0.5 px-0.5 text-muted-foreground"
+      >
         <div className="flex items-baseline justify-between gap-3">
           {/* Announced when it changes. The timer sits outside it, or it would be read every second. */}
           <p className="m-0 min-w-0" role="status">
@@ -1405,7 +1422,7 @@ export function PhoneWidget({
               // With a height of the visitor's, a separator shares it between the controls and
               // the recent calls (shadcn's Resizable, which takes the arrow keys too).
               <ResizablePanelGroup orientation="vertical" className="min-h-0 flex-1">
-                <ResizablePanel defaultSize="55" minSize={140} className="flex flex-col">
+                <ResizablePanel defaultSize="55" minSize={controlsFloor} className="flex flex-col">
                   <div ref={controlsBox} className="flex min-h-0 flex-1 flex-col overflow-hidden">
                     {controls}
                   </div>
