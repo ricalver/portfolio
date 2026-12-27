@@ -14,7 +14,7 @@ With `copy=1` in the URL as well, the bridge also tells the browser what it did 
 | One call per visitor at a time                      | HTTP 429                                                   |
 | A well-formed message, one per frame                | SIP 400                                                    |
 | A known header, with a valid value                  | SIP 400                                                    |
-| One call, to the IVR only                           | SIP 403 (other extension), 486 (second call)               |
+| One call, to the IVR or the call return app         | SIP 403 (other extension), 486 (second call)               |
 | No new request once the call has ended, but its ACK | SIP 403                                                    |
 | Each request once: a WebSocket never retransmits    | SIP 400                                                    |
 | INVITE, ACK, CANCEL, BYE                            | SIP 405 (other methods), 481 (outside the call)            |
@@ -22,6 +22,7 @@ With `copy=1` in the URL as well, the bridge also tells the browser what it did 
 | At most 50 frames in 10 s, 5 refused, no binary     | The WebSocket closes                                       |
 | `BRIDGE_MAX_CALL_SECONDS`                           | The WebSocket closes                                       |
 | The call ends (a BYE, or Asterisk turns it down)    | The WebSocket closes after `BRIDGE_CALL_END_GRACE_SECONDS` |
+| The call return app's callback within its window    | The WebSocket closes (`no callback`)                       |
 
 A handshake that is refused gets its HTTP status and the socket is closed at once; one that's sent too slowly is dropped after about 5 seconds. A request that isn't a valid WebSocket upgrade (method, `Upgrade`, version 13, a 16-byte key) is refused with 400 before its token is checked, so it never uses one up. A connection holds its call slot until its socket closes, however it closes, so failed handshakes can't fill the bridge.
 
@@ -42,8 +43,11 @@ A handshake that is refused gets its HTTP status and the socket is closed at onc
 | `Min-SE`                               | 0-1                        | seconds                                                      |
 | `Reason`, `User-Agent`                 | 0-1                        | printable ASCII, at most 256 characters                      |
 | `X-Test-Id`                            | 0-1                        | a token, so the tests can find their calls in the IVR log    |
+| `X-Callback-Delay`                     | 0-1                        | up to 3 digits; the bridge sends its own clamped value       |
 
 Any other header gets SIP 400. A new header JsSIP needs is added here and in `headerSchemas`, with a test.
+
+A call to the call return app (ADR 0044) asks for one callback. The bridge sends Asterisk the delay, held to `callback.minDelaySeconds` to `maxDelaySeconds` in `config/voice.json`, and a random `X-Callback-Id`, and keeps the connection open after the call until the delay plus `callback.answerWindowSeconds`. Asterisk may then send one INVITE with that id. Any other request from Asterisk outside the connection's calls is answered by the bridge (403, 481 or 486) and never reaches the browser.
 
 Audio doesn't pass through the bridge. It goes through the TURN relay (`deploy/ivr/coturn`).
 

@@ -70,3 +70,12 @@ Menu option 4 joins the caller to an app that runs in the same Asterisk, over lo
 - **Browser callers only:** the `browser` endpoint gets it; SIPp's tester and other endpoints don't.
 - **Bounded:** two messages per option 4 call, which the call limits already cap. The phone answers each with a 200 that the bridge forwards as an answer inside the call; the bridge still refuses any request of the browser's own other than INVITE, ACK, CANCEL and BYE.
 - **The phone trusts only the shape:** it draws a step only from a MESSAGE of that type whose fields it knows (whole numbers, `ivr` or `app`, a word in capitals), and says in the details that the times come from Asterisk's summary.
+
+## 0044 The call return app's callback
+
+The call return app hangs up and calls the visitor back. The phone doesn't register and the bridge only ever carried calls from the browser, so this is the one call that comes in through the bridge.
+
+- **On the same connection:** the bridge keeps the app's WebSocket open after its call, and Asterisk sends the callback down the bridge's own connection to it. No browser registers, nothing else can address a browser, and the callback still goes through the relay and the bridge's limits, `maxCallSeconds` included, counted from the moment the connection opened.
+- **Only the browser that asked:** with a call to the app, the bridge sends Asterisk a random `X-Callback-Id` and passes one INVITE from outside any dialog only if it brings that id back. A browser can't send the header, and a stale or reused connection gets nothing meant for another.
+- **Once, and in time:** one callback per call to the app. The bridge holds the visitor's delay to the range in `config/voice.json` and closes the connection once the delay plus `answerWindowSeconds` has passed. During or after the callback, and on any other connection, it answers Asterisk's out-of-dialog requests itself (403, 481 or 486) and the browser never sees them.
+- **The visitor decides:** the phone rings with Answer and Decline and lets go of the microphone while it waits. Answering asks for it again.
