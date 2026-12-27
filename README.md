@@ -142,4 +142,4 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
 
 ## License
 
-[MIT](LICENSE). The vendored web interface guidelines in `docs/vendor/` are Vercel's, also under MIT. The design skills in `.claude/skills/` credit [their sources](.claude/skills/web-design-guidelines/references/sources.md). The `shadcn` skill is [shadcn/ui's](https://github.com/shadcn-ui/ui), also under MIT.
+[MIT](LICENSE). The vendored web interface guidelines in `docs/vendor/` are Vercel's, also under MIT. The design skills in `.claude/skills/` credit [their sources](.claude/skills/web-design-guidelines/references/sources.md). The `shadcn` skill is [shadcn/ui's](https://github.com/shadcn-ui/ui), also under MIT. The browser phone's ring for a call coming in (`apps/web/public/sounds/`) is by Joseph SARDIN, from [BigSoundBank.com](https://bigsoundbank.com), [free and royalty-free](https://bigsoundbank.com/licenses.html) (CC0 1.0, WTFPL or public domain); the M4A copy is the same sound, converted for Safari.

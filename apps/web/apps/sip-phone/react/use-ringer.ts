@@ -8,7 +8,7 @@
  */
 
 import { useEffect, useRef } from 'react';
-import { startRinging } from '@/apps/sip-phone/adapters/ring-tone';
+import { startRingTone } from '@/apps/sip-phone/adapters/ring-tone';
 
 /** Options of {@link useRinger}. */
 export interface RingerOptions {
@@ -18,6 +18,8 @@ export interface RingerOptions {
   readonly volume: number;
   /** The speaker to ring on, where the browser can pick one. */
   readonly speakerId?: string | undefined;
+  /** The recorded ring's files, the first one the browser decodes is used; none rings a made one. */
+  readonly tone?: readonly string[];
   /** The notification's title, such as `Calling you back…`. */
   readonly title: string;
   /** The notification's text, such as who calls. */
@@ -44,15 +46,22 @@ export function askToNotify(): void {
  *
  * @param options - See {@link RingerOptions}.
  */
-export function useRinger({ ringing, volume, speakerId, title, body }: RingerOptions): void {
+export function useRinger({
+  ringing,
+  volume,
+  speakerId,
+  tone = [],
+  title,
+  body,
+}: RingerOptions): void {
   const level = useRef<GainNode | undefined>(undefined);
   useEffect(() => {
     if (level.current !== undefined) level.current.gain.value = volume;
   }, [volume]);
-  const latest = useRef({ volume, speakerId, title, body });
+  const latest = useRef({ volume, speakerId, tone, title, body });
   useEffect(() => {
-    latest.current = { volume, speakerId, title, body };
-  }, [volume, speakerId, title, body]);
+    latest.current = { volume, speakerId, tone, title, body };
+  }, [volume, speakerId, tone, title, body]);
   useEffect(() => {
     if (!ringing) return;
     const stops: (() => void)[] = [];
@@ -64,7 +73,7 @@ export function useRinger({ ringing, volume, speakerId, title, body }: RingerOpt
       level.current = gain;
       const chosen = latest.current.speakerId;
       if (chosen !== undefined) audio.setSinkId?.(chosen).catch(() => undefined);
-      const stopRing = startRinging(audio, gain);
+      const stopRing = startRingTone(audio, gain, latest.current.tone);
       stops.push(() => {
         stopRing();
         level.current = undefined;

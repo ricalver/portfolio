@@ -170,8 +170,14 @@ export interface PhoneWidgetProps {
   readonly help: ReactNode;
   /** Words to change from {@link defaultLabels}. */
   readonly labels?: Partial<PhoneLabels>;
-  /** Shown under the controls, such as links to the site's privacy notice. */
+  /** Shown in a bar along the window's bottom, such as links to the site's privacy notice. */
   readonly footer?: ReactNode;
+  /**
+   * The ring for a call coming in, as files to try in turn, such as an Ogg then an M4A for
+   * Safari. Without them the phone makes North America's ring, which sounds like a call going
+   * out.
+   */
+  readonly ringTone?: readonly string[];
   /** More help to show in the banner after a call fails with a problem, such as links. */
   readonly problemHelp?: Partial<Readonly<Record<CallProblem, ReactNode>>>;
   /**
@@ -459,6 +465,7 @@ export function PhoneWidget({
   help,
   labels: changes,
   footer,
+  ringTone,
   problemHelp,
   historyMinutes = defaultHistoryMinutes,
   startRecording,
@@ -591,6 +598,7 @@ export function PhoneWidget({
     ringing: state.status === 'incoming',
     volume: soundMuted ? 0 : volume / 100,
     speakerId: devices.canPickSpeaker ? devices.speakerId : undefined,
+    ...(ringTone === undefined ? {} : { tone: ringTone }),
     title: labels.incoming,
     body: `${labels.callback} ${address}`,
   });

@@ -276,6 +276,17 @@ export function SitePhone({ bridgeHost }: SitePhoneProps) {
             server over secure WebSocket, without this site&apos;s bridge or relay, so it works only
             where that server takes WebSocket calls.
           </p>
+          <p className="m-0 text-sm">
+            Ring: Joseph SARDIN,{' '}
+            <a
+              href="https://bigsoundbank.com/licenses.html"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              BigSoundBank.com
+            </a>
+            .
+          </p>
         </>
       }
       help={
@@ -294,6 +305,9 @@ export function SitePhone({ bridgeHost }: SitePhoneProps) {
         </>
       }
       problemHelp={{ 'no-webrtc': noWebRtcHelp, 'loopback-relay': loopbackRelayHelp }}
+      // The owner's ring for the call return app's callback; the M4A is for Safari, which has no
+      // Vorbis.
+      ringTone={['/sounds/sip-phone-ring.ogg', '/sounds/sip-phone-ring.m4a']}
       footer={
         <p className="m-0">
           Calls are recorded. See the <Link href="/privacy">privacy notice</Link> and{' '}
