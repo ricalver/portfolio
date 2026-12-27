@@ -1516,7 +1516,11 @@ export function PhoneWidget({
           <DialogContent
             data-phone-theme={look.theme}
             style={lookStyle}
-            className={cn(popup, 'rounded-2xl text-[15px]')}
+            // On a short screen the part below the heading scrolls; the close button stays put.
+            className={cn(
+              popup,
+              'max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)] rounded-2xl text-[15px]',
+            )}
           >
             <DialogHeader>
               {/* m-0: the site's h2 margin would push the content down. Settings shows its gear
@@ -1553,176 +1557,184 @@ export function PhoneWidget({
                 />
               ) : null}
             </DialogHeader>
-            {dialog === 'about' ? (
-              <div className="flex flex-col gap-3 text-sm [&_a]:underline">
-                {about}
-                {footer}
-              </div>
-            ) : dialog === 'help' ? (
-              <div className="flex flex-col gap-3 text-sm [&_a]:underline">
-                {help}
-                <h3 className="m-0 text-base font-semibold">{labels.microphoneHelp}</h3>
-                <p className="m-0">
-                  {labels.microphoneHelpText}{' '}
-                  <Button
-                    type="button"
-                    variant="link"
-                    className="inline h-auto min-h-0 p-0 align-baseline text-[length:inherit] leading-[inherit] text-foreground underline"
-                    onClick={() => {
-                      setSettingsTab('audio');
-                      setDialog('settings');
-                    }}
-                  >
-                    {labels.openMicrophoneSetting}
-                  </Button>
-                  .
-                </p>
-                <UnblockSteps />
-              </div>
-            ) : (
-              <>
-                {/* The panels share one grid cell and the hidden ones keep their space, so the
+            {/* The margin and padding cancel out: they leave room for focus rings. */}
+            <div className="-m-1.5 overflow-x-hidden overflow-y-auto p-1.5">
+              {dialog === 'about' ? (
+                <div className="flex flex-col gap-3 text-sm [&_a]:underline">
+                  {about}
+                  {footer}
+                </div>
+              ) : dialog === 'help' ? (
+                <div className="flex flex-col gap-3 text-sm [&_a]:underline">
+                  {help}
+                  <h3 className="m-0 text-base font-semibold">{labels.microphoneHelp}</h3>
+                  <p className="m-0">
+                    {labels.microphoneHelpText}{' '}
+                    <Button
+                      type="button"
+                      variant="link"
+                      className="inline h-auto min-h-0 p-0 align-baseline text-[length:inherit] leading-[inherit] text-foreground underline"
+                      onClick={() => {
+                        setSettingsTab('audio');
+                        setDialog('settings');
+                      }}
+                    >
+                      {labels.openMicrophoneSetting}
+                    </Button>
+                    .
+                  </p>
+                  <UnblockSteps />
+                </div>
+              ) : (
+                <>
+                  {/* The panels share one grid cell and the hidden ones keep their space, so the
                   dialog is as tall as the tallest and the menu never moves. */}
-                <div className="grid min-w-0 overflow-x-clip [overflow-clip-margin:6px]">
-                  <section
-                    aria-label={labels.settingsTabNames.window}
-                    inert={settingsTab !== 'window'}
-                    data-shown={settingsTab === 'window' ? '' : undefined}
-                    style={slideFrom('window')}
-                    className={cn(tabPanel, styles.settingsPanel)}
-                  >
-                    <SettingsGroup title={labels.windowGroup}>
-                      <div className="flex flex-col gap-1">
+                  <div className="grid min-w-0 overflow-x-clip [overflow-clip-margin:6px]">
+                    <section
+                      aria-label={labels.settingsTabNames.window}
+                      inert={settingsTab !== 'window'}
+                      data-shown={settingsTab === 'window' ? '' : undefined}
+                      style={slideFrom('window')}
+                      className={cn(tabPanel, styles.settingsPanel)}
+                    >
+                      <SettingsGroup title={labels.windowGroup}>
+                        <div className="flex flex-col gap-1">
+                          <div className="flex items-center gap-3">
+                            <Checkbox
+                              id={`${panelId}-movable`}
+                              checked={movable}
+                              disabled={phoneScreen}
+                              aria-describedby={phoneScreen ? movableNoteId : undefined}
+                              onCheckedChange={(checked) => setMovable(checked === true)}
+                            />
+                            <Label
+                              htmlFor={`${panelId}-movable`}
+                              className="peer-disabled:opacity-60"
+                            >
+                              {labels.movable}
+                            </Label>
+                          </div>
+                          {phoneScreen ? (
+                            <p
+                              id={movableNoteId}
+                              className="m-0 pl-7 text-sm text-muted-foreground"
+                            >
+                              {labels.movableOnPhones}
+                            </p>
+                          ) : null}
+                        </div>
                         <div className="flex items-center gap-3">
                           <Checkbox
-                            id={`${panelId}-movable`}
-                            checked={movable}
+                            id={`${panelId}-resizable`}
+                            checked={resizable}
                             disabled={phoneScreen}
                             aria-describedby={phoneScreen ? movableNoteId : undefined}
-                            onCheckedChange={(checked) => setMovable(checked === true)}
+                            // Turned off, the window keeps the size it has.
+                            onCheckedChange={(checked) => setResizable(checked === true)}
                           />
                           <Label
-                            htmlFor={`${panelId}-movable`}
+                            htmlFor={`${panelId}-resizable`}
                             className="peer-disabled:opacity-60"
                           >
-                            {labels.movable}
+                            {labels.resizable}
                           </Label>
                         </div>
-                        {phoneScreen ? (
-                          <p id={movableNoteId} className="m-0 pl-7 text-sm text-muted-foreground">
-                            {labels.movableOnPhones}
-                          </p>
-                        ) : null}
-                      </div>
-                      <div className="flex items-center gap-3">
-                        <Checkbox
-                          id={`${panelId}-resizable`}
-                          checked={resizable}
-                          disabled={phoneScreen}
-                          aria-describedby={phoneScreen ? movableNoteId : undefined}
-                          // Turned off, the window keeps the size it has.
-                          onCheckedChange={(checked) => setResizable(checked === true)}
-                        />
-                        <Label
-                          htmlFor={`${panelId}-resizable`}
-                          className="peer-disabled:opacity-60"
-                        >
-                          {labels.resizable}
-                        </Label>
-                      </div>
-                      <ThemeField look={look} onChange={changeLook} labels={labels} />
-                    </SettingsGroup>
-                    <SettingsGroup title={labels.logGroup}>
-                      <LogSizeField look={look} onChange={changeLook} labels={labels} />
-                    </SettingsGroup>
-                  </section>
-                  <section
-                    aria-label={labels.settingsTabNames.audio}
-                    inert={settingsTab !== 'audio'}
-                    data-shown={settingsTab === 'audio' ? '' : undefined}
-                    style={slideFrom('audio')}
-                    className={cn(tabPanel, styles.settingsPanel)}
-                  >
-                    <SettingsGroup title={labels.audioSettings}>
-                      <div className="flex items-center gap-3">
-                        <Checkbox
-                          id={`${panelId}-microphone`}
-                          checked={usesMicrophone}
-                          onCheckedChange={(checked) => {
-                            if (checked !== true) {
-                              setSettingsAllow(undefined);
-                              setMicrophoneWanted(false);
-                              return;
-                            }
-                            void turnOnMicrophone().then(setSettingsAllow);
-                          }}
-                        />
-                        <Label htmlFor={`${panelId}-microphone`}>{labels.useMicrophone}</Label>
-                      </div>
-                      {settingsAllow === undefined || settingsAllow === 'granted' ? null : (
-                        <div role="alert" className="flex flex-col gap-2 text-sm">
-                          <p className="m-0">{labels.problems[settingsAllow]}</p>
-                          {settingsAllow === 'microphone-blocked' ? <UnblockSteps /> : null}
+                        <ThemeField look={look} onChange={changeLook} labels={labels} />
+                      </SettingsGroup>
+                      <SettingsGroup title={labels.logGroup}>
+                        <LogSizeField look={look} onChange={changeLook} labels={labels} />
+                      </SettingsGroup>
+                    </section>
+                    <section
+                      aria-label={labels.settingsTabNames.audio}
+                      inert={settingsTab !== 'audio'}
+                      data-shown={settingsTab === 'audio' ? '' : undefined}
+                      style={slideFrom('audio')}
+                      className={cn(tabPanel, styles.settingsPanel)}
+                    >
+                      <SettingsGroup title={labels.audioSettings}>
+                        <div className="flex items-center gap-3">
+                          <Checkbox
+                            id={`${panelId}-microphone`}
+                            checked={usesMicrophone}
+                            onCheckedChange={(checked) => {
+                              if (checked !== true) {
+                                setSettingsAllow(undefined);
+                                setMicrophoneWanted(false);
+                                return;
+                              }
+                              void turnOnMicrophone().then(setSettingsAllow);
+                            }}
+                          />
+                          <Label htmlFor={`${panelId}-microphone`}>{labels.useMicrophone}</Label>
                         </div>
-                      )}
-                      {/* Off, the lists stay in place but disabled, so the dialog keeps its size. */}
-                      {!usesMicrophone || devices.listed ? (
-                        <DevicePicker
-                          devices={devices}
-                          callMicrophone={microphone}
-                          disabled={!usesMicrophone}
-                          shown={settingsTab === 'audio'}
+                        {settingsAllow === undefined || settingsAllow === 'granted' ? null : (
+                          <div role="alert" className="flex flex-col gap-2 text-sm">
+                            <p className="m-0">{labels.problems[settingsAllow]}</p>
+                            {settingsAllow === 'microphone-blocked' ? <UnblockSteps /> : null}
+                          </div>
+                        )}
+                        {/* Off, the lists stay in place but disabled, so the dialog keeps its size. */}
+                        {!usesMicrophone || devices.listed ? (
+                          <DevicePicker
+                            devices={devices}
+                            callMicrophone={microphone}
+                            disabled={!usesMicrophone}
+                            shown={settingsTab === 'audio'}
+                            labels={labels}
+                          />
+                        ) : (
+                          // The browser names its devices only once the microphone is allowed.
+                          <Button
+                            type="button"
+                            className={cn(styles.askButton, 'h-10 rounded-lg font-semibold')}
+                            onClick={() => void devices.allow().then(setSettingsAllow)}
+                          >
+                            {labels.allowMicrophone}
+                          </Button>
+                        )}
+                      </SettingsGroup>
+                      <SettingsGroup title={labels.recordingSettings}>
+                        <RecordingFields
+                          settings={recordingSettings}
+                          onChange={changeRecording}
                           labels={labels}
                         />
-                      ) : (
-                        // The browser names its devices only once the microphone is allowed.
-                        <Button
-                          type="button"
-                          className={cn(styles.askButton, 'h-10 rounded-lg font-semibold')}
-                          onClick={() => void devices.allow().then(setSettingsAllow)}
-                        >
-                          {labels.allowMicrophone}
-                        </Button>
-                      )}
-                    </SettingsGroup>
-                    <SettingsGroup title={labels.recordingSettings}>
-                      <RecordingFields
-                        settings={recordingSettings}
-                        onChange={changeRecording}
-                        labels={labels}
-                      />
-                    </SettingsGroup>
-                  </section>
-                  <section
-                    aria-label={labels.settingsTabNames.apps}
-                    inert={settingsTab !== 'apps'}
-                    data-shown={settingsTab === 'apps' ? '' : undefined}
-                    style={slideFrom('apps')}
-                    className={cn(tabPanel, styles.settingsPanel)}
-                  >
-                    <SettingsGroup title={labels.callReturn}>
-                      <div className="flex flex-col gap-1">
-                        <span className="flex items-center gap-1.5">
-                          <label htmlFor={`${panelId}-call-return`}>{labels.callReturnDelay}</label>
-                        </span>
-                        <NativeSelect
-                          id={`${panelId}-call-return`}
-                          className={cn(styles.well, 'h-10 rounded-lg border-0 text-[0.95rem]')}
-                          value={String(callReturnDelay)}
-                          onChange={(event) => setCallReturnDelay(Number(event.target.value))}
-                        >
-                          {callReturnDelays.map((seconds) => (
-                            <NativeSelectOption key={seconds} value={String(seconds)}>
-                              {labels.secondsLong(seconds)}
-                            </NativeSelectOption>
-                          ))}
-                        </NativeSelect>
-                      </div>
-                    </SettingsGroup>
-                  </section>
-                </div>
-              </>
-            )}
+                      </SettingsGroup>
+                    </section>
+                    <section
+                      aria-label={labels.settingsTabNames.apps}
+                      inert={settingsTab !== 'apps'}
+                      data-shown={settingsTab === 'apps' ? '' : undefined}
+                      style={slideFrom('apps')}
+                      className={cn(tabPanel, styles.settingsPanel)}
+                    >
+                      <SettingsGroup title={labels.callReturn}>
+                        <div className="flex flex-col gap-1">
+                          <span className="flex items-center gap-1.5">
+                            <label htmlFor={`${panelId}-call-return`}>
+                              {labels.callReturnDelay}
+                            </label>
+                          </span>
+                          <NativeSelect
+                            id={`${panelId}-call-return`}
+                            className={cn(styles.well, 'h-10 rounded-lg border-0 text-[0.95rem]')}
+                            value={String(callReturnDelay)}
+                            onChange={(event) => setCallReturnDelay(Number(event.target.value))}
+                          >
+                            {callReturnDelays.map((seconds) => (
+                              <NativeSelectOption key={seconds} value={String(seconds)}>
+                                {labels.secondsLong(seconds)}
+                              </NativeSelectOption>
+                            ))}
+                          </NativeSelect>
+                        </div>
+                      </SettingsGroup>
+                    </section>
+                  </div>
+                </>
+              )}
+            </div>
           </DialogContent>
         </Dialog>
 
