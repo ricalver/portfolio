@@ -515,22 +515,6 @@ a:hover {
   opacity: 0.75;
 }
 
-.button-secondary {
-  background: transparent;
-  color: var(--signal);
-}
-
-.button-secondary:hover {
-  background: var(--signal-wash);
-  color: var(--signal-strong);
-  text-decoration: none;
-}
-
-/* A call-to-action button with roomier sides. */
-.button-wide {
-  padding-inline: 1.75rem;
-}
-
 /* GitHub and LinkedIn marks beside the hero button, and with names on the contact page. */
 .profile-links {
   display: flex;
@@ -701,20 +685,6 @@ a:hover {
     grid-area: 1 / 2;
     margin-top: 0;
   }
-}
-
-/* A button with an icon before its label. */
-.button-icon {
-  gap: 0.5rem;
-}
-
-.button-icon svg {
-  flex: none;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
 }
 
 /* The photo and its share button, pinned to the photo's bottom-right edge. */
@@ -1161,10 +1131,6 @@ a:hover {
   margin: 0;
   color: var(--muted);
   max-width: 34rem;
-}
-
-.repo-band .prose p:first-child {
-  font-size: var(--step-1);
 }
 
 /* Sections on the home page */
