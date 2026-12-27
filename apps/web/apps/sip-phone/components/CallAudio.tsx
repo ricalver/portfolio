@@ -118,6 +118,8 @@ export function CallAudio({ recording, address, startedAt, labels }: CallAudioPr
   const [view, setView] = useState<View>('wave');
   const [part, setPart] = useState<Part | null>(null);
   const [loop, setLoop] = useState(false);
+  // A click, or playing, puts a bar where the sound is: the same line as a part's edges.
+  const [placed, setPlaced] = useState(false);
   const audio = useRef<HTMLAudioElement>(null);
   // The playhead follows the audio through a source, so playing costs no render.
   const position = useMemo(() => createSource(0), []);
@@ -224,7 +226,10 @@ export function CallAudio({ recording, address, startedAt, labels }: CallAudioPr
           view={view}
           onViewChange={(asked) => setView(views.find((each) => each === asked) ?? 'wave')}
           source={position}
+          variant={placed ? 'playhead' : 'default'}
+          thumb={false}
           onValueChange={(time) => {
+            setPlaced(true);
             const player = audio.current;
             if (player !== null) player.currentTime = time;
           }}
@@ -237,6 +242,7 @@ export function CallAudio({ recording, address, startedAt, labels }: CallAudioPr
         controls
         loop={loop}
         src={url}
+        onPlay={() => setPlaced(true)}
         aria-label={name}
         className="w-full"
         preload="metadata"

@@ -129,6 +129,14 @@ describe('the recording’s waveform', () => {
     expect(waveform().view).toBe('spectrogram');
   });
 
+  it('places one bar, the same line as a part’s edges, where the waveform is clicked', async () => {
+    await setUp();
+    // No bar until the visitor picks a spot or plays.
+    expect(waveform().variant).toBe('default');
+    act(() => waveform().onValueChange(1.5));
+    expect(waveform()).toMatchObject({ variant: 'playhead', thumb: false });
+  });
+
   it('moves the audio where the waveform is pressed, and the playhead with the audio', async () => {
     const { audio, play } = await setUp();
     act(() => waveform().onValueChange(3));
