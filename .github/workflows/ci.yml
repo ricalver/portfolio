@@ -52,12 +52,14 @@ jobs:
           EVENT: ${{ github.event_name }}
           BASE_REF: ${{ github.base_ref }}
           HEAD_REF: ${{ github.head_ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
         run: |
           full=false all=false filter=false
           if [ "$EVENT" = workflow_dispatch ]; then
             full=true all=true
-          elif [ "$EVENT" = pull_request ] && [ "$BASE_REF" = main ] && [[ "$HEAD_REF" == release/* ]]; then
-            : # Release PR: lint only.
+          elif [ "$EVENT" = pull_request ] && [ "$BASE_REF" = main ] &&
+            [ "$HEAD_REPO" = "$GITHUB_REPOSITORY" ] && [[ "$HEAD_REF" == release/* ]]; then
+            : # Release PR from this repo: lint only.
           elif [ "$EVENT" = pull_request ]; then
             filter=true
           else
