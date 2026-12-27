@@ -129,7 +129,10 @@ export function ShareMenu() {
                 variant="outline"
                 size="sm"
                 className={textButton}
-                onClick={() => void shareNative({ url: shareUrl, title: shareText })}
+                onClick={() => {
+                  // Closing the system's share sheet rejects; there is nothing to report.
+                  shareNative({ url: shareUrl, title: shareText }).catch(() => undefined);
+                }}
               >
                 More…
               </Button>
