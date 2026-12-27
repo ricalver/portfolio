@@ -182,8 +182,8 @@ export interface PhoneWidgetProps {
   /** More help to show in the banner after a call fails with a problem, such as links. */
   readonly problemHelp?: Partial<Readonly<Record<CallProblem, ReactNode>>>;
   /**
-   * How many minutes each call stays in the recent calls after it ends, at most; the list
-   * also ends with the browser session. Defaults to {@link defaultHistoryMinutes}.
+   * How many minutes after a call ends a newly loaded page still lists it. While the page stays
+   * open, nothing leaves the list for its age; the list also ends with the browser session. Defaults to {@link defaultHistoryMinutes}.
    */
   readonly historyMinutes?: number;
   /**

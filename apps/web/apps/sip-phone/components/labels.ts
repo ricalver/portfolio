@@ -162,11 +162,11 @@ export interface PhoneLabels {
   readonly unsupportedHere: string;
   /** The button that shows the microphone's level until pressed again. */
   readonly testMicrophone: string;
-  /** The planned setting that lets the visitor resize the window. */
+  /** The setting that lets the visitor resize the window. */
   readonly resizable: string;
   /** The heading over the call return app's settings. */
   readonly callReturn: string;
-  /** The planned call return delay field. */
+  /** The call return delay field. */
   readonly callReturnDelay: string;
   /** A number of seconds, such as "15 seconds". */
   readonly secondsLong: (seconds: number) => string;
