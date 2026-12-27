@@ -309,7 +309,16 @@ export function CallHistory({
                     aria-hidden={!expanded}
                     inert={!expanded}
                   >
-                    <CallDrawer id={drawerId} call={call} recordings={recordings} labels={labels} />
+                    {/* The roll folds its child to nothing only when the child has no height of
+                        its own, so the drawer's height sits one level in. */}
+                    <div>
+                      <CallDrawer
+                        id={drawerId}
+                        call={call}
+                        recordings={recordings}
+                        labels={labels}
+                      />
+                    </div>
                   </div>
                 </li>
               );
