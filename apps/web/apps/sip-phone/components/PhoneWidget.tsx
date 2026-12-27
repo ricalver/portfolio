@@ -1249,6 +1249,8 @@ export function PhoneWidget({
             if (element === null) return;
             dragStart.current = { width: element.offsetWidth, height: element.offsetHeight };
             dragFrom.current = element.getBoundingClientRect();
+            // The drag moves the window itself (dragShift), so it isn't kept on screen too.
+            move.hold(true);
           }}
           onResize={(_event, direction, _element, delta) => {
             const next = dragged(direction, delta);
@@ -1259,6 +1261,7 @@ export function PhoneWidget({
             const next = dragged(direction, delta);
             setDragSize(undefined);
             setDragShift({ x: 0, y: 0 });
+            move.hold(false);
             move.nudge(edgeShift(direction, dragStart.current, next));
             setSize(next);
           }}
