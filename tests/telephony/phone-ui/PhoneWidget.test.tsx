@@ -1469,7 +1469,7 @@ describe('PhoneWidget', () => {
     expect(phone.sessions).toHaveBeenLastCalledWith('sip:ivr@example.com');
   });
 
-  it('keeps the calls for the session, and forgets each one 30 minutes after it ends', async () => {
+  it('keeps the calls while the page is open, and leaves out old ones when a page loads', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const phone = await setUp({ fakeTimers: true });
     await phone.user.click(button('Call'));
@@ -1478,10 +1478,15 @@ describe('PhoneWidget', () => {
 
     const again = await setUp({ fakeTimers: true });
     expect(screen.getByRole('region', { name: 'Recent calls' })).toBeInTheDocument();
+    // Nothing goes while the visitor stays on the page.
     act(() => vi.advanceTimersByTime(30 * 60_000));
-    expect(screen.queryByRole('region', { name: 'Recent calls' })).not.toBeInTheDocument();
-    expect(window.sessionStorage.length).toBe(0);
+    expect(screen.getByRole('region', { name: 'Recent calls' })).toBeInTheDocument();
     again.unmount();
+
+    // The next page leaves out calls that ended 30 minutes ago or more.
+    const later = await setUp({ fakeTimers: true });
+    expect(screen.queryByRole('region', { name: 'Recent calls' })).not.toBeInTheDocument();
+    later.unmount();
   });
 
   it('drops the call when it goes away', async () => {
