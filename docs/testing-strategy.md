@@ -31,6 +31,7 @@ The test suite is the centerpiece of this repo. Each layer exists to catch a cla
 | Security      | `tests/security`                      | Contact endpoint fed the naughty strings list; scanner probes for `.env`, git and credential files, server actions, `/_next/image` and source maps |
 | Privacy       | `tests/e2e/site/privacy.spec.ts`      | No email address, phone number, `mailto:` or `tel:` link on any page                                                                               |
 | Accessibility | `tests/e2e/a11y`                      | axe, WCAG 2.2 AA tags, zero serious or critical violations, light and dark, form error state                                                       |
+| Code scanning | `.github/workflows/codeql.yml`        | CodeQL queries for security problems in the TypeScript, JavaScript, Python and workflow files, on every PR into `develop` and `main` and weekly    |
 | Visual        | `tests/e2e/visual`                    | Full-page screenshots of every page, light and dark, desktop and phone                                                                             |
 
 Functional specs run on Chromium, Firefox, WebKit, a Pixel 7 and an iPhone 15. Visual specs run on Linux only, in the official Playwright image, so baselines match between CI and `pnpm e2e:docker`.
