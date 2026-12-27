@@ -128,15 +128,23 @@ def send(message: EmailMessage, settings: Settings) -> None:
     """Hands ``message`` to the mail server.
 
     With a user name it signs in, and only over TLS. Without one it sends in the clear, which is
-    for the local test inbox.
+    for the local test inbox. An error after the server took the message is not a failure: sending
+    it again would only repeat the email.
     """
-    with smtplib.SMTP(
-        settings.host, settings.port, timeout=_LIMITS.getfloat("smtp_seconds")
-    ) as server:
-        if settings.user:
-            server.starttls(context=ssl.create_default_context())
-            server.login(settings.user, settings.password)
-        server.send_message(message)
+    accepted = False
+    try:
+        with smtplib.SMTP(
+            settings.host, settings.port, timeout=_LIMITS.getfloat("smtp_seconds")
+        ) as server:
+            if settings.user:
+                server.starttls(context=ssl.create_default_context())
+                server.login(settings.user, settings.password)
+            server.send_message(message)
+            accepted = True
+    except (smtplib.SMTPException, OSError) as error:
+        if not accepted:
+            raise
+        log.warning("the mail server took the email, then failed: %s", type(error).__name__)
 
 
 class Mailer:

@@ -32,6 +32,7 @@ class Inbox:
         """Starts empty and accepting."""
         self.emails: list[EmailMessage] = []
         self.refuse = False
+        self.goodbye = "221 Bye"
 
     async def handle_DATA(self, server: SMTP, session: Session, envelope: Envelope) -> str:
         """Answers one email, as aiosmtpd asks its handler to."""
@@ -40,6 +41,10 @@ class Inbox:
         assert isinstance(envelope.content, bytes)
         self.emails.append(message_from_bytes(envelope.content, policy=policy.default))
         return "250 OK"
+
+    async def handle_QUIT(self, server: SMTP, session: Session, envelope: Envelope) -> str:
+        """Answers the client's goodbye."""
+        return self.goodbye
 
 
 @pytest.fixture
@@ -103,6 +108,18 @@ def test_a_refused_email_is_kept_and_sent_later(settings: Settings, inbox: Inbox
     assert recording.exists()
 
     inbox.refuse = False
+    assert mailer.run_once()
+    assert len(inbox.emails) == 1
+    assert not recording.exists()
+
+
+def test_an_error_after_the_email_was_taken_does_not_repeat_it(
+    settings: Settings, inbox: Inbox
+) -> None:
+    recording = record(settings.folder, "1.1.wav")
+    inbox.goodbye = "451 try again later"
+    mailer = Mailer(settings)
+    assert mailer.run_once()
     assert mailer.run_once()
     assert len(inbox.emails) == 1
     assert not recording.exists()
