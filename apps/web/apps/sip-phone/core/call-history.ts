@@ -105,12 +105,6 @@ export function pruneHistory(
     .slice(0, maxHistoryCalls);
 }
 
-/** When the oldest call in `calls` runs out, in milliseconds since the epoch, if any. */
-export function nextExpiry(calls: readonly CallRecord[], lifetimeMs: number): number | undefined {
-  if (calls.length === 0) return undefined;
-  return Math.min(...calls.map((call) => call.endedAt)) + lifetimeMs;
-}
-
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 const isTime = (value: unknown): value is number =>

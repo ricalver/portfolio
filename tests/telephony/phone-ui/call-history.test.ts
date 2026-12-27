@@ -10,7 +10,6 @@ import {
   logMessage,
   maxHistoryCalls,
   maxMessageLength,
-  nextExpiry,
   pruneHistory,
   saveHistory,
   type CallRecord,
@@ -66,15 +65,6 @@ describe('pruneHistory', () => {
 
   it('drops a call that claims to end in the future', () => {
     expect(pruneHistory([call('later', now + minute)], now, lifetime)).toEqual([]);
-  });
-});
-
-describe('nextExpiry', () => {
-  it('is when the oldest call runs out', () => {
-    expect(nextExpiry([call('a', 5 * minute), call('b', 2 * minute)], lifetime)).toBe(
-      2 * minute + lifetime,
-    );
-    expect(nextExpiry([], lifetime)).toBeUndefined();
   });
 });
 
