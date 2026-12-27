@@ -1671,6 +1671,7 @@ export function PhoneWidget({
                           devices={devices}
                           callMicrophone={microphone}
                           disabled={!usesMicrophone}
+                          shown={settingsTab === 'audio'}
                           labels={labels}
                         />
                       ) : (

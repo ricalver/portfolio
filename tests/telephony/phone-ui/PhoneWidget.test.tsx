@@ -1737,6 +1737,21 @@ describe('PhoneWidget', () => {
     expect(result.current.microphoneId).toBeUndefined();
   });
 
+  it('ends the microphone test when another settings tab is shown', async () => {
+    const { devices, stop } = fakeMediaDevices();
+    const phone = await setUp();
+    await phone.user.click(button('Phone menu'));
+    await phone.user.click(screen.getByRole('menuitem', { name: 'Settings' }));
+    await phone.user.click(section('Audio'));
+    await phone.user.click(button('Allow mic to list devices'));
+    const test = await screen.findByRole('button', { name: 'Test microphone' });
+    await phone.user.click(test);
+    await vi.waitFor(() => expect(devices.getUserMedia).toHaveBeenCalledTimes(2));
+    stop.mockClear();
+    await phone.user.click(section('Apps'));
+    await vi.waitFor(() => expect(stop).toHaveBeenCalledTimes(1));
+  });
+
   it('drops the call when it goes away', async () => {
     const phone = await setUp();
     await phone.user.click(button('Call'));
