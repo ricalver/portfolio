@@ -21,6 +21,7 @@ import {
   formatDuration,
   hasResults,
   type HistoryEntry,
+  timeTicks,
 } from '@/lib/test-runs/model';
 
 const config = {
@@ -95,6 +96,7 @@ export default function RunHistoryCharts({ history }: { history: readonly Histor
     mark: run.failed ? `✕\u00a0${run.failed}` : '',
     dash: hasResults(run) ? '' : '–',
   }));
+  const ticks = timeTicks(Math.max(0, ...data.map((run) => run.durationMs ?? 0)));
   type Point = (typeof data)[number];
   const stubOf = (run: Point | undefined) => (run?.none ? 'none' : 'passed');
   const heading = (_: unknown, items: readonly { payload?: Point }[]) => {
@@ -204,8 +206,8 @@ export default function RunHistoryCharts({ history }: { history: readonly Histor
                 tickLine={false}
                 axisLine={false}
                 tickFormatter={(ms: number) => `${ms / 60_000} min`}
-                ticks={[0, 180_000, 360_000, 540_000]}
-                domain={[0, (max: number) => Math.max(max, 600_000)]}
+                ticks={ticks}
+                domain={[0, ticks.at(-1) ?? 0]}
               />
               <ChartTooltip
                 isAnimationActive={false}

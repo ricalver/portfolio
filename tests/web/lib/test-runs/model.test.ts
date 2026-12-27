@@ -18,6 +18,7 @@ import {
   isFullRun,
   isTelephony,
   runTotals,
+  timeTicks,
   withoutCode,
   type FullRun,
 } from '@/lib/test-runs/model';
@@ -255,5 +256,16 @@ describe('hasFailed', () => {
 
   it('is true for a run with a failed test', () => {
     expect(hasFailed({ ...passed, failed: 1 })).toBe(true);
+  });
+});
+
+describe('timeTicks', () => {
+  it.each([
+    ['no runs', 0, [0, 1]],
+    ['nine minutes', 9, [0, 3, 6, 9]],
+    ['22.3 minutes', 22.3, [0, 10, 20, 30]],
+    ['ten hours', 600, [0, 200, 400, 600]],
+  ])('covers %s with even marks', (_name, longest, minutes) => {
+    expect(timeTicks(longest * 60_000)).toEqual(minutes.map((minute) => minute * 60_000));
   });
 });
