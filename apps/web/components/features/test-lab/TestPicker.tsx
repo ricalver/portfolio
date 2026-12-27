@@ -160,7 +160,8 @@ export interface MenuProps {
 
 /**
  * A searchable tree of the suite: folders, their spec files, then tests. A checkbox picks one
- * test or everything in a file or folder. Searching opens the branches that match.
+ * test or everything in a file or folder. Searching opens the branches that match,
+ * and the ones closed meanwhile open again with the next search.
  */
 export function TestMenu({
   tests: suite,
@@ -172,6 +173,8 @@ export function TestMenu({
   const [open, setOpen] = useState<ReadonlySet<string>>(
     () => new Set(suite.map((test) => folderOf(test))),
   );
+  /** Branches closed during a search. Apart from `open`, which returns when the search ends. */
+  const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
   const smoke = useMemo(() => smokeTests(suite), [suite]);
   const ivr = useMemo(() => ivrTests(suite), [suite]);
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
@@ -196,15 +199,23 @@ export function TestMenu({
     count: tests.length,
     checked: checkedState(tests, picked),
     onToggle: () => toggle(tests),
-    open: searching || open.has(path),
-    onOpenChange: (isOpen: boolean) =>
-      setOpen((current) => {
+    open: searching ? !closed.has(path) : open.has(path),
+    onOpenChange: (isOpen: boolean) => {
+      // While searching, the set holds what is closed instead of what is open.
+      const update = searching ? setClosed : setOpen;
+      update((current) => {
         const next = new Set(current);
-        if (isOpen) next.add(path);
-        else next.delete(path);
+        if (isOpen === searching) next.delete(path);
+        else next.add(path);
         return next;
-      }),
+      });
+    },
   });
+
+  const search = (text: string) => {
+    setQuery(text);
+    setClosed(new Set());
+  };
 
   const only = (tests: readonly TestCase[]) =>
     picked.size === tests.length && checkedState(tests, picked) === true;
@@ -214,7 +225,7 @@ export function TestMenu({
   if (picked.size === suite.length) value = `All ${picked.size} tests`;
 
   return (
-    <Popover onOpenChange={() => setQuery('')}>
+    <Popover onOpenChange={() => search('')}>
       <PickerTrigger
         label="Tests"
         value={value}
@@ -235,7 +246,7 @@ export function TestMenu({
             autoComplete="off"
             spellCheck={false}
             value={query}
-            onChange={(event) => setQuery(event.target.value)}
+            onChange={(event) => search(event.target.value)}
             className="h-10"
           />
         </div>
