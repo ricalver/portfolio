@@ -100,7 +100,8 @@ function CallDrawer({
   return (
     // As tall as the list's room, less the listing and half the next one, which shows below it.
     <div id={id} className="flex h-(--drawer-height) flex-col px-1 pt-2 pb-1">
-      <Tabs defaultValue="flow" className="min-h-0 flex-1">
+      {/* A panel that isn't shown keeps its `hidden`: a display class on it would show it. */}
+      <Tabs defaultValue="flow" className="min-h-0 flex-1 flex-col">
         <TabsList className={cn(styles.well, 'h-8')}>
           <TabsTrigger value="flow" className="text-xs text-muted-foreground">
             {labels.flow}
@@ -114,7 +115,7 @@ function CallDrawer({
             </TabsTrigger>
           )}
         </TabsList>
-        <TabsContent value="flow" className="min-h-0 overflow-y-auto">
+        <TabsContent value="flow" className="min-h-0 flex-col [&:not([hidden])]:flex">
           <CallFlow
             log={call.log}
             address={shortAddress(call.target)}
@@ -122,7 +123,7 @@ function CallDrawer({
             labels={labels}
           />
         </TabsContent>
-        <TabsContent value="logs" className="flex min-h-0 flex-col">
+        <TabsContent value="logs" className="min-h-0 flex-col [&:not([hidden])]:flex">
           {call.log.length === 0 ? (
             <p className="m-0 text-sm text-muted-foreground">{labels.emptyLog}</p>
           ) : (
@@ -255,7 +256,9 @@ export function CallHistory({
                         // shows below it. Only the list scrolls, not the window around it.
                         const listing = event.currentTarget.closest('li');
                         if (next === undefined) return;
-                        requestAnimationFrame(() => {
+                        // Once the drawers have rolled: until then the one closing above moves it.
+                        const roll = listing?.querySelector(':scope > [data-open]');
+                        const scroll = () => {
                           const box = list.current;
                           if (listing === null || box === null) return;
                           const by =
@@ -263,7 +266,23 @@ export function CallHistory({
                             box.getBoundingClientRect().top -
                             2;
                           box.scrollTo?.({ top: box.scrollTop + by, behavior: 'smooth' });
-                        });
+                        };
+                        let done = false;
+                        const once = () => {
+                          if (done) return;
+                          done = true;
+                          scroll();
+                        };
+                        const rolled = (event: Event) => {
+                          if (event.target !== roll) return;
+                          if ((event as TransitionEvent).propertyName !== 'grid-template-rows')
+                            return;
+                          roll?.removeEventListener('transitionend', rolled);
+                          once();
+                        };
+                        roll?.addEventListener('transitionend', rolled);
+                        // Without a transition (reduced motion), it never ends.
+                        setTimeout(once, 400);
                       }}
                     >
                       <span className="flex min-w-0 items-center gap-1.5">
