@@ -186,7 +186,8 @@ export default function RunHistoryCharts({ history }: { history: readonly Histor
                     <LabelList
                       dataKey={status === 'failed' ? 'mark' : 'dash'}
                       position="top"
-                      className="fill-foreground font-semibold"
+                      fill="var(--ink)"
+                      className="font-semibold"
                     />
                   ) : null}
                 </Bar>
