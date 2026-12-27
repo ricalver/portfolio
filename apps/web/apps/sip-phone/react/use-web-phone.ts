@@ -27,6 +27,7 @@ import {
   type SipAdapter,
   type WebPhoneConfig,
 } from '@/apps/sip-phone/core/sip-adapter';
+import type { AddressNames } from '@/apps/sip-phone/core/scrub';
 import { headerValue, splitSipMessage } from '@/apps/sip-phone/core/sip-flow';
 import {
   startCallRecording,
@@ -213,6 +214,9 @@ export function useWebPhone(
       let localStream: MediaStream | undefined;
       // Set once the session says the call skips the bridge.
       let direct = false;
+      // Who owns each address the call's messages name, for its log (core/scrub.ts).
+      const names: AddressNames = new Map();
+      const far = () => (direct ? 'server' : 'asterisk');
       const finish = (problem?: CallProblem) => {
         const endedAt = Date.now();
         const { answeredAt } = leg;
@@ -267,7 +271,7 @@ export function useWebPhone(
         if (ended?.record !== undefined) {
           // A late message of a call already in the history, such as its answer to a BYE.
           if (ended.log.length >= maxLogMessages) return;
-          ended.log.push(logMessage(traffic, Date.now() - ended.record.startedAt));
+          ended.log.push(logMessage(traffic, Date.now() - ended.record.startedAt, names, far()));
           ended.record = { ...ended.record, log: [...ended.log] };
           onCallEndRef.current?.(ended.record);
           return;
@@ -276,7 +280,7 @@ export function useWebPhone(
         const now = Date.now();
         leg.startedAt ??= now;
         leg.callId ??= callId;
-        leg.log.push(logMessage(traffic, now - leg.startedAt));
+        leg.log.push(logMessage(traffic, now - leg.startedAt, names, far()));
       });
       const giveUp = (error: unknown) => {
         if (!isCurrent()) return;

@@ -9,7 +9,7 @@
  */
 
 import type { CallProblem } from './call-state';
-import { scrubSipText } from './scrub';
+import { learnAddresses, scrubSipText, type AddressNames } from './scrub';
 import type { SipTraffic } from './sip-adapter';
 
 /** How many minutes a call stays in the history by default. */
@@ -71,12 +71,20 @@ export interface CallRecord {
  *
  * @param traffic - The message as the adapter reported it.
  * @param at - Milliseconds from the start of the call.
+ * @param names - The call's address owners: the message adds what it tells, and the addresses
+ *   known are named rather than hidden.
+ * @param far - Who the far end is, for the owners the message tells.
  * @returns The message as the log keeps it.
  */
-export function logMessage(traffic: SipTraffic, at: number): LoggedMessage {
-  const text = scrubSipText(traffic.text.slice(0, maxMessageLength))
-    .replace(/\r\n?/g, '\n')
-    .trimEnd();
+export function logMessage(
+  traffic: SipTraffic,
+  at: number,
+  names?: AddressNames,
+  far?: 'asterisk' | 'server',
+): LoggedMessage {
+  const cut = { ...traffic, text: traffic.text.slice(0, maxMessageLength) };
+  if (names !== undefined) learnAddresses(cut, names, far);
+  const text = scrubSipText(cut.text, names).replace(/\r\n?/g, '\n').trimEnd();
   return {
     direction: traffic.direction,
     text,

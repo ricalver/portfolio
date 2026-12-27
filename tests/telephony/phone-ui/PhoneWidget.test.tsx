@@ -1512,7 +1512,7 @@ describe('PhoneWidget', () => {
     expect(older).toHaveTextContent('ivr@example.com0:00');
   });
 
-  it('opens a call’s log under its listing, in place and wider, with addresses hidden', async () => {
+  it('opens a call’s log under its listing, in place and wider, with addresses named by their owner', async () => {
     const phone = await setUp();
     await phone.user.click(button('Call'));
     act(() => {
@@ -1554,7 +1554,7 @@ describe('PhoneWidget', () => {
     const log = within(recent).getByLabelText('SIP log of the call to ivr@example.com');
     expect(log.textContent).toMatch(/^\+0\.\d{3} s {2}→ Sent\nINVITE sip:ivr@example.com/);
     expect(log).toHaveTextContent('← Received');
-    expect(log).toHaveTextContent('received=[IPv4]');
+    expect(log).toHaveTextContent('received=[client]');
     expect(log).not.toHaveTextContent('203.0.113.7');
 
     // Opening another call closes this one.
