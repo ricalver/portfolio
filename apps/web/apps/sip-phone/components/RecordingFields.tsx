@@ -25,6 +25,7 @@ import {
   type RecordingCodec,
   type RecordingSettings,
 } from '@/apps/sip-phone/adapters/call-recorder';
+import { readStored, writeStored } from '@/apps/sip-phone/core/local-store';
 import type { PhoneLabels } from './labels';
 import { NotImplemented } from './NotImplemented';
 import styles from './phone.module.css';
@@ -79,7 +80,7 @@ export function useRecordingSettings(): [
   useEffect(() => {
     // Read after hydration, so the server and the first render agree. A pair this browser
     // can't record shows as the one it records instead.
-    const saved = readRecordingSettings(window.localStorage.getItem(recordingKey));
+    const saved = readRecordingSettings(readStored(recordingKey));
     const pair = pairFor(saved);
     queueMicrotask(() =>
       setSettings(
@@ -90,7 +91,7 @@ export function useRecordingSettings(): [
   const change = (next: Partial<RecordingSettings>) => {
     setSettings((current) => {
       const updated = { ...current, ...next };
-      window.localStorage.setItem(recordingKey, JSON.stringify(updated));
+      writeStored(recordingKey, JSON.stringify(updated));
       return updated;
     });
   };

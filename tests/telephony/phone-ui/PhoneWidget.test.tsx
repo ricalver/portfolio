@@ -1622,6 +1622,25 @@ describe('PhoneWidget', () => {
     later.unmount();
   });
 
+  it('works with its defaults when the browser blocks site data', async () => {
+    const blocked = vi.spyOn(window, 'localStorage', 'get').mockImplementation(() => {
+      throw new DOMException('The operation is insecure.', 'SecurityError');
+    });
+    try {
+      const phone = await setUp();
+      await phone.user.click(button('Phone menu'));
+      await phone.user.click(screen.getByRole('menuitem', { name: 'Settings' }));
+      const settings = screen.getByRole('dialog', { name: 'Settings' });
+      await phone.user.selectOptions(
+        within(settings).getByRole('combobox', { name: 'Theme' }),
+        'Light',
+      );
+      expect(settings).toHaveAttribute('data-phone-theme', 'light');
+    } finally {
+      blocked.mockRestore();
+    }
+  });
+
   it('drops the call when it goes away', async () => {
     const phone = await setUp();
     await phone.user.click(button('Call'));

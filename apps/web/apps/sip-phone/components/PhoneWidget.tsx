@@ -91,6 +91,7 @@ import { useFitLevel } from '@/apps/sip-phone/react/use-fit-level';
 import { useKeyTones } from '@/apps/sip-phone/react/use-key-tones';
 import { askToNotify, useRinger } from '@/apps/sip-phone/react/use-ringer';
 import { useWebPhone } from '@/apps/sip-phone/react/use-web-phone';
+import { readStored, writeStored } from '@/apps/sip-phone/core/local-store';
 import { AddressField, withoutScheme, withScheme, type PhoneApp } from './AddressField';
 import { CallHistory } from './CallHistory';
 import { DevicePicker } from './DeviceFields';
@@ -356,12 +357,12 @@ export function edgeShift(direction: string, from: PhoneSize, to: PhoneSize): Of
 function useCallReturnDelay(): [number, (seconds: number) => void] {
   const [seconds, setSeconds] = useState(defaultCallReturnDelay);
   useEffect(() => {
-    const saved = Number(window.localStorage.getItem(callReturnKey));
+    const saved = Number(readStored(callReturnKey));
     if (callReturnDelays.includes(saved)) queueMicrotask(() => setSeconds(saved));
   }, []);
   const change = (next: number) => {
     setSeconds(next);
-    window.localStorage.setItem(callReturnKey, String(next));
+    writeStored(callReturnKey, String(next));
   };
   return [seconds, change];
 }
@@ -410,13 +411,13 @@ function useMicrophoneTrouble(state: CallState): MicrophoneTrouble | undefined {
 function useStoredSetting(key: string, initial: boolean): [boolean, (on: boolean) => void] {
   const [on, setOn] = useState(initial);
   useEffect(() => {
-    const saved = window.localStorage.getItem(key);
+    const saved = readStored(key);
     // Read after hydration, so the server and the first render agree.
     if (saved !== null) queueMicrotask(() => setOn(saved === 'on'));
   }, [key]);
   const change = (next: boolean) => {
     setOn(next);
-    window.localStorage.setItem(key, next ? 'on' : 'off');
+    writeStored(key, next ? 'on' : 'off');
   };
   return [on, change];
 }
