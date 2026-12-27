@@ -44,8 +44,8 @@ export class PhoneWidget {
     this.call = panel.getByRole('button', { name: 'Call', exact: true });
     this.cancel = panel.getByRole('button', { name: 'Cancel' });
     this.hangUp = panel.getByRole('button', { name: 'Hang up' });
-    this.answer = panel.getByRole('button', { name: 'Answer' });
-    this.decline = panel.getByRole('button', { name: 'Decline' });
+    this.answer = panel.getByRole('button', { name: 'Answer', exact: true });
+    this.decline = panel.getByRole('button', { name: 'Decline', exact: true });
     this.address = panel.getByRole('combobox', { name: 'Address' });
     // The banner that says why a call failed.
     this.problem = panel.getByRole('alert');
