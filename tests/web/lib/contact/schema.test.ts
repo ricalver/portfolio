@@ -60,9 +60,9 @@ describe('parseContact', () => {
   });
 
   it.each([
-    ['name', 'x'.repeat(101), /under 100/],
+    ['name', 'x'.repeat(101), /100 characters or fewer/],
     ['email', `${'a'.repeat(250)}@example.com`, /too long/],
-    ['message', 'x'.repeat(5001), /under 5,000/],
+    ['message', 'x'.repeat(5001), /5,000 characters or fewer/],
   ] as const)('rejects a %s over its limit', (field, value, message) => {
     const result = parseContact({ ...valid, [field]: value });
     expect(result.ok).toBe(false);
