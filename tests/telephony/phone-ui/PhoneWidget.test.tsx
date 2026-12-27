@@ -1641,6 +1641,24 @@ describe('PhoneWidget', () => {
     }
   });
 
+  it('rings on where the browser refuses to make a notification', async () => {
+    class RefusedNotification {
+      static permission: NotificationPermission = 'granted';
+      constructor() {
+        // As Chrome on Android does.
+        throw new TypeError('Illegal constructor. Use ServiceWorkerRegistration.');
+      }
+    }
+    vi.stubGlobal('Notification', RefusedNotification);
+    const hidden = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    const phone = await setUp();
+    await answer(phone);
+    act(() => phone.latest().emit({ type: 'awaiting-callback', seconds: 30 }));
+    act(() => phone.latest().emit({ type: 'incoming' }));
+    expect(button('Answer')).toBeVisible();
+    hidden.mockRestore();
+  });
+
   it('drops the call when it goes away', async () => {
     const phone = await setUp();
     await phone.user.click(button('Call'));
