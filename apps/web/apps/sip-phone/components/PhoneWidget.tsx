@@ -638,6 +638,7 @@ export function PhoneWidget({
   // Minimizing shrinks the window into the corner button, then hides it. Where nothing can
   // animate (reduced motion, or no Web Animations), it hides at once.
   const [closing, setClosing] = useState(false);
+  const shrinking = useRef<Animation | undefined>(undefined);
   const finishClosing = () => {
     returnFocus.current = true;
     setClosing(false);
@@ -674,9 +675,11 @@ export function PhoneWidget({
         { transform: 'none', opacity: 1 },
         { transform: corner, opacity: 0.2 },
       ],
-      { duration: 320, easing: 'cubic-bezier(0.4, 0, 0.6, 1)' },
+      // It holds its end until the window is hidden, or the window would flash back to full size.
+      { duration: 320, easing: 'cubic-bezier(0.4, 0, 0.6, 1)', fill: 'forwards' },
     );
     if (shrink === undefined) return finishClosing();
+    shrinking.current = shrink;
     shrink.onfinish = finishClosing;
     shrink.oncancel = finishClosing;
   };
@@ -685,6 +688,12 @@ export function PhoneWidget({
   useLayoutEffect(() => {
     const opened = open && !wasOpen.current;
     wasOpen.current = open;
+    if (!open && shrinking.current !== undefined) {
+      const done = shrinking.current;
+      shrinking.current = undefined;
+      done.oncancel = null;
+      done.cancel();
+    }
     if (!opened) return;
     const corner = toCorner();
     if (corner === undefined) return;

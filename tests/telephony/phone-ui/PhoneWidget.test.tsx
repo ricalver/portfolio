@@ -1209,7 +1209,9 @@ describe('PhoneWidget', () => {
     );
     const phone = await setUp();
     // jsdom has no Web Animations: record the one asked for, and finish it by hand.
-    const shrink: { onfinish?: () => void; oncancel?: () => void } = {};
+    const shrink: { onfinish?: () => void; oncancel?: () => void; cancel: () => void } = {
+      cancel: vi.fn(),
+    };
     const animate = vi.fn(() => shrink);
     Object.defineProperty(panel(), 'animate', { value: animate, configurable: true });
     vi.spyOn(panel(), 'getBoundingClientRect').mockReturnValue(
@@ -1230,7 +1232,14 @@ describe('PhoneWidget', () => {
       expect.objectContaining({ duration: 320 }),
     );
     expect(panel()).toBeVisible();
+    // It holds its end until the window is hidden, then lets go of it.
+    expect(animate).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ fill: 'forwards' }),
+    );
+    expect(shrink.cancel).not.toHaveBeenCalled();
     act(() => shrink.onfinish?.());
+    expect(shrink.cancel).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('heading', { name: 'IVR Demo', hidden: true })).not.toBeVisible();
     expect(button('Open the phone')).toHaveFocus();
   });
@@ -1241,7 +1250,7 @@ describe('PhoneWidget', () => {
       vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })),
     );
     const phone = await setUp();
-    const animation: { onfinish?: () => void } = {};
+    const animation: { onfinish?: () => void; cancel: () => void } = { cancel: vi.fn() };
     const animate = vi.fn(() => animation);
     Object.defineProperty(panel(), 'animate', { value: animate, configurable: true });
     vi.spyOn(panel(), 'getBoundingClientRect').mockReturnValue(
