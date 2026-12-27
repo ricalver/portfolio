@@ -22,7 +22,7 @@ The owner chose **vanilla-colorful** for the page and box color pickers, and **r
 
 ## 0021 shadcn/ui and Tailwind CSS
 
-UI parts come from **shadcn/ui** (Radix primitives, `cmdk`, lucide icons) rather than hand-written controls, which each need their own focus, keyboard and ARIA work. Components are copied into the repo as vendored code: re-add them or make small, commented edits.
+UI parts come from **shadcn/ui** (Radix primitives, lucide icons) rather than hand-written controls, which each need their own focus, keyboard and ARIA work. Components are copied into the repo as vendored code: re-add them or make small, commented edits.
 
 - Tailwind v4's preflight reset is left out, and the site's own styles sit in the `base` layer, so pages keep their look and utilities win.
 - The site's color tokens stay the source of truth. shadcn's names map onto them, so components follow the palettes and the color pickers.
