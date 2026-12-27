@@ -50,7 +50,8 @@ test.describe('profile photo', () => {
     const requested = new URL(src ?? '', page.url());
     expect(requested.origin).toBe(new URL(page.url()).origin);
     expect(requested.pathname).toBe('/_next/image');
-    expect(requested.searchParams.get('url')).toMatch(new RegExp(`^${githubAvatar}\\b`));
+    const source = new URL(requested.searchParams.get('url') ?? '');
+    expect(`${source.origin}${source.pathname}`).toBe(githubAvatar);
   });
 
   /**
