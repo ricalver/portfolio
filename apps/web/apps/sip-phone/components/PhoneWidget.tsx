@@ -45,7 +45,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Label } from '@/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import PillNav from '@/components/ui/pill-nav';
 import { Toggle } from '@/components/ui/toggle';
 import { cn } from '@/lib/utils';
 import type { CallProblem, CallState } from '@/apps/sip-phone/core/call-state';
@@ -206,12 +206,12 @@ export const volumeStep = 5;
 type MenuDialog = 'about' | 'settings' | 'help';
 
 /** The Settings dialog's tabs. */
-type SettingsTab = 'window' | 'audio' | 'logs' | 'apps';
+type SettingsTab = 'window' | 'audio' | 'apps';
 /**
  * A settings tab's panel. The panels share one grid cell and the hidden ones keep their space,
  * so the dialog is as tall as the tallest tab and never changes size or moves the tabs.
  */
-const tabPanel = 'col-start-1 row-start-1 flex flex-col gap-5 data-[state=inactive]:invisible';
+const tabPanel = 'col-start-1 row-start-1 flex flex-col gap-5';
 
 const settingsTabs: readonly SettingsTab[] = ['window', 'audio', 'apps'];
 
@@ -964,8 +964,9 @@ export function PhoneWidget({
           className={cn(popup, 'rounded-2xl text-[15px]')}
         >
           <DialogHeader>
-            {/* m-0: the site's h2 margin would push the content down. */}
-            <DialogTitle className="m-0">
+            {/* m-0: the site's h2 margin would push the content down. Settings shows its gear
+                instead, at the start of its menu. */}
+            <DialogTitle className={cn('m-0', dialog === 'settings' && 'sr-only')}>
               {dialog === 'about'
                 ? labels.about
                 : dialog === 'help'
@@ -973,6 +974,29 @@ export function PhoneWidget({
                   : labels.settings}
             </DialogTitle>
             <DialogDescription className="sr-only">{title}</DialogDescription>
+            {dialog === 'settings' ? (
+              <PillNav
+                ariaLabel={labels.settingsSections}
+                logo={<Settings aria-hidden="true" />}
+                logoAlt={labels.settings}
+                logoSpin={false}
+                items={settingsTabs.map((tab) => ({ label: labels.settingsTabNames[tab] }))}
+                activeIndex={settingsTabs.indexOf(settingsTab)}
+                onItemClick={(_item, index) => setSettingsTab(settingsTabs[index] ?? 'window')}
+                theme={look.theme === 'light' ? 'light' : 'dark'}
+                size="sm"
+                itemStyle="plain"
+                hoverEffect="glide"
+                indicator="dot"
+                layout="split"
+                surface="glass"
+                bounce={0.5}
+                stretch={0.5}
+                collapse="auto"
+                intro={false}
+                className="mr-8 self-start"
+              />
+            ) : null}
           </DialogHeader>
           {dialog === 'about' ? (
             <div className="flex flex-col gap-3 text-sm [&_a]:underline">
@@ -1001,58 +1025,53 @@ export function PhoneWidget({
               <UnblockSteps />
             </div>
           ) : (
-            <Tabs
-              value={settingsTab}
-              onValueChange={(tab) =>
-                setSettingsTab(settingsTabs.find((t) => t === tab) ?? 'window')
-              }
-              orientation="vertical"
-              className="items-start gap-4"
-            >
-              {/* On the left, so it never moves; every tab shares the tallest one's height. */}
-              <TabsList className="w-24 shrink-0">
-                <TabsTrigger value="window" className="text-muted-foreground">
-                  {labels.windowSettings}
-                </TabsTrigger>
-                <TabsTrigger value="audio" className="text-muted-foreground">
-                  {labels.audio}
-                </TabsTrigger>
-                <TabsTrigger value="apps" className="text-muted-foreground">
-                  {labels.appsSettings}
-                </TabsTrigger>
-              </TabsList>
-              <div className="grid min-w-0 flex-1">
-                <TabsContent forceMount value="window" className={tabPanel}>
-                  <div className="flex flex-col gap-1">
-                    <div className="flex items-center gap-3">
-                      <Checkbox
-                        id={`${panelId}-movable`}
-                        checked={movable}
-                        disabled={phoneScreen}
-                        aria-describedby={phoneScreen ? movableNoteId : undefined}
-                        onCheckedChange={(checked) => setMovable(checked === true)}
-                      />
-                      <Label htmlFor={`${panelId}-movable`} className="peer-disabled:opacity-60">
-                        {labels.movable}
-                      </Label>
+            <>
+              {/* The panels share one grid cell and the hidden ones keep their space, so the
+                  dialog is as tall as the tallest and the menu never moves. */}
+              <div className="grid min-w-0">
+                <section
+                  aria-label={labels.settingsTabNames.window}
+                  inert={settingsTab !== 'window'}
+                  className={cn(tabPanel, settingsTab !== 'window' && 'invisible')}
+                >
+                  <SettingsGroup title={labels.windowGroup}>
+                    <div className="flex flex-col gap-1">
+                      <div className="flex items-center gap-3">
+                        <Checkbox
+                          id={`${panelId}-movable`}
+                          checked={movable}
+                          disabled={phoneScreen}
+                          aria-describedby={phoneScreen ? movableNoteId : undefined}
+                          onCheckedChange={(checked) => setMovable(checked === true)}
+                        />
+                        <Label htmlFor={`${panelId}-movable`} className="peer-disabled:opacity-60">
+                          {labels.movable}
+                        </Label>
+                      </div>
+                      {phoneScreen ? (
+                        <p id={movableNoteId} className="m-0 pl-7 text-sm text-muted-foreground">
+                          {labels.movableOnPhones}
+                        </p>
+                      ) : null}
                     </div>
-                    {phoneScreen ? (
-                      <p id={movableNoteId} className="m-0 pl-7 text-sm text-muted-foreground">
-                        {labels.movableOnPhones}
-                      </p>
-                    ) : null}
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <Checkbox id={`${panelId}-resizable`} checked={false} disabled />
-                    <Label htmlFor={`${panelId}-resizable`} className="peer-disabled:opacity-60">
-                      {labels.resizable}
-                    </Label>
-                    <NotImplemented labels={labels} />
-                  </div>
-                  <ThemeField look={look} onChange={changeLook} labels={labels} />
-                  <LogSizeField look={look} onChange={changeLook} labels={labels} />
-                </TabsContent>
-                <TabsContent forceMount value="audio" className={tabPanel}>
+                    <div className="flex items-center gap-3">
+                      <Checkbox id={`${panelId}-resizable`} checked={false} disabled />
+                      <Label htmlFor={`${panelId}-resizable`} className="peer-disabled:opacity-60">
+                        {labels.resizable}
+                      </Label>
+                      <NotImplemented labels={labels} />
+                    </div>
+                    <ThemeField look={look} onChange={changeLook} labels={labels} />
+                  </SettingsGroup>
+                  <SettingsGroup title={labels.logGroup}>
+                    <LogSizeField look={look} onChange={changeLook} labels={labels} />
+                  </SettingsGroup>
+                </section>
+                <section
+                  aria-label={labels.settingsTabNames.audio}
+                  inert={settingsTab !== 'audio'}
+                  className={cn(tabPanel, settingsTab !== 'audio' && 'invisible')}
+                >
                   <SettingsGroup title={labels.audioSettings}>
                     <div className="flex items-center gap-3">
                       <Checkbox
@@ -1101,8 +1120,12 @@ export function PhoneWidget({
                       labels={labels}
                     />
                   </SettingsGroup>
-                </TabsContent>
-                <TabsContent forceMount value="apps" className={tabPanel}>
+                </section>
+                <section
+                  aria-label={labels.settingsTabNames.apps}
+                  inert={settingsTab !== 'apps'}
+                  className={cn(tabPanel, settingsTab !== 'apps' && 'invisible')}
+                >
                   <SettingsGroup title={labels.callReturn}>
                     <div className="flex flex-col gap-1">
                       <span className="flex items-center gap-1.5">
@@ -1125,9 +1148,9 @@ export function PhoneWidget({
                       </NativeSelect>
                     </div>
                   </SettingsGroup>
-                </TabsContent>
+                </section>
               </div>
-            </Tabs>
+            </>
           )}
         </DialogContent>
       </Dialog>

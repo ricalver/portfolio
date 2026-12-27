@@ -88,6 +88,12 @@ const status = () => {
   if (line === undefined) throw new Error('no status line');
   return line;
 };
+/** A button of the Settings dialog's menu of sections, such as Audio. */
+const section = (name: string) =>
+  within(screen.getByRole('navigation', { name: 'Settings sections' })).getByRole('button', {
+    name,
+  });
+
 const button = (name: string | RegExp, hidden = false) =>
   screen.getByRole('button', { name, hidden });
 const address = () => screen.getByRole('combobox', { name: 'Address' });
@@ -219,8 +225,26 @@ describe('requestPhoneOpen', () => {
   });
 });
 
+/** The Settings dialog's header width in a laptop's window: jsdom lays nothing out. */
+const headerWidth = 448;
+
 describe('PhoneWidget', () => {
   beforeEach(() => vi.stubGlobal('ResizeObserver', ResizeObserverFake));
+  // With no width the Settings menu would fold into its burger button, as it does when the
+  // dialog is too narrow for it; give its header a laptop's room.
+  const clientWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth');
+  beforeEach(() => {
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+      configurable: true,
+      get(this: HTMLElement) {
+        return this.dataset['slot'] === 'dialog-header' ? headerWidth : 0;
+      },
+    });
+  });
+  afterEach(() => {
+    if (clientWidth !== undefined)
+      Object.defineProperty(HTMLElement.prototype, 'clientWidth', clientWidth);
+  });
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
@@ -480,7 +504,7 @@ describe('PhoneWidget', () => {
     const phone = await setUp();
     await phone.user.click(button('Phone menu'));
     await phone.user.click(screen.getByRole('menuitem', { name: 'Settings' }));
-    await phone.user.click(screen.getByRole('tab', { name: 'Audio' }));
+    await phone.user.click(section('Audio'));
     await phone.user.click(button('Allow mic to list devices'));
     await phone.user.selectOptions(screen.getByRole('combobox', { name: 'Microphone' }), 'usb-mic');
     await phone.user.keyboard('{Escape}');
@@ -557,7 +581,7 @@ describe('PhoneWidget', () => {
     const phone = await setUp();
     await phone.user.click(button('Phone menu'));
     await phone.user.click(screen.getByRole('menuitem', { name: 'Settings' }));
-    await phone.user.click(screen.getByRole('tab', { name: 'Audio' }));
+    await phone.user.click(section('Audio'));
     await phone.user.click(button('Allow mic to list devices'));
     const asked = devices.getUserMedia.mock.calls.length;
     const test = button('Test microphone');
@@ -581,7 +605,7 @@ describe('PhoneWidget', () => {
     const phone = await setUp();
     await phone.user.click(button('Phone menu'));
     await phone.user.click(screen.getByRole('menuitem', { name: 'Settings' }));
-    await phone.user.click(screen.getByRole('tab', { name: 'Audio' }));
+    await phone.user.click(section('Audio'));
     await phone.user.click(button('Allow mic to list devices'));
     await phone.user.click(screen.getByRole('checkbox', { name: 'Enable microphone' }));
     expect(screen.getByRole('combobox', { name: 'Microphone' })).toBeDisabled();
@@ -595,11 +619,9 @@ describe('PhoneWidget', () => {
     const settings = screen.getByRole('dialog', { name: 'Settings' });
     expect(within(settings).getByRole('checkbox', { name: 'Resize controls' })).toBeDisabled();
     expect(
-      within(within(settings).getByRole('tabpanel', { name: 'UI' })).getByText(
-        'Not implemented yet',
-      ),
+      within(within(settings).getByRole('region', { name: 'UI' })).getByText('Not implemented yet'),
     ).toBeInTheDocument();
-    await phone.user.click(within(settings).getByRole('tab', { name: 'Apps' }));
+    await phone.user.click(section('Apps'));
     const delay = within(settings).getByRole('combobox', { name: 'Call back after' });
     expect(delay).toBeDisabled();
     expect(delay).toHaveDisplayValue('15 seconds');
@@ -610,7 +632,7 @@ describe('PhoneWidget', () => {
     const phone = await setUp();
     await phone.user.click(button('Phone menu'));
     await phone.user.click(screen.getByRole('menuitem', { name: 'Settings' }));
-    await phone.user.click(screen.getByRole('tab', { name: 'Audio' }));
+    await phone.user.click(section('Audio'));
     await phone.user.click(button('Allow mic to list devices'));
     // jsdom's audio element has no setSinkId.
     expect(screen.queryByRole('combobox', { name: 'Speaker' })).toBeNull();
@@ -790,7 +812,7 @@ describe('PhoneWidget', () => {
     expect(within(help).getByText(/Chrome or Edge:/)).toBeVisible();
     // Its link goes to the microphone setting.
     await user.click(within(help).getByRole('button', { name: 'Settings' }));
-    expect(screen.getByRole('tab', { name: 'Audio' })).toHaveAttribute('aria-selected', 'true');
+    expect(section('Audio')).toHaveAttribute('aria-current', 'true');
     expect(
       within(screen.getByRole('dialog', { name: 'Settings' })).getByRole('checkbox', {
         name: 'Enable microphone',
@@ -798,26 +820,36 @@ describe('PhoneWidget', () => {
     ).toBeChecked();
   });
 
-  it('puts Settings in UI, Audio and Apps tabs down the left, and keeps the theme and font size', async () => {
+  it('puts Settings in UI, Audio and Apps sections behind its gear, and keeps the theme and font size', async () => {
     const { user } = await setUp();
     await user.click(button('Phone menu'));
     await user.click(screen.getByRole('menuitem', { name: 'Settings' }));
     const settings = screen.getByRole('dialog', { name: 'Settings' });
     // The dialog hides the window from the accessibility tree while it is open.
     const phoneWindow = screen.getByRole('region', { name: 'IVR Demo', hidden: true });
+    const menu = within(settings).getByRole('navigation', { name: 'Settings sections' });
+    // The gear names the dialog at the start of the menu, and is no link.
+    expect(within(menu).getByRole('img', { name: 'Settings' })).toBeInTheDocument();
+    expect(within(menu).queryByRole('link')).toBeNull();
     expect(
-      within(settings)
-        .getAllByRole('tab')
-        .map((tab) => tab.textContent),
+      within(menu)
+        .getAllByRole('button')
+        .map((item) => item.textContent),
     ).toEqual(['UI', 'Audio', 'Apps']);
-    // Down the left, so changing tabs never moves them; every panel stays in place, hidden, so
-    // the dialog keeps the tallest one's height.
-    expect(within(settings).getByRole('tablist')).toHaveAttribute('aria-orientation', 'vertical');
-    expect(settings.querySelectorAll('[role="tabpanel"]')).toHaveLength(3);
-    expect(within(settings).getByRole('tab', { name: 'UI' })).toHaveAttribute(
-      'aria-selected',
-      'true',
-    );
+    expect(section('UI')).toHaveAttribute('aria-current', 'true');
+    // Every section stays in place, hidden and out of reach, so the dialog keeps the tallest
+    // one's height and the menu never moves.
+    const ui = within(settings).getByRole('region', { name: 'UI' });
+    const audio = within(settings).getByRole('region', { name: 'Audio', hidden: true });
+    expect(audio).toHaveAttribute('inert');
+    expect(ui).not.toHaveAttribute('inert');
+    // The UI section has a Window and a Log part.
+    expect(within(ui).getByRole('heading', { name: 'Window' })).toBeInTheDocument();
+    expect(within(ui).getByRole('heading', { name: 'Log' })).toBeInTheDocument();
+    await user.click(section('Audio'));
+    expect(section('Audio')).toHaveAttribute('aria-current', 'true');
+    expect(audio).not.toHaveAttribute('inert');
+    await user.click(section('UI'));
     expect(phoneWindow).toHaveAttribute('data-phone-theme', 'navy');
 
     await user.selectOptions(within(settings).getByRole('combobox', { name: 'Theme' }), 'Light');
@@ -1101,7 +1133,7 @@ describe('PhoneWidget', () => {
     const phone = await setUp();
     await phone.user.click(button('Phone menu'));
     await phone.user.click(screen.getByRole('menuitem', { name: 'Settings' }));
-    await phone.user.click(screen.getByRole('tab', { name: 'Audio' }));
+    await phone.user.click(section('Audio'));
     const use = screen.getByRole('checkbox', { name: 'Enable microphone' });
     await phone.user.click(use);
     expect(use).not.toBeChecked();

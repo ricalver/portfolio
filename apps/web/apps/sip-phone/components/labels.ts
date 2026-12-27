@@ -62,6 +62,14 @@ export interface PhoneLabels {
   readonly help: string;
   /** The Settings dialog's heading over the window's settings. */
   readonly windowSettings: string;
+  /** The name of the menu of the Settings dialog's sections. */
+  readonly settingsSections: string;
+  /** Each section's name in that menu. */
+  readonly settingsTabNames: Readonly<Record<'window' | 'audio' | 'apps', string>>;
+  /** The UI section's heading over the window's own settings. */
+  readonly windowGroup: string;
+  /** The UI section's heading over the Logs and Flow tabs' settings. */
+  readonly logGroup: string;
   /** The Settings dialog's heading over the microphone and speaker. */
   readonly audioSettings: string;
   /** The setting that lets the visitor move the window. */
@@ -275,6 +283,10 @@ export const defaultLabels: PhoneLabels = {
   settings: 'Settings',
   help: 'Help',
   windowSettings: 'UI',
+  settingsSections: 'Settings sections',
+  settingsTabNames: { window: 'UI', audio: 'Audio', apps: 'Apps' },
+  windowGroup: 'Window',
+  logGroup: 'Log',
   audioSettings: 'Microphone and speaker',
   movable: 'Detach widget',
   theme: 'Theme',
