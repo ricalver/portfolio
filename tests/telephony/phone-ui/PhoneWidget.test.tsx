@@ -1659,6 +1659,15 @@ describe('PhoneWidget', () => {
     hidden.mockRestore();
   });
 
+  it('fills the width of a phone screen', async () => {
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn(() => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() })),
+    );
+    await setUp();
+    expect(panel().style.maxWidth).toBe('100vw');
+  });
+
   it('drops the call when it goes away', async () => {
     const phone = await setUp();
     await phone.user.click(button('Call'));

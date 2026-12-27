@@ -1260,7 +1260,11 @@ export function PhoneWidget({
           // drag, which it can't do from calc(): pixels while it can be resized.
           {...(resizable
             ? { maxWidth: room().width, maxHeight: room().height }
-            : { maxWidth: 'calc(100vw - 2rem)', maxHeight: String(position.maxHeight ?? 'none') })}
+            : {
+                // On a phone's screen the window is a sheet from edge to edge.
+                maxWidth: phoneScreen ? '100vw' : 'calc(100vw - 2rem)',
+                maxHeight: String(position.maxHeight ?? 'none'),
+              })}
           // The size is the app's, so each step of a drag sets it; the end keeps it.
           onResizeStart={() => {
             const element = panel.current;
