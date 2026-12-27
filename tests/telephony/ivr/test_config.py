@@ -103,6 +103,7 @@ DIALPLAN_RANGES: dict[str, Range] = {
     "BRIDGE_WAIT": (3, 30),
     "MAX_NO_INPUT": (1, 5),
     "DTMF_ECHO_WAIT": (5, 60),
+    "CALLBACK_RING": (10, 60),
 }
 
 
@@ -201,6 +202,10 @@ def test_the_default_callback_delay_is_one_a_visitor_may_pick() -> None:
     assert delays[0] <= delays[1] <= callback["maxDelaySeconds"]
 
 
+def test_the_callback_stops_ringing_before_the_bridge_stops_waiting() -> None:
+    assert DIALPLAN.getint("CALLBACK_RING") < VOICE["callback"]["answerWindowSeconds"]
+
+
 def test_a_late_callback_still_has_time_for_a_call() -> None:
     # The bridge's time limit counts from the moment the connection opens (ADR 0044).
     callback = VOICE["callback"]
@@ -277,7 +282,9 @@ def unused() -> Iterator[str]:
         "apps/web/components/features/phone/*.tsx",
     )
     python = sources("apps/ivr/ivr_agi/*.py", "apps/ivr/call_apps/**/*.py")
-    dialplan = sources("apps/ivr/extensions.conf", "apps/ivr/**/dtmf-echo.conf")
+    dialplan = sources(
+        "apps/ivr/extensions.conf", "apps/ivr/**/dtmf-echo.conf", "apps/ivr/**/call-return.conf"
+    )
     for name in VOICE_SETTINGS:
         if not re.search(rf"\b{name.rsplit('.', 1)[1]}\b", typescript):
             yield name

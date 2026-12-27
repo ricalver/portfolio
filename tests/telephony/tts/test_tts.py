@@ -16,11 +16,13 @@ from ivr_agi import tts
 from ivr_agi.config import CONFIG
 from telephony_harness.config import REPO
 
-DIALPLAN = REPO / "apps/ivr/extensions.conf"
+DIALPLANS = [REPO / "apps/ivr/extensions.conf", *(REPO / "apps/ivr/call_apps").glob("*.conf")]
+"""The IVR's dialplan and its apps', such as the call return app."""
 
 
 def test_every_prompt_the_dialplan_uses_has_text() -> None:
-    used = set(re.findall(r"Gosub\((?:say|tts),s,1\(([\w-]+)\)\)", DIALPLAN.read_text()))
+    dialplan = "\n".join(path.read_text() for path in DIALPLANS)
+    used = set(re.findall(r"Gosub\((?:say|tts),s,1\(([\w-]+)\)\)", dialplan))
     prompts = CONFIG["prompts"]
     assert used, "the dialplan should speak at least one prompt"
     assert used <= prompts.keys()
