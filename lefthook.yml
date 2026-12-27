@@ -13,7 +13,7 @@ pre-commit:
       run: pnpm exec markdownlint-cli2 {staged_files}
     ruff:
       glob: '*.py'
-      run: uv run ruff check {staged_files}
+      run: uv run ruff check {staged_files} && uv run ruff format --check {staged_files}
 
 commit-msg:
   commands:
