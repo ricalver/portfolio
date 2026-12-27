@@ -26,8 +26,15 @@ const test = base.extend<{ phone: PhoneWidget }>({
     await page.addInitScript((seconds) => {
       localStorage.setItem('sip-phone:call-return-delay', String(seconds));
     }, delay);
+    // JsSIP's own log, printed when a test fails, shows what it made of the callback.
+    await page.addInitScript(() => localStorage.setItem('debug', 'JsSIP:*'));
+    const sipLog: string[] = [];
+    page.on('console', (message) => {
+      if (message.text().includes('JsSIP')) sipLog.push(message.text().slice(0, 600));
+    });
     const phone = new PhoneWidget(page);
     await use(phone);
+    if (test.info().status !== test.info().expectedStatus) console.warn(sipLog.join('\n'));
     if (await phone.hangUp.isVisible()) await phone.hangUp.click();
   },
 });
