@@ -17,6 +17,7 @@ import { hintDelayMs, hintShownMs } from '@/apps/sip-phone/components/PhoneLaunc
 import {
   PhoneWidget,
   dialKeys,
+  edgeRoom,
   edgeShift,
   microphoneNoticeDelayMs,
   type PhoneWidgetProps,
@@ -1439,6 +1440,19 @@ describe('PhoneWidget', () => {
     expect(edgeShift('bottom', from, to)).toEqual({ x: 0, y: 40 });
     expect(edgeShift('topLeft', from, to)).toEqual({ x: 0, y: 0 });
     expect(edgeShift('bottomLeft', from, to)).toEqual({ x: 0, y: 40 });
+  });
+
+  it('stops a dragged edge at the screen’s margin, so the window is never pushed back', () => {
+    // A 360 by 500 window, 100 px from the right and 40 px from the bottom of a 1200 by 900
+    // screen whose header takes 80 px.
+    const from = { left: 740, top: 360, right: 1100, bottom: 860, width: 360, height: 500 };
+    const screen = { width: 1200, height: 900, inset: 80 };
+    expect(edgeRoom('bottom', from, screen)).toEqual({ width: 360, height: 524 });
+    expect(edgeRoom('right', from, screen)).toEqual({ width: 444, height: 500 });
+    expect(edgeRoom('top', from, screen)).toEqual({ width: 360, height: 764 });
+    expect(edgeRoom('bottomLeft', from, screen)).toEqual({ width: 1084, height: 524 });
+    // Already at the margin, a bottom edge can't go further down.
+    expect(edgeRoom('bottom', { ...from, bottom: 884 }, screen).height).toBe(500);
   });
 
   it('slides the settings pages sideways as the tab changes', async () => {

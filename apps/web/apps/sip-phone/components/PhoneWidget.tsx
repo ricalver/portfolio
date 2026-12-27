@@ -279,6 +279,42 @@ const allEdges = {
   topLeft: true,
 } as const;
 
+/** The edges of a window pinned to its corner: those that face away from the corner. */
+const cornerEdges = { top: true, left: true, topLeft: true } as const;
+
+/** The space a window keeps from the screen's edges, in pixels (1rem). */
+const screenMargin = 16;
+
+/**
+ * The largest size a drag on one edge or corner can reach: the edge being dragged stops at the
+ * screen's margin, so the window never runs off the screen and is pushed back.
+ *
+ * @param direction - The edge or corner dragged, as re-resizable names it, such as `bottom`.
+ * @param from - The window's place on the screen as the drag began.
+ * @param screen - The screen's width and height, and the height the page's header takes.
+ * @returns The largest width and height.
+ */
+export function edgeRoom(
+  direction: string,
+  from: Pick<DOMRect, 'top' | 'right' | 'bottom' | 'left' | 'width' | 'height'>,
+  screen: PhoneSize & { readonly inset: number },
+): PhoneSize {
+  const across = /right/i.test(direction)
+    ? screen.width - screenMargin - from.right
+    : /left/i.test(direction)
+      ? from.left - screenMargin
+      : 0;
+  const down = /bottom/i.test(direction)
+    ? screen.height - screenMargin - from.bottom
+    : /top/i.test(direction)
+      ? from.top - screenMargin - screen.inset
+      : 0;
+  return {
+    width: from.width + Math.max(0, across),
+    height: from.height + Math.max(0, down),
+  };
+}
+
 /** The edges' handles, inside the window, whose overflow and corners would clip them outside. */
 const edgeHandles: Record<keyof typeof allEdges, CSSProperties> = {
   top: { top: 0, height: 6 },
@@ -466,6 +502,8 @@ export function PhoneWidget({
   const [dragSize, setDragSize] = useState<PhoneSize | undefined>();
   // The window's size as a drag began, which re-resizable's changes are measured from.
   const dragStart = useRef<PhoneSize>(minPhoneSize);
+  // Where the window was as a drag began, which limits how far each edge can go.
+  const dragFrom = useRef<DOMRect | undefined>(undefined);
   // Turning Resize controls off keeps the size the visitor gave it; phones keep their own.
   const shownSize = phoneScreen ? undefined : resizable ? (dragSize ?? size) : size;
   // How far a drag on the right or bottom edge has moved the window, so that edge follows.
@@ -736,6 +774,26 @@ export function PhoneWidget({
     width: window.innerWidth - 32,
     height: window.innerHeight - 32 - inset,
   });
+  /** The size a drag has reached: within the screen's room and the dragged edge's. */
+  const dragged = (direction: string, delta: { width: number; height: number }) => {
+    const most = room();
+    const from = dragFrom.current;
+    const edge =
+      from === undefined
+        ? most
+        : edgeRoom(direction, from, {
+            width: window.innerWidth,
+            height: window.innerHeight,
+            inset,
+          });
+    return clampPhoneSize(
+      {
+        width: dragStart.current.width + delta.width,
+        height: dragStart.current.height + delta.height,
+      },
+      { width: Math.min(most.width, edge.width), height: Math.min(most.height, edge.height) },
+    );
+  };
   /** Arrow keys on the resize handle: left and up grow the window, away from its corner. */
   const onResizeKey = (event: KeyboardEvent<HTMLElement>) => {
     const change = (
@@ -1169,7 +1227,9 @@ export function PhoneWidget({
                     : 'min(360px, calc(100vw - 2rem))',
             height: shownSize === undefined ? 'auto' : `${shownSize.height}px`,
           }}
-          enable={resizable && open ? allEdges : false}
+          // A window pinned to its corner can't move, so only the edges facing away from the
+          // corner take a drag; a detached one takes all of them.
+          enable={resizable && open ? (movable ? allEdges : cornerEdges) : false}
           {...(resizable ? { minWidth: minPhoneSize.width, minHeight: minPhoneSize.height } : {})}
           // re-resizable writes its own limits over the style's, and measures from them during a
           // drag, which it can't do from calc(): pixels while it can be resized.
@@ -1179,28 +1239,17 @@ export function PhoneWidget({
           // The size is the app's, so each step of a drag sets it; the end keeps it.
           onResizeStart={() => {
             const element = panel.current;
-            if (element !== null)
-              dragStart.current = { width: element.offsetWidth, height: element.offsetHeight };
+            if (element === null) return;
+            dragStart.current = { width: element.offsetWidth, height: element.offsetHeight };
+            dragFrom.current = element.getBoundingClientRect();
           }}
           onResize={(_event, direction, _element, delta) => {
-            const next = clampPhoneSize(
-              {
-                width: dragStart.current.width + delta.width,
-                height: dragStart.current.height + delta.height,
-              },
-              room(),
-            );
+            const next = dragged(direction, delta);
             setDragSize(next);
             if (movable) setDragShift(edgeShift(direction, dragStart.current, next));
           }}
           onResizeStop={(_event, direction, _element, delta) => {
-            const next = clampPhoneSize(
-              {
-                width: dragStart.current.width + delta.width,
-                height: dragStart.current.height + delta.height,
-              },
-              room(),
-            );
+            const next = dragged(direction, delta);
             setDragSize(undefined);
             setDragShift({ x: 0, y: 0 });
             move.nudge(edgeShift(direction, dragStart.current, next));
