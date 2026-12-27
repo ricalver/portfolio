@@ -100,7 +100,10 @@ import { PhoneLauncher } from './PhoneLauncher';
 import styles from './phone.module.css';
 import { VolumeControl } from './VolumeControl';
 
-/** How the controls slide as they fold and unfold. */
+/**
+ * How the controls slide as they fold and unfold. They animate only when the fold changes
+ * (`layoutDependency`), so they move with the window as it is dragged or resized, not after it.
+ */
 const foldMotion: Transition = { duration: 0.22, ease: [0.2, 0, 0, 1] };
 
 /**
@@ -913,7 +916,7 @@ export function PhoneWidget({
       )}
     >
       {dialKeys.map((key) => (
-        <motion.div key={key} layout="position" transition={foldMotion}>
+        <motion.div key={key} layout="position" layoutDependency={fit} transition={foldMotion}>
           <Button
             type="button"
             className={cn(
@@ -979,6 +982,7 @@ export function PhoneWidget({
 
       <motion.div
         layout="position"
+        layoutDependency={fit}
         transition={foldMotion}
         className={cn(
           'row-start-1 min-w-0',
@@ -1061,6 +1065,7 @@ export function PhoneWidget({
 
       <motion.div
         layout="position"
+        layoutDependency={fit}
         transition={foldMotion}
         className={cn(
           'flex items-center gap-2.5',
