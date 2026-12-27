@@ -64,4 +64,14 @@ describe('shortenLog', () => {
     expect(short.match(/^line \d+$/gm)).toHaveLength(lines.length - gone);
     expect(shortenLog('a\nb')).toBe('a\nb');
   });
+
+  it('cuts inside a line that has no break to cut at', async () => {
+    const { maxLog, shortenLog } = await script<{
+      maxLog: number;
+      shortenLog: (log: string) => string;
+    }>('shorten-log.mjs');
+    const short = shortenLog(`start${'x'.repeat(maxLog + 1000)}end`);
+    expect(short.length).toBeLessThanOrEqual(maxLog);
+    expect(short).toMatch(/^start[^]*part of a line left out[^]*end$/);
+  });
 });
