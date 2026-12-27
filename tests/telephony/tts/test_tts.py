@@ -22,7 +22,7 @@ DIALPLANS = [REPO / "apps/ivr/extensions.conf", *(REPO / "apps/ivr/call_apps").g
 
 def test_every_prompt_the_dialplan_uses_has_text() -> None:
     dialplan = "\n".join(path.read_text() for path in DIALPLANS)
-    used = set(re.findall(r"Gosub\((?:say|tts),s,1\(([\w-]+)\)\)", dialplan))
+    used = set(re.findall(r"Gosub\((?:say|tts),s,1\(([\w-]+)(?:,[^)]*)?\)\)", dialplan))
     prompts = CONFIG["prompts"]
     assert used, "the dialplan should speak at least one prompt"
     assert used <= prompts.keys()
@@ -95,6 +95,31 @@ def test_run_agi_logs_why_and_falls_back_to_a_beep(
     out = run_agi(monkeypatch, fail).splitlines()
     assert out[0] == f'VERBOSE "tts: menu: {error}" 1'
     assert out[1] == 'SET VARIABLE TTS_FILE "beep"'
+
+
+def test_run_agi_fills_in_the_number_the_dialplan_passes(monkeypatch: pytest.MonkeyPatch) -> None:
+    spoken: list[str] = []
+    monkeypatch.setattr(tts, "CONFIG", {"prompts": {"back": "Back in {number} seconds."}})
+    monkeypatch.setattr(tts, "speak", lambda text: spoken.append(text) or PurePosixPath("/c/x"))
+    inp = io.StringIO("agi_arg_1: back\nagi_arg_2: 015\n\n" + "200 result=1\n" * 2)
+    tts.run_agi(inp, io.StringIO())
+    assert spoken == ["Back in 15 seconds."]
+
+
+@pytest.mark.parametrize("number", ["", "abc", "1000", "5 and more words"])
+def test_a_prompt_with_a_number_refuses_anything_else(number: str) -> None:
+    with pytest.raises(tts.TtsError, match="needs a number"):
+        tts.prompt_text("Back in {number} seconds.", number)
+
+
+def test_a_prompt_without_a_number_ignores_one() -> None:
+    assert tts.prompt_text("Hello.", "15") == "Hello."
+
+
+def test_the_call_return_prompt_says_its_delay() -> None:
+    assert tts.NUMBER in CONFIG["prompts"]["call-return"]
+    call_return = (REPO / "apps/ivr/call_apps/call-return.conf").read_text()
+    assert "Gosub(say,s,1(call-return,${DELAY}))" in call_return
 
 
 def test_run_agi_names_an_unknown_prompt(monkeypatch: pytest.MonkeyPatch) -> None:

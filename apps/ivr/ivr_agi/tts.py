@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -126,8 +127,30 @@ def speak(text: str, length: float = LENGTH, cache_dir: Path = CACHE_DIR) -> Pat
     return target
 
 
+NUMBER = "{number}"
+"""Where a prompt takes the number the dialplan passes as the AGI's second argument."""
+
+
+def prompt_text(template: str, number: str) -> str:
+    """Fills in a prompt's ``{number}``.
+
+    Only whole numbers of up to three digits are spoken, so a value can't put other words in
+    the IVR's voice.
+
+    Raises:
+        TtsError: The prompt needs a number and ``number`` isn't one.
+    """
+    if NUMBER not in template:
+        return template
+    if not re.fullmatch(r"\d{1,3}", number):
+        raise TtsError(f"the prompt needs a number, not {number!r}")
+    return template.replace(NUMBER, str(int(number)))
+
+
 def run_agi(inp: TextIO = sys.stdin, out: TextIO = sys.stdout) -> int:
     """Speaks the prompt named in the AGI request and sets ``TTS_FILE`` to the file to play.
+
+    The request's second argument fills in the prompt's ``{number}``, if it has one.
 
     If the prompt is unknown or a `TtsError` stops it, it logs why as a warning and sets the
     beep instead, so the call goes on. Any other exception is a bug: it isn't caught, so its
@@ -140,7 +163,7 @@ def run_agi(inp: TextIO = sys.stdin, out: TextIO = sys.stdout) -> int:
     try:
         if name not in prompts:
             raise TtsError(f"no prompt named {name!r} in prompts.ini")
-        path = str(speak(prompts[name]))
+        path = str(speak(prompt_text(prompts[name], env.get("agi_arg_2", ""))))
     except TtsError as error:
         agi_command(f"VERBOSE {agi_quote(f'tts: {name}: {error}')} 1", out, inp)
         path = FALLBACK_SOUND
@@ -160,8 +183,10 @@ def warm(
     prompts = CONFIG["prompts"]
     for attempt in range(attempts):
         try:
+            # A prompt with a number is spoken at call time, once its number is known.
             for text in prompts.values():
-                speak(text)
+                if NUMBER not in text:
+                    speak(text)
         except PiperError as error:
             if attempt == attempts - 1:
                 print(f"tts: gave up after {attempts} tries: {error}", file=sys.stderr)
