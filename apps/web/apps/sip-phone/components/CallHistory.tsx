@@ -9,7 +9,7 @@
  * @packageDocumentation
  */
 
-import { Fragment, useId, useState } from 'react';
+import { Fragment, useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { ChevronDown, PhoneIncoming } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
@@ -98,8 +98,9 @@ function CallDrawer({
 }) {
   const route: FlowRoute = call.direct === true ? { kind: 'direct' } : { kind: 'bridge' };
   return (
-    <div id={id} className="px-1 pt-2 pb-1">
-      <Tabs defaultValue="flow">
+    // As tall as the list's room, less the listing and half the next one, which shows below it.
+    <div id={id} className="flex h-(--drawer-height) flex-col px-1 pt-2 pb-1">
+      <Tabs defaultValue="flow" className="min-h-0 flex-1">
         <TabsList className={cn(styles.well, 'h-8')}>
           <TabsTrigger value="flow" className="text-xs text-muted-foreground">
             {labels.flow}
@@ -113,7 +114,7 @@ function CallDrawer({
             </TabsTrigger>
           )}
         </TabsList>
-        <TabsContent value="flow">
+        <TabsContent value="flow" className="min-h-0 overflow-y-auto">
           <CallFlow
             log={call.log}
             address={shortAddress(call.target)}
@@ -121,7 +122,7 @@ function CallDrawer({
             labels={labels}
           />
         </TabsContent>
-        <TabsContent value="logs">
+        <TabsContent value="logs" className="flex min-h-0 flex-col">
           {call.log.length === 0 ? (
             <p className="m-0 text-sm text-muted-foreground">{labels.emptyLog}</p>
           ) : (
@@ -133,7 +134,7 @@ function CallDrawer({
               translate="no"
               className={cn(
                 styles.well,
-                'm-0 max-h-60 overflow-auto rounded-lg p-2.5 font-mono text-(length:--phone-log-size) leading-snug whitespace-pre-wrap text-foreground [overflow-wrap:anywhere]',
+                'm-0 min-h-0 flex-1 overflow-auto rounded-lg p-2.5 font-mono text-(length:--phone-log-size) leading-snug whitespace-pre-wrap text-foreground [overflow-wrap:anywhere]',
               )}
             >
               {/* The same text as formatLog, with each message's heading picked out. */}
@@ -160,7 +161,7 @@ function CallDrawer({
           )}
         </TabsContent>
         {recordings === undefined ? null : (
-          <TabsContent value="audio">
+          <TabsContent value="audio" className="min-h-0 overflow-y-auto">
             <CallAudio
               recording={recordings.get(call.id)}
               address={shortAddress(call.target)}
@@ -188,6 +189,21 @@ export function CallHistory({
   const [listOpen, setListOpen] = useState(true);
   const headingId = useId();
   const drawerIds = useId();
+  // The list's height, which an open drawer fills but for half a listing.
+  const list = useRef<HTMLUListElement>(null);
+  const [room, setRoom] = useState<number | undefined>();
+  useLayoutEffect(() => {
+    const element = list.current;
+    if (!fill || element === null || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => setRoom(element.clientHeight));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [fill, calls.length]);
+  // A listing is 2.5rem with 0.25rem between them; the list has 0.125rem of padding.
+  const drawerHeight = {
+    // Never so short that the log has no room: then the list scrolls instead.
+    '--drawer-height': `max(14rem, calc(${fill && room !== undefined ? `${room}px` : '24rem'} - 2.5rem - 1.5rem - 0.25rem))`,
+  } as CSSProperties;
 
   if (calls.length === 0) return null;
   return (
@@ -211,6 +227,8 @@ export function CallHistory({
         <CollapsibleContent className={cn(fill && 'flex min-h-0 flex-1 flex-col')}>
           {/* Two calls tall, then it scrolls; an open drawer gets room for its log. */}
           <ul
+            ref={list}
+            style={drawerHeight}
             className={cn(
               'm-0 flex list-none flex-col gap-1 overflow-y-auto p-0.5',
               fill ? 'min-h-0 flex-1' : openId === undefined ? 'max-h-[5.5rem]' : 'max-h-[24rem]',
@@ -221,7 +239,7 @@ export function CallHistory({
               const address = shortAddress(call.target);
               const drawerId = `${drawerIds}-${call.id}`;
               return (
-                <li key={call.id} className={cn('rounded-[10px]', expanded && styles.key)}>
+                <li key={call.id} className={cn('shrink-0 rounded-[10px]', expanded && styles.key)}>
                   <div className="flex items-center gap-1">
                     <Button
                       type="button"
@@ -233,11 +251,19 @@ export function CallHistory({
                         const next = expanded ? undefined : call.id;
                         setOpenId(next);
                         onDrawerChange?.(next);
-                        // Keep the opened call in view in the short list.
+                        // The opened call moves to the top of the list, so half the next listing
+                        // shows below it. Only the list scrolls, not the window around it.
                         const listing = event.currentTarget.closest('li');
-                        requestAnimationFrame(() =>
-                          listing?.scrollIntoView?.({ block: 'nearest' }),
-                        );
+                        if (next === undefined) return;
+                        requestAnimationFrame(() => {
+                          const box = list.current;
+                          if (listing === null || box === null) return;
+                          const by =
+                            listing.getBoundingClientRect().top -
+                            box.getBoundingClientRect().top -
+                            2;
+                          box.scrollTo?.({ top: box.scrollTop + by, behavior: 'smooth' });
+                        });
                       }}
                     >
                       <span className="flex min-w-0 items-center gap-1.5">
