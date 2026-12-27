@@ -91,12 +91,18 @@ export function useMediaDevices(): MediaDevicesControl {
     const all = await devices.enumerateDevices();
     const named = optionsOf(all, 'audioinput');
     setMicrophones(named);
+    // A chosen device that was unplugged gives way to the default, as the lists show.
+    const still = (options: readonly MediaDeviceOption[]) => (id: string | undefined) =>
+      options.some((option) => option.id === id) ? id : undefined;
+    setMicrophoneId(still(named));
     // Browsers name devices only once the microphone is allowed.
     if (named.length > 0) setPermission('granted');
     const pick =
       typeof HTMLMediaElement !== 'undefined' && 'setSinkId' in HTMLMediaElement.prototype;
     setCanPickSpeaker(pick);
-    setSpeakers(pick ? optionsOf(all, 'audiooutput') : []);
+    const outputs = pick ? optionsOf(all, 'audiooutput') : [];
+    setSpeakers(outputs);
+    setSpeakerId(still(outputs));
   }, []);
 
   useEffect(() => {

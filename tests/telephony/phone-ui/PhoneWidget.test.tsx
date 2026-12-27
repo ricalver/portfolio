@@ -4,7 +4,7 @@
  * @packageDocumentation
  */
 
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
   PhoneError,
@@ -23,6 +23,7 @@ import {
   type PhoneWidgetProps,
 } from '@/apps/sip-phone/components/PhoneWidget';
 import { requestPhoneOpen } from '@/apps/sip-phone/core/open-request';
+import { useMediaDevices } from '@/apps/sip-phone/react/use-media-devices';
 import { moveStep } from '@/apps/sip-phone/react/use-movable';
 
 const session: PhoneSession = {
@@ -1209,7 +1210,9 @@ describe('PhoneWidget', () => {
     );
     const phone = await setUp();
     // jsdom has no Web Animations: record the one asked for, and finish it by hand.
-    const shrink: { onfinish?: () => void; oncancel?: () => void } = {};
+    const shrink: { onfinish?: () => void; oncancel?: () => void; cancel: () => void } = {
+      cancel: vi.fn(),
+    };
     const animate = vi.fn(() => shrink);
     Object.defineProperty(panel(), 'animate', { value: animate, configurable: true });
     vi.spyOn(panel(), 'getBoundingClientRect').mockReturnValue(
@@ -1230,7 +1233,14 @@ describe('PhoneWidget', () => {
       expect.objectContaining({ duration: 320 }),
     );
     expect(panel()).toBeVisible();
+    // It holds its end until the window is hidden, then lets go of it.
+    expect(animate).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ fill: 'forwards' }),
+    );
+    expect(shrink.cancel).not.toHaveBeenCalled();
     act(() => shrink.onfinish?.());
+    expect(shrink.cancel).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('heading', { name: 'IVR Demo', hidden: true })).not.toBeVisible();
     expect(button('Open the phone')).toHaveFocus();
   });
@@ -1241,7 +1251,7 @@ describe('PhoneWidget', () => {
       vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })),
     );
     const phone = await setUp();
-    const animation: { onfinish?: () => void } = {};
+    const animation: { onfinish?: () => void; cancel: () => void } = { cancel: vi.fn() };
     const animate = vi.fn(() => animation);
     Object.defineProperty(panel(), 'animate', { value: animate, configurable: true });
     vi.spyOn(panel(), 'getBoundingClientRect').mockReturnValue(
@@ -1620,6 +1630,126 @@ describe('PhoneWidget', () => {
     const later = await setUp({ fakeTimers: true });
     expect(screen.queryByRole('region', { name: 'Recent calls' })).not.toBeInTheDocument();
     later.unmount();
+  });
+
+  it('works with its defaults when the browser blocks site data', async () => {
+    const blocked = vi.spyOn(window, 'localStorage', 'get').mockImplementation(() => {
+      throw new DOMException('The operation is insecure.', 'SecurityError');
+    });
+    try {
+      const phone = await setUp();
+      await phone.user.click(button('Phone menu'));
+      await phone.user.click(screen.getByRole('menuitem', { name: 'Settings' }));
+      const settings = screen.getByRole('dialog', { name: 'Settings' });
+      await phone.user.selectOptions(
+        within(settings).getByRole('combobox', { name: 'Theme' }),
+        'Light',
+      );
+      expect(settings).toHaveAttribute('data-phone-theme', 'light');
+    } finally {
+      blocked.mockRestore();
+    }
+  });
+
+  it('rings on where the browser refuses to make a notification', async () => {
+    class RefusedNotification {
+      static permission: NotificationPermission = 'granted';
+      constructor() {
+        // As Chrome on Android does.
+        throw new TypeError('Illegal constructor. Use ServiceWorkerRegistration.');
+      }
+    }
+    vi.stubGlobal('Notification', RefusedNotification);
+    const hidden = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    const phone = await setUp();
+    await answer(phone);
+    act(() => phone.latest().emit({ type: 'awaiting-callback', seconds: 30 }));
+    act(() => phone.latest().emit({ type: 'incoming' }));
+    expect(button('Answer')).toBeVisible();
+    hidden.mockRestore();
+  });
+
+  it('fills the width of a phone screen', async () => {
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn(() => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() })),
+    );
+    await setUp();
+    expect(panel().style.maxWidth).toBe('100vw');
+  });
+
+  it('answers a ringing callback with Enter', async () => {
+    const phone = await setUp();
+    await answer(phone);
+    act(() => phone.latest().emit({ type: 'awaiting-callback', seconds: 30 }));
+    act(() => phone.latest().emit({ type: 'incoming' }));
+    act(() => panel().focus());
+    await phone.user.keyboard('{Enter}');
+    expect(phone.latest().answers).toBe(1);
+    expect(phone.latest().hangUps).toBe(0);
+  });
+
+  it('takes a held key once', async () => {
+    const phone = await setUp();
+    await answer(phone);
+    act(() => panel().focus());
+    await phone.user.keyboard('{5>3/}');
+    expect(phone.latest().digits).toEqual(['5']);
+    await phone.user.keyboard('{ >4/}');
+    expect(button('Mute')).toHaveAttribute('aria-pressed', 'true');
+    await phone.user.keyboard('{Enter>3/}');
+    expect(phone.latest().hangUps).toBe(1);
+  });
+
+  it('places no call when Enter ends a typed volume', async () => {
+    const phone = await setUp();
+    const percent = screen.getByRole('spinbutton', { name: 'Volume, percent' });
+    await phone.user.clear(percent);
+    await phone.user.type(percent, '40{Enter}');
+    expect(percent).toHaveValue(40);
+    expect(phone.sessions).not.toHaveBeenCalled();
+  });
+
+  it('leaves the keys of a recording’s player alone', async () => {
+    const phone = await setUp();
+    const player = document.createElement('audio');
+    player.tabIndex = 0;
+    panel().append(player);
+    act(() => player.focus());
+    await phone.user.keyboard('{Enter}{ArrowUp}');
+    expect(phone.sessions).not.toHaveBeenCalled();
+    expect(screen.getByRole('slider', { name: 'Volume' })).toHaveAttribute('aria-valuenow', '80');
+    player.remove();
+  });
+
+  it('goes back to the default microphone when the chosen one is unplugged', async () => {
+    const { devices } = fakeMediaDevices();
+    await devices.getUserMedia();
+    const { result } = renderHook(() => useMediaDevices());
+    await vi.waitFor(() => expect(result.current.microphones).toHaveLength(1));
+    act(() => result.current.setMicrophoneId('usb-mic'));
+    expect(result.current.microphoneId).toBe('usb-mic');
+    devices.enumerateDevices.mockResolvedValue([
+      { kind: 'audioinput', deviceId: 'default', label: 'Default' },
+    ] as MediaDeviceInfo[]);
+    const changed = devices.addEventListener.mock.calls[0]?.[1] as () => Promise<void>;
+    await act(() => changed());
+    expect(result.current.microphoneId).toBeUndefined();
+  });
+
+  it('ends the microphone test when another settings tab is shown', async () => {
+    const { devices, stop } = fakeMediaDevices();
+    const phone = await setUp();
+    await phone.user.click(button('Phone menu'));
+    await phone.user.click(screen.getByRole('menuitem', { name: 'Settings' }));
+    await phone.user.click(section('Audio'));
+    await phone.user.click(button('Allow mic to list devices'));
+    const test = await screen.findByRole('button', { name: 'Test microphone' });
+    await phone.user.click(test);
+    await vi.waitFor(() => expect(devices.getUserMedia).toHaveBeenCalledTimes(2));
+    stop.mockClear();
+    await phone.user.click(section('Apps'));
+    await vi.waitFor(() => expect(stop).toHaveBeenCalledTimes(1));
   });
 
   it('drops the call when it goes away', async () => {

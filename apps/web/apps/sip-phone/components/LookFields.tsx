@@ -11,6 +11,7 @@
 import { createContext, useContext, useEffect, useId, useState } from 'react';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { cn } from '@/lib/utils';
+import { readStored, writeStored } from '@/apps/sip-phone/core/local-store';
 import type { PhoneLabels } from './labels';
 import styles from './phone.module.css';
 
@@ -70,13 +71,13 @@ export function useLookSettings(): [LookSettings, (change: Partial<LookSettings>
   const [look, setLook] = useState(defaultLook);
   useEffect(() => {
     // Read after hydration, so the server and the first render agree.
-    const saved = readLookSettings(window.localStorage.getItem(lookKey));
+    const saved = readLookSettings(readStored(lookKey));
     queueMicrotask(() => setLook(saved));
   }, []);
   const change = (next: Partial<LookSettings>) => {
     setLook((current) => {
       const updated = { ...current, ...next };
-      window.localStorage.setItem(lookKey, JSON.stringify(updated));
+      writeStored(lookKey, JSON.stringify(updated));
       return updated;
     });
   };

@@ -169,6 +169,8 @@ export function AddressField({
         name="address"
         aria-label={labels.address}
         autoComplete="off"
+        autoCapitalize="none"
+        autoCorrect="off"
         spellCheck={false}
         translate="no"
         placeholder={labels.addressPlaceholder}

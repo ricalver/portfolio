@@ -85,16 +85,20 @@ export function useRinger({
       Notification.permission === 'granted' &&
       document.visibilityState === 'hidden'
     ) {
-      const notice = new Notification(latest.current.title, {
-        body: latest.current.body,
-        tag: 'sip-phone-incoming',
-        requireInteraction: true,
-      });
-      notice.addEventListener('click', () => {
-        window.focus();
-        notice.close();
-      });
-      stops.push(() => notice.close());
+      try {
+        const notice = new Notification(latest.current.title, {
+          body: latest.current.body,
+          tag: 'sip-phone-incoming',
+          requireInteraction: true,
+        });
+        notice.addEventListener('click', () => {
+          window.focus();
+          notice.close();
+        });
+        stops.push(() => notice.close());
+      } catch {
+        // Chrome on Android lets only service workers show notifications; the phone still rings.
+      }
     }
     return () => {
       for (const stop of stops) stop();

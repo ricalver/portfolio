@@ -201,10 +201,16 @@ function loadWav() {
   wavLibrary ??= Promise.all([
     import('extendable-media-recorder'),
     import('extendable-media-recorder-wav-encoder'),
-  ]).then(async ([recorder, encoder]) => {
-    await recorder.register(await encoder.connect());
-    return recorder;
-  });
+  ])
+    .then(async ([recorder, encoder]) => {
+      await recorder.register(await encoder.connect());
+      return recorder;
+    })
+    .catch((error: unknown) => {
+      // Not kept, so the next recording tries again.
+      wavLibrary = undefined;
+      throw error;
+    });
   return wavLibrary;
 }
 

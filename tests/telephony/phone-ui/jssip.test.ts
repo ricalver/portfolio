@@ -218,6 +218,13 @@ describe('JsSipAdapter', () => {
     expect(jssip.made[0]?.ua.on_.newMessage).toBeTypeOf('function');
   });
 
+  it('fails with a bad address when the WebSocket URL is not one', async () => {
+    const { adapter, events } = setUp();
+    adapter.start({ ...session, webSocketUrl: 'wss://example.com:99999/' });
+    await settle();
+    expect(events.at(-1)).toEqual({ type: 'failed', problem: 'bad-address' });
+  });
+
   it('reports a dropped connection', async () => {
     const { jssip, events } = await placed();
     jssip.made[0]?.ua.on_.disconnected?.();

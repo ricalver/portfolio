@@ -15,7 +15,6 @@ export {
   maxHistoryCalls,
   maxLogMessages,
   maxMessageLength,
-  nextExpiry,
   pruneHistory,
   saveHistory,
 } from './call-history';
