@@ -82,6 +82,7 @@ export function VolumeControl({
         }}
       />
       <input
+        data-slot="volume-input"
         type="number"
         inputMode="numeric"
         min={0}

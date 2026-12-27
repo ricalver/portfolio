@@ -77,4 +77,8 @@
     color: inherit;
     font: inherit;
   }
+
+  :where(select[data-slot], textarea[data-slot]) {
+    font: inherit;
+  }
 }
