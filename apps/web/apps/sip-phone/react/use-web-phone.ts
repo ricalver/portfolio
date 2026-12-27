@@ -27,6 +27,7 @@ import {
   type SipAdapter,
   type WebPhoneConfig,
 } from '@/apps/sip-phone/core/sip-adapter';
+import { headerValue, splitSipMessage } from '@/apps/sip-phone/core/sip-flow';
 import {
   startCallRecording,
   type CallRecorder,
@@ -34,6 +35,10 @@ import {
   type RecordingSettings,
 } from '@/apps/sip-phone/adapters/call-recorder';
 
+/** The Call-ID of a SIP message, if it is one. */
+function sipCallId(text: string): string | undefined {
+  return text === '' ? undefined : headerValue(splitSipMessage(text), 'Call-ID');
+}
 /** The call before this one: where it went and, if it was answered, how long it lasted. */
 export interface LastCall {
   /** The address called, as passed to `call`. */
@@ -181,6 +186,10 @@ export function useWebPhone(
         readonly log: LoggedMessage[];
         readonly incoming: boolean;
         recorder: Promise<CallRecorder | undefined> | undefined;
+        /** The Call-ID of the leg's first SIP message, which its later messages share. */
+        callId: string | undefined;
+        /** The record handed on once the leg ended; a message that comes later updates it. */
+        record: CallRecord | undefined;
       }
       const newLeg = (incoming: boolean): Leg => {
         callCount.current += 1;
@@ -192,9 +201,13 @@ export function useWebPhone(
           log: [],
           incoming,
           recorder: undefined,
+          callId: undefined,
+          record: undefined,
         };
       };
       let leg = newLeg(false);
+      // Legs that ended, by Call-ID: the last answers of a call can arrive after the next began.
+      const endedLegs = new Map<string, Leg>();
       // What the call sends in the visitor's place: their microphone, or silence.
       let localStream: MediaStream | undefined;
       // Set once the session says the call skips the bridge.
@@ -214,7 +227,7 @@ export function useWebPhone(
             : seconds === undefined
               ? { kind: 'not-answered' }
               : { kind: 'answered', seconds };
-        onCallEndRef.current?.({
+        const record: CallRecord = {
           id: leg.id,
           target,
           startedAt,
@@ -223,7 +236,10 @@ export function useWebPhone(
           log: [...leg.log],
           ...(direct ? { direct: true } : {}),
           ...(leg.incoming ? { incoming: true } : {}),
-        });
+        };
+        leg.record = record;
+        if (leg.callId !== undefined) endedLegs.set(leg.callId, leg);
+        onCallEndRef.current?.(record);
       };
       /** Stops the leg's recording and hands it on, once it is written. */
       const stopRecording = () => {
@@ -243,9 +259,22 @@ export function useWebPhone(
       adapter.current = current;
       const isCurrent = () => adapter.current === current;
       current.subscribeTraffic?.((traffic) => {
+        // Keepalives (empty lines) are not SIP messages, and the ladder has nothing to draw.
+        if (traffic.direction !== 'refused' && traffic.text.trim() === '') return;
+        const callId = sipCallId(traffic.text);
+        const ended = callId === undefined ? undefined : endedLegs.get(callId);
+        if (ended?.record !== undefined) {
+          // A late message of a call already in the history, such as its answer to a BYE.
+          if (ended.log.length >= maxLogMessages) return;
+          ended.log.push(logMessage(traffic, Date.now() - ended.record.startedAt));
+          ended.record = { ...ended.record, log: [...ended.log] };
+          onCallEndRef.current?.(ended.record);
+          return;
+        }
         if (!isCurrent() || leg.log.length >= maxLogMessages) return;
         const now = Date.now();
         leg.startedAt ??= now;
+        leg.callId ??= callId;
         leg.log.push(logMessage(traffic, now - leg.startedAt));
       });
       const giveUp = (error: unknown) => {

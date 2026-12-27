@@ -649,6 +649,39 @@ describe('PhoneWidget', () => {
       return phone;
     }
 
+    /** Like waitForCallback, with each call's SIP; the app's last answer arrives late. */
+    async function waitForCallbackWithTraffic() {
+      const phone = await waitForCallbackSetUp();
+      const sip = (direction: 'sent' | 'received', text: string) =>
+        act(() => phone.latest().sip({ direction, text }));
+      sip('sent', 'INVITE sip:callback@example.com SIP/2.0\r\nCall-ID: app\r\nCSeq: 1 INVITE');
+      sip('received', 'SIP/2.0 200 OK\r\nCall-ID: app\r\nCSeq: 1 INVITE');
+      act(() =>
+        phone.latest().emit({ type: 'answered', remoteStream: {} as unknown as MediaStream }),
+      );
+      sip('received', 'BYE sip:visitor@x.invalid SIP/2.0\r\nCall-ID: app\r\nCSeq: 2 BYE');
+      act(() => phone.latest().emit({ type: 'awaiting-callback', seconds: 30 }));
+      sip('sent', 'SIP/2.0 200 OK\r\nCall-ID: app\r\nCSeq: 2 BYE');
+      sip('received', '\r\n\r\n');
+      sip('sent', '\r\n');
+      sip(
+        'received',
+        'INVITE sip:visitor@x.invalid SIP/2.0\r\nCall-ID: callback\r\nCSeq: 1 INVITE',
+      );
+      act(() => phone.latest().emit({ type: 'incoming' }));
+      act(() => phone.latest().emit({ type: 'ended', by: 'them' }));
+      return phone;
+    }
+
+    /** Opens the phone and starts a call to the app, up to its answer. */
+    async function waitForCallbackSetUp() {
+      const phone = await setUp({ getSession: () => Promise.resolve(callsBack) });
+      await phone.user.click(button('Call'));
+      await vi.waitFor(() => expect(phone.latest().started).toBeDefined());
+      act(() => phone.latest().emit({ type: 'connected' }));
+      return phone;
+    }
+
     it('keeps the delay picked in Settings for the next visit', async () => {
       const phone = await setUp();
       await phone.user.click(button('Phone menu'));
@@ -697,6 +730,31 @@ describe('PhoneWidget', () => {
       expect(
         within(recent).getByRole('button', { name: /^Callback from ivr@example\.com/ }),
       ).toBeVisible();
+    });
+
+    it('files each SIP message under its own call, and leaves keepalives out', async () => {
+      const app = await waitForCallbackWithTraffic();
+      const recent = screen.getByRole('region', { name: 'Recent calls' });
+      const logOf = async (name: RegExp, label: string) => {
+        const listing = within(recent).getByRole('button', { name });
+        await app.user.click(listing);
+        const item = listing.closest('li');
+        if (item === null) throw new Error('no list item');
+        await app.user.click(within(item).getByRole('tab', { name: 'Logs' }));
+        const text = within(item).getByLabelText(label).textContent ?? '';
+        return text;
+      };
+      const first = await logOf(/^ivr@example\.com/, 'SIP log of the call to ivr@example.com');
+      // The answer to the app's BYE came after the wait began, and stays with the app's call.
+      expect(first).toContain('CSeq: 2 BYE');
+      expect(first.match(/SIP\/2\.0 200 OK/g)).toHaveLength(2);
+      const callback = await logOf(
+        /^Callback from ivr@example\.com/,
+        'SIP log of the call to ivr@example.com',
+      );
+      expect(callback).toContain('Call-ID: callback');
+      expect(callback).not.toContain('Call-ID: app');
+      expect(callback).not.toMatch(/→ Sent\n\s*\n/);
     });
 
     it('turns the callback down with Decline', async () => {
