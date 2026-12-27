@@ -5,179 +5,180 @@ import type { CallRecording } from '@/apps/sip-phone/adapters/call-recorder';
 import { CallAudio } from '@/apps/sip-phone/components/CallAudio';
 import { defaultLabels } from '@/apps/sip-phone/components/labels';
 
-type Listener = (...args: never[]) => void;
+/** The props the fake waveform was last drawn with. */
+const drawn = vi.hoisted(() => ({ props: undefined as undefined | Record<string, unknown> }));
 
-/** A tiny event emitter, like wavesurfer.js's own. */
-function emitter() {
-  const listeners = new Map<string, Listener[]>();
-  return {
-    on(name: string, listener: Listener) {
-      listeners.set(name, [...(listeners.get(name) ?? []), listener]);
-    },
-    emit(name: string, ...args: unknown[]) {
-      for (const listener of listeners.get(name) ?? [])
-        (listener as (...a: unknown[]) => void)(...args);
-    },
-  };
-}
-
-/** What the fake wavesurfer.js was made with, and handles to drive it. */
-const fake = vi.hoisted(() => ({
-  options: [] as Record<string, unknown>[],
-  wave: undefined as
-    | undefined
-    | { emit: (name: string, ...args: unknown[]) => void; time: number; destroyed: boolean },
-  regions: undefined as
-    | undefined
-    | {
-        emit: (name: string, ...args: unknown[]) => void;
-        made: { start: number; end: number; remove: () => void }[];
-        cleared: number;
-      },
-}));
-
-vi.mock('wavesurfer.js', () => ({
-  default: {
-    create(options: Record<string, unknown>) {
-      fake.options.push(options);
-      const events = emitter();
-      const wave = {
-        ...events,
-        time: 0,
-        destroyed: false,
-        getDuration: () => 10,
-        destroy: () => {
-          wave.destroyed = true;
-        },
-      };
-      fake.wave = wave;
-      return wave;
-    },
+// audio-ui's waveform draws with WebGL, which jsdom lacks: a stand-in keeps its props.
+vi.mock('@/components/audio-ui/waveform', () => ({
+  Waveform: (props: Record<string, unknown>) => {
+    drawn.props = props;
+    return <div data-testid="waveform" />;
   },
 }));
 
-vi.mock('wavesurfer.js/dist/plugins/regions.js', () => ({
-  default: {
-    create() {
-      const events = emitter();
-      const regions = {
-        ...events,
-        made: [] as { start: number; end: number; remove: () => void }[],
-        cleared: 0,
-        enableDragSelection: () => undefined,
-        getRegions: () => regions.made,
-        clearRegions: () => {
-          regions.cleared += 1;
-          for (const region of [...regions.made]) region.remove();
-        },
-      };
-      fake.regions = regions;
-      return regions;
-    },
-  },
-}));
+/** What the waveform was given, once it has been drawn. */
+function waveform() {
+  if (drawn.props === undefined) throw new Error('The waveform was not drawn.');
+  return drawn.props as {
+    channels: readonly Float32Array[];
+    duration: number;
+    view: string;
+    selection: readonly [number, number] | null;
+    source: { getSnapshot: () => number };
+    onValueChange: (time: number) => void;
+    onSelectionChange: (part: readonly [number, number] | null) => void;
+  } & Record<string, unknown>;
+}
 
-/** Picks a part from `start` to `end` seconds, as a drag across the waveform does. */
-function pick(start: number, end: number) {
-  const regions = fake.regions!;
-  const region = {
-    start,
-    end,
-    remove: () => {
-      regions.made = regions.made.filter((r) => r !== region);
-      regions.emit('region-removed', region);
-    },
+/** The frames asked for with requestAnimationFrame, run one at a time by {@link frame}. */
+let frames: FrameRequestCallback[] = [];
+
+/** Runs the next frame the player asked for. */
+function frame() {
+  const next = frames.shift();
+  if (next === undefined) throw new Error('No frame was asked for.');
+  act(() => next(performance.now()));
+}
+
+const left = Float32Array.from([0, 0.5, -0.5]);
+const right = Float32Array.from([0, 0.25, -0.25]);
+
+async function setUp() {
+  const recording: CallRecording = {
+    blob: new Blob(['x'], { type: 'audio/wav' }),
+    channels: 'stereo',
   };
-  regions.made.push(region);
-  regions.emit('region-created', region);
-}
-
-/** Plays the audio element and moves wavesurfer.js's clock to `time` seconds. */
-function playTo(audio: HTMLAudioElement, time: number) {
-  Object.defineProperty(audio, 'paused', { configurable: true, value: false });
-  audio.currentTime = time;
-  fake.wave!.time = time;
-  fake.wave!.emit('timeupdate', time);
-}
-
-const recording = (channels: CallRecording['channels']): CallRecording => ({
-  blob: new Blob(['x'], { type: 'audio/wav' }),
-  channels,
-});
-
-async function setUp(channels: CallRecording['channels'] = 'stereo') {
   render(
     <CallAudio
-      recording={recording(channels)}
+      recording={recording}
       address="ivr@localhost"
       startedAt={0}
       labels={defaultLabels}
     />,
   );
-  await waitFor(() => expect(fake.wave).toBeDefined());
+  await waitFor(() => expect(screen.getByTestId('waveform')).toBeInTheDocument());
   const audio = screen.getByLabelText(/Your recording/) as HTMLAudioElement;
+  let paused = true;
+  Object.defineProperty(audio, 'paused', { configurable: true, get: () => paused });
   const pause = vi.fn(() => {
-    Object.defineProperty(audio, 'paused', { configurable: true, value: true });
+    paused = true;
   });
   audio.pause = pause;
-  return { audio, pause };
+  /** Starts playing at `time`, as the audio element does. */
+  const play = (time: number) => {
+    audio.currentTime = time;
+    paused = false;
+    act(() => {
+      audio.dispatchEvent(new Event('play'));
+    });
+  };
+  return { audio, pause, play };
 }
 
 describe('the recording’s waveform', () => {
   beforeEach(() => {
-    fake.options = [];
-    fake.wave = undefined;
-    fake.regions = undefined;
+    drawn.props = undefined;
+    frames = [];
     URL.createObjectURL = vi.fn(() => 'blob:recording');
     URL.revokeObjectURL = vi.fn();
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+      frames.push(callback);
+      return frames.length;
+    });
+    vi.stubGlobal('cancelAnimationFrame', () => undefined);
+    vi.stubGlobal(
+      'OfflineAudioContext',
+      class {
+        decodeAudioData() {
+          return Promise.resolve({
+            numberOfChannels: 2,
+            duration: 10,
+            getChannelData: (index: number) => (index === 0 ? left : right),
+          });
+        }
+      },
+    );
   });
-  afterEach(() => vi.clearAllMocks());
-
-  it('draws filled peaks in a lane for each side of a stereo recording', async () => {
-    await setUp('stereo');
-    expect(fake.options.at(-1)).toMatchObject({ normalize: true, height: 48 });
-    expect(fake.options.at(-1)?.['splitChannels']).toHaveLength(2);
-    expect(fake.options.at(-1)).not.toHaveProperty('barWidth');
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.clearAllMocks();
   });
 
-  it('draws one lane for a mono recording', async () => {
-    await setUp('mono');
-    expect(fake.options.at(-1)).not.toHaveProperty('splitChannels');
+  it('draws the decoded samples as an audio editor does: rulers, grid, zoom and selection', async () => {
+    await setUp();
+    expect(waveform()).toMatchObject({
+      channels: [left, right],
+      duration: 10,
+      grid: true,
+      levelRuler: true,
+      ruler: true,
+      selectable: true,
+      zoomable: true,
+      view: 'wave',
+    });
   });
 
-  it('stops at the part’s end on the first frame past it, and goes back to its start', async () => {
-    const { audio, pause } = await setUp();
-    act(() => pick(2, 4));
-    playTo(audio, 3.98);
+  it('switches between the wave and the spectrogram', async () => {
+    const user = userEvent.setup();
+    await setUp();
+    const wave = screen.getByRole('button', { name: 'Wave' });
+    const spectrogram = screen.getByRole('button', { name: 'Spectrogram' });
+    expect(wave).toHaveAttribute('aria-pressed', 'true');
+    await user.click(spectrogram);
+    expect(spectrogram).toHaveAttribute('aria-pressed', 'true');
+    expect(waveform().view).toBe('spectrogram');
+  });
+
+  it('moves the audio where the waveform is pressed, and the playhead with the audio', async () => {
+    const { audio, play } = await setUp();
+    act(() => waveform().onValueChange(3));
+    expect(audio.currentTime).toBe(3);
+    play(3);
+    audio.currentTime = 3.25;
+    frame();
+    expect(waveform().source.getSnapshot()).toBe(3.25);
+  });
+
+  it('starts a picked part from its start, and stops on the first frame past its end', async () => {
+    const { audio, pause, play } = await setUp();
+    act(() => waveform().onSelectionChange([2, 4]));
+    expect(waveform().selection).toEqual([2, 4]);
+    play(6);
+    expect(audio.currentTime).toBe(2);
+    audio.currentTime = 3.98;
+    frame();
     expect(pause).not.toHaveBeenCalled();
-    // wavesurfer.js reports the time on every frame, so this is about 16 ms past the end.
-    playTo(audio, 4.016);
+    // A frame comes about every 16 ms, so playing stops that close to the end.
+    audio.currentTime = 4.016;
+    frame();
     expect(pause).toHaveBeenCalledOnce();
     expect(audio.currentTime).toBe(2);
   });
 
-  it('with Loop on, starts the part over at its end instead of stopping', async () => {
+  it('with Loop on, starts the part over at its end, and loops the whole recording with none', async () => {
     const user = userEvent.setup();
-    const { audio, pause } = await setUp();
+    const { audio, pause, play } = await setUp();
     const loop = screen.getByRole('button', { name: 'Loop' });
-    expect(loop).toHaveAttribute('aria-pressed', 'false');
     await user.click(loop);
     expect(loop).toHaveAttribute('aria-pressed', 'true');
-    // With no part, the whole recording loops.
     expect(audio.loop).toBe(true);
-    act(() => pick(2, 4));
-    playTo(audio, 4.016);
+    act(() => waveform().onSelectionChange([2, 4]));
+    play(2);
+    audio.currentTime = 4.016;
+    frame();
     expect(pause).not.toHaveBeenCalled();
     expect(audio.currentTime).toBe(2);
   });
 
-  it('clears the part on a click outside it, and keeps it on a click inside', async () => {
-    await setUp();
-    act(() => pick(2, 4));
-    // The recording is 10 seconds long, so these are 3 and 8 seconds in.
-    act(() => fake.wave!.emit('click', 0.3, 0.5));
-    expect(fake.regions!.made).toHaveLength(1);
-    act(() => fake.wave!.emit('click', 0.8, 0.5));
-    expect(fake.regions!.made).toHaveLength(0);
+  it('plays on past where a part ended once a press outside it clears it', async () => {
+    const { audio, pause, play } = await setUp();
+    act(() => waveform().onSelectionChange([2, 4]));
+    // A press outside the part leaves a caret there, a part with no length.
+    act(() => waveform().onSelectionChange([7, 7]));
+    play(3);
+    audio.currentTime = 5;
+    frame();
+    expect(pause).not.toHaveBeenCalled();
+    expect(audio.currentTime).toBe(5);
   });
 });

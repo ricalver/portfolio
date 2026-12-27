@@ -180,6 +180,12 @@ export interface PhoneLabels {
   readonly loop: string;
   /** How to use the waveform. */
   readonly waveformHelp: string;
+  /** The waveform's accessible name. */
+  readonly waveformLabel: string;
+  /** The group of buttons that switch what the waveform shows. */
+  readonly waveformView: string;
+  /** Each of those views' names. */
+  readonly waveformViews: Readonly<Record<'wave' | 'spectrogram', string>>;
   /** The mute button's name while calls go without the microphone. */
   readonly microphoneIsOff: string;
   /** Help's heading over the microphone's part. */
@@ -337,7 +343,10 @@ export const defaultLabels: PhoneLabels = {
   skipForward: 'Forward 3 s',
   loop: 'Loop',
   waveformHelp:
-    'Click the waveform to jump there, or drag across it to pick a part. Play then stays inside that part, and a click outside it clears it.',
+    'Click the waveform to jump there, or drag across it to pick a part. Play then stays inside that part, and a click outside it clears it. Scroll with Ctrl or ⌘ to zoom.',
+  waveformLabel: 'Recording position',
+  waveformView: 'Show',
+  waveformViews: { wave: 'Wave', spectrogram: 'Spectrogram' },
   microphoneIsOff: 'Microphone off',
   microphoneHelp: 'Microphone',
   microphoneHelpText:

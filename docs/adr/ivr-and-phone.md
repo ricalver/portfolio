@@ -8,7 +8,7 @@ JsSIP is the SIP engine: popular, maintained and typed. Only an adapter uses it,
 
 The phone could become a standalone library later, but isn't a package now. It is one folder with a framework-free core (a typed call state machine and an adapter interface), the JsSIP adapter, a React hook and the components.
 
-- It imports only itself, `@/components/ui/*` and `@/lib/utils`, which ESLint enforces.
+- It imports only itself, `@/components/ui/*`, `@/components/audio-ui/*` and `@/lib/utils`, which ESLint enforces.
 - Everything site-specific comes in as config: the WebSocket URL, ICE servers, a credentials callback, the number and the labels.
 - A fake adapter makes it testable without Asterisk.
 
