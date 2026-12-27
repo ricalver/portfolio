@@ -1,7 +1,7 @@
 // @vitest-environment node
 /**
- * Unit tests for the downloadable resume PDF: it must stay free of the owner's contact details
- * and of the entries the site leaves out.
+ * Unit tests for the downloadable resume PDF: it must stay free of the owner's contact details,
+ * and its dates must match the site's.
  *
  * @packageDocumentation
  */
@@ -9,6 +9,7 @@
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
+import { education, experience } from '@/lib/resume';
 import { site } from '@/lib/site';
 
 /** Reads the PDF from `public/` and returns all of its text, page by page. */
@@ -31,12 +32,28 @@ describe('resume PDF', () => {
     expect(text).toContain('StackPath');
   });
 
-  it('has no email address, phone number, career break or trustee role', async () => {
+  it('has no email address or phone number', async () => {
     const text = await resumeText();
     expect(text).not.toMatch(/@/);
     expect(text).not.toMatch(/\(?\d{3}\)?[\s.-]?\d{3}[\s.-]\d{4}/);
-    expect(text).not.toMatch(/career break/i);
-    expect(text).not.toMatch(/trustee|trust\b/i);
+  });
+
+  it('has the same dates as the site', async () => {
+    const months = new Intl.DateTimeFormat('en-US', {
+      month: 'long',
+      year: 'numeric',
+      timeZone: 'UTC',
+    });
+    const roles = experience.flatMap((employer) => employer.roles);
+    const known = new Set([
+      ...[...roles.flatMap(({ start, end }) => [start, end]), education.graduated].map((month) =>
+        months.format(new Date(`${month}-01T00:00:00Z`)),
+      ),
+      // An employer's note, such as "dissolved June 2024".
+      ...experience.flatMap(({ note }) => note?.match(/[A-Z][a-z]+ \d{4}/) ?? []),
+    ]);
+    const dates = (await resumeText()).match(/\b[A-Z][a-z]+ \d{4}\b|\b[Pp]resent\b/g) ?? [];
+    expect(new Set(dates)).toEqual(known);
   });
 
   it('points readers at the site and profiles instead', async () => {

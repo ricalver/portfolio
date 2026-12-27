@@ -26,9 +26,8 @@ export const site = {
    */
   photoUrl: 'https://avatars.githubusercontent.com/u/26770808?s=480',
   /**
-   * The downloadable resume, served from `public/`. It is a copy of the owner's resume with the
-   * email address, phone number and the entries kept off the site removed; a unit test reads
-   * the PDF to make sure they stay out.
+   * The downloadable resume, served from `public/`. It has no email address or phone number,
+   * and its dates match the site's; a unit test reads the PDF to check both.
    */
   resumeUrl: '/Richard-Calvert-Resume.pdf',
 } as const;

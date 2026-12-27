@@ -40,12 +40,7 @@ export interface Employer {
 export const summary =
   'IVR testing since 2010 across voice, SMS, fax, email, chat client and Twitter integrations, then CDN testing, after four years as a structural engineer.';
 
-/**
- * Employers, most recent first. Tests check the order and that roles never overlap.
- *
- * @remarks
- * The career break and the trustee role are left off on purpose (owner's decision).
- */
+/** Employers, most recent first. Tests check the order and that roles never overlap. */
 export const experience: readonly Employer[] = [
   {
     id: 'stackpath',
