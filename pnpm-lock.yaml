@@ -357,6 +357,9 @@ importers:
       rate-limiter-flexible:
         specifier: ~11.9.0
         version: 11.9.0
+      re-resizable:
+        specifier: 6.11.3
+        version: 6.11.3(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
         specifier: ^19.3.1
         version: 19.3.1
@@ -4521,6 +4524,12 @@ packages:
 
   rate-limiter-flexible@11.9.0:
     resolution: {integrity: sha512-7kxOrFLNGe/swVFTuXin247zvEJiTdod19sgKOYEMeFhuj1/MdCQ1fB+uUWbBnc4PvxxeBpMSqAngmVGq+AV+A==}
+
+  re-resizable@6.11.3:
+    resolution: {integrity: sha512-d+qk4HArT379/lWe7jll6szNISobvEDlQ+ktQAFoZuaQaequDSyDY8LPZ/OS4/rAk0Mki19zBAUlObeo8vJJXQ==}
+    peerDependencies:
+      react: ^16.13.1 || ^17.0.0 || ^18.0.0 || ^19.0.0
+      react-dom: ^16.13.1 || ^17.0.0 || ^18.0.0 || ^19.0.0
 
   re2js@2.9.1:
     resolution: {integrity: sha512-JIT3bEEUZTOR2YS1walNEIfH4cF/cQeZcBUFq7ldqO6lR6g0X5CBq/S8rsa9omzZcsNf8qc36jCkWpKKtncrZg==}
@@ -9467,6 +9476,11 @@ snapshots:
       '@types/react-dom': 19.3.0(@types/react@19.3.4)
 
   rate-limiter-flexible@11.9.0: {}
+
+  re-resizable@6.11.3(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
+    dependencies:
+      react: 19.3.1
+      react-dom: 19.3.1(react@19.3.1)
 
   re2js@2.9.1: {}
 

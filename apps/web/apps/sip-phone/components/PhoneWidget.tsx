@@ -16,7 +16,8 @@
  * @packageDocumentation
  */
 
-import { Grip, Mic, MicOff, Minus, Phone, PhoneOff, Settings } from 'lucide-react';
+import { Grip, Mic, MicOff, Minus, MoveDiagonal2, Phone, PhoneOff, Settings } from 'lucide-react';
+import { Resizable } from 're-resizable';
 import {
   useEffect,
   useId,
@@ -25,6 +26,7 @@ import {
   useState,
   type CSSProperties,
   type FormEvent,
+  type HTMLAttributes,
   type KeyboardEvent,
   type ReactNode,
 } from 'react';
@@ -63,6 +65,13 @@ import type { startCallRecording } from '@/apps/sip-phone/adapters/call-recorder
 import { RecordingFields, useRecordingSettings } from './RecordingFields';
 import { LogSizeField, PhoneThemeContext, ThemeField, useLookSettings } from './LookFields';
 import { useMovable, usePhoneScreen } from '@/apps/sip-phone/react/use-movable';
+import {
+  clampPhoneSize,
+  resizeStep,
+  minPhoneSize,
+  usePhoneSize,
+  type PhoneSize,
+} from '@/apps/sip-phone/react/use-phone-size';
 import { useKeyTones } from '@/apps/sip-phone/react/use-key-tones';
 import { useWebPhone } from '@/apps/sip-phone/react/use-web-phone';
 import { AddressField, withoutScheme, withScheme, type PhoneApp } from './AddressField';
@@ -222,6 +231,9 @@ const callReturnDelays = [5, 10, 15, 30, 45, 60];
 const microphoneKey = 'sip-phone:microphone';
 const movableKey = 'sip-phone:movable';
 
+/** Where the resize setting is kept, in localStorage. */
+const resizableKey = 'sip-phone:resizable';
+
 /** Whole seconds since `since`, updated every second while `since` is set. */
 function useSecondsSince(since: number | undefined): number {
   const [now, setNow] = useState(() => Date.now());
@@ -343,11 +355,20 @@ export function PhoneWidget({
   const [dialog, setDialog] = useState<MenuDialog | undefined>();
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('window');
   const [movableSetting, setMovable] = useStoredSetting(movableKey, false);
+  const [resizableSetting, setResizable] = useStoredSetting(resizableKey, false);
+  const [size, setSize] = usePhoneSize();
   const [settingsAllow, setSettingsAllow] = useState<AllowResult | undefined>();
   // The failed state whose microphone alert the visitor closed with Done.
   const [fixed, setFixed] = useState<CallState | undefined>();
   const phoneScreen = usePhoneScreen();
   const movable = movableSetting && !phoneScreen;
+  // Phones keep the window docked full width, so it resizes only on larger screens.
+  const resizable = resizableSetting && !phoneScreen;
+  // The size while a drag is under way, kept once it ends.
+  const [dragSize, setDragSize] = useState<PhoneSize | undefined>();
+  // The window's size as a drag began, which re-resizable's changes are measured from.
+  const dragStart = useRef<PhoneSize>(minPhoneSize);
+  const shownSize = resizable ? (dragSize ?? size) : undefined;
   const audio = useRef<HTMLAudioElement>(null);
   const panel = useRef<HTMLElement>(null);
   const launcher = useRef<HTMLButtonElement>(null);
@@ -592,6 +613,44 @@ export function PhoneWidget({
     }
   };
 
+  /** The most room the window has: the screen less its margins and the page's header. */
+  const room = (): PhoneSize => ({
+    width: window.innerWidth - 32,
+    height: window.innerHeight - 32 - inset,
+  });
+  /** Arrow keys on the resize handle: left and up grow the window, away from its corner. */
+  const onResizeKey = (event: KeyboardEvent<HTMLElement>) => {
+    const change = (
+      { ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] } as Record<
+        string,
+        readonly [number, number]
+      >
+    )[event.key];
+    const element = panel.current;
+    if (change === undefined || element === null) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const step = event.shiftKey ? resizeStep * 4 : resizeStep;
+    const now = shownSize ?? { width: element.offsetWidth, height: element.offsetHeight };
+    setSize(
+      clampPhoneSize(
+        { width: now.width + change[0] * step, height: now.height + change[1] * step },
+        room(),
+      ),
+    );
+  };
+
+  // re-resizable passes these on to the section, though its types don't list them.
+  const sectionProps: HTMLAttributes<HTMLElement> & Record<`data-${string}`, unknown> = {
+    id: panelId,
+    'aria-labelledby': headingId,
+    tabIndex: -1,
+    hidden: !open,
+    onKeyDown,
+    'data-closing': closing,
+    'data-phone-theme': look.theme,
+  };
+
   const position: CSSProperties = phoneScreen
     ? { paddingBottom: 'env(safe-area-inset-bottom)', maxHeight: `calc(100dvh - ${inset}px)` }
     : {
@@ -605,26 +664,92 @@ export function PhoneWidget({
 
   return (
     <PhoneThemeContext.Provider value={look.theme}>
-      <section
-        ref={panel}
-        id={panelId}
-        aria-labelledby={headingId}
-        tabIndex={-1}
-        hidden={!open}
-        onKeyDown={onKeyDown}
-        data-closing={closing}
-        style={{ ...position, ...lookStyle }}
-        data-phone-theme={look.theme}
+      {/* re-resizable sizes the window: from its top and left edges and top-left corner, since
+          it sits in the bottom-right corner. Without a size of the visitor's, it keeps its own. */}
+      <Resizable
+        as="section"
+        ref={(made: Resizable | null) => {
+          panel.current = made?.resizable ?? null;
+        }}
+        size={{
+          width: phoneScreen
+            ? 'auto'
+            : shownSize !== undefined
+              ? `${shownSize.width}px`
+              : // In pixels while it can be resized: re-resizable can't measure from min().
+                resizable && typeof window !== 'undefined'
+                ? `${Math.min(logOpen ? 560 : 360, window.innerWidth - 32)}px`
+                : logOpen
+                  ? 'min(560px, calc(100vw - 2rem))'
+                  : 'min(360px, calc(100vw - 2rem))',
+          height: shownSize === undefined ? 'auto' : `${shownSize.height}px`,
+        }}
+        enable={resizable && open ? { top: true, left: true, topLeft: true } : false}
+        {...(resizable ? { minWidth: minPhoneSize.width, minHeight: minPhoneSize.height } : {})}
+        // re-resizable writes its own limits over the style's, and measures from them during a
+        // drag, which it can't do from calc(): pixels while it can be resized.
+        {...(resizable
+          ? { maxWidth: room().width, maxHeight: room().height }
+          : { maxWidth: 'calc(100vw - 2rem)', maxHeight: String(position.maxHeight ?? 'none') })}
+        // The size is the app's, so each step of a drag sets it; the end keeps it.
+        onResizeStart={() => {
+          const element = panel.current;
+          if (element !== null)
+            dragStart.current = { width: element.offsetWidth, height: element.offsetHeight };
+        }}
+        onResize={(_event, _direction, _element, delta) =>
+          setDragSize(
+            clampPhoneSize(
+              {
+                width: dragStart.current.width + delta.width,
+                height: dragStart.current.height + delta.height,
+              },
+              room(),
+            ),
+          )
+        }
+        onResizeStop={(_event, _direction, _element, delta) => {
+          setDragSize(undefined);
+          setSize(
+            clampPhoneSize(
+              {
+                width: dragStart.current.width + delta.width,
+                height: dragStart.current.height + delta.height,
+              },
+              room(),
+            ),
+          );
+        }}
+        // Inside the window, whose overflow and rounded corners would clip handles that hang
+        // over its edges as re-resizable places them.
+        handleStyles={{
+          top: { top: 0, height: 8 },
+          left: { left: 0, width: 8 },
+          topLeft: { top: 0, left: 0, width: 28, height: 28 },
+        }}
+        handleComponent={{
+          topLeft: (
+            <button
+              type="button"
+              aria-label={labels.resizeHandle}
+              className={cn(
+                styles.resizeHandle,
+                'grid size-5 cursor-nwse-resize place-items-center rounded-md',
+              )}
+              onKeyDown={onResizeKey}
+            >
+              <MoveDiagonal2 aria-hidden="true" className="size-3" />
+            </button>
+          ),
+        }}
+        {...sectionProps}
+        style={{ ...position, ...lookStyle, position: 'fixed' }}
         className={cn(
           styles.theme,
           styles.panel,
           // A short screen scrolls the window rather than pushing it off the top.
           'fixed z-40 flex-col overflow-y-auto text-[15px] outline-none',
-          phoneScreen
-            ? 'inset-x-0 bottom-0 rounded-t-[20px] border-b-0'
-            : logOpen
-              ? 'w-[min(560px,calc(100vw-2rem))] rounded-[20px]'
-              : 'w-[min(360px,calc(100vw-2rem))] rounded-[20px]',
+          phoneScreen ? 'inset-x-0 bottom-0 rounded-t-[20px] border-b-0' : 'rounded-[20px]',
           closing && 'pointer-events-none',
           // While a dialog hides the page's scroll bar, keep the window where it was.
           'width-before-scroll-bar',
@@ -927,7 +1052,7 @@ export function PhoneWidget({
             </div>
           )}
         </form>
-      </section>
+      </Resizable>
 
       <div
         ref={corner}
@@ -1055,11 +1180,20 @@ export function PhoneWidget({
                       ) : null}
                     </div>
                     <div className="flex items-center gap-3">
-                      <Checkbox id={`${panelId}-resizable`} checked={false} disabled />
+                      <Checkbox
+                        id={`${panelId}-resizable`}
+                        checked={resizable}
+                        disabled={phoneScreen}
+                        aria-describedby={phoneScreen ? movableNoteId : undefined}
+                        onCheckedChange={(checked) => {
+                          setResizable(checked === true);
+                          // Turned off, the window goes back to its own size.
+                          if (checked !== true) setSize(undefined);
+                        }}
+                      />
                       <Label htmlFor={`${panelId}-resizable`} className="peer-disabled:opacity-60">
                         {labels.resizable}
                       </Label>
-                      <NotImplemented labels={labels} />
                     </div>
                     <ThemeField look={look} onChange={changeLook} labels={labels} />
                   </SettingsGroup>

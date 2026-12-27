@@ -617,10 +617,12 @@ describe('PhoneWidget', () => {
     await phone.user.click(button('Phone menu'));
     await phone.user.click(screen.getByRole('menuitem', { name: 'Settings' }));
     const settings = screen.getByRole('dialog', { name: 'Settings' });
-    expect(within(settings).getByRole('checkbox', { name: 'Resize controls' })).toBeDisabled();
+    // Everything in UI is built now.
     expect(
-      within(within(settings).getByRole('region', { name: 'UI' })).getByText('Not implemented yet'),
-    ).toBeInTheDocument();
+      within(within(settings).getByRole('region', { name: 'UI' })).queryByText(
+        'Not implemented yet',
+      ),
+    ).toBeNull();
     await phone.user.click(section('Apps'));
     const delay = within(settings).getByRole('combobox', { name: 'Call back after' });
     expect(delay).toBeDisabled();
@@ -1160,6 +1162,46 @@ describe('PhoneWidget', () => {
     const movable = screen.getByRole('checkbox', { name: 'Detach widget' });
     expect(movable).toBeDisabled();
     expect(movable).toHaveAccessibleDescription(/phone screens/);
+    expect(screen.getByRole('checkbox', { name: 'Resize controls' })).toBeDisabled();
+  });
+
+  it('resizes from its top-left corner once Settings allows it, by keys too, and keeps the size', async () => {
+    window.localStorage.setItem('sip-phone:size', '{"width":400,"height":500}');
+    const { user } = await setUp();
+    // Off by default: the window keeps its own size and has no handle.
+    expect(panel().style.width).toMatch(/^min\(360px,/);
+    expect(screen.queryByRole('button', { name: 'Resize the phone' })).toBeNull();
+    await user.click(button('Phone menu'));
+    await user.click(screen.getByRole('menuitem', { name: 'Settings' }));
+    const resizable = screen.getByRole('checkbox', { name: 'Resize controls' });
+    await user.click(resizable);
+    expect(window.localStorage.getItem('sip-phone:resizable')).toBe('on');
+    await user.keyboard('{Escape}');
+
+    // The size kept from before comes back.
+    expect(panel().style.width).toBe('400px');
+    expect(panel().style.height).toBe('500px');
+    const handle = button('Resize the phone');
+    // Left and up grow it away from its corner; Shift takes bigger steps.
+    fireEvent.keyDown(handle, { key: 'ArrowLeft' });
+    expect(panel().style.width).toBe('416px');
+    fireEvent.keyDown(handle, { key: 'ArrowUp', shiftKey: true });
+    expect(panel().style.height).toBe('564px');
+    expect(JSON.parse(window.localStorage.getItem('sip-phone:size') ?? '{}')).toEqual({
+      width: 416,
+      height: 564,
+    });
+    // Never smaller than the dial pad and controls need.
+    for (let press = 0; press < 20; press += 1) fireEvent.keyDown(handle, { key: 'ArrowRight' });
+    expect(panel().style.width).toBe('320px');
+
+    // Turned off, the window goes back to its own size and forgets the visitor's.
+    await user.click(button('Phone menu'));
+    await user.click(screen.getByRole('menuitem', { name: 'Settings' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Resize controls' }));
+    await user.keyboard('{Escape}');
+    expect(panel().style.width).toMatch(/^min\(360px,/);
+    expect(window.localStorage.getItem('sip-phone:size')).toBeNull();
   });
 
   it('lists each finished call with its length, or how it went, newest first', async () => {
@@ -1194,13 +1236,13 @@ describe('PhoneWidget', () => {
     const recent = screen.getByRole('region', { name: 'Recent calls' });
     const [, failedCall] = within(recent).getAllByRole('button', { expanded: false });
     if (failedCall === undefined) throw new Error('no second listing');
-    expect(panel().className).toContain('w-[min(360px');
+    expect(panel().style.width).toMatch(/^min\(360px,/);
     await phone.user.click(failedCall);
     expect(failedCall).toHaveAttribute('aria-expanded', 'true');
     // The list keeps its order: the failed call is still second.
     const [, second] = within(recent).getAllByRole('listitem');
     expect(second).toContainElement(failedCall);
-    expect(panel().className).toContain('w-[min(560px');
+    expect(panel().style.width).toMatch(/^min\(560px,/);
     // The Flow tab comes first and opens by default, then the Logs and Audio tabs.
     expect(
       within(recent)
@@ -1229,7 +1271,7 @@ describe('PhoneWidget', () => {
     expect(newer).toHaveAttribute('aria-expanded', 'true');
     expect(failedCall).toHaveAttribute('aria-expanded', 'false');
     await phone.user.click(newer);
-    expect(panel().className).toContain('w-[min(360px');
+    expect(panel().style.width).toMatch(/^min\(360px,/);
   });
 
   it('says when a call ended before it sent any SIP', async () => {

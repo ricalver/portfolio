@@ -44,6 +44,7 @@
     "prism-react-renderer": "^2.4.1",
     "radix-ui": "^1.9.1",
     "rate-limiter-flexible": "~11.9.0",
+    "re-resizable": "6.11.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-intersection-observer": "^11.0.1",

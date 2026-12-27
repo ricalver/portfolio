@@ -159,6 +159,23 @@
 }
 
 /* Inlaid fields: the address, the keys sent and the volume value. */
+/* The resize handle in the window's top-left corner: drawn over the corner, inside it. */
+.resizeHandle {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  z-index: 1;
+  color: var(--muted-foreground);
+  background: transparent;
+  border: 0;
+  padding: 0;
+}
+
+.resizeHandle:hover,
+.resizeHandle:focus-visible {
+  color: var(--ink);
+}
+
 .well {
   background: var(--phone-well);
   box-shadow:

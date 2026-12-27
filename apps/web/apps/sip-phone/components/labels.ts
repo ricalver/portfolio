@@ -82,6 +82,8 @@ export interface PhoneLabels {
   readonly logSize: string;
   /** Why that setting is off on phone screens. */
   readonly movableOnPhones: string;
+  /** The handle at the window's top-left corner that resizes it, by drag or arrow keys. */
+  readonly resizeHandle: string;
   /** The handle that moves the window. */
   readonly move: string;
   /** The address field's label. */
@@ -298,6 +300,7 @@ export const defaultLabels: PhoneLabels = {
   },
   logSize: 'Font Size',
   movableOnPhones: 'On phone screens the phone stays docked at the bottom.',
+  resizeHandle: 'Resize the phone',
   move: 'Move the phone. Drag it, or use the arrow keys.',
   address: 'Address',
   addressPlaceholder: 'user@example.com…',
