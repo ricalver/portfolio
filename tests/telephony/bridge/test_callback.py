@@ -83,12 +83,24 @@ def call_the_app(socket: ClientConnection, test_id: str, delay: int) -> None:
     socket.send(answer_to(bye, "200 OK"))
 
 
+# RFC 3261 25.1: a host name's last label starts with a letter. JsSIP drops a request whose
+# From host breaks that, such as a container ID like 32a23ac1cf8d.
+FROM_HOST = re.compile(r"<sip:[^@>]+@((?:[A-Za-z0-9-]+\.)*[A-Za-z][A-Za-z0-9-]*)[:;>]")
+
+
+def assert_parseable_from(request: str) -> None:
+    """Checks that the request's From names a host a browser's SIP stack can parse."""
+    value = header(request, "From") or ""
+    assert FROM_HOST.search(value), value
+
+
 def test_the_app_calls_the_browser_back_on_the_same_connection(test_id: str) -> None:
     with bridge(call_token()) as socket:
         call_the_app(socket, test_id, DELAY)
         callback = next_request(socket, "INVITE", wait=DELAY + 15)
         assert header(callback, "X-Callback-Id")
         assert "Call return" in (header(callback, "From") or "")
+        assert_parseable_from(callback)
         socket.send(answer_to(callback, "180 Ringing"))
         socket.send(answer_to(callback, "200 OK", sdp=sdp_answer(body(callback))))
         next_request(socket, "ACK", wait=10)
