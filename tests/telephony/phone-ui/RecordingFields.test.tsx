@@ -58,16 +58,16 @@ describe('the recording settings', () => {
     const container = screen.getByRole('combobox', { name: 'Container' });
     expect(options(codec)).toEqual([
       ['Opus', false],
-      ['Vorbis (not implemented yet)', true],
-      ['AAC (not implemented yet)', true],
-      ['MP3 (not implemented yet)', true],
-      ['FLAC (not implemented yet)', true],
+      ['Vorbis (not supported by this browser)', true],
+      ['AAC (not supported by this browser)', true],
+      ['MP3 (not supported by this browser)', true],
+      ['FLAC (not supported by this browser)', true],
       ['PCM', false],
     ]);
     expect(options(container)).toEqual([
       ['WebM', false],
-      ['Ogg (not implemented yet)', true],
-      ['MP4 (not implemented yet)', true],
+      ['Ogg (not supported by this browser)', true],
+      ['MP4 (not supported by this browser)', true],
     ]);
     await user.selectOptions(codec, 'PCM');
     expect(options(container)).toEqual([

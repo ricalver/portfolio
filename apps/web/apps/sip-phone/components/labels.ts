@@ -160,6 +160,8 @@ export interface PhoneLabels {
   readonly matchCallAudio: string;
   /** Beside a control for a planned feature that isn't built yet. */
   readonly notImplemented: string;
+  /** Beside a recording format that this browser can't record. */
+  readonly unsupportedHere: string;
   /** The button that shows the microphone's level until pressed again. */
   readonly testMicrophone: string;
   /** The planned setting that lets the visitor resize the window. */
@@ -355,6 +357,7 @@ export const defaultLabels: PhoneLabels = {
   kilohertz: (rate) => `${rate} kHz`,
   matchCallAudio: 'Use these for the call itself',
   notImplemented: 'Not implemented yet',
+  unsupportedHere: 'not supported by this browser',
   testMicrophone: 'Test microphone',
   resizable: 'Resize controls',
   appsSettings: 'Apps',

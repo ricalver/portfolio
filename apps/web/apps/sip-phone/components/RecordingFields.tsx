@@ -172,8 +172,7 @@ export function RecordingFields({ settings, onChange, labels, supports }: Record
             >
               {recordingCodecs.map((codec) => (
                 <NativeSelectOption key={codec} value={codec} disabled={!recordable(codec)}>
-                  {labels.codecs[codec] +
-                    (recordable(codec) ? '' : ` (${labels.notImplemented.toLowerCase()})`)}
+                  {labels.codecs[codec] + (recordable(codec) ? '' : ` (${labels.unsupportedHere})`)}
                 </NativeSelectOption>
               ))}
             </NativeSelect>
@@ -198,7 +197,7 @@ export function RecordingFields({ settings, onChange, labels, supports }: Record
                   disabled={!canRecord(pair, supports)}
                 >
                   {labels.containers[pair.container] +
-                    (canRecord(pair, supports) ? '' : ` (${labels.notImplemented.toLowerCase()})`)}
+                    (canRecord(pair, supports) ? '' : ` (${labels.unsupportedHere})`)}
                 </NativeSelectOption>
               ))}
             </NativeSelect>
