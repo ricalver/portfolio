@@ -568,6 +568,41 @@ describe('TestLab', () => {
     );
   });
 
+  it('collapses and reopens a branch of the found tests, and forgets that after the search', () => {
+    render(<Lab />);
+    fireEvent.click(screen.getByRole('button', { name: /^Tests/ }));
+    const menu = within(screen.getByRole('dialog', { name: 'Pick tests' }));
+    const search = (words: string) =>
+      fireEvent.change(menu.getByRole('searchbox', { name: 'Find tests' }), {
+        target: { value: words },
+      });
+    const arrow = (name: string) => menu.getByRole('button', { name: `Contents of ${name}` });
+    const spec = 'share.spec.ts';
+    expect(arrow(spec)).toHaveAttribute('aria-expanded', 'false');
+
+    // The folder, the file and its three tests.
+    search('share.spec');
+    expect(menu.getAllByRole('checkbox')).toHaveLength(5);
+    fireEvent.click(arrow(spec));
+    expect(arrow(spec)).toHaveAttribute('aria-expanded', 'false');
+    expect(menu.getAllByRole('checkbox')).toHaveLength(2);
+    fireEvent.click(arrow(spec));
+    expect(menu.getAllByRole('checkbox')).toHaveLength(5);
+    fireEvent.click(arrow('site'));
+    expect(menu.getAllByRole('checkbox')).toHaveLength(1);
+
+    // Other words open everything they find again.
+    search('share');
+    expect(arrow('site')).toHaveAttribute('aria-expanded', 'true');
+    expect(arrow(spec)).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(arrow('site'));
+
+    // The tree is as it was before the search.
+    search('');
+    expect(arrow('site')).toHaveAttribute('aria-expanded', 'true');
+    expect(arrow(spec)).toHaveAttribute('aria-expanded', 'false');
+  });
+
   it('lists the tests that were skipped in any browser', () => {
     render(<Lab />);
     fireEvent.click(screen.getByRole('radio', { name: 'Skipped' }));
