@@ -41,9 +41,17 @@ class FakeSession {
   sendDTMF = (tone: string, options: unknown) => this.dtmf.push([tone, options]);
   mute = () => this.mutes.push('mute');
   unmute = () => this.mutes.push('unmute');
-  terminate: () => void = () => {
+  readonly terminatedWith: unknown[] = [];
+  readonly answeredWith: unknown[] = [];
+  terminate: (options?: unknown) => void = (options) => {
     this.terminated += 1;
+    this.terminatedWith.push(options);
   };
+  answer = (options: unknown) => this.answeredWith.push(options);
+  on(name: string, handler: Handler) {
+    this.handlers[name] = handler;
+    return this;
+  }
   fire(name: string, originator: 'local' | 'remote' = 'remote', cause = '') {
     this.handlers[name]?.({ originator, cause });
   }
@@ -55,13 +63,13 @@ function fakeJsSip() {
   const sockets: string[] = [];
   const calls: { target: string; options: Record<string, unknown>; session: FakeSession }[] = [];
   class FakeUa {
-    readonly on_: Record<string, () => void> = {};
+    readonly on_: Record<string, (event?: unknown) => void> = {};
     started = false;
     stopped = false;
     constructor(config: Record<string, unknown>) {
       made.push({ config, ua: this });
     }
-    on(name: string, handler: () => void) {
+    on(name: string, handler: (event?: unknown) => void) {
       this.on_[name] = handler;
       return this;
     }
@@ -652,5 +660,86 @@ describe('TrafficSocket', () => {
     jssip.socketObjects[0]?.ondata?.('SIP/2.0 180 Ringing');
     expect(traffic).toEqual([{ direction: 'received', text: 'SIP/2.0 180 Ringing' }]);
     adapter.close();
+  });
+});
+
+describe('a call to an app that calls back (ADR 0044)', () => {
+  const callsBack: PhoneSession = {
+    ...session,
+    target: 'sip:callback@phone.example.com',
+    callsBack: true,
+    callbackDelaySeconds: 15,
+  };
+
+  /** Places the call, has it answered, and has the app hang up. */
+  async function waiting() {
+    const setup = await placed(callsBack);
+    setup.call.session.fire('confirmed');
+    setup.call.session.fire('ended', 'remote');
+    const ua = setup.jssip.made[0]?.ua;
+    if (ua === undefined) throw new Error('no UA');
+    /** Has the app's callback come in, as JsSIP reports it. */
+    const ring = () => {
+      const incoming = new FakeSession();
+      ua.on_.newRTCSession?.({ originator: 'remote', session: incoming });
+      return incoming;
+    };
+    return { ...setup, ua, ring };
+  }
+
+  it('tells the app the delay, and only an app that calls back', async () => {
+    const app = await placed(callsBack);
+    expect(app.call.options.extraHeaders).toEqual(['X-Callback-Delay: 15']);
+    const ivr = await placed({ ...session, callbackDelaySeconds: 15 });
+    expect(ivr.call.options.extraHeaders).toBeUndefined();
+  });
+
+  it('waits on the same connection once the app hangs up, without the microphone', async () => {
+    const { events, mic, ua } = await waiting();
+    expect(events.at(-1)).toEqual({ type: 'awaiting-callback', seconds: 15 });
+    expect(mic.track.stopped).toBe(true);
+    expect(ua.stopped).toBe(false);
+  });
+
+  it('rings for the callback, then answers it through the relay', async () => {
+    const { adapter, events, ring } = await waiting();
+    const incoming = ring();
+    expect(events.at(-1)).toEqual({ type: 'incoming' });
+    await adapter.requestMicrophone();
+    adapter.answer();
+    expect(incoming.answeredWith).toEqual([
+      expect.objectContaining({
+        pcConfig: { iceServers: session.iceServers, iceTransportPolicy: 'relay' },
+      }),
+    ]);
+    incoming.fire('confirmed');
+    expect(events.at(-1)).toMatchObject({ type: 'answered' });
+    incoming.fire('ended', 'remote');
+    expect(events.at(-1)).toEqual({ type: 'ended', by: 'them' });
+  });
+
+  it('turns the callback down as busy', async () => {
+    const { adapter, events, ring } = await waiting();
+    const incoming = ring();
+    adapter.hangUp();
+    expect(incoming.terminatedWith).toEqual([{ status_code: 486 }]);
+    incoming.fire('failed', 'local', C.causes.REJECTED);
+    expect(events.at(-1)).toEqual({ type: 'ended', by: 'you' });
+  });
+
+  it('ends quietly when the app gives up ringing, or the connection closes first', async () => {
+    const rang = await waiting();
+    rang.ring().fire('failed', 'remote', C.causes.CANCELED);
+    expect(rang.events.at(-1)).toEqual({ type: 'ended', by: 'them' });
+    const closed = await waiting();
+    closed.ua.on_.disconnected?.();
+    expect(closed.events.at(-1)).toEqual({ type: 'ended', by: 'them' });
+  });
+
+  it('turns away a call that comes in while it is not waiting for one', async () => {
+    const { jssip } = await placed(callsBack);
+    const stray = new FakeSession();
+    jssip.made[0]?.ua.on_.newRTCSession?.({ originator: 'remote', session: stray });
+    expect(stray.terminatedWith).toEqual([{ status_code: 486 }]);
   });
 });

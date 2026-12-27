@@ -36,6 +36,16 @@ export interface PhoneLabels {
   readonly inCall: string;
   /** Status while hanging up. */
   readonly ending: string;
+  /** Status once an app that calls back has hung up, until its callback rings. */
+  readonly waitingForCallback: string;
+  /** Status while the callback rings. */
+  readonly incoming: string;
+  /** Button that answers the callback. */
+  readonly answer: string;
+  /** Button that turns the callback down. */
+  readonly decline: string;
+  /** Read before a callback's address in recent calls. */
+  readonly callback: string;
   /** After the visitor hung up. */
   readonly endedByYou: string;
   /** After the far end hung up. */
@@ -384,6 +394,11 @@ export const defaultLabels: PhoneLabels = {
   ringing: 'Ringing…',
   inCall: 'Connected',
   ending: 'Hanging up…',
+  waitingForCallback: 'It hung up. Waiting for the callback…',
+  incoming: 'Calling you back…',
+  answer: 'Answer',
+  decline: 'Decline',
+  callback: 'Callback from',
   endedByYou: 'Call ended.',
   endedByThem: 'The other side hung up.',
   callFailed: 'Call failed.',
@@ -479,6 +494,12 @@ export function statusText(state: CallState, labels: PhoneLabels): string {
       return labels.inCall;
     case 'ending':
       return labels.ending;
+    case 'waiting':
+      return labels.waitingForCallback;
+    case 'incoming':
+      return labels.incoming;
+    case 'answering':
+      return labels.connecting;
   }
 }
 

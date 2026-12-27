@@ -104,4 +104,39 @@ describe('callReducer', () => {
     const state = run(...before);
     expect(callReducer(state, action)).toBe(state);
   });
+
+  describe('an app that calls back (ADR 0044)', () => {
+    const waiting: CallAction[] = [...answered, { type: 'awaiting-callback', dueAt: 16_000 }];
+
+    it('waits once the app hangs up, rings, answers, and is in a call again', () => {
+      expect(run(...waiting)).toEqual({ status: 'waiting', dueAt: 16_000 });
+      expect(run(...waiting, { type: 'incoming' })).toEqual({ status: 'incoming' });
+      expect(run(...waiting, { type: 'incoming' }, { type: 'answer' })).toEqual({
+        status: 'answering',
+      });
+      expect(
+        run(...waiting, { type: 'incoming' }, { type: 'answer' }, { type: 'answered', at: 20_000 }),
+      ).toEqual({ status: 'in-call', muted: false, answeredAt: 20_000 });
+    });
+
+    it('can wait before the answer too, when the app hangs up first', () => {
+      const ringing: CallAction[] = [...ready, { type: 'connected' }];
+      expect(run(...ringing, { type: 'awaiting-callback', dueAt: 5 })).toEqual({
+        status: 'waiting',
+        dueAt: 5,
+      });
+    });
+
+    it('gives up waiting, or turns the callback down, by hanging up', () => {
+      expect(run(...waiting, { type: 'hang-up' })).toEqual({ status: 'ending' });
+      expect(run(...waiting, { type: 'incoming' }, { type: 'hang-up' })).toEqual({
+        status: 'ending',
+      });
+    });
+
+    it('takes no answer before the callback rings, and no callback while idle', () => {
+      expect(run(...waiting, { type: 'answer' })).toEqual({ status: 'waiting', dueAt: 16_000 });
+      expect(run({ type: 'incoming' })).toEqual({ status: 'idle' });
+    });
+  });
 });

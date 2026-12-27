@@ -16,7 +16,17 @@
  * @packageDocumentation
  */
 
-import { Grip, Mic, MicOff, Minus, MoveDiagonal2, Phone, PhoneOff, Settings } from 'lucide-react';
+import {
+  Grip,
+  Mic,
+  MicOff,
+  Minus,
+  MoveDiagonal2,
+  Phone,
+  PhoneIncoming,
+  PhoneOff,
+  Settings,
+} from 'lucide-react';
 import { Resizable } from 're-resizable';
 import {
   useEffect,
@@ -79,7 +89,6 @@ import { AddressField, withoutScheme, withScheme, type PhoneApp } from './Addres
 import { CallHistory } from './CallHistory';
 import { DevicePicker } from './DeviceFields';
 import { defaultLabels, formatDuration, outcomeText, statusText, type PhoneLabels } from './labels';
-import { NotImplemented } from './NotImplemented';
 import { MicrophoneAlert, UnblockSteps, type MicrophoneTrouble } from './MicrophoneAlert';
 import { PhoneLauncher } from './PhoneLauncher';
 import styles from './phone.module.css';
@@ -225,8 +234,28 @@ const tabPanel = 'col-start-1 row-start-1 flex flex-col gap-5';
 
 const settingsTabs: readonly SettingsTab[] = ['window', 'audio', 'apps'];
 
-/** The call return app's planned delays, in seconds (5 to 60, 15 by default). */
+/**
+ * The delays the call return app's callback (ADR 0044) may wait, in seconds, and the one it
+ * starts on. The bridge holds any delay to 5 to 60 seconds.
+ */
 const callReturnDelays = [5, 10, 15, 30, 45, 60];
+const defaultCallReturnDelay = 15;
+/** Where the call return delay is kept, in localStorage. */
+const callReturnKey = 'sip-phone:call-return-delay';
+
+/** The call return delay kept in local storage, read after hydration. */
+function useCallReturnDelay(): [number, (seconds: number) => void] {
+  const [seconds, setSeconds] = useState(defaultCallReturnDelay);
+  useEffect(() => {
+    const saved = Number(window.localStorage.getItem(callReturnKey));
+    if (callReturnDelays.includes(saved)) queueMicrotask(() => setSeconds(saved));
+  }, []);
+  const change = (next: number) => {
+    setSeconds(next);
+    window.localStorage.setItem(callReturnKey, String(next));
+  };
+  return [seconds, change];
+}
 
 /** Where the settings are kept between visits. */
 const microphoneKey = 'sip-phone:microphone';
@@ -407,6 +436,7 @@ export function PhoneWidget({
   // "unknown" where it can't say), a call asks for it as it starts, and goes on silent if the
   // visitor says no.
   const [microphoneWanted, setMicrophoneWanted] = useStoredSetting(microphoneKey, true);
+  const [callReturnDelay, setCallReturnDelay] = useCallReturnDelay();
   const usesMicrophone =
     microphoneWanted && devices.permission !== 'prompt' && devices.permission !== 'denied';
   // Set once a request to turn it on was refused: the browser won't ask again, so the alert
@@ -556,7 +586,7 @@ export function PhoneWidget({
             ...(microphoneId === undefined ? {} : { deviceId: microphoneId }),
             ...(permission === 'granted' ? {} : { orSilence: true }),
           };
-    phone.call(withScheme(text), choice);
+    phone.call(withScheme(text), choice, { callbackDelaySeconds: callReturnDelay });
   };
   const placeCall = () => callAddress(address);
   const redial = (target: string) => {
@@ -775,7 +805,30 @@ export function PhoneWidget({
             <Phone aria-hidden="true" />
             {labels.call}
           </Button>
-        ) : state.status === 'connecting' || state.status === 'calling' ? (
+        ) : state.status === 'incoming' ? (
+          <>
+            <Button
+              key="answer"
+              type="button"
+              className={cn(styles.call, 'h-12 flex-1 rounded-xl text-base font-semibold')}
+              onClick={phone.answer}
+            >
+              <PhoneIncoming aria-hidden="true" />
+              {labels.answer}
+            </Button>
+            <Button
+              key="decline"
+              type="button"
+              className={cn(styles.hangUp, 'h-12 flex-1 rounded-xl text-base font-semibold')}
+              onClick={phone.hangUp}
+            >
+              <PhoneOff aria-hidden="true" />
+              {labels.decline}
+            </Button>
+          </>
+        ) : state.status === 'connecting' ||
+          state.status === 'calling' ||
+          state.status === 'waiting' ? (
           <Button
             key="cancel"
             type="button"
@@ -1291,16 +1344,13 @@ export function PhoneWidget({
                   <SettingsGroup title={labels.callReturn}>
                     <div className="flex flex-col gap-1">
                       <span className="flex items-center gap-1.5">
-                        <label htmlFor={`${panelId}-call-return`} className="opacity-60">
-                          {labels.callReturnDelay}
-                        </label>
-                        <NotImplemented labels={labels} />
+                        <label htmlFor={`${panelId}-call-return`}>{labels.callReturnDelay}</label>
                       </span>
                       <NativeSelect
                         id={`${panelId}-call-return`}
                         className={cn(styles.well, 'h-10 rounded-lg border-0 text-[0.95rem]')}
-                        disabled
-                        defaultValue="15"
+                        value={String(callReturnDelay)}
+                        onChange={(event) => setCallReturnDelay(Number(event.target.value))}
                       >
                         {callReturnDelays.map((seconds) => (
                           <NativeSelectOption key={seconds} value={String(seconds)}>

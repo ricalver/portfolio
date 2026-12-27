@@ -28,6 +28,16 @@ export interface PhoneSession {
   readonly bridgeCopies?: boolean;
   /** SIP URI to call, such as `sip:ivr@example.com`. */
   readonly target: string;
+  /**
+   * True when the far end is an app that calls back on the same connection once its call ends,
+   * such as the site's call return app (ADR 0044). The adapter then waits for that callback.
+   */
+  readonly callsBack?: boolean;
+  /**
+   * For an app that calls back: the seconds the visitor wants it to wait, sent with the call as
+   * `X-Callback-Delay`. The server may hold it to a range of its own.
+   */
+  readonly callbackDelaySeconds?: number;
 }
 
 /** Where the phone gets its sessions. The host app supplies it. */
@@ -85,6 +95,13 @@ export type SipAdapterEvent =
   | { readonly type: 'answered'; readonly remoteStream: MediaStream }
   /** The call is over, hung up by `by`. */
   | { readonly type: 'ended'; readonly by: 'you' | 'them' }
+  /**
+   * The far end hung up a call that asked for a callback (`callsBack`): the connection stays
+   * open, and the callback is due in about `seconds`. `ended` follows if it never comes.
+   */
+  | { readonly type: 'awaiting-callback'; readonly seconds: number }
+  /** The callback is ringing: `answer()` takes it, `hangUp()` turns it down. */
+  | { readonly type: 'incoming' }
   /** The call could not be placed, or was cut off. */
   | { readonly type: 'failed'; readonly problem: CallProblem };
 
@@ -116,8 +133,16 @@ export interface SipAdapter {
   sendDtmf(digit: string): void;
   /** Mutes or unmutes the microphone on the call. */
   setMuted(muted: boolean): void;
-  /** Ends the call, or stops it being placed. An `ended` event follows. */
+  /**
+   * Ends the call, or stops it being placed. While a callback is due or ringing, gives up on
+   * it or turns it down. An `ended` event follows.
+   */
   hangUp(): void;
+  /**
+   * Answers the ringing callback with the microphone asked for last (`requestMicrophone`).
+   * Optional: an adapter without it takes no callbacks.
+   */
+  answer?(): void;
   /** Drops the connection and releases the microphone, without any more events. */
   close(): void;
   /** Subscribes to adapter events. Returns a function that unsubscribes. */

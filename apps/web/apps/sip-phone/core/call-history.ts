@@ -61,6 +61,8 @@ export interface CallRecord {
    * app's bridge, so its ladder has no bridge lane.
    */
   readonly direct?: true;
+  /** True for an app's callback (ADR 0044): the far end called the browser. */
+  readonly incoming?: true;
 }
 
 /**
@@ -152,6 +154,7 @@ function readCall(value: unknown): CallRecord | undefined {
     result,
     log: messages,
     ...(value.direct === true ? { direct: true } : {}),
+    ...(value.incoming === true ? { incoming: true } : {}),
   };
 }
 

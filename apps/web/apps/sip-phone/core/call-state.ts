@@ -3,7 +3,10 @@
  * Adapters turn SIP events into {@link CallAction}s, and UIs render the {@link CallState}.
  *
  * Each call gets its own connection: the phone connects, places one call, and is idle again
- * once it ends. (The SIP bridge admits a connection once and carries one call on it.)
+ * once it ends. (The SIP bridge admits a connection once and carries one call on it.) The one
+ * exception is an app that calls back (ADR 0044): once its call ends, the phone `waiting`s on
+ * the same connection, rings (`incoming`) when the callback comes, and is `answering` once the
+ * visitor takes it.
  *
  * @packageDocumentation
  */
@@ -63,7 +66,13 @@ export type CallState =
   /** Call answered at `answeredAt` (milliseconds since the epoch). */
   | { readonly status: 'in-call'; readonly muted: boolean; readonly answeredAt: number }
   /** Hang-up sent, waiting for the call to end. */
-  | { readonly status: 'ending' };
+  | { readonly status: 'ending' }
+  /** The app hung up and will call back at about `dueAt` (milliseconds since the epoch). */
+  | { readonly status: 'waiting'; readonly dueAt: number }
+  /** The callback is ringing. */
+  | { readonly status: 'incoming' }
+  /** The visitor answered the callback; waiting for its audio to connect. */
+  | { readonly status: 'answering' };
 
 /** Every input to the state machine, from the visitor or from the SIP adapter. */
 export type CallAction =
@@ -79,6 +88,9 @@ export type CallAction =
     }
   | { readonly type: 'toggle-mute' }
   | { readonly type: 'hang-up' }
+  | { readonly type: 'awaiting-callback'; readonly dueAt: number }
+  | { readonly type: 'incoming' }
+  | { readonly type: 'answer' }
   | { readonly type: 'ended'; readonly by: 'you' | 'them' }
   | {
       readonly type: 'failed';
@@ -127,6 +139,7 @@ export function callReducer(state: CallState, action: CallAction): CallState {
 
     case 'calling':
       if (action.type === 'progress') return { status: 'calling', ringing: true };
+      if (action.type === 'awaiting-callback') return { status: 'waiting', dueAt: action.dueAt };
       if (action.type === 'answered') {
         return { status: 'in-call', muted: action.muted === true, answeredAt: action.at };
       }
@@ -135,6 +148,24 @@ export function callReducer(state: CallState, action: CallAction): CallState {
 
     case 'in-call':
       if (action.type === 'toggle-mute') return { ...state, muted: !state.muted };
+      if (action.type === 'hang-up') return { status: 'ending' };
+      if (action.type === 'awaiting-callback') return { status: 'waiting', dueAt: action.dueAt };
+      return state;
+
+    case 'waiting':
+      if (action.type === 'incoming') return { status: 'incoming' };
+      if (action.type === 'hang-up') return { status: 'ending' };
+      return state;
+
+    case 'incoming':
+      if (action.type === 'answer') return { status: 'answering' };
+      if (action.type === 'hang-up') return { status: 'ending' };
+      return state;
+
+    case 'answering':
+      if (action.type === 'answered') {
+        return { status: 'in-call', muted: action.muted === true, answeredAt: action.at };
+      }
       if (action.type === 'hang-up') return { status: 'ending' };
       return state;
 

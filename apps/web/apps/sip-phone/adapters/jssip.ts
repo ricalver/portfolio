@@ -48,6 +48,13 @@ export const defaultAudioTimeoutMs = 10_000;
 /** Sent as the From user; the bridge identifies the caller by its call token, not by this. */
 const fromUser = 'visitor';
 
+/**
+ * How long past the delay the phone waits for an app's callback (ADR 0044) by itself. The
+ * server closes the connection sooner when the callback is late; this only covers one that
+ * never does.
+ */
+const callbackSpareSeconds = 60;
+
 /** A stream of silence, and a way to let go of what makes it. */
 export interface SilentStream {
   /** One audio track of silence. */
@@ -269,6 +276,13 @@ export class JsSipAdapter implements SipAdapter {
   private finished = false;
   /** True once the visitor hung up, so a cancel counts as their own hang-up. */
   private hungUp = false;
+  /** The session the call was placed with. */
+  private placed: PhoneSession | undefined;
+  /** True from the moment an app that calls back hangs up until its callback rings. */
+  private waiting = false;
+  /** True while the callback rings, until it is answered or ends. */
+  private ringing = false;
+  private callbackTimer: ReturnType<typeof setTimeout> | undefined;
 
   /** @param options - Replacements for JsSIP and the microphone, for tests. */
   constructor(options: JsSipAdapterOptions = {}) {
@@ -341,16 +355,32 @@ export class JsSipAdapter implements SipAdapter {
     else this.session.unmute({ audio: true });
   }
 
-  /** Ends the call, or stops it being placed. */
+  /** Ends the call, or stops it being placed; turns down a ringing callback. */
   hangUp(): void {
     if (this.finished) return;
     this.hungUp = true;
     if (this.session !== undefined && !this.session.isEnded()) {
-      this.session.terminate();
+      this.session.terminate(this.ringing ? { status_code: 486 } : undefined);
       return;
     }
     // Not placed yet: there is nothing to send, so the call is over now.
     this.finish({ type: 'ended', by: 'you' });
+  }
+
+  /** Answers the ringing callback with the microphone asked for last. */
+  answer(): void {
+    const call = this.session;
+    const placed = this.placed;
+    if (!this.ringing || call === undefined || placed === undefined) return;
+    if (this.microphone === undefined) return;
+    this.ringing = false;
+    call.answer({
+      mediaStream: this.microphone,
+      pcConfig: {
+        iceServers: [...placed.iceServers],
+        iceTransportPolicy: placed.relayOnly ? 'relay' : 'all',
+      },
+    });
   }
 
   /** Drops the connection and releases the microphone, without more events. */
@@ -377,6 +407,7 @@ export class JsSipAdapter implements SipAdapter {
     if (this.finished) return this.release();
     if (this.hungUp) return this.finish({ type: 'ended', by: 'you' });
     this.jssip = jssip;
+    this.placed = session;
 
     const host = new URL(session.webSocketUrl).hostname;
     const ua = new jssip.UA({
@@ -402,12 +433,17 @@ export class JsSipAdapter implements SipAdapter {
       this.call(jssip, ua, session);
     });
     // A far end whose own server never opens the WebSocket takes no calls from browsers.
-    ua.on('disconnected', () =>
+    ua.on('disconnected', () => {
+      // The server closes the connection once a callback is late; nothing went wrong.
+      if (this.waiting) return this.finish({ type: 'ended', by: 'them' });
       this.finish({
         type: 'failed',
         problem: session.direct === true && !opened ? 'no-webrtc' : 'connection',
-      }),
-    );
+      });
+    });
+    ua.on('newRTCSession', ({ originator, session: call }) => {
+      if (originator === 'remote') this.ring(jssip, call);
+    });
     // Asterisk's summaries of the IVR's own calls to apps arrive as MESSAGE requests (ADR 0043).
     // The traffic log keeps them for the Flow tab; listening lets JsSIP answer each with a 200,
     // where it would otherwise answer 405.
@@ -434,7 +470,12 @@ export class JsSipAdapter implements SipAdapter {
       if (!session.relayOnly && sendOffer !== undefined) return sendOffer();
       noRelay();
     }, this.relayTimeoutMs);
+    const delay = session.callbackDelaySeconds;
     const call = ua.call(session.target, {
+      // ADR 0044: an app that calls back learns when to from the call itself.
+      ...(session.callsBack === true && delay !== undefined
+        ? { extraHeaders: [`X-Callback-Delay: ${Math.round(delay)}`] }
+        : {}),
       mediaStream: this.microphone,
       pcConfig: {
         iceServers: [...session.iceServers],
@@ -477,6 +518,10 @@ export class JsSipAdapter implements SipAdapter {
           this.emit({ type: 'answered', remoteStream: stream });
         },
         ended: (event) => {
+          // An app that calls back hangs up first; then the connection waits for it.
+          if (event.originator !== 'local' && session.callsBack === true && !this.hungUp) {
+            return this.awaitCallback(session.callbackDelaySeconds ?? 0);
+          }
           this.finish({ type: 'ended', by: event.originator === 'local' ? 'you' : 'them' });
         },
         failed: (event) => {
@@ -493,6 +538,60 @@ export class JsSipAdapter implements SipAdapter {
     });
     this.session = call;
     this.emit({ type: 'connected' });
+  }
+
+  /** Lets go of the call's audio and waits on the same connection for the app's callback. */
+  private awaitCallback(seconds: number): void {
+    this.session = undefined;
+    this.waiting = true;
+    this.clearAudioTimer();
+    this.clearRelayTimer();
+    this.releaseMicrophone();
+    this.callbackTimer = setTimeout(
+      () => this.finish({ type: 'ended', by: 'them' }),
+      (seconds + callbackSpareSeconds) * 1000,
+    );
+    this.emit({ type: 'awaiting-callback', seconds });
+  }
+
+  /** Takes the app's callback, or turns away any other call that comes in. */
+  private ring(jssip: JsSipModule, call: RTCSession): void {
+    if (!this.waiting || this.finished) {
+      call.terminate({ status_code: 486 });
+      return;
+    }
+    this.waiting = false;
+    this.ringing = true;
+    if (this.callbackTimer !== undefined) clearTimeout(this.callbackTimer);
+    this.callbackTimer = undefined;
+    this.session = call;
+    const relayOnly = this.placed?.relayOnly === true;
+    call.on('peerconnection', ({ peerconnection }) => this.watchAudio(peerconnection));
+    call.on('sdp', (event) => {
+      if (event.originator === 'remote') event.sdp = lowerFingerprintHash(event.sdp);
+    });
+    // As for a call the phone places: the answer goes once it has an address through the relay.
+    call.on('icecandidate', ({ candidate, ready }) => {
+      if (!relayOnly || candidate.type === 'relay') ready();
+    });
+    call.on('confirmed', () => {
+      const stream = new MediaStream();
+      for (const receiver of call.connection?.getReceivers() ?? []) stream.addTrack(receiver.track);
+      this.emit({ type: 'answered', remoteStream: stream });
+    });
+    call.on('ended', (event) => {
+      this.finish({ type: 'ended', by: event.originator === 'local' ? 'you' : 'them' });
+    });
+    call.on('failed', (event) => {
+      // Turned down here, or given up on by the app before an answer.
+      if (this.hungUp || event.originator === 'local') {
+        return this.finish({ type: 'ended', by: 'you' });
+      }
+      if (event.cause === jssip.C.causes.CANCELED)
+        return this.finish({ type: 'ended', by: 'them' });
+      this.finish({ type: 'failed', problem: causeProblem(event.cause, jssip.C.causes) });
+    });
+    this.emit({ type: 'incoming' });
   }
 
   /**
@@ -540,6 +639,14 @@ export class JsSipAdapter implements SipAdapter {
     for (const listener of this.listeners) listener(event);
   }
 
+  /** Stops the microphone, or the silence sent in its place. */
+  private releaseMicrophone(): void {
+    for (const track of this.microphone?.getTracks() ?? []) track.stop();
+    this.microphone = undefined;
+    this.silent?.stop();
+    this.silent = undefined;
+  }
+
   /** Reports the last event, then lets go of everything. */
   private finish(event: SipAdapterEvent): void {
     if (this.finished) return;
@@ -551,10 +658,11 @@ export class JsSipAdapter implements SipAdapter {
   private release(): void {
     this.clearAudioTimer();
     this.clearRelayTimer();
-    for (const track of this.microphone?.getTracks() ?? []) track.stop();
-    this.microphone = undefined;
-    this.silent?.stop();
-    this.silent = undefined;
+    if (this.callbackTimer !== undefined) clearTimeout(this.callbackTimer);
+    this.callbackTimer = undefined;
+    this.waiting = false;
+    this.ringing = false;
+    this.releaseMicrophone();
     const ua = this.ua;
     this.ua = undefined;
     if (ua !== undefined) {

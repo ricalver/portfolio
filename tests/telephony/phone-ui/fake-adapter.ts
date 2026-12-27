@@ -25,6 +25,8 @@ export class FakeAdapter implements SipAdapter {
   readonly muted: boolean[] = [];
   /** How many times `hangUp` was called. */
   hangUps = 0;
+  /** How many times `answer` was called. */
+  answers = 0;
   /** True once `close` was called. */
   closed = false;
   /** How many times the phone asked for the microphone. */
@@ -86,6 +88,11 @@ export class FakeAdapter implements SipAdapter {
   /** Ends the call, or stops it being placed. */
   hangUp(): void {
     this.hangUps += 1;
+  }
+
+  /** Answers the ringing callback. */
+  answer(): void {
+    this.answers += 1;
   }
 
   /** Drops the connection and releases the microphone, without more events. */

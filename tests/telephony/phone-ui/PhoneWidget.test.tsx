@@ -612,21 +612,108 @@ describe('PhoneWidget', () => {
     expect(button('Test microphone')).toBeDisabled();
   });
 
-  it('shows the planned settings disabled, each marked as not built yet', async () => {
+  it('has every UI and Apps setting built, with none marked as not built yet', async () => {
     const phone = await setUp();
     await phone.user.click(button('Phone menu'));
     await phone.user.click(screen.getByRole('menuitem', { name: 'Settings' }));
     const settings = screen.getByRole('dialog', { name: 'Settings' });
-    // Everything in UI is built now.
-    expect(
-      within(within(settings).getByRole('region', { name: 'UI' })).queryByText(
-        'Not implemented yet',
-      ),
-    ).toBeNull();
+    for (const name of ['UI', 'Apps']) {
+      expect(
+        within(within(settings).getByRole('region', { name })).queryByText('Not implemented yet'),
+      ).toBeNull();
+    }
     await phone.user.click(section('Apps'));
     const delay = within(settings).getByRole('combobox', { name: 'Call back after' });
-    expect(delay).toBeDisabled();
+    expect(delay).toBeEnabled();
     expect(delay).toHaveDisplayValue('15 seconds');
+  });
+
+  describe('the call return app (ADR 0044)', () => {
+    const callsBack: PhoneSession = {
+      ...session,
+      target: 'sip:callback@example.com',
+      callsBack: true,
+    };
+
+    /** Calls the app with the delay kept from an earlier visit, and has the app hang up. */
+    async function waitForCallback(delay = 30) {
+      window.localStorage.setItem('sip-phone:call-return-delay', String(delay));
+      const phone = await setUp({ getSession: () => Promise.resolve(callsBack) });
+      await phone.user.click(button('Call'));
+      await vi.waitFor(() => expect(phone.latest().started).toBeDefined());
+      act(() => phone.latest().emit({ type: 'connected' }));
+      act(() =>
+        phone.latest().emit({ type: 'answered', remoteStream: {} as unknown as MediaStream }),
+      );
+      act(() => phone.latest().emit({ type: 'awaiting-callback', seconds: delay }));
+      return phone;
+    }
+
+    it('keeps the delay picked in Settings for the next visit', async () => {
+      const phone = await setUp();
+      await phone.user.click(button('Phone menu'));
+      await phone.user.click(screen.getByRole('menuitem', { name: 'Settings' }));
+      await phone.user.click(section('Apps'));
+      await phone.user.selectOptions(
+        screen.getByRole('combobox', { name: 'Call back after' }),
+        '5 seconds',
+      );
+      expect(window.localStorage.getItem('sip-phone:call-return-delay')).toBe('5');
+    });
+
+    it('sends the kept delay with a call to an app that calls back', async () => {
+      const phone = await waitForCallback(5);
+      expect(phone.latest().started?.callbackDelaySeconds).toBe(5);
+    });
+
+    it('sends no delay to an app that does not call back', async () => {
+      const phone = await setUp();
+      await phone.user.click(button('Call'));
+      await vi.waitFor(() => expect(phone.latest().started).toBeDefined());
+      expect(phone.latest().started?.callbackDelaySeconds).toBeUndefined();
+    });
+
+    it('waits for the callback, rings with Answer and Decline, and answers it', async () => {
+      const phone = await waitForCallback();
+      expect(status()).toHaveTextContent('It hung up. Waiting for the callback…');
+      expect(button('Cancel')).toBeEnabled();
+      act(() => phone.latest().emit({ type: 'incoming' }));
+      expect(status()).toHaveTextContent('Calling you back…');
+      expect(button('Decline')).toBeEnabled();
+      await phone.user.click(button('Answer'));
+      expect(phone.latest().answers).toBe(1);
+      expect(status()).toHaveTextContent('Connecting…');
+      act(() =>
+        phone.latest().emit({ type: 'answered', remoteStream: {} as unknown as MediaStream }),
+      );
+      expect(status()).toHaveTextContent('Connected');
+      act(() => phone.latest().emit({ type: 'ended', by: 'them' }));
+      expect(status()).toHaveTextContent('The other side hung up.');
+      // The app's call and its callback are two calls, on one connection.
+      expect(phone.adapters).toHaveLength(1);
+      const recent = screen.getByRole('region', { name: 'Recent calls' });
+      expect(within(recent).getByRole('button', { name: /^ivr@example\.com/ })).toBeVisible();
+      // The callback is marked as one.
+      expect(
+        within(recent).getByRole('button', { name: /^Callback from ivr@example\.com/ }),
+      ).toBeVisible();
+    });
+
+    it('turns the callback down with Decline', async () => {
+      const phone = await waitForCallback();
+      act(() => phone.latest().emit({ type: 'incoming' }));
+      await phone.user.click(button('Decline'));
+      expect(phone.latest().hangUps).toBe(1);
+      expect(phone.latest().answers).toBe(0);
+    });
+
+    it('stops waiting with Cancel', async () => {
+      const phone = await waitForCallback();
+      await phone.user.click(button('Cancel'));
+      expect(phone.latest().hangUps).toBe(1);
+      act(() => phone.latest().emit({ type: 'ended', by: 'you' }));
+      expect(status()).toHaveTextContent('Call ended.');
+    });
   });
 
   it('says the browser uses the system output where it cannot pick a speaker', async () => {

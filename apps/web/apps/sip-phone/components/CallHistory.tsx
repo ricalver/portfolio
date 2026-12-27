@@ -10,7 +10,7 @@
  */
 
 import { Fragment, useId, useState } from 'react';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, PhoneIncoming } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -240,8 +240,18 @@ export function CallHistory({
                         );
                       }}
                     >
-                      <span className="min-w-0 truncate font-mono text-sm" translate="no">
-                        {address}
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        {call.incoming === true ? (
+                          <PhoneIncoming
+                            role="img"
+                            aria-label={labels.callback}
+                            className="size-3.5 shrink-0 text-muted-foreground"
+                          />
+                        ) : null}
+                        {call.incoming === true ? ' ' : null}
+                        <span className="min-w-0 truncate font-mono text-sm" translate="no">
+                          {address}
+                        </span>
                       </span>
                       <span
                         className={cn(
