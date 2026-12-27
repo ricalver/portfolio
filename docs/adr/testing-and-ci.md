@@ -46,3 +46,9 @@ Every test and test helper is in `tests/`, none beside the code it covers. What 
 
 - Unit tests of the site and of the telephony apps are two workspace packages with their own dependencies, so the apps' own packages list only what they ship.
 - The site's tests mirror the site's folders. Telephony tests are grouped by topic (SIP, IVR, speech, bridge, tokens, relay, phone), Python and TypeScript side by side, since one topic often spans both.
+
+## 0043 CodeQL scans pull requests
+
+CodeQL runs from a workflow file on PRs and pushes to `develop` and `main`, and weekly. GitHub's default setup scanned only `main` here, so an alert would have shown up after the release that shipped it. The two can't run together: GitHub refuses the workflow's results while default setup is on.
+
+Each alert is checked against the real code. A real one gets a `bugfix/*` PR. A false alarm is dismissed on GitHub with a written reason, once the owner agrees, never by leaving code out of the scan.
