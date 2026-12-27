@@ -10,7 +10,7 @@ import {
   uriUser,
 } from '@portfolio/sip-bridge/sip';
 import type { Parsed, Transaction } from '@portfolio/sip-bridge/sip';
-import { sipRequest, sipResponse } from './sip-messages.ts';
+import { asteriskRequest, sipRequest, sipResponse } from './sip-messages.ts';
 
 /** The reason a frame was refused, or `ok`. */
 function verdict(parsed: Parsed): string {
@@ -372,12 +372,33 @@ describe('headerTag', () => {
 });
 
 describe('readAsterisk', () => {
-  it('reads a BYE from Asterisk', () => {
+  it('reads a BYE from Asterisk, with what an answer to it needs', () => {
     expect(readAsterisk(sipRequest('BYE', { callId: 'c1', toTag: 'a' }))).toEqual({
       kind: 'request',
       method: 'BYE',
       callId: 'c1',
+      seq: 1,
+      inDialog: true,
+      transaction: {
+        via: ['SIP/2.0/WSS abc.invalid;branch=z9hG4bK1'],
+        from: '<sip:browser@bridge.invalid>;tag=caller',
+        to: '<sip:ivr@bridge.invalid>;tag=a',
+        callId: 'c1',
+        cseq: '1 BYE',
+        method: 'BYE',
+      },
     });
+  });
+
+  it("reads a callback INVITE's id, outside any dialog (ADR 0044)", () => {
+    const callback = asteriskRequest('INVITE', { callbackId: 'id-1' });
+    expect(readAsterisk(callback)).toMatchObject({
+      kind: 'request',
+      method: 'INVITE',
+      inDialog: false,
+      callbackId: 'id-1',
+    });
+    expect(readAsterisk(asteriskRequest('INVITE'))).not.toHaveProperty('callbackId');
   });
 
   it('reads a response, with compact names', () => {
