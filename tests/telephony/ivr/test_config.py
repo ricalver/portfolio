@@ -64,6 +64,11 @@ VOICE_RANGES: dict[str, Range] = {
     # The call token is in the request line, and Node's own limit is 16 KB.
     "bridge.maxHandshakeHeaderBytes": (2_048, 16_384),
     "bridge.asteriskConnectSeconds": (1, 15),
+    # ADR 0044: long enough to hang up and look at the phone, short enough to wait for.
+    "callback.minDelaySeconds": (3, 15),
+    "callback.maxDelaySeconds": (15, 120),
+    "callback.defaultDelaySeconds": (5, 60),
+    "callback.answerWindowSeconds": (10, 60),
     "turn.credentialSeconds": (60, 900),
     # Long enough to look back at a call, short enough that a shared computer forgets it.
     "phone.historyMinutes": (5, 240),
@@ -156,6 +161,8 @@ def test_the_names_and_addresses_are_well_formed() -> None:
     assert token["issuer"] != token["audience"]
     assert re.fullmatch(r"/[a-z0-9-]+", bridge["path"])
     assert re.fullmatch(r"[a-z0-9]+", bridge["extension"])
+    assert re.fullmatch(r"[a-z0-9]+", VOICE["callback"]["extension"])
+    assert VOICE["callback"]["extension"] != bridge["extension"]
     assert urlsplit(CONFIG["tts"]["url"]).scheme == "http"
     assert urlsplit(CONFIG["asr"]["url"]).scheme == "ws"
 
@@ -186,6 +193,19 @@ def test_the_ivr_ends_a_long_call_before_the_bridge_does() -> None:
     bridge = VOICE["bridge"]
     ivr_done = DIALPLAN.getint("MAX_CALL_SECONDS") + bridge["callEndGraceSeconds"]
     assert ivr_done <= bridge["maxCallSeconds"]
+
+
+def test_the_default_callback_delay_is_one_a_visitor_may_pick() -> None:
+    callback = VOICE["callback"]
+    delays = callback["minDelaySeconds"], callback["defaultDelaySeconds"]
+    assert delays[0] <= delays[1] <= callback["maxDelaySeconds"]
+
+
+def test_a_late_callback_still_has_time_for_a_call() -> None:
+    # The bridge's time limit counts from the moment the connection opens (ADR 0044).
+    callback = VOICE["callback"]
+    waited = callback["maxDelaySeconds"] + callback["answerWindowSeconds"]
+    assert VOICE["bridge"]["maxCallSeconds"] - waited >= 60
 
 
 def test_the_menu_gives_up_on_a_silent_caller_before_the_call_runs_out() -> None:

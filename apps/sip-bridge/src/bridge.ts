@@ -15,7 +15,10 @@
  * more than `maxFramesPerWindow` frames in `frameWindowSeconds`, has
  * `maxRefusedFrames` frames refused, sends a binary or oversized frame, or reaches
  * `maxCallSeconds`. It is also closed `callEndGraceSeconds` after its call ends, since a
- * connection carries one call only. Audio does not pass here; it goes through the TURN relay (M2c).
+ * connection carries one call only. The exception is a call to the call return app (ADR 0044):
+ * the connection then stays open for its one callback from Asterisk, until the delay the
+ * visitor picked plus `answerWindowSeconds`, and closes as usual after the callback ends.
+ * `maxCallSeconds` still counts from the moment the connection opened. Audio does not pass here; it goes through the TURN relay (M2c).
  *
  * Volumetric floods are Cloudflare's to absorb in front of the site (ADR 0014); these limits
  * keep one client from tying up the bridge or Asterisk.
@@ -53,7 +56,7 @@ const {
 /** One line of the bridge's log. Never holds a token or a SIP message. */
 export interface BridgeEvent {
   /** What happened. */
-  readonly event: 'refused' | 'open' | 'blocked' | 'closed';
+  readonly event: 'refused' | 'open' | 'blocked' | 'callback' | 'closed';
   /** More detail, such as why a connection was refused. */
   readonly detail?: string;
 }
@@ -201,7 +204,7 @@ function isWebSocketUpgrade(request: IncomingMessage): boolean {
 
 /** Joins one browser to its own Asterisk connection until either side closes. */
 function connect(browser: WebSocket, config: BridgeConfig, log: BridgeLog, copies: boolean): void {
-  const policy = new CallPolicy(config.extension);
+  const policy = new CallPolicy(config.extension, config.callback);
   const asterisk = new WebSocket(config.asteriskUrl, sipProtocol, {
     maxPayload: maxFrameBytes,
     handshakeTimeout: asteriskConnectSeconds * 1000,
@@ -216,14 +219,34 @@ function connect(browser: WebSocket, config: BridgeConfig, log: BridgeLog, copie
 
   const timers: NodeJS.Timeout[] = [];
   let ending = false;
-  /** Closes the connection a little after its call ends; it carries no second call. */
+  /** Set while the connection waits for the call return app's callback. */
+  let callbackDue: NodeJS.Timeout | undefined;
+  /**
+   * Closes the connection a little after its call ends; it carries no second call, unless the
+   * call return app's callback is due, which it then waits for.
+   */
   const afterCall = (): void => {
-    if (ending || policy.state !== 'ended') return;
+    if (policy.state !== 'ended') {
+      if (callbackDue === undefined) return;
+      clearTimeout(callbackDue);
+      callbackDue = undefined;
+      log({ event: 'callback', detail: 'ringing' });
+      return;
+    }
+    if (ending || callbackDue !== undefined) return;
+    const delay = policy.awaitingCallback;
+    if (delay !== undefined) {
+      const seconds = delay + config.callback.answerWindowSeconds;
+      callbackDue = setTimeout(() => end(1000, 'no callback'), seconds * 1000);
+      log({ event: 'callback', detail: `due in ${delay} s` });
+      return;
+    }
     ending = true;
     timers.push(setTimeout(() => end(1000, 'call ended'), config.callEndGraceSeconds * 1000));
   };
   const end = (code: number, detail: string): void => {
     for (const timer of timers) clearTimeout(timer);
+    if (callbackDue !== undefined) clearTimeout(callbackDue);
     if (browser.readyState === WebSocket.OPEN) browser.close(code, detail);
     if (asterisk.readyState === WebSocket.OPEN || asterisk.readyState === WebSocket.CONNECTING) {
       asterisk.terminate();
@@ -281,7 +304,14 @@ function connect(browser: WebSocket, config: BridgeConfig, log: BridgeLog, copie
   asterisk.on('message', (data: RawData, isBinary: boolean) => {
     if (isBinary) return;
     const text = data.toString();
-    policy.observe(text);
+    const verdict = policy.observe(text);
+    if (!verdict.forward) {
+      log({ event: 'blocked', detail: verdict.reason });
+      if (verdict.reply !== undefined && asterisk.readyState === WebSocket.OPEN) {
+        asterisk.send(verdict.reply);
+      }
+      return;
+    }
     if (browser.readyState === WebSocket.OPEN) browser.send(text);
     afterCall();
   });

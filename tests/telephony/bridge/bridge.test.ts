@@ -6,8 +6,10 @@ import { WebSocket, WebSocketServer } from 'ws';
 import { startBridge } from '@portfolio/sip-bridge/bridge';
 import { parseFrame } from '@portfolio/sip-bridge/sip';
 import type { Bridge, BridgeEvent } from '@portfolio/sip-bridge/bridge';
-import { bridgeSettings, tokenSettings } from '@portfolio/config/voice';
+import { bridgeSettings, callbackSettings, tokenSettings } from '@portfolio/config/voice';
 import {
+  answerToAsterisk,
+  asteriskRequest,
   disguisedInvites,
   sipRequest,
   sipResponse,
@@ -69,6 +71,8 @@ async function setUp(
     inviteWaitSeconds?: number;
     callEndGraceSeconds?: number;
     asteriskUrl?: string;
+    callbackDelaySeconds?: number;
+    answerWindowSeconds?: number;
   } = {},
 ) {
   const asterisk = await fakeAsterisk();
@@ -84,6 +88,16 @@ async function setUp(
       maxCallSeconds: limits.maxCallSeconds ?? 60,
       inviteWaitSeconds: limits.inviteWaitSeconds ?? 30,
       callEndGraceSeconds: limits.callEndGraceSeconds ?? 30,
+      callback: {
+        ...callbackSettings,
+        ...(limits.callbackDelaySeconds === undefined
+          ? {}
+          : {
+              minDelaySeconds: limits.callbackDelaySeconds,
+              defaultDelaySeconds: limits.callbackDelaySeconds,
+            }),
+        answerWindowSeconds: limits.answerWindowSeconds ?? 30,
+      },
     },
     (entry) => events.push(entry),
   );
@@ -583,6 +597,106 @@ function frames(socket: WebSocket): string[] {
   socket.on('message', (data) => all.push(data.toString()));
   return all;
 }
+
+describe('the call return app (ADR 0044)', () => {
+  const appCall = sipRequest('INVITE', { user: 'callback' });
+
+  /** Opens a connection, calls the app, and hangs up from Asterisk's side. */
+  async function calledBack(limits: Parameters<typeof setUp>[0] = {}) {
+    const setup = await setUp({ callEndGraceSeconds: 1, ...limits });
+    const browser = setup.open(`?token=${await token()}`);
+    running.push({ close: async () => browser.terminate() });
+    await opened(browser);
+    const closed = new Promise<[number, string]>((resolve) =>
+      browser.once('close', (code, reason) => resolve([code, reason.toString()])),
+    );
+    const heard: string[] = [];
+    browser.on('message', (data) => heard.push(data.toString()));
+    browser.send(appCall);
+    await until(() => setup.asterisk.received.length === 1);
+    setup.asterisk.sockets[0]?.send(sipRequest('BYE', { toTag: 'ast' }));
+    await until(() => heard.length === 1);
+    browser.send(sipResponse('200 OK'));
+    await until(() => setup.asterisk.received.length === 2);
+    const ivr = setup.asterisk.sockets[0];
+    const callbackId = /X-Callback-Id: (\S+)/.exec(setup.asterisk.received[0] ?? '')?.[1];
+    /** Asterisk's callback INVITE, with the id the bridge gave the app's call. */
+    const callback = (callId = 'callback-1') =>
+      asteriskRequest('INVITE', { callId, ...(callbackId === undefined ? {} : { callbackId }) });
+    return { ...setup, browser, closed, heard, ivr, callback };
+  }
+
+  it('tells Asterisk the delay, keeps the connection for the callback, then closes', async () => {
+    const { ivr, asterisk, browser, closed, heard, events, callback } = await calledBack();
+    expect(asterisk.received[0]).toContain(
+      `X-Callback-Delay: ${callbackSettings.defaultDelaySeconds}`,
+    );
+    // Past the call's grace time, the connection is still open for the callback.
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    expect(browser.readyState).toBe(WebSocket.OPEN);
+    ivr?.send(callback());
+    await until(() => heard.length === 2);
+    expect(heard[1]).toBe(callback());
+    browser.send(answerToAsterisk('200 OK'));
+    await until(() => asterisk.received.length === 3);
+    browser.send(sipRequest('BYE', { callId: 'callback-1', toTag: 'ast' }));
+    expect(await closed).toEqual([1000, 'call ended']);
+    expect(events.filter(({ event }) => event === 'callback')).toEqual([
+      { event: 'callback', detail: `due in ${callbackSettings.defaultDelaySeconds} s` },
+      { event: 'callback', detail: 'ringing' },
+    ]);
+  });
+
+  it('closes the connection when the callback is late', async () => {
+    const { browser, closed } = await calledBack({
+      callbackDelaySeconds: 1,
+      answerWindowSeconds: 1,
+    });
+    const start = Date.now();
+    expect(await closed).toEqual([1000, 'no callback']);
+    expect(Date.now() - start).toBeGreaterThan(1500);
+    expect(browser.readyState).toBe(WebSocket.CLOSED);
+  });
+
+  it('answers a second callback itself, and the browser never sees it', async () => {
+    const { ivr, asterisk, heard, callback } = await calledBack();
+    ivr?.send(callback());
+    await until(() => heard.length === 2);
+    const before = asterisk.received.length;
+    ivr?.send(callback('callback-2'));
+    await until(() => asterisk.received.length === before + 1);
+    expect(asterisk.received.at(-1)?.split('\r\n')[0]).toBe('SIP/2.0 486 Busy Here');
+    expect(heard).toHaveLength(2);
+  });
+
+  it('never rings a browser that called the IVR', async () => {
+    const { asterisk, open } = await setUp();
+    const browser = open(`?token=${await token()}`);
+    running.push({ close: async () => browser.terminate() });
+    await opened(browser);
+    const heard: string[] = [];
+    browser.on('message', (data) => heard.push(data.toString()));
+    browser.send(sipRequest('INVITE'));
+    await until(() => asterisk.received.length === 1);
+    asterisk.sockets[0]?.send(sipRequest('BYE', { toTag: 'ast' }));
+    await until(() => heard.length === 1);
+    asterisk.sockets[0]?.send(asteriskRequest('INVITE'));
+    await until(() => asterisk.received.length === 2);
+    expect(asterisk.received[1]?.split('\r\n')[0]).toBe('SIP/2.0 403 Forbidden');
+    expect(heard).toHaveLength(1);
+  });
+
+  it('keeps out a request from Asterisk for no call of the connection', async () => {
+    const { ivr, asterisk, heard } = await calledBack();
+    const before = asterisk.received.length;
+    ivr?.send(asteriskRequest('BYE', { callId: 'someone-else', toTag: 'v' }));
+    await until(() => asterisk.received.length === before + 1);
+    expect(asterisk.received.at(-1)?.split('\r\n')[0]).toBe(
+      'SIP/2.0 481 Call/Transaction Does Not Exist',
+    );
+    expect(heard).toHaveLength(1);
+  });
+});
 
 describe('the copy of its own leg (ADR 0042)', () => {
   it('sends what it forwarded, as JSON, only to a browser that asked', async () => {

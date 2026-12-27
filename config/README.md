@@ -23,6 +23,9 @@
 | `bridge.handshakeSeconds`        | Time to send the HTTP request that opens a WebSocket                                                                                          |
 | `bridge.maxHandshakeHeaderBytes` | Largest head of that request                                                                                                                  |
 | `bridge.asteriskConnectSeconds`  | How long the bridge waits for Asterisk's WebSocket                                                                                            |
+| `callback.extension`             | The call return app's extension, which browsers may also call (ADR 0044)                                                                      |
+| `callback.*DelaySeconds`         | The delay a visitor picks before the callback: the bridge clamps it to the range, and the phone starts on the default                         |
+| `callback.answerWindowSeconds`   | How long past the delay the bridge waits for the callback before it closes the connection                                                     |
 | `turn.credentialSeconds`         | How long TURN credentials last: a token's lifetime plus the longest call, plus a margin; coturn's `max-allocate-lifetime` agrees              |
 | `phone.historyMinutes`           | How long a call stays in the browser phone's recent calls after it ends, at most; the list also ends with the browser session                 |
 
