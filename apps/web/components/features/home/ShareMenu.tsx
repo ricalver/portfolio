@@ -88,6 +88,7 @@ export function ShareMenu() {
         <PopoverContent
           align="start"
           sideOffset={8}
+          collisionPadding={8}
           className="w-max rounded-xl p-4 shadow-xl"
           aria-label="Share this page"
         >
