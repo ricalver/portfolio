@@ -40,6 +40,23 @@ const setUp = (messages: readonly LoggedMessage[] = log, route: FlowRoute = { ki
 };
 
 describe('CallFlow', () => {
+  it('draws the call’s audio after the ACK, with its codec and the relay', () => {
+    const answered = log.map((each) =>
+      each.text.startsWith('SIP/2.0 200')
+        ? {
+            ...each,
+            text: `${each.text}\n\nv=0\nm=audio 4000 RTP/SAVPF 111\na=rtpmap:111 opus/48000/2`,
+          }
+        : each.text.startsWith('INVITE')
+          ? { ...each, text: `${each.text}\na=candidate:1 1 udp 1 [IPv4] 3478 typ relay` }
+          : each,
+    );
+    const { ladder } = setUp(answered);
+    const rows = within(ladder).getAllByRole('listitem');
+    expect(rows).toHaveLength(5);
+    expect(rows[4]).toHaveTextContent('RTP audio, opus/48000/2, through the relay');
+  });
+
   it('lists one arrow per message, with its time, label and direction', () => {
     const { ladder } = setUp();
     expect(

@@ -8,6 +8,7 @@ import type { LoggedMessage } from '@/apps/sip-phone/core/call-history';
 import {
   appLegType,
   flowLanes,
+  flowMedia,
   flowSteps,
   readAppLeg,
   headerValue,
@@ -237,6 +238,47 @@ describe('Asterisk’s summary of its call to an app', () => {
       ['server', 'app', 'INVITE', undefined],
       ['app', 'server', '480 NOANSWER', 480],
     ]);
+  });
+});
+
+describe('flowMedia', () => {
+  const offer =
+    'v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111 0\r\na=candidate:1 1 udp 1 [IPv4] 3478 typ relay';
+  const answer = 'v=0\r\nm=audio 4000 UDP/TLS/RTP/SAVPF 111\r\na=rtpmap:111 opus/48000/2';
+  const call = (id: string, extra: LoggedMessage[] = []) => [
+    message('sent', `INVITE sip:ivr@x SIP/2.0\r\nCall-ID: ${id}\r\nCSeq: 1 INVITE\r\n\r\n${offer}`),
+    message('received', `SIP/2.0 100 Trying\r\nCall-ID: ${id}\r\nCSeq: 1 INVITE`),
+    message('received', `SIP/2.0 200 OK\r\nCall-ID: ${id}\r\nCSeq: 1 INVITE\r\n\r\n${answer}`),
+    message('sent', `ACK sip:ivr@x SIP/2.0\r\nCall-ID: ${id}\r\nCSeq: 1 ACK`),
+    ...extra,
+    message('received', `BYE sip:v@x SIP/2.0\r\nCall-ID: ${id}\r\nCSeq: 2 BYE`),
+  ];
+
+  it('starts the audio at the ACK, ends it at the BYE, with the codec and the relay', () => {
+    expect(flowMedia(flowSteps(call('a')))).toEqual([
+      { after: 3, until: 4, codec: 'opus/48000/2', relay: true },
+    ]);
+  });
+
+  it('draws one stretch per answered call, and none for an answer without SDP', () => {
+    const plain = [
+      message('sent', 'INVITE sip:ivr@x SIP/2.0\r\nCall-ID: b\r\nCSeq: 1 INVITE'),
+      message('received', 'SIP/2.0 486 Busy Here\r\nCall-ID: b\r\nCSeq: 1 INVITE'),
+    ];
+    expect(flowMedia(flowSteps([...plain, ...call('c')]))).toEqual([
+      { after: 5, until: 6, codec: 'opus/48000/2', relay: true },
+    ]);
+  });
+
+  it('says no relay when the browser offered its own addresses too', () => {
+    const steps = flowSteps(
+      call('d').map((each, index) =>
+        index === 0
+          ? { ...each, text: `${each.text}\r\na=candidate:2 1 udp 2 [IPv4] 5000 typ host` }
+          : each,
+      ),
+    );
+    expect(flowMedia(steps)[0]?.relay).toBe(false);
   });
 });
 

@@ -359,6 +359,71 @@ export function flowSteps(
     .map(({ step }) => step);
 }
 
+/** A call's audio as the ladder draws it: where it starts, what carries it, and how. */
+export interface FlowMedia {
+  /** The step after which the audio flows: the ACK of the answered INVITE, or its 200. */
+  readonly after: number;
+  /** The step where it stops, such as the BYE; undefined while nothing ended it. */
+  readonly until?: number;
+  /** The codec the answer chose, such as `opus/48000/2`. */
+  readonly codec?: string;
+  /** True when the browser's side offered only relay addresses (TURN). */
+  readonly relay: boolean;
+}
+
+/** The first codec of an SDP body's audio line, as its rtpmap names it. */
+function sdpCodec(sdp: string): string | undefined {
+  const payload = /^m=audio\s+\d+\s+\S+\s+(\d+)/m.exec(sdp)?.[1];
+  if (payload === undefined) return undefined;
+  return new RegExp(`^a=rtpmap:${payload}\\s+(\\S+)`, 'm').exec(sdp)?.[1];
+}
+
+/**
+ * The audio each answered INVITE set up, from the browser's own messages: it starts at the ACK
+ * (or the 200, if there was none) and runs to the BYE or CANCEL of that call.
+ *
+ * @param steps - The ladder's steps, from {@link flowSteps}.
+ * @returns One entry per call whose INVITE was answered with SDP.
+ */
+export function flowMedia(steps: readonly FlowStep[]): FlowMedia[] {
+  const media: FlowMedia[] = [];
+  const seen = new Set<string>();
+  const own = (step: FlowStep) =>
+    step.message.direction === 'sent' || step.message.direction === 'received';
+  steps.forEach((step, index) => {
+    const callId = step.transaction?.split(' ')[0];
+    if (callId === undefined || seen.has(callId) || !own(step)) return;
+    if (step.kind !== 'response' || step.status === undefined || step.status >= 300) return;
+    if (step.status < 200 || !step.transaction?.endsWith(' INVITE') || step.parts.body === '')
+      return;
+    seen.add(callId);
+    const sameCall = (other: FlowStep) => other.transaction?.split(' ')[0] === callId && own(other);
+    const ack = steps.findIndex(
+      (other, at) => at > index && sameCall(other) && other.label === 'ACK',
+    );
+    const after = ack === -1 ? index : ack;
+    const end = steps.findIndex(
+      (other, at) =>
+        at > after && sameCall(other) && (other.label === 'BYE' || other.label === 'CANCEL'),
+    );
+    const codec = sdpCodec(step.parts.body);
+    const relay = steps.some(
+      (other) =>
+        sameCall(other) &&
+        other.message.direction === 'sent' &&
+        / typ relay/.test(other.parts.body) &&
+        !/ typ (host|srflx)/.test(other.parts.body),
+    );
+    media.push({
+      after,
+      ...(end === -1 ? {} : { until: end }),
+      ...(codec === undefined ? {} : { codec }),
+      relay,
+    });
+  });
+  return media;
+}
+
 /**
  * Which kind of response a status code is, for the arrow's color: 1xx provisional, 2xx success,
  * 3xx redirection, 4xx to 6xx failure.

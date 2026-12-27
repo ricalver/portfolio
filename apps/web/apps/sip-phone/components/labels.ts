@@ -174,6 +174,12 @@ export interface PhoneLabels {
   readonly secondsLong: (seconds: number) => string;
   /** The Flow tab's lane for the app that menu option 4 joins the call to. */
   readonly flowApp: string;
+  /** The audio's row in the ladder; `{codec}` is filled in, such as `opus/48000/2`. */
+  readonly flowMedia: string;
+  /** Added to the audio's row when it goes through the TURN relay. */
+  readonly flowMediaRelay: string;
+  /** The audio's row when the SDP names no codec. */
+  readonly flowMediaPlain: string;
   /** Says where an App lane step comes from. */
   readonly flowAppHelp: string;
   /** The heading of the recording settings. */
@@ -356,6 +362,9 @@ export const defaultLabels: PhoneLabels = {
   callReturnDelay: 'Call back after',
   secondsLong: (seconds) => `${new Intl.NumberFormat('en-US').format(seconds)} seconds`,
   flowApp: 'App',
+  flowMedia: 'RTP audio, {codec}',
+  flowMediaRelay: 'through the relay',
+  flowMediaPlain: 'RTP audio',
   flowAppHelp:
     'Asterisk’s own summary of its call to the app that menu option 4 joins. That call stays inside Asterisk, so the browser sees none of its SIP. Times come from that summary.',
   recordingSettings: 'My own recording',
