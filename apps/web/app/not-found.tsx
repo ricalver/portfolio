@@ -21,12 +21,12 @@ export default function NotFound() {
         <h1>404 Not Found</h1>
         <p className="lede">There is no page at this address. It may have moved.</p>
       </header>
-      <p className="actions">
+      <div className="actions">
         <Link href="/" className="button button-primary">
           Go to the home page
         </Link>
         <BrokenLinkReport />
-      </p>
+      </div>
     </div>
   );
 }
