@@ -29,10 +29,16 @@ export const allowedMethods = ['INVITE', 'ACK', 'CANCEL', 'BYE'] as const;
 /** A request method the bridge forwards. */
 export type Method = (typeof allowedMethods)[number];
 
+/**
+ * Headers only the bridge writes, never taken from a browser: the id that ties the call return
+ * app's callback to the connection that asked for it (ADR 0044).
+ */
+export type BridgeHeaderName = 'X-Callback-Id';
+
 /** One checked header line, with its name spelled the standard way, such as `Call-ID`. */
 export interface SipHeader {
   /** The header's name. */
-  readonly name: HeaderName;
+  readonly name: HeaderName | BridgeHeaderName;
   /** Its value, trimmed. */
   readonly value: string;
 }
@@ -214,6 +220,9 @@ export const headerSchemas = {
   Reason: rule(z.string().regex(printable)),
   'User-Agent': rule(z.string().regex(printable)),
   'X-Test-Id': rule(tagSchema),
+  // ADR 0044: the delay the visitor picked before the call return app calls back, in seconds.
+  // The bridge clamps it and writes its own value; on any other call it is dropped.
+  'X-Callback-Delay': rule(z.string().regex(/^\d{1,3}$/)),
 } as const satisfies Record<string, HeaderRule>;
 
 /** A header the bridge allows, by its standard spelling. */
@@ -499,12 +508,23 @@ export function replyTo(transaction: Transaction, status: number, reason: string
   return `${lines.join('\r\n')}\r\n\r\n`;
 }
 
-/** What the bridge reads from a message Asterisk sends: just enough to see a call end. */
+/**
+ * What the bridge reads from a message Asterisk sends: just enough to see a call end, and to
+ * tell the call return app's one callback (ADR 0044) from any other request.
+ */
 export type AsteriskMessage =
   | {
       readonly kind: 'request';
       readonly method: string;
       readonly callId: string;
+      /** Its CSeq number, when it has a valid CSeq. */
+      readonly seq?: number;
+      /** True when its To header has a tag, so the request belongs to a dialog. */
+      readonly inDialog: boolean;
+      /** Its Via, From, To, Call-ID and CSeq, for an answer from the bridge, when it has them. */
+      readonly transaction?: Transaction;
+      /** Its `X-Callback-Id`, which names the connection a callback is for (ADR 0044). */
+      readonly callbackId?: string;
     }
   | {
       readonly kind: 'response';
@@ -515,8 +535,9 @@ export type AsteriskMessage =
   | { readonly kind: 'other' };
 
 /**
- * Reads the start line, Call-ID and CSeq of a message from Asterisk. Asterisk is trusted, and
- * its messages pass to the browser unchanged; the bridge only watches them to see a call end.
+ * Reads the start line, Call-ID and CSeq of a message from Asterisk, and for a request whether it
+ * belongs to a dialog. Asterisk is trusted, and what passes goes to the browser unchanged; the
+ * bridge only reads enough to see a call end and to keep out requests the browser never asked for.
  *
  * @param text - A frame from Asterisk.
  * @returns The parts the bridge needs, or `other` for a keep-alive or anything else.
@@ -531,7 +552,34 @@ export function readAsterisk(text: string): AsteriskMessage {
   const cseq = /^(\d{1,10}) ([A-Z]{1,16})$/.exec(find('cseq', 'cseq'));
   const first = lines[0] ?? '';
   const request = /^([A-Z]{1,16}) \S+ SIP\/2\.0$/.exec(first);
-  if (request && callId) return { kind: 'request', method: request[1] ?? '', callId };
+  if (request && callId) {
+    const method = request[1] ?? '';
+    const via = lines.filter((each) => /^(?:via|v)\s*:/i.test(each));
+    const from = find('from', 'f');
+    const to = find('to', 't');
+    const cseqLine = find('cseq', 'cseq');
+    const callbackId = find('x-callback-id', 'x-callback-id');
+    return {
+      kind: 'request',
+      method,
+      callId,
+      ...(cseq ? { seq: Number(cseq[1]) } : {}),
+      inDialog: headerTag(to).kind !== 'none',
+      ...(callbackId ? { callbackId } : {}),
+      ...(via.length > 0 && from && to && cseq
+        ? {
+            transaction: {
+              via: via.map((line) => line.slice(line.indexOf(':') + 1).trim()),
+              from,
+              to,
+              callId,
+              cseq: cseqLine,
+              method,
+            },
+          }
+        : {}),
+    };
+  }
   const status = /^SIP\/2\.0 (\d{3}) /.exec(first);
   if (status && callId && cseq) {
     return {

@@ -26,6 +26,13 @@
     "maxHandshakeHeaderBytes": 8192,
     "asteriskConnectSeconds": 5
   },
+  "callback": {
+    "extension": "callback",
+    "minDelaySeconds": 5,
+    "maxDelaySeconds": 60,
+    "defaultDelaySeconds": 15,
+    "answerWindowSeconds": 30
+  },
   "turn": {
     "credentialSeconds": 300
   },

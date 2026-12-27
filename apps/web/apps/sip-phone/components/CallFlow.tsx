@@ -12,13 +12,15 @@
  * @packageDocumentation
  */
 
-import { useId, useMemo, useState } from 'react';
+import { Fragment, useId, useMemo, useState } from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
 import type { LoggedMessage } from '@/apps/sip-phone/core/call-history';
 import {
   flowLanes,
+  flowMedia,
   flowSteps,
+  type FlowMedia,
   statusClass,
   type FlowLane,
   type FlowRoute,
@@ -41,13 +43,13 @@ export interface CallFlowProps {
 
 /** The text color of an arrow: requests in blue, responses by their class. */
 const tone = (step: FlowStep): string => {
-  if (step.kind === 'refusal') return 'text-[#ff9ba4]';
-  if (step.status === undefined) return 'text-[#8fd3ff]';
+  if (step.kind === 'refusal') return 'text-(--phone-refused)';
+  if (step.status === undefined) return 'text-(--phone-sent)';
   const tones = {
     provisional: 'text-muted-foreground',
-    success: 'text-[#9ee6b8]',
-    redirect: 'text-[#ffd58a]',
-    failure: 'text-[#ff9ba4]',
+    success: 'text-(--phone-received)',
+    redirect: 'text-(--phone-redirect)',
+    failure: 'text-(--phone-refused)',
   } as const;
   return tones[statusClass(step.status)];
 };
@@ -87,6 +89,30 @@ function Arrow({ right }: { readonly right: boolean }) {
   );
 }
 
+/** The audio's line: dashed, with a head at each end, since it flows both ways. */
+function MediaLine() {
+  return (
+    <svg
+      aria-hidden="true"
+      className="block h-2.5 w-full overflow-visible"
+      viewBox="0 0 100 10"
+      preserveAspectRatio="none"
+    >
+      <line
+        x1="4"
+        y1="5"
+        x2="96"
+        y2="5"
+        stroke="currentColor"
+        strokeWidth="2.5"
+        strokeDasharray="5 3"
+        vectorEffect="non-scaling-stroke"
+      />
+      <path d="M100 5 L93 0.5 L93 9.5 Z M0 5 L7 0.5 L7 9.5 Z" fill="currentColor" />
+    </svg>
+  );
+}
+
 /** Each lane's width; the space between lanes shares what is left. */
 const laneWidth = '4.5rem';
 
@@ -102,6 +128,17 @@ export function CallFlow({ log, address, route, labels }: CallFlowProps) {
   const lanes = flowLanes(route, log);
   const { kind } = route;
   const steps = useMemo(() => flowSteps(log, { kind }), [log, kind]);
+  const media = useMemo(() => flowMedia(steps), [steps]);
+  // The audio runs from the browser to the far end: Asterisk when it has a lane, else the
+  // bridge's, where the relay sits.
+  const mediaEnd = lanes.includes('server') ? lanes.indexOf('server') : lanes.length - 1;
+  const mediaText = (item: FlowMedia) =>
+    [
+      item.codec === undefined
+        ? labels.flowMediaPlain
+        : labels.flowMedia.replace('{codec}', item.codec),
+      ...(item.relay ? [labels.flowMediaRelay] : []),
+    ].join(', ');
   const [pointed, setPointed] = useState<number | undefined>();
   const [chosen, setChosen] = useState<number | undefined>();
   const detailsId = useId();
@@ -112,6 +149,7 @@ export function CallFlow({ log, address, route, labels }: CallFlowProps) {
     browser: labels.flowBrowser,
     bridge: labels.flowBridge,
     server: route.kind === 'direct' ? labels.flowFarEnd : labels.flowServer,
+    app: labels.flowApp,
   };
   const grid = { gridTemplateColumns: columns(lanes.length) };
 
@@ -129,8 +167,9 @@ export function CallFlow({ log, address, route, labels }: CallFlowProps) {
   ));
 
   return (
-    <div className="flex flex-col gap-2">
-      <div className={cn(styles.well, 'max-h-60 overflow-auto rounded-lg px-2 pb-1.5')}>
+    // Fills the drawer it sits in; the ladder scrolls within it.
+    <div className="flex min-h-0 flex-1 flex-col gap-2">
+      <div className={cn(styles.well, 'min-h-24 flex-1 overflow-auto rounded-lg px-2 pb-1.5')}>
         <div
           aria-hidden="true"
           className="sticky top-0 z-10 grid [background:inherit] pt-1.5 text-center text-[0.7rem] font-semibold text-foreground"
@@ -150,61 +189,84 @@ export function CallFlow({ log, address, route, labels }: CallFlowProps) {
             const related =
               lit === index ||
               (litTransaction !== undefined && item.transaction === litTransaction);
+            const audio = media.find((each) => each.after === index);
             return (
-              <li key={index}>
-                <button
-                  type="button"
-                  aria-pressed={chosen === index}
-                  aria-controls={detailsId}
-                  data-related={related ? 'true' : 'false'}
-                  onPointerEnter={() => setPointed(index)}
-                  onPointerLeave={() => setPointed(undefined)}
-                  onFocus={() => setPointed(index)}
-                  onBlur={() => setPointed(undefined)}
-                  onClick={() => setChosen(chosen === index ? undefined : index)}
-                  style={grid}
-                  className={cn(
-                    'grid w-full cursor-pointer items-center rounded-md border-0 bg-transparent p-0 text-left font-mono text-[0.72rem] text-foreground',
-                    'transition-[background-color] outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                    related && 'bg-[color-mix(in_oklab,var(--color-primary)_14%,transparent)]',
-                    chosen === index &&
-                      'bg-[color-mix(in_oklab,var(--color-primary)_26%,transparent)]',
-                  )}
-                >
-                  <span className="col-start-1 row-start-1 pr-1 text-right text-muted-foreground tabular-nums">
-                    +{seconds(item.message.at)}
-                    <span className="sr-only"> s, </span>
-                  </span>
-                  {laneLines}
-                  <span
-                    className={cn('row-start-1 flex flex-col py-0.5', tone(item))}
-                    style={{
-                      gridColumn: `${laneColumn(Math.min(from, to))} / ${laneColumn(Math.max(from, to)) + 1}`,
-                      // An arrow runs from lane center to lane center; a refusal sits on its lane.
-                      paddingInline: item.kind === 'refusal' ? 0 : `calc(${laneWidth} / 2)`,
-                    }}
-                  >
-                    <span className="truncate text-center font-semibold" translate="no">
-                      {item.kind === 'refusal' ? refusalText(item, labels) : item.label}
-                    </span>
-                    {item.kind === 'refusal' ? (
-                      <>
-                        <span className="sr-only">, {laneName.bridge}</span>
-                        <span aria-hidden="true" className="text-center leading-none">
-                          ✕
-                        </span>
-                      </>
-                    ) : (
-                      <>
-                        <span className="sr-only">
-                          , {laneName[item.from]} {labels.flowTo} {laneName[item.to]}
-                        </span>
-                        <Arrow right={right} />
-                      </>
+              <Fragment key={index}>
+                <li>
+                  <button
+                    type="button"
+                    aria-pressed={chosen === index}
+                    aria-controls={detailsId}
+                    data-related={related ? 'true' : 'false'}
+                    onPointerEnter={() => setPointed(index)}
+                    onPointerLeave={() => setPointed(undefined)}
+                    onFocus={() => setPointed(index)}
+                    onBlur={() => setPointed(undefined)}
+                    onClick={() => setChosen(chosen === index ? undefined : index)}
+                    style={grid}
+                    className={cn(
+                      'grid w-full cursor-pointer items-center rounded-md border-0 bg-transparent p-0 text-left font-mono text-(length:--phone-log-size) text-foreground',
+                      'transition-[background-color] outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                      related && 'bg-[color-mix(in_oklab,var(--color-primary)_14%,transparent)]',
+                      chosen === index &&
+                        'bg-[color-mix(in_oklab,var(--color-primary)_26%,transparent)]',
                     )}
-                  </span>
-                </button>
-              </li>
+                  >
+                    <span className="col-start-1 row-start-1 pr-1 text-right text-muted-foreground tabular-nums">
+                      +{seconds(item.message.at)}
+                      <span className="sr-only"> s, </span>
+                    </span>
+                    {laneLines}
+                    <span
+                      className={cn('row-start-1 flex flex-col py-0.5', tone(item))}
+                      style={{
+                        gridColumn: `${laneColumn(Math.min(from, to))} / ${laneColumn(Math.max(from, to)) + 1}`,
+                        // An arrow runs from lane center to lane center; a refusal sits on its lane.
+                        paddingInline: item.kind === 'refusal' ? 0 : `calc(${laneWidth} / 2)`,
+                      }}
+                    >
+                      <span className="truncate text-center font-semibold" translate="no">
+                        {item.kind === 'refusal' ? refusalText(item, labels) : item.label}
+                      </span>
+                      {item.kind === 'refusal' ? (
+                        <>
+                          <span className="sr-only">, {laneName.bridge}</span>
+                          <span aria-hidden="true" className="text-center leading-none">
+                            ✕
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <span className="sr-only">
+                            , {laneName[item.from]} {labels.flowTo} {laneName[item.to]}
+                          </span>
+                          <Arrow right={right} />
+                        </>
+                      )}
+                    </span>
+                  </button>
+                </li>
+                {audio === undefined ? null : (
+                  <li
+                    style={grid}
+                    className="grid items-center font-mono text-(length:--phone-log-size)"
+                    data-media=""
+                  >
+                    <span className="col-start-1 row-start-1" />
+                    {laneLines}
+                    <span
+                      className="row-start-1 flex flex-col py-0.5 text-[var(--phone-live)]"
+                      style={{
+                        gridColumn: `${laneColumn(0)} / ${laneColumn(mediaEnd) + 1}`,
+                        paddingInline: `calc(${laneWidth} / 2)`,
+                      }}
+                    >
+                      <span className="truncate text-center font-semibold">{mediaText(audio)}</span>
+                      <MediaLine />
+                    </span>
+                  </li>
+                )}
+              </Fragment>
             );
           })}
         </ol>
@@ -230,7 +292,7 @@ function MessageDetails({
 }) {
   const pre = cn(
     styles.well,
-    'm-0 max-h-48 overflow-auto rounded-lg p-2.5 font-mono text-[0.72rem] leading-snug whitespace-pre-wrap text-foreground [overflow-wrap:anywhere]',
+    'm-0 max-h-48 overflow-auto rounded-lg p-2.5 font-mono text-(length:--phone-log-size) leading-snug whitespace-pre-wrap text-foreground [overflow-wrap:anywhere]',
   );
   if (step.kind === 'refusal') {
     return (
@@ -239,23 +301,39 @@ function MessageDetails({
       </section>
     );
   }
+  if (step.summary) {
+    return (
+      <section
+        aria-label={labels.flowDetails.replace('{message}', step.label)}
+        className="flex flex-col gap-2"
+      >
+        <p className="m-0 text-xs text-muted-foreground">{labels.flowAppHelp}</p>
+        <pre tabIndex={0} translate="no" className={pre}>
+          {step.parts.body}
+        </pre>
+      </section>
+    );
+  }
   return (
     <section aria-label={labels.flowDetails.replace('{message}', step.label)}>
       <Tabs defaultValue="headers">
         <TabsList className={cn(styles.well, 'h-7')}>
-          <TabsTrigger value="headers" className="text-xs">
+          <TabsTrigger value="headers" className="text-xs text-muted-foreground">
             {labels.flowHeaders}
           </TabsTrigger>
-          <TabsTrigger value="sdp" className="text-xs">
+          <TabsTrigger value="sdp" className="text-xs text-muted-foreground">
             {labels.flowSdp}
           </TabsTrigger>
-          <TabsTrigger value="raw" className="text-xs">
+          <TabsTrigger value="raw" className="text-xs text-muted-foreground">
             {labels.flowRaw}
           </TabsTrigger>
         </TabsList>
         <TabsContent value="headers">
           <div tabIndex={0} className={cn(styles.well, 'max-h-48 overflow-auto rounded-lg')}>
-            <table className="w-full border-collapse font-mono text-[0.72rem]" translate="no">
+            <table
+              className="w-full border-collapse font-mono text-(length:--phone-log-size)"
+              translate="no"
+            >
               <caption className="p-2 text-left font-semibold text-foreground">
                 {step.parts.startLine}
               </caption>

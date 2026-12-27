@@ -27,12 +27,19 @@ import {
   type SipAdapter,
   type WebPhoneConfig,
 } from '@/apps/sip-phone/core/sip-adapter';
+import type { AddressNames } from '@/apps/sip-phone/core/scrub';
+import { headerValue, splitSipMessage } from '@/apps/sip-phone/core/sip-flow';
 import {
   startCallRecording,
   type CallRecorder,
   type CallRecording,
   type RecordingSettings,
 } from '@/apps/sip-phone/adapters/call-recorder';
+
+/** The Call-ID of a SIP message, if it is one. */
+function sipCallId(text: string): string | undefined {
+  return text === '' ? undefined : headerValue(splitSipMessage(text), 'Call-ID');
+}
 
 /** The call before this one: where it went and, if it was answered, how long it lasted. */
 export interface LastCall {
@@ -61,9 +68,14 @@ export interface WebPhone {
    * Calls `target`, such as `sip:ivr@example.com`, with the microphone `choice` names. Does
    * nothing unless the phone is idle.
    */
-  readonly call: (target: string, choice?: MicrophoneChoice) => void;
-  /** Hangs up, or stops a call that is still connecting. */
+  readonly call: (target: string, choice?: MicrophoneChoice, options?: CallOptions) => void;
+  /**
+   * Hangs up, or stops a call that is still connecting. While a callback is due or ringing,
+   * gives up on it or turns it down.
+   */
   readonly hangUp: () => void;
+  /** Answers the ringing callback, with the microphone the call used. */
+  readonly answer: () => void;
   /**
    * Whether the microphone is muted: during a call, the call's own state; before one, whether
    * the next call starts muted. It carries on from one call to the next.
@@ -71,14 +83,23 @@ export interface WebPhone {
   readonly muted: boolean;
   /** Mutes or unmutes the microphone, during a call or for the next one. */
   readonly toggleMute: () => void;
-  /** Sends one DTMF digit during a call. */
+  /** Sends one DTMF digit during a call, and adds its tone to the visitor's recording. */
   readonly sendDigit: (digit: string) => void;
+}
+
+/** What else a call asks for. */
+export interface CallOptions {
+  /**
+   * For an app that calls back (a session with `callsBack`), the seconds it should wait. The
+   * phone sends it only to such an app.
+   */
+  readonly callbackDelaySeconds?: number;
 }
 
 /** How {@link useWebPhone} records the visitor's own copy of each answered call. */
 export interface WebPhoneRecording {
-  /** The format and channels to record. */
-  readonly settings: Pick<RecordingSettings, 'format' | 'channels'>;
+  /** The codec, container, channels, bitrate and sample rate to record. */
+  readonly settings: Omit<RecordingSettings, 'keep'>;
   /** Called once with each finished recording, by the id of its call's record. */
   readonly onRecorded: (callId: string, recording: CallRecording) => void;
   /** Starts a recording; defaults to the browser's, {@link startCallRecording}. */
@@ -130,6 +151,8 @@ export function useWebPhone(
   const onCallEndRef = useRef(options.onCallEnd);
   const recordingRef = useRef(options.recording);
   const callCount = useRef(0);
+  // The answered call's recording, which key tones are added to.
+  const activeRecorder = useRef<Promise<CallRecorder | undefined> | undefined>(undefined);
   // Muted for the next call: set before a call, and kept from the last one.
   const [mutedNext, setMutedNext] = useState(false);
   const mutedNextRef = useRef(mutedNext);
@@ -145,82 +168,89 @@ export function useWebPhone(
   // An unmounted phone drops its call and releases the microphone.
   useEffect(() => () => adapter.current?.close(), []);
 
-  const call = useCallback((target: string, choice: MicrophoneChoice = {}) => {
-    // The adapter check also stops a double click before the state reaches the ref.
-    if (stateRef.current.status !== 'idle' || adapter.current !== undefined) return;
-    dispatch({ type: 'start' });
-    setRemoteStream(undefined);
-    setSentDigits('');
-    setLastCall(undefined);
-    let answeredAt: number | undefined;
-    const startedAt = Date.now();
-    const log: LoggedMessage[] = [];
-    // What the call sends in the visitor's place: their microphone, or silence.
-    let localStream: MediaStream | undefined;
-    let recorder: Promise<CallRecorder | undefined> | undefined;
-    // Set once the session says the call skips the bridge.
-    let direct = false;
-    callCount.current += 1;
-    const id = `${startedAt}-${callCount.current}`;
-    const finish = (problem?: CallProblem) => {
-      const endedAt = Date.now();
-      const seconds =
-        answeredAt === undefined
-          ? undefined
-          : Math.max(0, Math.floor((endedAt - answeredAt) / 1000));
-      setLastCall(seconds === undefined ? { target } : { target, seconds });
-      const result: CallResult =
-        problem !== undefined
-          ? { kind: 'failed', problem }
-          : seconds === undefined
-            ? { kind: 'not-answered' }
-            : { kind: 'answered', seconds };
-      onCallEndRef.current?.({
-        id,
-        target,
-        startedAt,
-        endedAt,
-        result,
-        log: [...log],
-        ...(direct ? { direct: true } : {}),
-      });
-    };
-    const current = createRef.current();
-    adapter.current = current;
-    const isCurrent = () => adapter.current === current;
-    current.subscribeTraffic?.((traffic) => {
-      if (isCurrent() && log.length < maxLogMessages) {
-        log.push(logMessage(traffic, Date.now() - startedAt));
+  // Answers the ringing callback; set by the call that waits for it.
+  const answerRef = useRef<(() => void) | undefined>(undefined);
+
+  const call = useCallback(
+    (target: string, choice: MicrophoneChoice = {}, options: CallOptions = {}) => {
+      // The adapter check also stops a double click before the state reaches the ref.
+      if (stateRef.current.status !== 'idle' || adapter.current !== undefined) return;
+      dispatch({ type: 'start' });
+      setRemoteStream(undefined);
+      setSentDigits('');
+      setLastCall(undefined);
+      /** One call in the history: the visitor's own, then, for an app that calls back, its callback. */
+      interface Leg {
+        readonly id: string;
+        /** Set at the leg's first SIP message for a callback, which can come much later. */
+        startedAt: number | undefined;
+        answeredAt: number | undefined;
+        readonly log: LoggedMessage[];
+        readonly incoming: boolean;
+        recorder: Promise<CallRecorder | undefined> | undefined;
+        /** The Call-ID of the leg's first SIP message, which its later messages share. */
+        callId: string | undefined;
+        /** The record handed on once the leg ended; a message that comes later updates it. */
+        record: CallRecord | undefined;
       }
-    });
-    const giveUp = (error: unknown) => {
-      if (!isCurrent()) return;
-      adapter.current = undefined;
-      current.close();
-      setMicrophone(undefined);
-      const action = failure(error);
-      finish(action.problem);
-      dispatch(action);
-    };
-    current.subscribe((event) => {
-      if (event.type === 'answered') {
-        answeredAt = Date.now();
-        setRemoteStream(event.remoteStream);
+      const newLeg = (incoming: boolean): Leg => {
+        callCount.current += 1;
+        const startedAt = Date.now();
+        return {
+          id: `${startedAt}-${callCount.current}`,
+          startedAt: incoming ? undefined : startedAt,
+          answeredAt: undefined,
+          log: [],
+          incoming,
+          recorder: undefined,
+          callId: undefined,
+          record: undefined,
+        };
+      };
+      let leg = newLeg(false);
+      // Legs that ended, by Call-ID: the last answers of a call can arrive after the next began.
+      const endedLegs = new Map<string, Leg>();
+      // What the call sends in the visitor's place: their microphone, or silence.
+      let localStream: MediaStream | undefined;
+      // Set once the session says the call skips the bridge.
+      let direct = false;
+      // Who owns each address the call's messages name, for its log (core/scrub.ts).
+      const names: AddressNames = new Map();
+      const far = () => (direct ? 'server' : 'asterisk');
+      const finish = (problem?: CallProblem) => {
+        const endedAt = Date.now();
+        const { answeredAt } = leg;
+        const startedAt = leg.startedAt ?? endedAt;
+        const seconds =
+          answeredAt === undefined
+            ? undefined
+            : Math.max(0, Math.floor((endedAt - answeredAt) / 1000));
+        setLastCall(seconds === undefined ? { target } : { target, seconds });
+        const result: CallResult =
+          problem !== undefined
+            ? { kind: 'failed', problem }
+            : seconds === undefined
+              ? { kind: 'not-answered' }
+              : { kind: 'answered', seconds };
+        const record: CallRecord = {
+          id: leg.id,
+          target,
+          startedAt,
+          endedAt,
+          result,
+          log: [...leg.log],
+          ...(direct ? { direct: true } : {}),
+          ...(leg.incoming ? { incoming: true } : {}),
+        };
+        leg.record = record;
+        if (leg.callId !== undefined) endedLegs.set(leg.callId, leg);
+        onCallEndRef.current?.(record);
+      };
+      /** Stops the leg's recording and hands it on, once it is written. */
+      const stopRecording = () => {
         const recording = recordingRef.current;
-        if (recording !== undefined && localStream !== undefined) {
-          const start = recording.start ?? startCallRecording;
-          // A recording that can't start leaves the call alone.
-          recorder = start(localStream, event.remoteStream, recording.settings).catch(
-            () => undefined,
-          );
-        }
-        const muted = mutedNextRef.current;
-        if (muted) current.setMuted(true);
-        dispatch({ type: 'answered', at: answeredAt, muted });
-        return;
-      }
-      if (event.type === 'ended' || event.type === 'failed') {
-        const recording = recordingRef.current;
+        const { id, recorder } = leg;
+        if (activeRecorder.current === recorder) activeRecorder.current = undefined;
         void recorder
           ?.then((started) => started?.stop())
           .then(
@@ -229,32 +259,128 @@ export function useWebPhone(
             },
             () => undefined,
           );
+      };
+      const current = createRef.current();
+      adapter.current = current;
+      const isCurrent = () => adapter.current === current;
+      current.subscribeTraffic?.((traffic) => {
+        // Keepalives (empty lines) are not SIP messages, and the ladder has nothing to draw.
+        if (traffic.direction !== 'refused' && traffic.text.trim() === '') return;
+        const callId = sipCallId(traffic.text);
+        const ended = callId === undefined ? undefined : endedLegs.get(callId);
+        if (ended?.record !== undefined) {
+          // A late message of a call already in the history, such as its answer to a BYE.
+          if (ended.log.length >= maxLogMessages) return;
+          ended.log.push(logMessage(traffic, Date.now() - ended.record.startedAt, names, far()));
+          ended.record = { ...ended.record, log: [...ended.log] };
+          onCallEndRef.current?.(ended.record);
+          return;
+        }
+        if (!isCurrent() || leg.log.length >= maxLogMessages) return;
+        const now = Date.now();
+        leg.startedAt ??= now;
+        leg.callId ??= callId;
+        leg.log.push(logMessage(traffic, now - leg.startedAt, names, far()));
+      });
+      const giveUp = (error: unknown) => {
+        if (!isCurrent()) return;
         adapter.current = undefined;
-        setRemoteStream(undefined);
+        current.close();
         setMicrophone(undefined);
-        finish(event.type === 'failed' ? event.problem : undefined);
-      }
-      dispatch(event);
-    });
-    const silence = { none: true } as const;
-    const asked = current.requestMicrophone(choice).then(
-      (stream) => ({ stream, silent: choice.none === true }),
-      (error: unknown) =>
-        choice.orSilence === true && isCurrent()
-          ? current.requestMicrophone(silence).then((stream) => ({ stream, silent: true }))
-          : Promise.reject(error),
-    );
-    asked.then(({ stream, silent }) => {
-      if (!isCurrent()) return;
-      localStream = stream;
-      if (!silent) setMicrophone(stream);
-      dispatch({ type: 'microphone-ready' });
-      configRef.current.getSession(target).then((session) => {
-        direct = session.direct === true;
-        if (isCurrent()) current.start(session);
+        const action = failure(error);
+        finish(action.problem);
+        dispatch(action);
+      };
+      current.subscribe((event) => {
+        if (event.type === 'answered') {
+          leg.answeredAt = Date.now();
+          setRemoteStream(event.remoteStream);
+          const recording = recordingRef.current;
+          if (recording !== undefined && localStream !== undefined) {
+            const start = recording.start ?? startCallRecording;
+            // A recording that can't start leaves the call alone.
+            leg.recorder = start(localStream, event.remoteStream, recording.settings).catch(
+              () => undefined,
+            );
+            activeRecorder.current = leg.recorder;
+          }
+          const muted = mutedNextRef.current;
+          if (muted) current.setMuted(true);
+          dispatch({ type: 'answered', at: leg.answeredAt, muted });
+          return;
+        }
+        if (event.type === 'awaiting-callback') {
+          // The app's own call is over and goes in the history; its callback is a call of its own.
+          stopRecording();
+          setRemoteStream(undefined);
+          setMicrophone(undefined);
+          localStream = undefined;
+          finish();
+          leg = newLeg(true);
+          setSentDigits('');
+          dispatch({ type: 'awaiting-callback', dueAt: Date.now() + event.seconds * 1000 });
+          return;
+        }
+        // The callback starts with its INVITE, logged just before, or now if nothing was logged.
+        if (event.type === 'incoming') leg.startedAt ??= Date.now();
+        if (event.type === 'ended' || event.type === 'failed') {
+          stopRecording();
+          answerRef.current = undefined;
+          adapter.current = undefined;
+          setRemoteStream(undefined);
+          setMicrophone(undefined);
+          // A callback that never rang isn't a call: there is nothing to keep.
+          if (!leg.incoming || leg.startedAt !== undefined) {
+            finish(event.type === 'failed' ? event.problem : undefined);
+          }
+        }
+        dispatch(event);
+      });
+      const silence = { none: true } as const;
+      /** Asks for the microphone `choice` names, or silence when the visitor allows it. */
+      const ask = (wanted: MicrophoneChoice) =>
+        current.requestMicrophone(wanted).then(
+          (stream) => ({ stream, silent: wanted.none === true }),
+          (error: unknown) =>
+            wanted.orSilence === true && isCurrent()
+              ? current.requestMicrophone(silence).then((stream) => ({ stream, silent: true }))
+              : Promise.reject(error),
+        );
+      const takeStream = ({ stream, silent }: { stream: MediaStream; silent: boolean }) => {
+        localStream = stream;
+        if (!silent) setMicrophone(stream);
+      };
+      answerRef.current = () => {
+        if (stateRef.current.status !== 'incoming' || current.answer === undefined) return;
+        dispatch({ type: 'answer' });
+        // The callback answers with the call's microphone, or with silence if it is refused now.
+        ask({ ...choice, orSilence: true }).then(
+          (asked) => {
+            if (!isCurrent()) return;
+            takeStream(asked);
+            current.answer?.();
+          },
+          () => isCurrent() && current.hangUp(),
+        );
+      };
+      ask(choice).then((asked) => {
+        if (!isCurrent()) return;
+        takeStream(asked);
+        dispatch({ type: 'microphone-ready' });
+        configRef.current.getSession(target).then((session) => {
+          direct = session.direct === true;
+          if (!isCurrent()) return;
+          const delay = options.callbackDelaySeconds;
+          current.start(
+            session.callsBack === true && delay !== undefined
+              ? { ...session, callbackDelaySeconds: delay }
+              : session,
+          );
+        }, giveUp);
       }, giveUp);
-    }, giveUp);
-  }, []);
+    },
+    [],
+  );
 
   const hangUp = useCallback(() => {
     const current = adapter.current;
@@ -262,6 +388,8 @@ export function useWebPhone(
     dispatch({ type: 'hang-up' });
     current.hangUp();
   }, []);
+
+  const answer = useCallback(() => answerRef.current?.(), []);
 
   const toggleMute = useCallback(() => {
     const now = stateRef.current;
@@ -278,6 +406,7 @@ export function useWebPhone(
   const sendDigit = useCallback((digit: string) => {
     if (stateRef.current.status !== 'in-call' || adapter.current === undefined) return;
     adapter.current.sendDtmf(digit);
+    void activeRecorder.current?.then((recorder) => recorder?.tone(digit));
     setSentDigits((digits) => digits + digit);
   }, []);
 
@@ -290,6 +419,7 @@ export function useWebPhone(
     lastCall,
     call,
     hangUp,
+    answer,
     toggleMute,
     sendDigit,
   };

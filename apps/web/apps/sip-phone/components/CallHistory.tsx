@@ -9,8 +9,8 @@
  * @packageDocumentation
  */
 
-import { Fragment, useId, useState } from 'react';
-import { ChevronDown } from 'lucide-react';
+import { Fragment, useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { ChevronDown, PhoneIncoming } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -42,6 +42,8 @@ export interface CallHistoryProps {
    * out when the visitor keeps no recordings, and the tab goes too.
    */
   readonly recordings?: ReadonlyMap<string, CallRecording> | undefined;
+  /** Fill the height it is given and scroll in it, rather than keep its own list heights. */
+  readonly fill?: boolean | undefined;
   /** The words to use. */
   readonly labels: PhoneLabels;
 }
@@ -96,22 +98,24 @@ function CallDrawer({
 }) {
   const route: FlowRoute = call.direct === true ? { kind: 'direct' } : { kind: 'bridge' };
   return (
-    <div id={id} className="px-1 pt-2 pb-1">
-      <Tabs defaultValue="flow">
+    // As tall as the list's room, less the listing and half the next one, which shows below it.
+    <div id={id} className="flex h-(--drawer-height) flex-col px-1 pt-2 pb-1">
+      {/* A panel that isn't shown keeps its `hidden`: a display class on it would show it. */}
+      <Tabs defaultValue="flow" className="min-h-0 flex-1 flex-col">
         <TabsList className={cn(styles.well, 'h-8')}>
-          <TabsTrigger value="flow" className="text-xs">
+          <TabsTrigger value="flow" className="text-xs text-muted-foreground">
             {labels.flow}
           </TabsTrigger>
-          <TabsTrigger value="logs" className="text-xs">
+          <TabsTrigger value="logs" className="text-xs text-muted-foreground">
             {labels.logs}
           </TabsTrigger>
           {recordings === undefined ? null : (
-            <TabsTrigger value="audio" className="text-xs">
+            <TabsTrigger value="audio" className="text-xs text-muted-foreground">
               {labels.audio}
             </TabsTrigger>
           )}
         </TabsList>
-        <TabsContent value="flow">
+        <TabsContent value="flow" className="min-h-0 flex-col [&:not([hidden])]:flex">
           <CallFlow
             log={call.log}
             address={shortAddress(call.target)}
@@ -119,7 +123,7 @@ function CallDrawer({
             labels={labels}
           />
         </TabsContent>
-        <TabsContent value="logs">
+        <TabsContent value="logs" className="min-h-0 flex-col [&:not([hidden])]:flex">
           {call.log.length === 0 ? (
             <p className="m-0 text-sm text-muted-foreground">{labels.emptyLog}</p>
           ) : (
@@ -131,7 +135,7 @@ function CallDrawer({
               translate="no"
               className={cn(
                 styles.well,
-                'm-0 max-h-60 overflow-auto rounded-lg p-2.5 font-mono text-[0.72rem] leading-snug whitespace-pre-wrap text-foreground [overflow-wrap:anywhere]',
+                'm-0 min-h-0 flex-1 overflow-auto rounded-lg p-2.5 font-mono text-(length:--phone-log-size) leading-snug whitespace-pre-wrap text-foreground [overflow-wrap:anywhere]',
               )}
             >
               {/* The same text as formatLog, with each message's heading picked out. */}
@@ -142,10 +146,10 @@ function CallDrawer({
                     className={cn(
                       'font-semibold',
                       {
-                        sent: 'text-[#8fd3ff]',
-                        received: 'text-[#9ee6b8]',
-                        forwarded: 'text-[#c9b8ff]',
-                        refused: 'text-[#ff9ba4]',
+                        sent: 'text-(--phone-sent)',
+                        received: 'text-(--phone-received)',
+                        forwarded: 'text-(--phone-forwarded)',
+                        refused: 'text-(--phone-refused)',
                       }[message.direction],
                     )}
                   >
@@ -158,7 +162,7 @@ function CallDrawer({
           )}
         </TabsContent>
         {recordings === undefined ? null : (
-          <TabsContent value="audio">
+          <TabsContent value="audio" className="min-h-0 overflow-y-auto">
             <CallAudio
               recording={recordings.get(call.id)}
               address={shortAddress(call.target)}
@@ -179,17 +183,36 @@ export function CallHistory({
   onRedial,
   onDrawerChange,
   recordings,
+  fill = false,
   labels,
 }: CallHistoryProps) {
   const [openId, setOpenId] = useState<string | undefined>();
   const [listOpen, setListOpen] = useState(true);
   const headingId = useId();
   const drawerIds = useId();
+  // The list's height, which an open drawer fills but for half a listing.
+  const list = useRef<HTMLUListElement>(null);
+  const [room, setRoom] = useState<number | undefined>();
+  useLayoutEffect(() => {
+    const element = list.current;
+    if (!fill || element === null || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => setRoom(element.clientHeight));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [fill, calls.length]);
+  // A listing is 2.5rem with 0.25rem between them; the list has 0.125rem of padding.
+  const drawerHeight = {
+    // Never so short that the log has no room: then the list scrolls instead.
+    '--drawer-height': `max(14rem, calc(${fill && room !== undefined ? `${room}px` : '24rem'} - 2.5rem - 1.5rem - 0.25rem))`,
+  } as CSSProperties;
 
   if (calls.length === 0) return null;
   return (
     <Collapsible open={listOpen} onOpenChange={setListOpen} asChild>
-      <section aria-labelledby={headingId} className="flex flex-col gap-1.5">
+      <section
+        aria-labelledby={headingId}
+        className={cn('flex flex-col gap-1.5', fill && 'min-h-0 flex-1')}
+      >
         <h3 id={headingId} className="m-0 text-sm font-semibold text-muted-foreground">
           <CollapsibleTrigger className="flex w-full cursor-pointer items-center gap-1.5 rounded-md bg-transparent px-0.5 py-0.5 text-left text-inherit">
             <ChevronDown
@@ -202,12 +225,14 @@ export function CallHistory({
             {labels.recentCalls}
           </CollapsibleTrigger>
         </h3>
-        <CollapsibleContent>
+        <CollapsibleContent className={cn(fill && 'flex min-h-0 flex-1 flex-col')}>
           {/* Two calls tall, then it scrolls; an open drawer gets room for its log. */}
           <ul
+            ref={list}
+            style={drawerHeight}
             className={cn(
               'm-0 flex list-none flex-col gap-1 overflow-y-auto p-0.5',
-              openId === undefined ? 'max-h-[5.5rem]' : 'max-h-[24rem]',
+              fill ? 'min-h-0 flex-1' : openId === undefined ? 'max-h-[5.5rem]' : 'max-h-[24rem]',
             )}
           >
             {calls.map((call) => {
@@ -215,7 +240,7 @@ export function CallHistory({
               const address = shortAddress(call.target);
               const drawerId = `${drawerIds}-${call.id}`;
               return (
-                <li key={call.id} className={cn('rounded-[10px]', expanded && styles.key)}>
+                <li key={call.id} className={cn('shrink-0 rounded-[10px]', expanded && styles.key)}>
                   <div className="flex items-center gap-1">
                     <Button
                       type="button"
@@ -227,21 +252,57 @@ export function CallHistory({
                         const next = expanded ? undefined : call.id;
                         setOpenId(next);
                         onDrawerChange?.(next);
-                        // Keep the opened call in view in the short list.
+                        // The opened call moves to the top of the list, so half the next listing
+                        // shows below it. Only the list scrolls, not the window around it.
                         const listing = event.currentTarget.closest('li');
-                        requestAnimationFrame(() =>
-                          listing?.scrollIntoView?.({ block: 'nearest' }),
-                        );
+                        if (next === undefined) return;
+                        // Once the drawers have rolled: until then the one closing above moves it.
+                        const roll = listing?.querySelector(':scope > [data-open]');
+                        const scroll = () => {
+                          const box = list.current;
+                          if (listing === null || box === null) return;
+                          const by =
+                            listing.getBoundingClientRect().top -
+                            box.getBoundingClientRect().top -
+                            2;
+                          box.scrollTo?.({ top: box.scrollTop + by, behavior: 'smooth' });
+                        };
+                        let done = false;
+                        const once = () => {
+                          if (done) return;
+                          done = true;
+                          scroll();
+                        };
+                        const rolled = (event: Event) => {
+                          if (event.target !== roll) return;
+                          if ((event as TransitionEvent).propertyName !== 'grid-template-rows')
+                            return;
+                          roll?.removeEventListener('transitionend', rolled);
+                          once();
+                        };
+                        roll?.addEventListener('transitionend', rolled);
+                        // Without a transition (reduced motion), it never ends.
+                        setTimeout(once, 400);
                       }}
                     >
-                      <span className="min-w-0 truncate font-mono text-sm" translate="no">
-                        {address}
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        {call.incoming === true ? (
+                          <PhoneIncoming
+                            role="img"
+                            aria-label={labels.callback}
+                            className="size-3.5 shrink-0 text-muted-foreground"
+                          />
+                        ) : null}
+                        {call.incoming === true ? ' ' : null}
+                        <span className="min-w-0 truncate font-mono text-sm" translate="no">
+                          {address}
+                        </span>
                       </span>
                       <span
                         className={cn(
                           'shrink-0 text-sm tabular-nums',
                           call.result.kind === 'failed'
-                            ? 'text-[#ff9ba4]'
+                            ? 'text-(--phone-refused)'
                             : 'text-muted-foreground',
                         )}
                       >
@@ -254,7 +315,8 @@ export function CallHistory({
                       size="icon"
                       className="size-10 shrink-0 rounded-[10px] text-foreground"
                       aria-label={labels.redial.replace('{address}', address)}
-                      disabled={!canCall}
+                      // A callback came from an app; calling it back isn't a call to make again.
+                      disabled={!canCall || call.incoming === true}
                       onClick={() => onRedial(call.target)}
                     >
                       <RedialIcon aria-hidden="true" className="size-[18px]" />
@@ -267,7 +329,16 @@ export function CallHistory({
                     aria-hidden={!expanded}
                     inert={!expanded}
                   >
-                    <CallDrawer id={drawerId} call={call} recordings={recordings} labels={labels} />
+                    {/* The roll folds its child to nothing only when the child has no height of
+                        its own, so the drawer's height sits one level in. */}
+                    <div>
+                      <CallDrawer
+                        id={drawerId}
+                        call={call}
+                        recordings={recordings}
+                        labels={labels}
+                      />
+                    </div>
                   </div>
                 </li>
               );

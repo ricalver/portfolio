@@ -7,28 +7,36 @@
  * @packageDocumentation
  */
 
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { cn } from '@/lib/utils';
 import {
+  canRecord,
   defaultRecordingSettings,
+  lossyCodecs,
+  pairFor,
+  recordingBitrates,
+  recordingCodecs,
+  recordingPairs,
+  recordingSampleRates,
   type RecordingChannels,
-  type RecordingFormat,
+  type RecordingCodec,
   type RecordingSettings,
 } from '@/apps/sip-phone/adapters/call-recorder';
 import type { PhoneLabels } from './labels';
+import { NotImplemented } from './NotImplemented';
 import styles from './phone.module.css';
 
 /** Where the settings are kept, in localStorage. */
 export const recordingKey = 'sip-phone:recording';
 
-const formats: readonly RecordingFormat[] = ['opus', 'wav'];
-const channelChoices: readonly RecordingChannels[] = ['stereo', 'mono'];
+const channelChoices: readonly RecordingChannels[] = ['mono', 'stereo'];
 
 /**
- * Reads stored settings, keeping the default for anything missing or not understood.
+ * Reads stored settings, keeping the default for anything missing or not understood, and the
+ * default pair when the stored codec and container don't go together.
  *
  * @param saved - The stored text, if any.
  * @returns The settings.
@@ -44,10 +52,17 @@ export function readRecordingSettings(saved: string | null): RecordingSettings {
     typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {};
   const pick = <T,>(choices: readonly T[], found: unknown, fallback: T): T =>
     choices.find((choice) => choice === found) ?? fallback;
+  const pair =
+    recordingPairs.find(
+      (known) => known.codec === stored.codec && known.container === stored.container,
+    ) ?? defaultRecordingSettings;
   return {
     keep: typeof stored.keep === 'boolean' ? stored.keep : defaultRecordingSettings.keep,
-    format: pick(formats, stored.format, defaultRecordingSettings.format),
+    codec: pair.codec,
+    container: pair.container,
     channels: pick(channelChoices, stored.channels, defaultRecordingSettings.channels),
+    bitrate: pick(recordingBitrates, stored.bitrate, defaultRecordingSettings.bitrate),
+    sampleRate: pick(recordingSampleRates, stored.sampleRate, defaultRecordingSettings.sampleRate),
   };
 }
 
@@ -62,9 +77,15 @@ export function useRecordingSettings(): [
 ] {
   const [settings, setSettings] = useState(defaultRecordingSettings);
   useEffect(() => {
-    // Read after hydration, so the server and the first render agree.
+    // Read after hydration, so the server and the first render agree. A pair this browser
+    // can't record shows as the one it records instead.
     const saved = readRecordingSettings(window.localStorage.getItem(recordingKey));
-    queueMicrotask(() => setSettings(saved));
+    const pair = pairFor(saved);
+    queueMicrotask(() =>
+      setSettings(
+        pair === undefined ? saved : { ...saved, codec: pair.codec, container: pair.container },
+      ),
+    );
   }, []);
   const change = (next: Partial<RecordingSettings>) => {
     setSettings((current) => {
@@ -84,19 +105,44 @@ export interface RecordingFieldsProps {
   readonly onChange: (change: Partial<RecordingSettings>) => void;
   /** The phone's words. */
   readonly labels: PhoneLabels;
+  /** Whether this browser records a media type; tests pass their own. */
+  readonly supports?: (mimeType: string) => boolean;
+}
+
+/** One labeled list. */
+function Field({
+  label,
+  children,
+}: {
+  readonly label: (id: string) => ReactNode;
+  readonly children: (id: string) => ReactNode;
+}) {
+  const id = useId();
+  return (
+    <div className="flex min-w-0 flex-col gap-1">
+      {label(id)}
+      {children(id)}
+    </div>
+  );
 }
 
 /**
- * The fields for the visitor's own recording: whether to keep it, its format and its channels.
+ * The fields for the visitor's own recording: whether to keep it, then its codec, container,
+ * channels, bitrate and sample rate, which stay in place but are disabled while it's off.
  *
  * @param props - See {@link RecordingFieldsProps}.
  * @returns The fields, for the settings dialog.
  */
-export function RecordingFields({ settings, onChange, labels }: RecordingFieldsProps) {
+export function RecordingFields({ settings, onChange, labels, supports }: RecordingFieldsProps) {
   const keepId = useId();
-  const formatId = useId();
-  const channelsId = useId();
+  const matchId = useId();
   const field = cn(styles.well, 'h-10 rounded-lg border-0 text-[0.95rem]');
+  const off = !settings.keep;
+  const recordable = (codec: RecordingCodec) =>
+    recordingPairs.some((pair) => pair.codec === codec && canRecord(pair, supports));
+  const containers = recordingPairs.filter((pair) => pair.codec === settings.codec);
+  const lossy = lossyCodecs.includes(settings.codec);
+  const number = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 });
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center gap-3">
@@ -107,39 +153,128 @@ export function RecordingFields({ settings, onChange, labels }: RecordingFieldsP
         />
         <Label htmlFor={keepId}>{labels.keepRecording}</Label>
       </div>
-      {settings.keep ? (
-        <>
-          <div className="flex flex-col gap-1">
-            <label htmlFor={formatId}>{labels.recordingFormat}</label>
+      <div className="grid grid-cols-2 gap-3">
+        <Field label={(id) => <label htmlFor={id}>{labels.recordingCodec}</label>}>
+          {(id) => (
             <NativeSelect
-              id={formatId}
+              id={id}
               className={field}
-              value={settings.format}
-              onChange={(event) =>
-                onChange({ format: event.target.value === 'wav' ? 'wav' : 'opus' })
-              }
+              disabled={off}
+              value={settings.codec}
+              onChange={(event) => {
+                const codec = recordingCodecs.find((known) => known === event.target.value);
+                if (codec === undefined) return;
+                const pairs = recordingPairs.filter((pair) => pair.codec === codec);
+                const pair = pairs.find((known) => canRecord(known, supports)) ?? pairs[0];
+                if (pair !== undefined) onChange({ codec, container: pair.container });
+              }}
             >
-              <NativeSelectOption value="opus">{labels.formatOpus}</NativeSelectOption>
-              <NativeSelectOption value="wav">{labels.formatWav}</NativeSelectOption>
+              {recordingCodecs.map((codec) => (
+                <NativeSelectOption key={codec} value={codec} disabled={!recordable(codec)}>
+                  {labels.codecs[codec] +
+                    (recordable(codec) ? '' : ` (${labels.notImplemented.toLowerCase()})`)}
+                </NativeSelectOption>
+              ))}
             </NativeSelect>
-          </div>
-          <div className="flex flex-col gap-1">
-            <label htmlFor={channelsId}>{labels.recordingChannels}</label>
+          )}
+        </Field>
+        <Field label={(id) => <label htmlFor={id}>{labels.recordingContainer}</label>}>
+          {(id) => (
             <NativeSelect
-              id={channelsId}
+              id={id}
               className={field}
+              disabled={off}
+              value={settings.container}
+              onChange={(event) => {
+                const pair = containers.find((known) => known.container === event.target.value);
+                if (pair !== undefined) onChange({ container: pair.container });
+              }}
+            >
+              {containers.map((pair) => (
+                <NativeSelectOption
+                  key={pair.container}
+                  value={pair.container}
+                  disabled={!canRecord(pair, supports)}
+                >
+                  {labels.containers[pair.container] +
+                    (canRecord(pair, supports) ? '' : ` (${labels.notImplemented.toLowerCase()})`)}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+          )}
+        </Field>
+        <Field label={(id) => <label htmlFor={id}>{labels.recordingChannels}</label>}>
+          {(id) => (
+            <NativeSelect
+              id={id}
+              className={field}
+              disabled={off}
               value={settings.channels}
               onChange={(event) =>
                 onChange({ channels: event.target.value === 'mono' ? 'mono' : 'stereo' })
               }
             >
-              <NativeSelectOption value="stereo">{labels.channelsStereo}</NativeSelectOption>
               <NativeSelectOption value="mono">{labels.channelsMono}</NativeSelectOption>
+              <NativeSelectOption value="stereo">{labels.channelsStereo}</NativeSelectOption>
             </NativeSelect>
-          </div>
-        </>
-      ) : null}
-      <p className="m-0 text-sm text-muted-foreground">{labels.recordingNote}</p>
+          )}
+        </Field>
+        <Field label={(id) => <label htmlFor={id}>{labels.recordingBitrate}</label>}>
+          {(id) => (
+            <NativeSelect
+              id={id}
+              className={field}
+              disabled={off || !lossy}
+              value={lossy ? String(settings.bitrate) : 'lossless'}
+              onChange={(event) => {
+                const bitrate = recordingBitrates.find(
+                  (known) => String(known) === event.target.value,
+                );
+                if (bitrate !== undefined) onChange({ bitrate });
+              }}
+            >
+              {lossy ? (
+                recordingBitrates.map((bitrate) => (
+                  <NativeSelectOption key={bitrate} value={String(bitrate)}>
+                    {labels.kilobits(number.format(bitrate))}
+                  </NativeSelectOption>
+                ))
+              ) : (
+                <NativeSelectOption value="lossless">{labels.lossless}</NativeSelectOption>
+              )}
+            </NativeSelect>
+          )}
+        </Field>
+        <Field label={(id) => <label htmlFor={id}>{labels.recordingSampleRate}</label>}>
+          {(id) => (
+            <NativeSelect
+              id={id}
+              className={field}
+              disabled={off}
+              value={String(settings.sampleRate)}
+              onChange={(event) => {
+                const sampleRate = recordingSampleRates.find(
+                  (known) => String(known) === event.target.value,
+                );
+                if (sampleRate !== undefined) onChange({ sampleRate });
+              }}
+            >
+              {recordingSampleRates.map((rate) => (
+                <NativeSelectOption key={rate} value={String(rate)}>
+                  {labels.kilohertz(number.format(rate / 1000))}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+          )}
+        </Field>
+      </div>
+      <div className="flex items-center gap-3">
+        <Checkbox id={matchId} checked={false} disabled />
+        <Label htmlFor={matchId} className="peer-disabled:opacity-60">
+          {labels.matchCallAudio}
+        </Label>
+        <NotImplemented labels={labels} />
+      </div>
     </div>
   );
 }

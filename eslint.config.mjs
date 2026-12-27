@@ -91,9 +91,9 @@ export default defineConfig([
               message: 'The SIP phone takes no zod: it must not depend on the site.',
             },
             {
-              regex: '^@/(?!apps/sip-phone/|components/ui/|lib/utils$)',
+              regex: '^@/(?!apps/sip-phone/|components/ui/|components/audio-ui/|lib/utils$)',
               message:
-                'The SIP phone may import only itself, @/components/ui/* and @/lib/utils from the site.',
+                'The SIP phone may import only itself, @/components/ui/*, @/components/audio-ui/* and @/lib/utils from the site.',
             },
           ],
         },
@@ -106,4 +106,16 @@ export default defineConfig([
     rules: { 'react-hooks/rules-of-hooks': 'off' },
   },
   prettier,
+  {
+    // audio-ui's waveform, kept as its registry ships it so an update is a clean copy (ADR 0021).
+    files: ['apps/web/components/audio-ui/**', 'apps/web/lib/engine/**', 'apps/web/lib/webgl/**'],
+    rules: {
+      'tsdoc/syntax': 'off',
+      '@typescript-eslint/no-explicit-any': 'off',
+      '@typescript-eslint/no-restricted-imports': 'off',
+      '@typescript-eslint/no-unused-vars': 'off',
+      // Marks the files whose types this repo's stricter settings reject.
+      '@typescript-eslint/ban-ts-comment': ['error', { 'ts-nocheck': 'allow-with-description' }],
+    },
+  },
 ]);

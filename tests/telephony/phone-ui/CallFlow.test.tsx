@@ -6,6 +6,7 @@
 
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { appLegType } from '@/apps/sip-phone/core/sip-flow';
 import { CallFlow } from '@/apps/sip-phone/components/CallFlow';
 import { defaultLabels } from '@/apps/sip-phone/components/labels';
 import type { LoggedMessage } from '@/apps/sip-phone/core/call-history';
@@ -39,6 +40,23 @@ const setUp = (messages: readonly LoggedMessage[] = log, route: FlowRoute = { ki
 };
 
 describe('CallFlow', () => {
+  it('draws the call’s audio after the ACK, with its codec and the relay', () => {
+    const answered = log.map((each) =>
+      each.text.startsWith('SIP/2.0 200')
+        ? {
+            ...each,
+            text: `${each.text}\n\nv=0\nm=audio 4000 RTP/SAVPF 111\na=rtpmap:111 opus/48000/2`,
+          }
+        : each.text.startsWith('INVITE')
+          ? { ...each, text: `${each.text}\na=candidate:1 1 udp 1 [IPv4] 3478 typ relay` }
+          : each,
+    );
+    const { ladder } = setUp(answered);
+    const rows = within(ladder).getAllByRole('listitem');
+    expect(rows).toHaveLength(5);
+    expect(rows[4]).toHaveTextContent('RTP audio, opus/48000/2, through the relay');
+  });
+
   it('lists one arrow per message, with its time, label and direction', () => {
     const { ladder } = setUp();
     expect(
@@ -133,6 +151,29 @@ describe('CallFlow', () => {
         defaultLabels.flowRefusedHelp,
       ),
     ).toBeInTheDocument();
+  });
+
+  it('draws the IVR’s call to an app in an App lane, from Asterisk’s summary', async () => {
+    const summary = (body: string) =>
+      `MESSAGE sip:v@x.invalid SIP/2.0\nCall-ID: a1\nCSeq: 9 MESSAGE\nContent-Type: ${appLegType}\n\n${body}`;
+    const { user, ladder, arrow } = setUp([
+      log[0]!,
+      { direction: 'received' as const, text: summary('event=invite'), at: 4000 },
+      {
+        direction: 'received' as const,
+        text: summary('event=answered&ring=200&talk=3000&by=app'),
+        at: 7300,
+      },
+    ]);
+    const names = within(ladder)
+      .getAllByRole('button')
+      .map((button) => button.textContent);
+    expect(names).toContain('+4.0 s, INVITE, Asterisk to App');
+    expect(names).toContain('+7.2 s, BYE, App to Asterisk');
+    await user.click(arrow(/BYE, App to Asterisk/));
+    const details = screen.getByRole('region', { name: 'BYE details' });
+    expect(within(details).getByText(defaultLabels.flowAppHelp)).toBeVisible();
+    expect(within(details).getByText('event=answered&ring=200&talk=3000&by=app')).toBeVisible();
   });
 
   it('says so when the call sent no SIP', () => {

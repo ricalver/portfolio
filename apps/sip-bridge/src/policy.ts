@@ -2,11 +2,19 @@
  * What a browser may send through the bridge: one call to the IVR, and the requests that go
  * with it. Every frame is first read and checked by {@link parseFrame}; the policy only ever
  * sees a checked `SipFrame`, and a forwarded frame is the bridge's own rewrite of it. What
- * Asterisk sends back passes on unchanged, but the policy watches it to see the call end.
+ * Asterisk sends back passes on unchanged once {@link CallPolicy.observe} lets it through.
  *
  * A connection goes `idle` → `calling` → `ended`. Once its call ends (a BYE from either side,
  * or a failure answer to the INVITE), it may only finish that call: the ACK of a failure
  * answer, and its answers to Asterisk. Any other request is refused, even with the same Call-ID.
+ *
+ * A call to the call return app (ADR 0044) asks for one callback. Once that call ends, the
+ * connection waits for it: Asterisk may send one INVITE outside any dialog, carrying the
+ * `X-Callback-Id` the bridge gave the app's call, which starts the callback and takes the
+ * connection back to `calling`. No other request from Asterisk reaches
+ * the browser unless it belongs to a call the connection already has, so Asterisk can never
+ * ring a browser that didn't ask, ring it twice, or ring it during a call. The bridge closes a
+ * waiting connection when the callback is late.
  *
  * Nothing is forwarded twice. A WebSocket is a reliable transport, so a browser never
  * retransmits a request (RFC 3261 sections 17.1.1.2 and 17.1.2.2); a repeated INVITE or BYE
@@ -15,8 +23,10 @@
  * @packageDocumentation
  */
 
+import { randomUUID } from 'node:crypto';
+import { callbackSettings } from '@portfolio/config/voice';
 import { parseFrame, readAsterisk, replyTo, serializeFrame } from './sip.ts';
-import type { Transaction } from './sip.ts';
+import type { SipHeader, Transaction } from './sip.ts';
 
 /** What to do with one frame from the browser. */
 export type Verdict =
@@ -35,8 +45,31 @@ export type Verdict =
       readonly reason: string;
     };
 
+/** What to do with one frame from Asterisk. */
+export type AsteriskVerdict =
+  | { readonly forward: true }
+  | {
+      readonly forward: false;
+      /** The bridge's own answer to Asterisk's request; left out when there is none to send. */
+      readonly reply?: string;
+      /** Why, for the log. */
+      readonly reason: string;
+    };
+
 /** Where a connection's one call is. */
 export type CallState = 'idle' | 'calling' | 'ended';
+
+/** The call return app's extension and the delays the bridge allows (`config/voice.json`). */
+export interface CallbackRules {
+  /** The app's extension. */
+  readonly extension: string;
+  /** The shortest delay, in seconds. */
+  readonly minDelaySeconds: number;
+  /** The longest delay, in seconds. */
+  readonly maxDelaySeconds: number;
+  /** The delay when the browser names none. */
+  readonly defaultDelaySeconds: number;
+}
 
 const phrases: Readonly<Record<number, string>> = {
   400: 'Bad Request',
@@ -46,20 +79,48 @@ const phrases: Readonly<Record<number, string>> = {
   486: 'Busy Here',
 };
 
-/** One browser connection's policy. It allows a single call, to the IVR extension only. */
+/** One call on the connection: the browser's own, or the callback Asterisk placed. */
+interface Call {
+  readonly callId: string;
+  /** Its first INVITE's CSeq number. */
+  readonly inviteSeq: number;
+  /** True for the callback, where Asterisk sent the INVITE. */
+  readonly inbound: boolean;
+}
+
+/** The connection's callback, from the call return app's call until it is used. */
+type Callback =
+  | {
+      readonly phase: 'asked';
+      readonly delaySeconds: number;
+      /** A random id the bridge sends with the app's call, which the callback must bring back. */
+      readonly id: string;
+    }
+  | { readonly phase: 'used' };
+
+/**
+ * One browser connection's policy. It allows a single call, to the IVR extension or the call
+ * return app, and for the app, the one callback.
+ */
 export class CallPolicy {
   readonly #extension: string;
+  readonly #callbackRules: CallbackRules;
   #state: CallState = 'idle';
-  /** The call's Call-ID and its first INVITE's CSeq number, once it starts. */
-  #call?: { readonly callId: string; readonly inviteSeq: number };
-  /** The requests already forwarded, by method and CSeq number. */
+  /** The call now, or the last one. */
+  #call?: Call;
+  /** Every call the connection has carried, by Call-ID. */
+  readonly #callIds = new Set<string>();
+  #callback?: Callback;
+  /** The requests already forwarded, by Call-ID, method and CSeq number. */
   readonly #sent = new Set<string>();
 
   /**
-   * @param extension - The only extension the browser may call.
+   * @param extension - The IVR's extension, which the browser may call.
+   * @param callback - The call return app, which the browser may also call.
    */
-  constructor(extension: string) {
+  constructor(extension: string, callback: CallbackRules = callbackSettings) {
     this.#extension = extension;
+    this.#callbackRules = callback;
   }
 
   /** Where this connection's call is. */
@@ -70,6 +131,17 @@ export class CallPolicy {
   /** Whether this connection has started its call (it may have ended since). */
   get calling(): boolean {
     return this.#state !== 'idle';
+  }
+
+  /**
+   * The delay, in seconds, before the callback this connection waits for: set once a call to
+   * the call return app has ended and until the callback comes.
+   */
+  get awaitingCallback(): number | undefined {
+    const callback = this.#callback;
+    return this.#state === 'ended' && callback?.phase === 'asked'
+      ? callback.delaySeconds
+      : undefined;
   }
 
   /**
@@ -84,12 +156,22 @@ export class CallPolicy {
     if (!parsed.ok) return refuse(parsed.transaction, parsed.status, parsed.reason);
     const { frame } = parsed;
     const call = this.#call;
-    const forward: Verdict = { forward: true, text: serializeFrame(frame) };
     if (frame.kind === 'response') {
-      // Only answers to Asterisk's requests in this call, such as a 200 to its BYE.
-      return call && frame.callId === call.callId
-        ? forward
-        : refuse(undefined, 481, 'response outside the call');
+      // Only answers to Asterisk's requests in this connection's calls, such as a 200 to its BYE.
+      if (!this.#callIds.has(frame.callId)) {
+        return refuse(undefined, 481, 'response outside the call');
+      }
+      // The browser turned the callback down (a 486 or 603), or Asterisk gave up on it (487).
+      if (
+        call?.inbound === true &&
+        frame.callId === call.callId &&
+        frame.status >= 300 &&
+        frame.cseq.method === 'INVITE' &&
+        frame.cseq.seq === call.inviteSeq
+      ) {
+        this.#state = 'ended';
+      }
+      return { forward: true, text: serializeFrame(frame) };
     }
 
     const answer = (status: number, reason: string): Verdict =>
@@ -103,38 +185,82 @@ export class CallPolicy {
           ? answer(400, 'repeated INVITE')
           : answer(486, 'second call');
       }
-      if (frame.user !== this.#extension) {
+      const rules = this.#callbackRules;
+      const callsBack = frame.user === rules.extension;
+      if (frame.user !== this.#extension && !callsBack) {
         return answer(403, `extension ${frame.user ?? 'none'}`);
       }
-      this.#call = { callId: frame.callId, inviteSeq: frame.cseq.seq };
-      this.#state = 'calling';
-      this.#sent.add(`INVITE ${frame.cseq.seq}`);
-      return forward;
+      this.#start({ callId: frame.callId, inviteSeq: frame.cseq.seq, inbound: false });
+      this.#sent.add(`${frame.callId} INVITE ${frame.cseq.seq}`);
+      // Only the bridge's own callback headers reach Asterisk, and only on a call to the app.
+      const headers: SipHeader[] = frame.headers.filter(({ name }) => name !== 'X-Callback-Delay');
+      if (callsBack) {
+        const callback = {
+          phase: 'asked',
+          delaySeconds: clampDelay(frame.headers, rules),
+          id: randomUUID(),
+        } as const;
+        this.#callback = callback;
+        headers.push(
+          { name: 'X-Callback-Delay', value: String(callback.delaySeconds) },
+          { name: 'X-Callback-Id', value: callback.id },
+        );
+      }
+      return { forward: true, text: serializeFrame({ ...frame, headers }) };
     }
-    // ACK, CANCEL, BYE and re-INVITEs must belong to the call this connection started.
+    // ACK, CANCEL, BYE and re-INVITEs must belong to the call this connection has now.
     if (!call || frame.callId !== call.callId) return answer(481, 'not this call');
     // Each request goes once; an ACK shares its INVITE's CSeq, so it isn't counted.
-    const request = `${frame.method} ${frame.cseq.seq}`;
+    const request = `${frame.callId} ${frame.method} ${frame.cseq.seq}`;
     if (frame.method !== 'ACK') {
       if (this.#sent.has(request)) return answer(400, 'repeated request');
       this.#sent.add(request);
     }
     if (frame.method === 'BYE') this.#state = 'ended';
-    return forward;
+    return { forward: true, text: serializeFrame(frame) };
   }
 
   /**
-   * Watches a frame Asterisk sent to the browser, to see the call end: a BYE, or a failure
-   * answer (300 or more) to the call's first INVITE.
+   * Decides whether a frame Asterisk sent may reach the browser, and watches it to see the call
+   * end: a BYE, or a failure answer (300 or more) to the call's first INVITE. Asterisk's
+   * requests must belong to one of this connection's calls, except the one callback INVITE of
+   * a connection that waits for it.
    *
    * @param text - The frame from Asterisk.
+   * @returns Forward it unchanged, or drop it, with the bridge's own answer to Asterisk when
+   * the request can be answered.
    */
-  observe(text: string): void {
-    const call = this.#call;
-    if (!call) return;
+  observe(text: string): AsteriskVerdict {
     const message = readAsterisk(text);
-    if (message.kind === 'other' || message.callId !== call.callId) return;
+    if (message.kind === 'other') return { forward: true };
+    if (message.kind === 'request' && !this.#callIds.has(message.callId)) {
+      const refuseAsterisk = (status: number, reason: string): AsteriskVerdict =>
+        message.transaction === undefined || message.method === 'ACK'
+          ? { forward: false, reason }
+          : {
+              forward: false,
+              reply: replyTo(message.transaction, status, phrases[status] ?? 'Error'),
+              reason,
+            };
+      if (message.method !== 'INVITE' || message.inDialog || message.seq === undefined) {
+        return refuseAsterisk(481, `asterisk ${message.method} outside the calls`);
+      }
+      if (this.awaitingCallback === undefined) {
+        return refuseAsterisk(this.#state === 'ended' ? 403 : 486, 'callback not awaited');
+      }
+      const callback = this.#callback;
+      if (callback?.phase !== 'asked' || message.callbackId !== callback.id) {
+        return refuseAsterisk(403, 'callback for another connection');
+      }
+      this.#callback = { phase: 'used' };
+      this.#start({ callId: message.callId, inviteSeq: message.seq, inbound: true });
+      return { forward: true };
+    }
+    if (!this.#callIds.has(message.callId)) return { forward: false, reason: 'not this call' };
+    const call = this.#call;
+    if (!call || message.callId !== call.callId) return { forward: true };
     const failed =
+      !call.inbound &&
       message.kind === 'response' &&
       message.status >= 300 &&
       message.cseq.method === 'INVITE' &&
@@ -142,7 +268,21 @@ export class CallPolicy {
     if (failed || (message.kind === 'request' && message.method === 'BYE')) {
       this.#state = 'ended';
     }
+    return { forward: true };
   }
+
+  #start(call: Call): void {
+    this.#call = call;
+    this.#callIds.add(call.callId);
+    this.#state = 'calling';
+  }
+}
+
+/** The delay the browser asked for, as a whole number of seconds within the rules' range. */
+function clampDelay(headers: readonly SipHeader[], rules: CallbackRules): number {
+  const asked = headers.find(({ name }) => name === 'X-Callback-Delay')?.value;
+  const seconds = asked === undefined ? rules.defaultDelaySeconds : Number(asked);
+  return Math.min(rules.maxDelaySeconds, Math.max(rules.minDelaySeconds, seconds));
 }
 
 function refuse(transaction: Transaction | undefined, status: number, reason: string): Verdict {

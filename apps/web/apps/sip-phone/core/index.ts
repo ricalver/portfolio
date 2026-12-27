@@ -21,7 +21,7 @@ export {
 } from './call-history';
 export type { CallRecord, CallResult, LoggedMessage } from './call-history';
 export { onPhoneOpenRequest, requestPhoneOpen } from './open-request';
-export { hidden, scrubSipText } from './scrub';
+export { hidden, learnAddresses, participants, scrubSipText, type AddressNames } from './scrub';
 export { PhoneError } from './sip-adapter';
 export type {
   MicrophoneChoice,

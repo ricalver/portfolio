@@ -26,6 +26,7 @@ UI parts come from **shadcn/ui** (Radix primitives, `cmdk`, lucide icons) rather
 
 - Tailwind v4's preflight reset is left out, and the site's own styles sit in the `base` layer, so pages keep their look and utilities win.
 - The site's color tokens stay the source of truth. shadcn's names map onto them, so components follow the palettes and the color pickers.
+- Other shadcn registries fill gaps shadcn/ui has: audio-ui's waveform editor for call recordings, and React Bits' PillNav. audio-ui's copy stays as its registry ships it, so an update is a clean re-add: Prettier, TSDoc and TypeDoc skip it, and the few files this repo's stricter TypeScript settings reject start with `@ts-nocheck`, which ESLint allows only there.
 
 ## 0033 Security headers
 

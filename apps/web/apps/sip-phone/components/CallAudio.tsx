@@ -5,16 +5,21 @@
  * recording of it.
  *
  * The player is the browser's own audio element, so it works with the keyboard and screen
- * readers. wavesurfer.js draws the recording's waveform from that element: click it to jump
- * there, or drag across it to pick a part, which then plays from its start. wavesurfer.js and
- * its Regions plugin load only when the tab opens.
+ * readers. audio-ui's waveform shows the recording as an audio editor does, from its decoded
+ * samples: a lane per channel, rulers, a grid, zoom down to the samples, and its spectrogram.
+ * A press puts the playhead there and a drag picks a part, which then plays from its start and
+ * stops at its end; a press outside the part clears it. Loop repeats the part, or the whole
+ * recording when none is picked.
  *
  * @packageDocumentation
  */
 
-import { useEffect, useRef, useState } from 'react';
-import { Download, Redo2, Undo2 } from 'lucide-react';
+import { type ComponentProps, useEffect, useMemo, useRef, useState } from 'react';
+import { Download, Redo2, Repeat, Undo2 } from 'lucide-react';
+import { Waveform } from '@/components/audio-ui/waveform';
+import { createSource } from '@/components/audio-ui/primitive';
 import { Button } from '@/components/ui/button';
+import { Toggle } from '@/components/ui/toggle';
 import { cn } from '@/lib/utils';
 import type { CallRecording } from '@/apps/sip-phone/adapters/call-recorder';
 import type { PhoneLabels } from './labels';
@@ -40,42 +45,65 @@ function extension(type: string): string {
   if (type.includes('wav')) return 'wav';
   if (type.includes('ogg')) return 'ogg';
   if (type.includes('mp4')) return 'm4a';
+  if (type.includes('mpeg')) return 'mp3';
+  if (type.includes('flac')) return 'flac';
   return 'webm';
 }
 
 /**
- * Draws the waveform of `audio`'s recording into `container`, with drag-to-select parts.
+ * What a recording is, such as "Opus in WebM, 64 kbps, 48 kHz, stereo".
  *
- * @returns A function that removes it again.
+ * @param recording - The recording.
+ * @param labels - The phone's words.
+ * @returns The line, or an empty one when the recording doesn't say.
  */
-async function drawWaveform(container: HTMLElement, audio: HTMLAudioElement) {
-  const [{ default: WaveSurfer }, { default: RegionsPlugin }] = await Promise.all([
-    import('wavesurfer.js'),
-    import('wavesurfer.js/dist/plugins/regions.js'),
-  ]);
-  const regions = RegionsPlugin.create();
-  const wave = WaveSurfer.create({
-    container,
-    media: audio,
-    height: 56,
-    barWidth: 2,
-    barGap: 1,
-    barRadius: 2,
-    waveColor: '#5f87a8',
-    progressColor: '#8fdde3',
-    cursorColor: '#e8f0f7',
-    plugins: [regions],
-  });
-  regions.enableDragSelection({ color: 'rgb(94 198 207 / 0.25)' });
-  // One part at a time: a new one replaces the last, and playing starts at its beginning.
-  regions.on('region-created', (made) => {
-    for (const region of regions.getRegions()) if (region !== made) region.remove();
-  });
-  regions.on('region-clicked', (region, event) => {
-    event.stopPropagation();
-    region.play();
-  });
-  return () => wave.destroy();
+export function recordingDetails(recording: CallRecording, labels: PhoneLabels): string {
+  const { pair, bitrate, sampleRate, channels } = recording;
+  if (pair === undefined) return '';
+  const number = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 });
+  return [
+    labels.codecIn(labels.codecs[pair.codec], labels.containers[pair.container]),
+    bitrate === undefined ? labels.lossless : labels.kilobits(number.format(bitrate)),
+    ...(sampleRate === undefined ? [] : [labels.kilohertz(number.format(sampleRate / 1000))]),
+    channels === 'stereo' ? labels.channelsStereo : labels.channelsMono,
+  ].join(', ');
+}
+
+/** The sound as the waveform draws it: a channel of samples each, and its length. */
+export interface DecodedSound {
+  /** The samples, one array per channel. */
+  readonly channels: readonly Float32Array[];
+  /** The length, in seconds. */
+  readonly duration: number;
+}
+
+/**
+ * Decodes a recording into its samples, for the waveform.
+ *
+ * @param blob - The recording.
+ * @returns Its channels and length, at the rate it was recorded at.
+ */
+export async function decodeRecording(blob: Blob): Promise<DecodedSound> {
+  const context = new OfflineAudioContext(1, 1, 48000);
+  const buffer = await context.decodeAudioData(await blob.arrayBuffer());
+  const channels = Array.from({ length: buffer.numberOfChannels }, (_, index) =>
+    buffer.getChannelData(index),
+  );
+  return { channels, duration: buffer.duration };
+}
+
+/** What the waveform shows: the sound's shape, or its frequencies over time. */
+type View = Extract<NonNullable<ComponentProps<typeof Waveform>['view']>, 'wave' | 'spectrogram'>;
+
+/** The waveform's two views, as the buttons over it name them. */
+const views: readonly View[] = ['wave', 'spectrogram'];
+
+/** A picked part, `[start, end]` in seconds; a caret is a part with no length. */
+type Part = readonly [number, number];
+
+/** Whether `part` has a length, rather than being the caret a click leaves. */
+function hasLength(part: Part | null): part is Part {
+  return part !== null && part[1] > part[0];
 }
 
 /**
@@ -86,35 +114,71 @@ async function drawWaveform(container: HTMLElement, audio: HTMLAudioElement) {
  */
 export function CallAudio({ recording, address, startedAt, labels }: CallAudioProps) {
   const [url, setUrl] = useState<string | undefined>();
+  const [sound, setSound] = useState<DecodedSound | undefined>();
+  const [view, setView] = useState<View>('wave');
+  const [part, setPart] = useState<Part | null>(null);
+  const [loop, setLoop] = useState(false);
+  // A click, or playing, puts a bar where the sound is: the same line as a part's edges.
+  const [placed, setPlaced] = useState(false);
   const audio = useRef<HTMLAudioElement>(null);
-  const waveform = useRef<HTMLDivElement>(null);
+  // The playhead follows the audio through a source, so playing costs no render.
+  const position = useMemo(() => createSource(0), []);
+  // Read on every frame while playing, so the loop below never restarts for them.
+  const playing = useRef({ part, loop });
+
+  useEffect(() => {
+    playing.current = { part, loop };
+  }, [part, loop]);
 
   useEffect(() => {
     if (recording === undefined) return;
     const made = URL.createObjectURL(recording.blob);
     queueMicrotask(() => setUrl(made));
+    let gone = false;
+    // A browser that can't decode it still has the player.
+    decodeRecording(recording.blob).then(
+      (decoded) => gone || setSound(decoded),
+      () => undefined,
+    );
     return () => {
+      gone = true;
       URL.revokeObjectURL(made);
       setUrl(undefined);
+      setSound(undefined);
     };
   }, [recording]);
 
   useEffect(() => {
     const player = audio.current;
-    const container = waveform.current;
-    if (url === undefined || player === null || container === null) return;
-    let remove: (() => void) | undefined;
-    let gone = false;
-    // A browser without what the waveform needs still has the player.
-    drawWaveform(container, player).then(
-      (destroy) => (gone ? destroy() : (remove = destroy)),
-      () => undefined,
-    );
-    return () => {
-      gone = true;
-      remove?.();
+    if (player === null) return;
+    let frame = 0;
+    // Each frame while playing: move the playhead, and keep playing inside a picked part. The
+    // audio element's own timeupdate comes only about four times a second, too late for the end.
+    const follow = () => {
+      const { part: picked, loop: again } = playing.current;
+      if (hasLength(picked) && player.currentTime >= picked[1]) {
+        if (!again) player.pause();
+        player.currentTime = picked[0];
+      }
+      position.set(player.currentTime);
+      if (!player.paused) frame = requestAnimationFrame(follow);
     };
-  }, [url]);
+    const start = () => {
+      const { part: picked } = playing.current;
+      if (hasLength(picked) && (player.currentTime < picked[0] || player.currentTime >= picked[1]))
+        player.currentTime = picked[0];
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(follow);
+    };
+    const moved = () => position.set(player.currentTime);
+    player.addEventListener('play', start);
+    player.addEventListener('seeked', moved);
+    return () => {
+      cancelAnimationFrame(frame);
+      player.removeEventListener('play', start);
+      player.removeEventListener('seeked', moved);
+    };
+  }, [url, position]);
 
   if (recording === undefined) {
     return <p className="m-0 text-sm text-muted-foreground">{labels.noRecording}</p>;
@@ -131,11 +195,54 @@ export function CallAudio({ recording, address, startedAt, labels }: CallAudioPr
   const small = 'h-8 min-h-0 gap-1.5 rounded-md px-2 text-sm';
   return (
     <div className={cn(styles.well, 'flex flex-col gap-2 rounded-lg p-2.5')}>
-      <div ref={waveform} aria-hidden="true" className="min-h-14 cursor-pointer" />
+      <div className="flex gap-1" role="group" aria-label={labels.waveformView}>
+        {views.map((each) => (
+          <Button
+            key={each}
+            type="button"
+            size="sm"
+            aria-pressed={view === each}
+            variant={view === each ? 'secondary' : 'ghost'}
+            className="h-7 min-h-0 px-2 text-xs"
+            onClick={() => setView(each)}
+          >
+            {labels.waveformViews[each]}
+          </Button>
+        ))}
+      </div>
+      {sound === undefined ? (
+        <div className="h-40 animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      ) : (
+        <Waveform
+          aria-label={labels.waveformLabel}
+          channels={sound.channels}
+          duration={sound.duration}
+          className="h-40"
+          grid
+          levelRuler
+          ruler
+          selectable
+          zoomable
+          view={view}
+          onViewChange={(asked) => setView(views.find((each) => each === asked) ?? 'wave')}
+          source={position}
+          variant={placed ? 'playhead' : 'default'}
+          thumb={false}
+          onValueChange={(time) => {
+            setPlaced(true);
+            const player = audio.current;
+            if (player !== null) player.currentTime = time;
+          }}
+          selection={part}
+          onSelectionChange={(picked) => setPart(picked)}
+        />
+      )}
       <audio
         ref={audio}
         controls
+        loop={loop}
         src={url}
+        onPlay={() => setPlaced(true)}
         aria-label={name}
         className="w-full"
         preload="metadata"
@@ -149,6 +256,14 @@ export function CallAudio({ recording, address, startedAt, labels }: CallAudioPr
           <Redo2 aria-hidden="true" className="size-4" />
           {labels.skipForward}
         </Button>
+        <Toggle
+          pressed={loop}
+          onPressedChange={setLoop}
+          className={cn(small, 'text-muted-foreground data-[state=on]:text-foreground')}
+        >
+          <Repeat aria-hidden="true" className="size-4" />
+          {labels.loop}
+        </Toggle>
         {url === undefined ? null : (
           <a
             href={url}
@@ -160,6 +275,9 @@ export function CallAudio({ recording, address, startedAt, labels }: CallAudioPr
           </a>
         )}
       </div>
+      {recording.pair === undefined ? null : (
+        <p className="m-0 text-xs text-muted-foreground">{recordingDetails(recording, labels)}</p>
+      )}
       <p className="m-0 text-xs text-muted-foreground">{labels.waveformHelp}</p>
     </div>
   );

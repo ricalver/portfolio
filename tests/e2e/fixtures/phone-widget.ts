@@ -17,12 +17,17 @@ export class PhoneWidget {
   readonly cancel: Locator;
   /** The button that ends it. */
   readonly hangUp: Locator;
+  /** Answers an app's callback while it rings (ADR 0044). */
+  readonly answer: Locator;
+  /** Turns an app's callback down. */
+  readonly decline: Locator;
   /** The live region that announces where the call is. */
   readonly status: Locator;
   /** The keys sent during the call. */
   readonly keysSent: Locator;
   private readonly dialPad: Locator;
   private readonly problem: Locator;
+  private readonly address: Locator;
 
   /** The page's console errors, to say why a call failed. */
   private readonly errors: string[] = [];
@@ -39,6 +44,9 @@ export class PhoneWidget {
     this.call = panel.getByRole('button', { name: 'Call', exact: true });
     this.cancel = panel.getByRole('button', { name: 'Cancel' });
     this.hangUp = panel.getByRole('button', { name: 'Hang up' });
+    this.answer = panel.getByRole('button', { name: 'Answer', exact: true });
+    this.decline = panel.getByRole('button', { name: 'Decline', exact: true });
+    this.address = panel.getByRole('combobox', { name: 'Address' });
     // The banner that says why a call failed.
     this.problem = panel.getByRole('alert');
     // An <output> has the status role too, so the call's status is the one that isn't it.
@@ -51,6 +59,22 @@ export class PhoneWidget {
   async callIvr() {
     await this.page.goto('/');
     await this.open.click();
+    await this.call.click();
+  }
+
+  /**
+   * Opens the home page and the phone, and calls another demo app on the same bridge.
+   *
+   * @param user - The app's extension, such as `callback`.
+   */
+  async callApp(user: string) {
+    await this.page.goto('/');
+    await this.open.click();
+    const ivr = await this.address.inputValue();
+    await this.address.fill(ivr.replace(/^[^@]+@/, `${user}@`));
+    // Leaving the field closes its list of apps, which can cover the Call button. Escape would
+    // minimize the phone.
+    await this.address.press('Tab');
     await this.call.click();
   }
 

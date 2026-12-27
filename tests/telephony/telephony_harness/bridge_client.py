@@ -253,3 +253,46 @@ def header(message: str, name: str) -> str | None:
         if key.strip().lower() == name.lower():
             return value.strip()
     return None
+
+
+def answer_to(message: str, status: str, sdp: str = "", to_tag: str = "visitor") -> str:
+    """Builds the browser's answer to a request from Asterisk, such as its BYE or callback INVITE.
+
+    It carries the request's Via, From, Call-ID and CSeq, its To with ``to_tag``, and for a 2xx
+    to an INVITE a Contact and ``sdp`` (`sdp_answer`), as JsSIP sends them.
+    """
+    to = header(message, "To") or ""
+    lines = [
+        f"SIP/2.0 {status}",
+        *(f"Via: {via}" for via in headers(message, "Via")),
+        f"From: {header(message, 'From')}",
+        f"To: {to if ';tag=' in to else f'{to};tag={to_tag}'}",
+        f"Call-ID: {header(message, 'Call-ID')}",
+        f"CSeq: {header(message, 'CSeq')}",
+        *([f"Contact: <sip:visitor@{to_tag}.invalid;transport=ws>"] if sdp else []),
+        *(["Content-Type: application/sdp"] if sdp else []),
+        f"Content-Length: {len(sdp.encode())}",
+    ]
+    return "\r\n".join(lines) + "\r\n\r\n" + sdp
+
+
+def headers(message: str, name: str) -> list[str]:
+    """Returns every value of header ``name`` in ``message``, in order."""
+    values = []
+    for line in message.split("\r\n")[1:]:
+        if not line:
+            break
+        key, _, value = line.partition(":")
+        if key.strip().lower() == name.lower():
+            values.append(value.strip())
+    return values
+
+
+def next_request(socket: ClientConnection, method: str, wait: float) -> str:
+    """Reads SIP from ``socket`` until a ``method`` request, within ``wait`` seconds."""
+    deadline = time.monotonic() + wait
+    while (left := deadline - time.monotonic()) > 0:
+        message = next_sip(socket, left)
+        if message is not None and message.startswith(f"{method} "):
+            return message
+    raise TimeoutError(f"no {method} within {wait} s")

@@ -6,7 +6,8 @@
  */
 
 import { randomBytes } from 'node:crypto';
-import { bridgeSettings, tokenSettings } from '@portfolio/config/voice';
+import { bridgeSettings, callbackSettings, tokenSettings } from '@portfolio/config/voice';
+import type { CallbackRules } from './policy.ts';
 
 /** Environment variables, such as `process.env`. */
 export type Env = Readonly<Record<string, string | undefined>>;
@@ -29,6 +30,11 @@ export interface BridgeConfig {
   readonly inviteWaitSeconds: number;
   /** How long a connection stays open after its call ends, for the last ACK or 200, in seconds. */
   readonly callEndGraceSeconds: number;
+  /**
+   * The call return app (ADR 0044): its extension, the delays allowed, and how long past the
+   * delay a connection waits for the callback, in seconds.
+   */
+  readonly callback: CallbackRules & { readonly answerWindowSeconds: number };
 }
 
 const { minSecretBytes } = tokenSettings;
@@ -64,6 +70,7 @@ export function readConfig(env: Env = process.env): BridgeConfig {
       'BRIDGE_CALL_END_GRACE_SECONDS',
       bridgeSettings.callEndGraceSeconds,
     ),
+    callback: callbackSettings,
   };
 }
 

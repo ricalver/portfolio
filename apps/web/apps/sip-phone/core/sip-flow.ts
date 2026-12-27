@@ -88,7 +88,73 @@ export function headerValue(parts: SipParts, name: string): string | undefined {
  * that answers them (Asterisk, through the bridge, or the far end's own server when the
  * browser calls it directly).
  */
-export type FlowLane = 'browser' | 'bridge' | 'server';
+export type FlowLane = 'browser' | 'bridge' | 'server' | 'app';
+
+/**
+ * The content type of Asterisk's summaries of the IVR's own call to an app, such as the one
+ * menu option 4 joins (ADR 0043). That call runs inside Asterisk, so the browser sees no SIP of
+ * it: the IVR sends these in MESSAGE requests on the visitor's call instead.
+ */
+export const appLegType = 'application/x-ivr-app-leg';
+
+/** One of Asterisk's summaries of its call to an app. */
+export type AppLegEvent =
+  /** The IVR started calling the app. */
+  | { readonly event: 'invite' }
+  /** The app answered after `ringMs`, and the call lasted `talkMs`; `by` hung up. */
+  | {
+      readonly event: 'answered';
+      readonly ringMs: number;
+      readonly talkMs: number;
+      readonly by: 'ivr' | 'app';
+    }
+  /** The app didn't answer: Asterisk's DIALSTATUS, such as NOANSWER. */
+  | { readonly event: 'failed'; readonly status: string };
+
+/**
+ * Reads an app-leg summary from a logged message, if it is one: a MESSAGE request with
+ * {@link appLegType} and a body such as `event=answered&ring=1200&talk=8000&by=ivr`.
+ *
+ * @param parts - The message, split.
+ * @returns The event, or `undefined` for any other message or one not understood.
+ */
+export function readAppLeg(parts: SipParts): AppLegEvent | undefined {
+  if (!/^MESSAGE\s/i.test(parts.startLine)) return undefined;
+  const type = headerValue(parts, 'Content-Type')?.split(';')[0]?.trim().toLowerCase();
+  if (type !== appLegType) return undefined;
+  const fields = new URLSearchParams(parts.body.trim());
+  const count = (name: string) => {
+    const value = Number(fields.get(name));
+    return Number.isSafeInteger(value) && value >= 0 ? value : undefined;
+  };
+  switch (fields.get('event')) {
+    case 'invite':
+      return { event: 'invite' };
+    case 'answered': {
+      const ringMs = count('ring');
+      const talkMs = count('talk');
+      const by = fields.get('by');
+      if (ringMs === undefined || talkMs === undefined || (by !== 'ivr' && by !== 'app'))
+        return undefined;
+      return { event: 'answered', ringMs, talkMs, by };
+    }
+    case 'failed': {
+      const status = fields.get('status');
+      return status !== null && /^[A-Z]{1,20}$/.test(status)
+        ? { event: 'failed', status }
+        : undefined;
+    }
+    default:
+      return undefined;
+  }
+}
+
+/** True when the log holds an app-leg summary. */
+const hasAppLeg = (log: readonly LoggedMessage[]) =>
+  log.some(
+    (message) =>
+      message.direction === 'received' && readAppLeg(splitSipMessage(message.text)) !== undefined,
+  );
 
 /** How the call reached the far end, which decides the ladder's lanes. */
 export type FlowRoute =
@@ -115,7 +181,12 @@ export function flowLanes(
   log: readonly LoggedMessage[] = [],
 ): readonly FlowLane[] {
   if (route.kind === 'direct') return ['browser', 'server'];
-  return hasCopies(log) ? ['browser', 'bridge', 'server'] : ['browser', 'bridge'];
+  const lanes: FlowLane[] = hasCopies(log)
+    ? ['browser', 'bridge', 'server']
+    : ['browser', 'bridge'];
+  // Asterisk's summary of its call to an app draws that call in a lane of its own.
+  if (hasAppLeg(log)) lanes.push(...(lanes.includes('server') ? [] : ['server' as const]), 'app');
+  return lanes;
 }
 
 /** One arrow of the ladder, or a mark where the bridge kept a message back. */
@@ -143,6 +214,63 @@ export interface FlowStep {
    * ACK has its own, since it's a new request. Undefined when the message lacks those headers.
    */
   readonly transaction?: string;
+  /**
+   * True for a step drawn from Asterisk's summary of its call to an app, not from a message the
+   * browser saw. Its `message` holds the summary itself.
+   */
+  readonly summary?: true;
+}
+
+/** Asterisk's DIALSTATUS as the SIP status the ladder shows for it. */
+const dialStatusCodes: Readonly<Record<string, number>> = {
+  NOANSWER: 480,
+  BUSY: 486,
+  CANCEL: 487,
+  CONGESTION: 503,
+  CHANUNAVAIL: 503,
+};
+
+/** The ladder's steps for one app-leg summary, which arrived as `message`. */
+function appLegSteps(
+  event: AppLegEvent,
+  message: LoggedMessage,
+  invitedAt: number | undefined,
+): FlowStep[] {
+  const transaction = `app-leg ${invitedAt ?? message.at}`;
+  const step = (
+    from: FlowLane,
+    to: FlowLane,
+    at: number,
+    label: string,
+    status?: number,
+  ): FlowStep => ({
+    from,
+    to,
+    message: { ...message, at },
+    parts: { startLine: '', headers: [], body: message.text.split(/\r?\n\r?\n/).at(-1) ?? '' },
+    kind: status === undefined ? 'request' : 'response',
+    label,
+    ...(status === undefined ? {} : { status }),
+    transaction: label === 'ACK' || label === 'BYE' ? `${transaction} ${label}` : transaction,
+    summary: true,
+  });
+  if (event.event === 'invite') return [step('server', 'app', message.at, 'INVITE')];
+  const start = invitedAt ?? message.at;
+  if (event.event === 'failed') {
+    const code = dialStatusCodes[event.status] ?? 500;
+    return [step('app', 'server', message.at, `${code} ${event.status}`, code)];
+  }
+  const answered = start + event.ringMs;
+  const ended = answered + event.talkMs;
+  const [hangs, hears]: [FlowLane, FlowLane] =
+    event.by === 'ivr' ? ['server', 'app'] : ['app', 'server'];
+  const bye = `${transaction} BYE`;
+  return [
+    step('app', 'server', answered, '200 OK', 200),
+    step('server', 'app', answered, 'ACK'),
+    { ...step(hangs, hears, ended, 'BYE'), transaction: bye },
+    { ...step(hears, hangs, ended, '200 OK', 200), transaction: bye },
+  ];
 }
 
 /**
@@ -161,12 +289,17 @@ export function flowSteps(
   log: readonly LoggedMessage[],
   route: FlowRoute = { kind: 'bridge' },
 ): FlowStep[] {
-  const lanes = flowLanes(route, log);
-  const far = lanes.at(-1) ?? 'server';
-  const copied = lanes.length === 3;
+  // With the bridge's copy, the browser's messages stop at the bridge and the server answers
+  // from its own lane. Without it, the far end is the bridge's lane, or the server's when the
+  // browser called it directly.
+  const copied = route.kind === 'bridge' && hasCopies(log);
+  const far: FlowLane = route.kind === 'direct' || copied ? 'server' : 'bridge';
   // The bridge's own answer comes right after its refusal.
   let answeredByBridge = false;
-  return log.map((message) => {
+  // When the IVR started calling an app, for the times in Asterisk's later summary.
+  let invitedAt: number | undefined;
+  const summaries: FlowStep[] = [];
+  const steps = log.map((message): FlowStep => {
     if (message.direction === 'refused') {
       answeredByBridge = message.status !== undefined;
       return {
@@ -180,6 +313,11 @@ export function flowSteps(
       };
     }
     const parts = splitSipMessage(message.text);
+    const appLeg = message.direction === 'received' ? readAppLeg(parts) : undefined;
+    if (appLeg !== undefined) {
+      summaries.push(...appLegSteps(appLeg, message, invitedAt));
+      invitedAt = appLeg.event === 'invite' ? message.at : undefined;
+    }
     const fromBridge = message.direction === 'received' && answeredByBridge;
     if (message.direction === 'received') answeredByBridge = false;
     const ends: { from: FlowLane; to: FlowLane } =
@@ -212,6 +350,78 @@ export function flowSteps(
     const method = /^([A-Z]+)\s/i.exec(parts.startLine)?.[1]?.toUpperCase();
     return { ...step, kind: 'request', label: method ?? (parts.startLine || '?') };
   });
+  if (summaries.length === 0) return steps;
+  // Each summary step goes where its time puts it; a step at the same time as a message the
+  // browser saw comes after it.
+  return [...steps, ...summaries]
+    .map((step, order) => ({ step, order }))
+    .sort((a, b) => a.step.message.at - b.step.message.at || a.order - b.order)
+    .map(({ step }) => step);
+}
+
+/** A call's audio as the ladder draws it: where it starts, what carries it, and how. */
+export interface FlowMedia {
+  /** The step after which the audio flows: the ACK of the answered INVITE, or its 200. */
+  readonly after: number;
+  /** The step where it stops, such as the BYE; undefined while nothing ended it. */
+  readonly until?: number;
+  /** The codec the answer chose, such as `opus/48000/2`. */
+  readonly codec?: string;
+  /** True when the browser's side offered only relay addresses (TURN). */
+  readonly relay: boolean;
+}
+
+/** The first codec of an SDP body's audio line, as its rtpmap names it. */
+function sdpCodec(sdp: string): string | undefined {
+  const payload = /^m=audio\s+\d+\s+\S+\s+(\d+)/m.exec(sdp)?.[1];
+  if (payload === undefined) return undefined;
+  return new RegExp(`^a=rtpmap:${payload}\\s+(\\S+)`, 'm').exec(sdp)?.[1];
+}
+
+/**
+ * The audio each answered INVITE set up, from the browser's own messages: it starts at the ACK
+ * (or the 200, if there was none) and runs to the BYE or CANCEL of that call.
+ *
+ * @param steps - The ladder's steps, from {@link flowSteps}.
+ * @returns One entry per call whose INVITE was answered with SDP.
+ */
+export function flowMedia(steps: readonly FlowStep[]): FlowMedia[] {
+  const media: FlowMedia[] = [];
+  const seen = new Set<string>();
+  const own = (step: FlowStep) =>
+    step.message.direction === 'sent' || step.message.direction === 'received';
+  steps.forEach((step, index) => {
+    const callId = step.transaction?.split(' ')[0];
+    if (callId === undefined || seen.has(callId) || !own(step)) return;
+    if (step.kind !== 'response' || step.status === undefined || step.status >= 300) return;
+    if (step.status < 200 || !step.transaction?.endsWith(' INVITE') || step.parts.body === '')
+      return;
+    seen.add(callId);
+    const sameCall = (other: FlowStep) => other.transaction?.split(' ')[0] === callId && own(other);
+    const ack = steps.findIndex(
+      (other, at) => at > index && sameCall(other) && other.label === 'ACK',
+    );
+    const after = ack === -1 ? index : ack;
+    const end = steps.findIndex(
+      (other, at) =>
+        at > after && sameCall(other) && (other.label === 'BYE' || other.label === 'CANCEL'),
+    );
+    const codec = sdpCodec(step.parts.body);
+    const relay = steps.some(
+      (other) =>
+        sameCall(other) &&
+        other.message.direction === 'sent' &&
+        / typ relay/.test(other.parts.body) &&
+        !/ typ (host|srflx)/.test(other.parts.body),
+    );
+    media.push({
+      after,
+      ...(end === -1 ? {} : { until: end }),
+      ...(codec === undefined ? {} : { codec }),
+      relay,
+    });
+  });
+  return media;
 }
 
 /**

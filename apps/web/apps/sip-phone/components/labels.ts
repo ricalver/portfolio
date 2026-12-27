@@ -4,6 +4,8 @@
  * @packageDocumentation
  */
 
+import type { PhoneTheme } from './LookFields';
+import type { RecordingCodec, RecordingContainer } from '@/apps/sip-phone/adapters/call-recorder';
 import type { CallOutcome, CallProblem, CallState } from '@/apps/sip-phone/core/call-state';
 
 /** Every string the phone shows or announces. */
@@ -34,6 +36,16 @@ export interface PhoneLabels {
   readonly inCall: string;
   /** Status while hanging up. */
   readonly ending: string;
+  /** Status once an app that calls back has hung up, until its callback rings. */
+  readonly waitingForCallback: string;
+  /** Status while the callback rings. */
+  readonly incoming: string;
+  /** Button that answers the callback. */
+  readonly answer: string;
+  /** Button that turns the callback down. */
+  readonly decline: string;
+  /** Read before a callback's address in recent calls. */
+  readonly callback: string;
   /** After the visitor hung up. */
   readonly endedByYou: string;
   /** After the far end hung up. */
@@ -60,12 +72,30 @@ export interface PhoneLabels {
   readonly help: string;
   /** The Settings dialog's heading over the window's settings. */
   readonly windowSettings: string;
+  /** The name of the menu of the Settings dialog's sections. */
+  readonly settingsSections: string;
+  /** Each section's name in that menu. */
+  readonly settingsTabNames: Readonly<Record<'window' | 'audio' | 'apps', string>>;
+  /** The UI section's heading over the window's own settings. */
+  readonly windowGroup: string;
+  /** The UI section's heading over the Logs and Flow tabs' settings. */
+  readonly logGroup: string;
   /** The Settings dialog's heading over the microphone and speaker. */
   readonly audioSettings: string;
   /** The setting that lets the visitor move the window. */
   readonly movable: string;
+  /** The theme field's label. */
+  readonly theme: string;
+  /** Each theme's name. */
+  readonly themes: Readonly<Record<PhoneTheme, string>>;
+  /** The field for the text size in the Logs and Flow tabs. */
+  readonly logSize: string;
   /** Why that setting is off on phone screens. */
   readonly movableOnPhones: string;
+  /** The handle at the window's top-left corner that resizes it, by drag or arrow keys. */
+  readonly resizeHandle: string;
+  /** The separator between the call's controls and the recent calls. */
+  readonly splitHandle: string;
   /** The handle that moves the window. */
   readonly move: string;
   /** The address field's label. */
@@ -106,24 +136,62 @@ export interface PhoneLabels {
   readonly systemOutput: string;
   /** The Settings checkbox that turns the microphone on or off for calls. */
   readonly useMicrophone: string;
+  /** The codec field's label. */
+  readonly recordingCodec: string;
+  /** Each codec's name. */
+  readonly codecs: Readonly<Record<RecordingCodec, string>>;
+  /** The container field's label. */
+  readonly recordingContainer: string;
+  /** Each container's name. */
+  readonly containers: Readonly<Record<RecordingContainer, string>>;
+  /** The bitrate field's label. */
+  readonly recordingBitrate: string;
+  /** A bitrate, such as "64 kbps". */
+  readonly kilobits: (rate: string) => string;
+  /** A codec in its container, such as "Opus in WebM". */
+  readonly codecIn: (codec: string, container: string) => string;
+  /** In place of a bitrate, for a lossless codec. */
+  readonly lossless: string;
+  /** The sample rate field's label. */
+  readonly recordingSampleRate: string;
+  /** A sample rate, such as "48 kHz". */
+  readonly kilohertz: (rate: string) => string;
+  /** The planned setting that makes the call itself use the recording's format. */
+  readonly matchCallAudio: string;
+  /** Beside a control for a planned feature that isn't built yet. */
+  readonly notImplemented: string;
+  /** The button that shows the microphone's level until pressed again. */
+  readonly testMicrophone: string;
+  /** The planned setting that lets the visitor resize the window. */
+  readonly resizable: string;
+  /** The Apps settings tab. */
+  readonly appsSettings: string;
+  /** The heading over the call return app's settings. */
+  readonly callReturn: string;
+  /** The planned call return delay field. */
+  readonly callReturnDelay: string;
+  /** A number of seconds, such as "15 seconds". */
+  readonly secondsLong: (seconds: number) => string;
+  /** The Flow tab's lane for the app that menu option 4 joins the call to. */
+  readonly flowApp: string;
+  /** The audio's row in the ladder; `{codec}` is filled in, such as `opus/48000/2`. */
+  readonly flowMedia: string;
+  /** Added to the audio's row when it goes through the TURN relay. */
+  readonly flowMediaRelay: string;
+  /** The audio's row when the SDP names no codec. */
+  readonly flowMediaPlain: string;
+  /** Says where an App lane step comes from. */
+  readonly flowAppHelp: string;
   /** The heading of the recording settings. */
   readonly recordingSettings: string;
   /** The checkbox that keeps the visitor's own copy of each call. */
   readonly keepRecording: string;
-  /** The format field's label. */
-  readonly recordingFormat: string;
-  /** The Opus choice. */
-  readonly formatOpus: string;
-  /** The WAV choice. */
-  readonly formatWav: string;
   /** The channels field's label. */
   readonly recordingChannels: string;
   /** The stereo choice. */
   readonly channelsStereo: string;
   /** The mono choice. */
   readonly channelsMono: string;
-  /** Says where the copy is kept and that it changes nothing else. */
-  readonly recordingNote: string;
   /** The Audio tab of a recent call. */
   readonly audio: string;
   /** The Audio tab's player, with `{address}`. */
@@ -136,8 +204,16 @@ export interface PhoneLabels {
   readonly skipBack: string;
   /** The button that skips forward a few seconds. */
   readonly skipForward: string;
+  /** The toggle that repeats the picked part, or the whole recording. */
+  readonly loop: string;
   /** How to use the waveform. */
   readonly waveformHelp: string;
+  /** The waveform's accessible name. */
+  readonly waveformLabel: string;
+  /** The group of buttons that switch what the waveform shows. */
+  readonly waveformView: string;
+  /** Each of those views' names. */
+  readonly waveformViews: Readonly<Record<'wave' | 'spectrogram', string>>;
   /** The mute button's name while calls go without the microphone. */
   readonly microphoneIsOff: string;
   /** Help's heading over the microphone's part. */
@@ -226,10 +302,24 @@ export const defaultLabels: PhoneLabels = {
   about: 'About',
   settings: 'Settings',
   help: 'Help',
-  windowSettings: 'Window',
+  windowSettings: 'UI',
+  settingsSections: 'Settings sections',
+  settingsTabNames: { window: 'UI', audio: 'Audio', apps: 'Apps' },
+  windowGroup: 'Window',
+  logGroup: 'Log',
   audioSettings: 'Microphone and speaker',
-  movable: 'Let me move the phone',
+  movable: 'Detach widget',
+  theme: 'Theme',
+  themes: {
+    navy: 'Navy glass',
+    light: 'Light',
+    contrast: 'High contrast',
+    site: 'Follow the site’s light or dark mode',
+  },
+  logSize: 'Font Size',
   movableOnPhones: 'On phone screens the phone stays docked at the bottom.',
+  resizeHandle: 'Resize the phone',
+  splitHandle: 'Share the height between the call and recent calls',
   move: 'Move the phone. Drag it, or use the arrow keys.',
   address: 'Address',
   addressPlaceholder: 'user@example.com…',
@@ -245,24 +335,55 @@ export const defaultLabels: PhoneLabels = {
   microphoneWaiting: 'Choose Allow in your browser’s prompt. The call starts once it does.',
   allowMicrophone: 'Allow mic to list devices',
   turnOnMicrophone: 'Turn on the microphone',
-  useMicrophone: 'Use the microphone in calls',
+  useMicrophone: 'Enable microphone',
+  recordingCodec: 'Codec',
+  codecs: { opus: 'Opus', vorbis: 'Vorbis', aac: 'AAC', mp3: 'MP3', flac: 'FLAC', pcm: 'PCM' },
+  recordingContainer: 'Container',
+  containers: {
+    webm: 'WebM',
+    ogg: 'Ogg',
+    mp4: 'MP4',
+    mpeg: 'MP3 file',
+    flac: 'FLAC file',
+    wav: 'WAV',
+  },
+  recordingBitrate: 'Bitrate',
+  kilobits: (rate) => `${rate} kbps`,
+  codecIn: (codec, container) => `${codec} in ${container}`,
+  lossless: 'Lossless',
+  recordingSampleRate: 'Sample rate',
+  kilohertz: (rate) => `${rate} kHz`,
+  matchCallAudio: 'Use these for the call itself',
+  notImplemented: 'Not implemented yet',
+  testMicrophone: 'Test microphone',
+  resizable: 'Resize controls',
+  appsSettings: 'Apps',
+  callReturn: 'Call return',
+  callReturnDelay: 'Call back after',
+  secondsLong: (seconds) => `${new Intl.NumberFormat('en-US').format(seconds)} seconds`,
+  flowApp: 'App',
+  flowMedia: 'RTP audio, {codec}',
+  flowMediaRelay: 'through the relay',
+  flowMediaPlain: 'RTP audio',
+  flowAppHelp:
+    'Asterisk’s own summary of its call to the app that menu option 4 joins. That call stays inside Asterisk, so the browser sees none of its SIP. Times come from that summary.',
   recordingSettings: 'My own recording',
-  keepRecording: 'Keep my own recording of each call',
-  recordingFormat: 'Format',
-  formatOpus: 'Opus (small)',
-  formatWav: 'WAV (uncompressed)',
+  keepRecording: 'Call recording',
   recordingChannels: 'Channels',
-  channelsStereo: 'Stereo: you on the left, the far end on the right',
+  channelsStereo: 'Stereo',
   channelsMono: 'Mono',
-  recordingNote:
-    'This copy stays in this browser, in memory, until the call leaves your recent calls. It never leaves your device.',
   audio: 'Audio',
   recordingOf: 'Your recording of the call to {address}',
   downloadRecording: 'Download',
   noRecording: 'This browser kept no recording of this call.',
   skipBack: 'Back 3 s',
   skipForward: 'Forward 3 s',
-  waveformHelp: 'Click the waveform to jump there, or drag across it to pick a part to play.',
+  loop: 'Loop',
+  waveformHelp:
+    'Click the waveform to jump there, or drag across it to pick a part. Play then stays inside that part, and a click outside it clears it. Scroll with Ctrl or ⌘ to zoom.',
+  waveformLabel: 'Recording position',
+  waveformView: 'Show',
+  waveformViews: { wave: 'Wave', spectrogram: 'Spectrogram' },
   microphoneIsOff: 'Microphone off',
   microphoneHelp: 'Microphone',
   microphoneHelpText:
@@ -282,6 +403,11 @@ export const defaultLabels: PhoneLabels = {
   ringing: 'Ringing…',
   inCall: 'Connected',
   ending: 'Hanging up…',
+  waitingForCallback: 'It hung up. Waiting for the callback…',
+  incoming: 'Calling you back…',
+  answer: 'Answer',
+  decline: 'Decline',
+  callback: 'Callback from',
   endedByYou: 'Call ended.',
   endedByThem: 'The other side hung up.',
   callFailed: 'Call failed.',
@@ -377,6 +503,12 @@ export function statusText(state: CallState, labels: PhoneLabels): string {
       return labels.inCall;
     case 'ending':
       return labels.ending;
+    case 'waiting':
+      return labels.waitingForCallback;
+    case 'incoming':
+      return labels.incoming;
+    case 'answering':
+      return labels.connecting;
   }
 }
 

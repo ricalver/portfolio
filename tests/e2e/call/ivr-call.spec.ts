@@ -103,6 +103,58 @@ test.describe('calling the IVR @sip', () => {
 
   /**
    * Steps:
+   * 1. Call the IVR and, once its menu ends, press 4 to join the DTMF echo app.
+   * 2. Once the app has answered, press 0. Check the IVR logs the app's leg and goes back to its
+   *    menu from it.
+   * 3. Hang up, open the call in Recent calls, and its Flow tab.
+   * 4. Check the App lane shows the IVR calling the app, the app answering, and the IVR ending
+   *    the app's leg, from Asterisk's summary (ADR 0043).
+   */
+  test('the Flow tab draws the IVR’s call to the app that option 4 joins', async ({
+    page,
+    phone,
+    ivrLog,
+  }) => {
+    await phone.callIvr();
+    await phone.expectConnected();
+    const listener = await CallListener.start(page);
+    await listener.promptToEnd();
+
+    await phone.press('4');
+    await listener.promptToEnd();
+    await phone.press('0');
+    await expect
+      .poll(() => ivrLog.notices('bridged'))
+      .toEqual([expect.objectContaining({ status: 'ANSWER' })]);
+    await expect
+      .poll(() => ivrLog.notices('menu'))
+      .toContainEqual(expect.objectContaining({ from: 'dtmf-echo' }));
+    await phone.hangUp.click();
+    await expect(phone.status).toHaveText('Call ended.');
+
+    const recent = page.getByRole('region', { name: 'Recent calls' });
+    await recent.getByRole('button', { expanded: false }).first().click();
+    // The log holds Asterisk's summaries, which the ladder draws from.
+    await recent.getByRole('tab', { name: 'Logs' }).click();
+    await expect(recent.getByRole('tabpanel')).toContainText(
+      'Content-Type: application/x-ivr-app-leg',
+    );
+    await recent.getByRole('tab', { name: 'Flow' }).click();
+    const ladder = recent.getByRole('list', { name: /SIP flow/ });
+    // Every arrow, so a failure shows the whole ladder.
+    await expect
+      .poll(() => ladder.getByRole('button').allTextContents())
+      .toEqual(
+        expect.arrayContaining([
+          expect.stringMatching(/INVITE, Asterisk to App$/),
+          expect.stringMatching(/200 OK, App to Asterisk$/),
+          expect.stringMatching(/BYE, Asterisk to App$/),
+        ]),
+      );
+  });
+
+  /**
+   * Steps:
    * 1. Call the IVR, wait for the answer, and hang up.
    * 2. Check the IVR logs the hang-up.
    * 3. Check the phone is ready for another call and didn't place one by itself: the Call button

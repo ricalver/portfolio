@@ -8,7 +8,7 @@
  * @packageDocumentation
  */
 
-import { useId, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 import {
   Autocomplete,
   AutocompleteContent,
@@ -20,6 +20,7 @@ import {
 import { cn } from '@/lib/utils';
 import type { PhoneLabels } from './labels';
 import styles from './phone.module.css';
+import { usePhoneTheme } from './LookFields';
 
 /** A demo app the phone suggests. */
 export interface PhoneApp {
@@ -27,12 +28,19 @@ export interface PhoneApp {
   readonly name: string;
   /** Its SIP address, such as `sip:ivr@example.com`. */
   readonly uri: string;
+  /** True for an app that calls the phone back, such as the call return app. */
+  readonly callsBack?: boolean;
 }
 
 /** Props of {@link AddressField}. */
 export interface AddressFieldProps {
   /** The apps to suggest. */
   readonly apps: readonly PhoneApp[];
+  /**
+   * True lets the field shorten what it shows when the address doesn't fit: first without
+   * `sip:`, then without `@host` while the field doesn't have the focus.
+   */
+  readonly squeeze?: boolean;
   /** The address in the field, without `sip:`. */
   readonly value: string;
   /** Called with each change, typed or picked. */
@@ -45,6 +53,22 @@ export interface AddressFieldProps {
 
 /** The scheme shown before the field. */
 const scheme = 'sip:';
+
+let measuring: CanvasRenderingContext2D | null | undefined;
+
+/** The width a text takes in a font, in pixels; 0 where there is no canvas, as in jsdom. */
+function textWidth(text: string, font: string): number {
+  if (measuring === undefined) {
+    try {
+      measuring = document.createElement('canvas').getContext('2d');
+    } catch {
+      measuring = null;
+    }
+  }
+  if (measuring === null) return 0;
+  measuring.font = font;
+  return measuring.measureText(text).width;
+}
 
 /**
  * The address without a leading `sip:`, as the field shows it. `sips:` stays.
@@ -84,14 +108,54 @@ function matches(apps: readonly PhoneApp[], app: PhoneApp, query: string): boole
  * @param props - See {@link AddressFieldProps}.
  * @returns The field with `sip:` before it, and its suggestions.
  */
-export function AddressField({ apps, value, onValueChange, disabled, labels }: AddressFieldProps) {
+export function AddressField({
+  apps,
+  value,
+  onValueChange,
+  disabled,
+  squeeze = false,
+  labels,
+}: AddressFieldProps) {
   const id = useId();
+  const theme = usePhoneTheme();
   const [open, setOpen] = useState(false);
+  const [focused, setFocused] = useState(false);
   const field = useRef<HTMLDivElement>(null);
+  const schemeText = useRef<HTMLSpanElement>(null);
+  // How much is left out: 0 nothing, 1 the scheme, 2 the scheme and the host.
+  const [short, setShort] = useState<0 | 1 | 2>(0);
+  const schemeWidth = useRef(0);
+  useLayoutEffect(() => {
+    const group = field.current;
+    if (group === null) return;
+    const measure = () => {
+      const input = group.querySelector('input');
+      if (input === null) return;
+      const addon = schemeText.current?.closest('[data-slot=input-group-addon]');
+      if (addon instanceof HTMLElement) schemeWidth.current = addon.offsetWidth;
+      const style = getComputedStyle(input);
+      const inner =
+        input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      // The room the text would have without the scheme.
+      const room = inner + (addon instanceof HTMLElement ? addon.offsetWidth : 0);
+      const text = value === '' ? (input.placeholder ?? '') : value;
+      const width = textWidth(text, style.font);
+      setShort(
+        !squeeze || width <= room - schemeWidth.current ? 0 : width <= room || value === '' ? 1 : 2,
+      );
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(group);
+    return () => observer.disconnect();
+  }, [squeeze, value]);
+  // Without the host, only while the visitor isn't typing in the field.
+  const shown = short === 2 && !focused ? (value.split('@')[0] ?? value) : value;
   return (
     <Autocomplete
       items={apps}
-      value={value}
+      value={shown}
       onValueChange={(next) => onValueChange(withoutScheme(next))}
       open={open && !disabled}
       onOpenChange={setOpen}
@@ -109,9 +173,24 @@ export function AddressField({ apps, value, onValueChange, disabled, labels }: A
         translate="no"
         placeholder={labels.addressPlaceholder}
         triggerLabel={labels.suggestions}
-        leading={<span translate="no">{scheme}</span>}
+        // Locked in a call, the field has no suggestions to show: a squeezed field gives their
+        // button's room to the address.
+        showTrigger={!(squeeze && disabled)}
+        {...(short === 0
+          ? {
+              leading: (
+                <span ref={schemeText} translate="no">
+                  {scheme}
+                </span>
+              ),
+            }
+          : {})}
         disabled={disabled}
-        onFocus={() => setOpen(true)}
+        onFocus={() => {
+          setFocused(true);
+          setOpen(true);
+        }}
+        onBlur={() => setFocused(false)}
         className={cn(
           styles.well,
           'h-12 rounded-[10px] border-0 text-base',
@@ -121,7 +200,11 @@ export function AddressField({ apps, value, onValueChange, disabled, labels }: A
           '[&_input]:h-12 [&_input]:font-mono [&_input]:text-base [&_input]:disabled:opacity-100 [&_input]:disabled:text-muted-foreground',
         )}
       />
-      <AutocompleteContent anchor={field} className={cn(styles.theme, styles.popup, 'ring-0')}>
+      <AutocompleteContent
+        anchor={field}
+        data-phone-theme={theme}
+        className={cn(styles.theme, styles.popup, 'ring-0')}
+      >
         <AutocompleteEmpty>{labels.noSuggestions}</AutocompleteEmpty>
         <AutocompleteList aria-label={labels.suggestions}>
           {(app: PhoneApp) => (

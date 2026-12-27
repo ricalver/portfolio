@@ -60,6 +60,10 @@ identify_by = ip
 ; Browsers have no address SIP can reach (their Contact is *.invalid), so requests inside the
 ; call, such as Asterisk's BYE, go back over the bridge's WebSocket.
 rewrite_contact = yes
+; The host in the From of Asterisk's own requests to browsers (the call return app's callback,
+; the app leg summaries). Without it Asterisk writes its container's host name, which can start
+; with a digit; browsers' SIP stacks then can't parse the From and drop the request.
+from_domain = asterisk.invalid
 
 ; The bridge's compose service name, resolved when Asterisk loads this file.
 [browser-identify]

@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { CallPolicy } from '@portfolio/sip-bridge/policy';
 import type { Verdict } from '@portfolio/sip-bridge/policy';
 import {
+  answerToAsterisk,
+  asteriskRequest,
   disguisedInvites,
   sipRequest,
   sipResponse,
@@ -224,5 +226,151 @@ describe('CallPolicy', () => {
     expect(policy.calling).toBe(false);
     policy.check(sipRequest('INVITE'));
     expect(policy.calling).toBe(true);
+  });
+
+  describe('the call return app (ADR 0044)', () => {
+    const rules = {
+      extension: 'callback',
+      minDelaySeconds: 5,
+      maxDelaySeconds: 60,
+      defaultDelaySeconds: 15,
+    };
+    const appCall = (delay?: string): string => {
+      const invite = sipRequest('INVITE', { user: 'callback' });
+      return delay === undefined
+        ? invite
+        : invite.replace('Content-Length:', `X-Callback-Delay: ${delay}\r\nContent-Length:`);
+    };
+    /** The callback id the bridge sent Asterisk with the app's call. */
+    const idIn = (verdict: Verdict): string =>
+      (verdict.forward && /X-Callback-Id: (\S+)/.exec(verdict.text)?.[1]) || 'none';
+    /** A policy whose call to the app has ended, so it waits for the callback, and the callback. */
+    const waiting = (): CallPolicy & { readonly callback: (callId?: string) => string } => {
+      const policy = new CallPolicy('ivr', rules);
+      const callbackId = idIn(policy.check(appCall('20')));
+      policy.observe(sipRequest('BYE', { toTag: 'a' }));
+      return Object.assign(policy, {
+        callback: (callId = 'callback-1') => asteriskRequest('INVITE', { callId, callbackId }),
+      });
+    };
+    const sentDelay = (verdict: Verdict): string | undefined =>
+      verdict.forward ? /X-Callback-Delay: (\d+)/.exec(verdict.text)?.[1] : 'refused';
+    /** The bridge's answer to Asterisk, `forward`, or `silent` when it drops the frame. */
+    const toAsterisk = (verdict: ReturnType<CallPolicy['observe']>): string =>
+      verdict.forward ? 'forward' : (verdict.reply?.split('\r\n')[0] ?? 'silent');
+
+    it.each([
+      ['the delay asked for', '20', '20'],
+      ['the shortest delay for one too short', '1', '5'],
+      ['the longest delay for one too long', '999', '60'],
+      ['the default delay when none is asked for', undefined, '15'],
+    ])('sends Asterisk %s', (_name, asked, sent) => {
+      expect(sentDelay(new CallPolicy('ivr', rules).check(appCall(asked)))).toBe(sent);
+    });
+
+    it('drops the delay from a call to the IVR', () => {
+      const invite = appCall('20').replaceAll('sip:callback@', 'sip:ivr@');
+      expect(sentDelay(new CallPolicy('ivr', rules).check(invite))).toBeUndefined();
+    });
+
+    it('waits for the callback only once the call to the app ends', () => {
+      const policy = new CallPolicy('ivr', rules);
+      policy.check(appCall('20'));
+      expect(policy.awaitingCallback).toBeUndefined();
+      // Asterisk can't ring the browser during the call.
+      expect(toAsterisk(policy.observe(asteriskRequest('INVITE')))).toBe('SIP/2.0 486 Busy Here');
+      policy.observe(sipRequest('BYE', { toTag: 'a' }));
+      expect(policy.awaitingCallback).toBe(20);
+    });
+
+    it('passes the one callback and the requests and answers of its call', () => {
+      const policy = waiting();
+      expect(toAsterisk(policy.observe(policy.callback()))).toBe('forward');
+      expect(policy.state).toBe('calling');
+      expect(policy.awaitingCallback).toBeUndefined();
+      expect(status(policy.check(answerToAsterisk('180 Ringing')))).toBe('forward');
+      expect(status(policy.check(answerToAsterisk('200 OK')))).toBe('forward');
+      expect(toAsterisk(policy.observe(asteriskRequest('ACK', { toTag: 'visitor' })))).toBe(
+        'forward',
+      );
+      expect(status(policy.check(sipRequest('BYE', { callId: 'callback-1', toTag: 'ast' })))).toBe(
+        'forward',
+      );
+      expect(policy.state).toBe('ended');
+    });
+
+    it('ends the callback when the browser declines it', () => {
+      const policy = waiting();
+      policy.observe(policy.callback());
+      expect(status(policy.check(answerToAsterisk('486 Busy Here')))).toBe('forward');
+      expect(policy.state).toBe('ended');
+      expect(policy.awaitingCallback).toBeUndefined();
+    });
+
+    it('refuses a second callback, during the first one or after it', () => {
+      const policy = waiting();
+      policy.observe(policy.callback());
+      const second = policy.callback('callback-2');
+      expect(toAsterisk(policy.observe(second))).toBe('SIP/2.0 486 Busy Here');
+      policy.check(answerToAsterisk('603 Decline'));
+      expect(toAsterisk(policy.observe(second))).toBe('SIP/2.0 403 Forbidden');
+    });
+
+    it('gives each call to the app its own callback id', () => {
+      const ids = [1, 2].map(() => idIn(new CallPolicy('ivr', rules).check(appCall())));
+      expect(ids[0]).toMatch(/^[0-9a-f-]{36}$/);
+      expect(ids[1]).not.toBe(ids[0]);
+    });
+
+    it.each([
+      ['no callback id', undefined],
+      ["another connection's callback id", '00000000-0000-4000-8000-000000000000'],
+    ])('refuses a callback with %s, and keeps waiting', (_name, callbackId) => {
+      const policy = waiting();
+      const invite = asteriskRequest('INVITE', callbackId === undefined ? {} : { callbackId });
+      expect(toAsterisk(policy.observe(invite))).toBe('SIP/2.0 403 Forbidden');
+      expect(policy.awaitingCallback).toBe(20);
+      expect(toAsterisk(policy.observe(policy.callback('callback-2')))).toBe('forward');
+    });
+
+    it('takes no callback id from the browser', () => {
+      const forged = appCall().replace(
+        'Content-Length:',
+        'X-Callback-Id: forged\r\nContent-Length:',
+      );
+      expect(status(new CallPolicy('ivr', rules).check(forged))).toBe('SIP/2.0 400 Bad Request');
+    });
+
+    it('refuses a callback to a connection that called the IVR', () => {
+      const policy = new CallPolicy('ivr', rules);
+      policy.check(sipRequest('INVITE'));
+      policy.observe(sipRequest('BYE', { toTag: 'a' }));
+      expect(policy.awaitingCallback).toBeUndefined();
+      expect(toAsterisk(policy.observe(asteriskRequest('INVITE')))).toBe('SIP/2.0 403 Forbidden');
+    });
+
+    it('refuses a callback before any call', () => {
+      const policy = new CallPolicy('ivr', rules);
+      expect(toAsterisk(policy.observe(asteriskRequest('INVITE')))).toBe('SIP/2.0 486 Busy Here');
+      expect(policy.calling).toBe(false);
+    });
+
+    it.each([
+      ['a request of another kind', asteriskRequest('MESSAGE')],
+      ['an INVITE that claims a dialog', asteriskRequest('INVITE', { toTag: 'visitor' })],
+      ['a BYE for another call', asteriskRequest('BYE', { toTag: 'visitor' })],
+    ])('refuses %s from Asterisk outside the calls, even while waiting', (_name, text) => {
+      const policy = waiting();
+      expect(toAsterisk(policy.observe(text))).toBe('SIP/2.0 481 Call/Transaction Does Not Exist');
+      expect(policy.awaitingCallback).toBe(20);
+    });
+
+    it('drops an ACK from Asterisk outside the calls without answering it', () => {
+      expect(toAsterisk(waiting().observe(asteriskRequest('ACK', { toTag: 'v' })))).toBe('silent');
+    });
+
+    it("refuses the browser's answers for a callback that never came", () => {
+      expect(status(waiting().check(answerToAsterisk('200 OK')))).toBe('silent');
+    });
   });
 });

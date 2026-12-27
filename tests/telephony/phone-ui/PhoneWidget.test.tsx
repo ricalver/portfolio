@@ -17,6 +17,8 @@ import { hintDelayMs, hintShownMs } from '@/apps/sip-phone/components/PhoneLaunc
 import {
   PhoneWidget,
   dialKeys,
+  edgeRoom,
+  edgeShift,
   microphoneNoticeDelayMs,
   type PhoneWidgetProps,
 } from '@/apps/sip-phone/components/PhoneWidget';
@@ -42,6 +44,7 @@ interface SetUpOptions {
   readonly fakeTimers?: boolean;
   readonly topInset?: () => number;
   readonly startRecording?: PhoneWidgetProps['startRecording'];
+  readonly apps?: PhoneWidgetProps['apps'];
 }
 
 /** Renders the widget, opens it, and hands back the fake adapters it made. */
@@ -51,6 +54,7 @@ async function setUp({
   fakeTimers = false,
   topInset,
   startRecording,
+  apps: shownApps = apps,
 }: SetUpOptions = {}) {
   const adapters: FakeAdapter[] = [];
   const sessions = vi.fn(getSession);
@@ -62,7 +66,7 @@ async function setUp({
         adapters.push(adapter);
         return adapter;
       }}
-      apps={apps}
+      apps={shownApps}
       title="IVR Demo"
       about={<p>About this phone</p>}
       help={<p>How to call</p>}
@@ -88,6 +92,12 @@ const status = () => {
   if (line === undefined) throw new Error('no status line');
   return line;
 };
+/** A button of the Settings dialog's menu of sections, such as Audio. */
+const section = (name: string) =>
+  within(screen.getByRole('navigation', { name: 'Settings sections' })).getByRole('button', {
+    name,
+  });
+
 const button = (name: string | RegExp, hidden = false) =>
   screen.getByRole('button', { name, hidden });
 const address = () => screen.getByRole('combobox', { name: 'Address' });
@@ -219,8 +229,53 @@ describe('requestPhoneOpen', () => {
   });
 });
 
+/** The Settings dialog's header width in a laptop's window: jsdom lays nothing out. */
+const headerWidth = 448;
+
 describe('PhoneWidget', () => {
+  it('folds the controls rather than scroll when the window is short', async () => {
+    // jsdom lays nothing out: every part takes 60 px, and the window has room for 100.
+    const restore = [
+      vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(60),
+      vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(100),
+    ];
+    try {
+      const phone = await setUp();
+      // The volume is a button beside the microphone's, and the bar opens from it.
+      expect(screen.queryByRole('slider', { name: 'Volume' })).not.toBeInTheDocument();
+      await phone.user.click(button('Volume'));
+      expect(await screen.findByRole('slider', { name: 'Volume' })).toBeInTheDocument();
+      await phone.user.keyboard('{Escape}');
+      // In a call, the dial pad is a button too, left of the address.
+      await answer(phone);
+      expect(screen.queryByRole('group', { name: 'Dial pad' })).not.toBeInTheDocument();
+      await phone.user.click(button('Dial pad'));
+      const pad = await screen.findByRole('group', { name: 'Dial pad' });
+      await phone.user.click(within(pad).getByRole('button', { name: '5' }));
+      expect(phone.latest().digits).toEqual(['5']);
+      // The call's button keeps its name, though it shows only its icon.
+      expect(button('Hang up')).toBeInTheDocument();
+    } finally {
+      for (const spy of restore) spy.mockRestore();
+    }
+  });
+
   beforeEach(() => vi.stubGlobal('ResizeObserver', ResizeObserverFake));
+  // With no width the Settings menu would fold into its burger button, as it does when the
+  // dialog is too narrow for it; give its header a laptop's room.
+  const clientWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth');
+  beforeEach(() => {
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+      configurable: true,
+      get(this: HTMLElement) {
+        return this.dataset['slot'] === 'dialog-header' ? headerWidth : 0;
+      },
+    });
+  });
+  afterEach(() => {
+    if (clientWidth !== undefined)
+      Object.defineProperty(HTMLElement.prototype, 'clientWidth', clientWidth);
+  });
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
@@ -291,11 +346,19 @@ describe('PhoneWidget', () => {
   it('keeps its own recording of an answered call, in an Audio tab, as the settings say', async () => {
     window.localStorage.setItem(
       'sip-phone:recording',
-      JSON.stringify({ keep: true, format: 'wav', channels: 'mono' }),
+      JSON.stringify({
+        keep: true,
+        codec: 'pcm',
+        container: 'wav',
+        channels: 'mono',
+        bitrate: 64,
+        sampleRate: 16000,
+      }),
     );
     URL.createObjectURL = vi.fn(() => 'blob:recording');
     URL.revokeObjectURL = vi.fn();
     const started: unknown[] = [];
+    const tones: string[] = [];
     const startRecording: NonNullable<PhoneWidgetProps['startRecording']> = (
       local,
       remote,
@@ -303,10 +366,13 @@ describe('PhoneWidget', () => {
     ) => {
       started.push([local, remote, settings]);
       return Promise.resolve({
+        tone: (key: string) => tones.push(key),
         stop: () =>
           Promise.resolve({
             blob: new Blob(['x'], { type: 'audio/wav' }),
             channels: 'mono' as const,
+            pair: { codec: 'pcm' as const, container: 'wav' as const },
+            sampleRate: 16000,
           }),
       });
     };
@@ -314,8 +380,23 @@ describe('PhoneWidget', () => {
     await act(() => Promise.resolve());
     await answer(phone);
     expect(started).toEqual([
-      [phone.latest().microphone, {}, { keep: true, format: 'wav', channels: 'mono' }],
+      [
+        phone.latest().microphone,
+        {},
+        {
+          keep: true,
+          codec: 'pcm',
+          container: 'wav',
+          channels: 'mono',
+          bitrate: 64,
+          sampleRate: 16000,
+        },
+      ],
     ]);
+    // Keys pressed go into the recording as tones, since the call sends them without sound.
+    await phone.user.click(button('7'));
+    await act(() => Promise.resolve());
+    expect(tones).toEqual(['7']);
     await act(async () => phone.latest().emit({ type: 'ended', by: 'you' }));
     const recent = screen.getByRole('region', { name: 'Recent calls' });
     await phone.user.click(within(recent).getAllByRole('button', { expanded: false })[0]!);
@@ -324,6 +405,7 @@ describe('PhoneWidget', () => {
       'src',
       'blob:recording',
     );
+    expect(screen.getByText('PCM in WAV, Lossless, 16 kHz, Mono')).toBeVisible();
     const player = screen.getByLabelText<HTMLAudioElement>(
       'Your recording of the call to ivr@example.com',
     );
@@ -453,6 +535,7 @@ describe('PhoneWidget', () => {
     const phone = await setUp();
     await phone.user.click(button('Phone menu'));
     await phone.user.click(screen.getByRole('menuitem', { name: 'Settings' }));
+    await phone.user.click(section('Audio'));
     await phone.user.click(button('Allow mic to list devices'));
     await phone.user.selectOptions(screen.getByRole('combobox', { name: 'Microphone' }), 'usb-mic');
     await phone.user.keyboard('{Escape}');
@@ -524,11 +607,272 @@ describe('PhoneWidget', () => {
     Reflect.deleteProperty(navigator, 'permissions');
   });
 
+  it('opens the microphone in Settings only while the visitor tests it', async () => {
+    const { devices, stop } = fakeMediaDevices();
+    const phone = await setUp();
+    await phone.user.click(button('Phone menu'));
+    await phone.user.click(screen.getByRole('menuitem', { name: 'Settings' }));
+    await phone.user.click(section('Audio'));
+    await phone.user.click(button('Allow mic to list devices'));
+    const asked = devices.getUserMedia.mock.calls.length;
+    const test = button('Test microphone');
+    expect(test).toHaveAttribute('aria-pressed', 'false');
+    // The level stays in place, at zero, so the dialog doesn't change size.
+    expect(screen.getByRole('meter', { name: 'Speak to see the level' })).toHaveAttribute(
+      'aria-valuenow',
+      '0',
+    );
+    expect(devices.getUserMedia).toHaveBeenCalledTimes(asked);
+    await phone.user.click(test);
+    expect(test).toHaveAttribute('aria-pressed', 'true');
+    await vi.waitFor(() => expect(devices.getUserMedia).toHaveBeenCalledTimes(asked + 1));
+    const stopped = stop.mock.calls.length;
+    await phone.user.click(test);
+    await vi.waitFor(() => expect(stop.mock.calls.length).toBeGreaterThan(stopped));
+  });
+
+  it('keeps the device lists in place but disabled while the microphone is off', async () => {
+    fakeMediaDevices();
+    const phone = await setUp();
+    await phone.user.click(button('Phone menu'));
+    await phone.user.click(screen.getByRole('menuitem', { name: 'Settings' }));
+    await phone.user.click(section('Audio'));
+    await phone.user.click(button('Allow mic to list devices'));
+    await phone.user.click(screen.getByRole('checkbox', { name: 'Enable microphone' }));
+    expect(screen.getByRole('combobox', { name: 'Microphone' })).toBeDisabled();
+    expect(button('Test microphone')).toBeDisabled();
+  });
+
+  it('has every UI and Apps setting built, with none marked as not built yet', async () => {
+    const phone = await setUp();
+    await phone.user.click(button('Phone menu'));
+    await phone.user.click(screen.getByRole('menuitem', { name: 'Settings' }));
+    const settings = screen.getByRole('dialog', { name: 'Settings' });
+    for (const name of ['UI', 'Apps']) {
+      expect(
+        within(within(settings).getByRole('region', { name })).queryByText('Not implemented yet'),
+      ).toBeNull();
+    }
+    await phone.user.click(section('Apps'));
+    const delay = within(settings).getByRole('combobox', { name: 'Call back after' });
+    expect(delay).toBeEnabled();
+    expect(delay).toHaveDisplayValue('15 seconds');
+  });
+
+  describe('the call return app (ADR 0044)', () => {
+    const callsBack: PhoneSession = {
+      ...session,
+      target: 'sip:callback@example.com',
+      callsBack: true,
+    };
+
+    /** Calls the app with the delay kept from an earlier visit, and has the app hang up. */
+    async function waitForCallback(delay = 30) {
+      window.localStorage.setItem('sip-phone:call-return-delay', String(delay));
+      const phone = await setUp({ getSession: () => Promise.resolve(callsBack) });
+      await phone.user.click(button('Call'));
+      await vi.waitFor(() => expect(phone.latest().started).toBeDefined());
+      act(() => phone.latest().emit({ type: 'connected' }));
+      act(() =>
+        phone.latest().emit({ type: 'answered', remoteStream: {} as unknown as MediaStream }),
+      );
+      act(() => phone.latest().emit({ type: 'awaiting-callback', seconds: delay }));
+      return phone;
+    }
+
+    /** Like waitForCallback, with each call's SIP; the app's last answer arrives late. */
+    async function waitForCallbackWithTraffic() {
+      const phone = await waitForCallbackSetUp();
+      const sip = (direction: 'sent' | 'received', text: string) =>
+        act(() => phone.latest().sip({ direction, text }));
+      sip('sent', 'INVITE sip:callback@example.com SIP/2.0\r\nCall-ID: app\r\nCSeq: 1 INVITE');
+      sip('received', 'SIP/2.0 200 OK\r\nCall-ID: app\r\nCSeq: 1 INVITE');
+      act(() =>
+        phone.latest().emit({ type: 'answered', remoteStream: {} as unknown as MediaStream }),
+      );
+      sip('received', 'BYE sip:visitor@x.invalid SIP/2.0\r\nCall-ID: app\r\nCSeq: 2 BYE');
+      act(() => phone.latest().emit({ type: 'awaiting-callback', seconds: 30 }));
+      sip('sent', 'SIP/2.0 200 OK\r\nCall-ID: app\r\nCSeq: 2 BYE');
+      sip('received', '\r\n\r\n');
+      sip('sent', '\r\n');
+      sip(
+        'received',
+        'INVITE sip:visitor@x.invalid SIP/2.0\r\nCall-ID: callback\r\nCSeq: 1 INVITE',
+      );
+      act(() => phone.latest().emit({ type: 'incoming' }));
+      act(() => phone.latest().emit({ type: 'ended', by: 'them' }));
+      return phone;
+    }
+
+    /** Opens the phone and starts a call to the app, up to its answer. */
+    async function waitForCallbackSetUp() {
+      const phone = await setUp({ getSession: () => Promise.resolve(callsBack) });
+      await phone.user.click(button('Call'));
+      await vi.waitFor(() => expect(phone.latest().started).toBeDefined());
+      act(() => phone.latest().emit({ type: 'connected' }));
+      return phone;
+    }
+
+    it('keeps the delay picked in Settings for the next visit', async () => {
+      const phone = await setUp();
+      await phone.user.click(button('Phone menu'));
+      await phone.user.click(screen.getByRole('menuitem', { name: 'Settings' }));
+      await phone.user.click(section('Apps'));
+      await phone.user.selectOptions(
+        screen.getByRole('combobox', { name: 'Call back after' }),
+        '5 seconds',
+      );
+      expect(window.localStorage.getItem('sip-phone:call-return-delay')).toBe('5');
+    });
+
+    it('sends the kept delay with a call to an app that calls back', async () => {
+      const phone = await waitForCallback(5);
+      expect(phone.latest().started?.callbackDelaySeconds).toBe(5);
+    });
+
+    it('sends no delay to an app that does not call back', async () => {
+      const phone = await setUp();
+      await phone.user.click(button('Call'));
+      await vi.waitFor(() => expect(phone.latest().started).toBeDefined());
+      expect(phone.latest().started?.callbackDelaySeconds).toBeUndefined();
+    });
+
+    it('waits for the callback, rings with Answer and Decline, and answers it', async () => {
+      const phone = await waitForCallback();
+      expect(status()).toHaveTextContent('It hung up. Waiting for the callback…');
+      expect(button('Cancel')).toBeEnabled();
+      act(() => phone.latest().emit({ type: 'incoming' }));
+      expect(status()).toHaveTextContent('Calling you back…');
+      expect(button('Decline')).toBeEnabled();
+      await phone.user.click(button('Answer'));
+      expect(phone.latest().answers).toBe(1);
+      expect(status()).toHaveTextContent('Connecting…');
+      act(() =>
+        phone.latest().emit({ type: 'answered', remoteStream: {} as unknown as MediaStream }),
+      );
+      expect(status()).toHaveTextContent('Connected');
+      act(() => phone.latest().emit({ type: 'ended', by: 'them' }));
+      expect(status()).toHaveTextContent('The other side hung up.');
+      // The app's call and its callback are two calls, on one connection.
+      expect(phone.adapters).toHaveLength(1);
+      const recent = screen.getByRole('region', { name: 'Recent calls' });
+      expect(within(recent).getByRole('button', { name: /^ivr@example\.com/ })).toBeVisible();
+      // The callback is marked as one.
+      expect(
+        within(recent).getByRole('button', { name: /^Callback from ivr@example\.com/ }),
+      ).toBeVisible();
+    });
+
+    it('files each SIP message under its own call, and leaves keepalives out', async () => {
+      const app = await waitForCallbackWithTraffic();
+      const recent = screen.getByRole('region', { name: 'Recent calls' });
+      const logOf = async (name: RegExp, label: string) => {
+        const listing = within(recent).getByRole('button', { name });
+        await app.user.click(listing);
+        const item = listing.closest('li');
+        if (item === null) throw new Error('no list item');
+        await app.user.click(within(item).getByRole('tab', { name: 'Logs' }));
+        const text = within(item).getByLabelText(label).textContent ?? '';
+        return text;
+      };
+      const first = await logOf(/^ivr@example\.com/, 'SIP log of the call to ivr@example.com');
+      // The answer to the app's BYE came after the wait began, and stays with the app's call.
+      expect(first).toContain('CSeq: 2 BYE');
+      expect(first.match(/SIP\/2\.0 200 OK/g)).toHaveLength(2);
+      const callback = await logOf(
+        /^Callback from ivr@example\.com/,
+        'SIP log of the call to ivr@example.com',
+      );
+      expect(callback).toContain('Call-ID: callback');
+      expect(callback).not.toContain('Call-ID: app');
+      expect(callback).not.toMatch(/→ Sent\n\s*\n/);
+    });
+
+    it('rings while the callback comes in, and stops once it is answered', async () => {
+      FakeAudioContext.reset();
+      vi.stubGlobal('AudioContext', FakeAudioContext);
+      const phone = await waitForCallback();
+      const ringing = () => FakeAudioContext.made.filter((made) => made.tones.includes(440));
+      expect(ringing()).toHaveLength(0);
+      act(() => phone.latest().emit({ type: 'incoming' }));
+      const [ring] = ringing();
+      expect(ring?.tones).toEqual([440, 480]);
+      await phone.user.click(button('Answer'));
+      act(() =>
+        phone.latest().emit({ type: 'answered', remoteStream: {} as unknown as MediaStream }),
+      );
+      expect(ring?.stopped).toEqual([440, 480]);
+      expect(ring?.closed).toBe(true);
+    });
+
+    it('notifies the visitor when the callback rings on a page out of sight', async () => {
+      const shown: { title: string; options: NotificationOptions; closed: boolean }[] = [];
+      class FakeNotification extends EventTarget {
+        static permission: NotificationPermission = 'granted';
+        static requestPermission = vi.fn(() => Promise.resolve('granted'));
+        readonly record: (typeof shown)[number];
+        constructor(title: string, options: NotificationOptions) {
+          super();
+          this.record = { title, options, closed: false };
+          shown.push(this.record);
+        }
+        close() {
+          this.record.closed = true;
+        }
+      }
+      vi.stubGlobal('Notification', FakeNotification);
+      const hidden = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+      const phone = await waitForCallback();
+      act(() => phone.latest().emit({ type: 'incoming' }));
+      expect(shown).toEqual([
+        expect.objectContaining({
+          title: 'Calling you back…',
+          options: expect.objectContaining({ body: 'Callback from ivr@example.com' }),
+        }),
+      ]);
+      await phone.user.click(button('Decline'));
+      act(() => phone.latest().emit({ type: 'ended', by: 'you' }));
+      expect(shown[0]?.closed).toBe(true);
+      hidden.mockRestore();
+    });
+
+    it('asks to notify only when calling an app that calls back', async () => {
+      const requestPermission = vi.fn(() => Promise.resolve('granted' as const));
+      vi.stubGlobal('Notification', { permission: 'default', requestPermission });
+      const callReturn = { name: 'Call return', uri: 'sip:callback@example.com', callsBack: true };
+      const phone = await setUp({ apps: [...apps, callReturn] });
+      await phone.user.click(button('Call'));
+      expect(requestPermission).not.toHaveBeenCalled();
+      phone.unmount();
+      const again = await setUp({ apps: [callReturn, ...apps] });
+      await again.user.click(button('Call'));
+      expect(address()).toHaveValue('callback@example.com');
+      expect(requestPermission).toHaveBeenCalledOnce();
+    });
+
+    it('turns the callback down with Decline', async () => {
+      const phone = await waitForCallback();
+      act(() => phone.latest().emit({ type: 'incoming' }));
+      await phone.user.click(button('Decline'));
+      expect(phone.latest().hangUps).toBe(1);
+      expect(phone.latest().answers).toBe(0);
+    });
+
+    it('stops waiting with Cancel', async () => {
+      const phone = await waitForCallback();
+      await phone.user.click(button('Cancel'));
+      expect(phone.latest().hangUps).toBe(1);
+      act(() => phone.latest().emit({ type: 'ended', by: 'you' }));
+      expect(status()).toHaveTextContent('Call ended.');
+    });
+  });
+
   it('says the browser uses the system output where it cannot pick a speaker', async () => {
     fakeMediaDevices();
     const phone = await setUp();
     await phone.user.click(button('Phone menu'));
     await phone.user.click(screen.getByRole('menuitem', { name: 'Settings' }));
+    await phone.user.click(section('Audio'));
     await phone.user.click(button('Allow mic to list devices'));
     // jsdom's audio element has no setSinkId.
     expect(screen.queryByRole('combobox', { name: 'Speaker' })).toBeNull();
@@ -536,11 +880,16 @@ describe('PhoneWidget', () => {
   });
 
   it('sends digits from the dial pad and the keyboard while the phone has focus, and shows them', async () => {
+    FakeAudioContext.reset();
+    vi.stubGlobal('AudioContext', FakeAudioContext);
     const phone = await setUp();
     await answer(phone);
     await phone.user.click(button('4'));
     await phone.user.keyboard('#9x');
     expect(phone.latest().digits).toEqual(['4', '#', '9']);
+    // The visitor hears each key's two tones, since the call sends keys without sound.
+    const tones = FakeAudioContext.made.flatMap((context) => context.tones);
+    expect(tones).toEqual([770, 1209, 941, 1477, 852, 1477]);
     expect(screen.getByRole('status', { name: 'Keys sent' })).toHaveTextContent('4#9');
 
     // Outside the phone, keys are the page's.
@@ -703,11 +1052,67 @@ describe('PhoneWidget', () => {
     expect(within(help).getByText(/Chrome or Edge:/)).toBeVisible();
     // Its link goes to the microphone setting.
     await user.click(within(help).getByRole('button', { name: 'Settings' }));
+    expect(section('Audio')).toHaveAttribute('aria-current', 'true');
     expect(
       within(screen.getByRole('dialog', { name: 'Settings' })).getByRole('checkbox', {
-        name: 'Use the microphone in calls',
+        name: 'Enable microphone',
       }),
     ).toBeChecked();
+  });
+
+  it('puts Settings in UI, Audio and Apps sections behind its gear, and keeps the theme and font size', async () => {
+    const { user } = await setUp();
+    await user.click(button('Phone menu'));
+    await user.click(screen.getByRole('menuitem', { name: 'Settings' }));
+    const settings = screen.getByRole('dialog', { name: 'Settings' });
+    // The dialog hides the window from the accessibility tree while it is open.
+    const phoneWindow = screen.getByRole('region', { name: 'IVR Demo', hidden: true });
+    const menu = within(settings).getByRole('navigation', { name: 'Settings sections' });
+    // The gear names the dialog at the start of the menu, and is no link.
+    expect(within(menu).getByRole('img', { name: 'Settings' })).toBeInTheDocument();
+    expect(within(menu).queryByRole('link')).toBeNull();
+    expect(
+      within(menu)
+        .getAllByRole('button')
+        .map((item) => item.textContent),
+    ).toEqual(['UI', 'Audio', 'Apps']);
+    expect(section('UI')).toHaveAttribute('aria-current', 'true');
+    // Every section stays in place, hidden and out of reach, so the dialog keeps the tallest
+    // one's height and the menu never moves.
+    const ui = within(settings).getByRole('region', { name: 'UI' });
+    const audio = within(settings).getByRole('region', { name: 'Audio', hidden: true });
+    expect(audio).toHaveAttribute('inert');
+    expect(ui).not.toHaveAttribute('inert');
+    // The UI section has a Window and a Log part.
+    expect(within(ui).getByRole('heading', { name: 'Window' })).toBeInTheDocument();
+    expect(within(ui).getByRole('heading', { name: 'Log' })).toBeInTheDocument();
+    await user.click(section('Audio'));
+    expect(section('Audio')).toHaveAttribute('aria-current', 'true');
+    expect(audio).not.toHaveAttribute('inert');
+    await user.click(section('UI'));
+    expect(phoneWindow).toHaveAttribute('data-phone-theme', 'navy');
+
+    await user.selectOptions(within(settings).getByRole('combobox', { name: 'Theme' }), 'Light');
+    expect(phoneWindow).toHaveAttribute('data-phone-theme', 'light');
+    expect(settings).toHaveAttribute('data-phone-theme', 'light');
+
+    await user.selectOptions(within(settings).getByRole('combobox', { name: 'Font Size' }), '15');
+    expect(phoneWindow.style.getPropertyValue('--phone-log-size')).toBe('15px');
+    expect(JSON.parse(window.localStorage.getItem('sip-phone:look') ?? '{}')).toEqual({
+      theme: 'light',
+      logSize: 15,
+    });
+  });
+
+  it('uses the stored theme from the start', async () => {
+    window.localStorage.setItem('sip-phone:look', '{"theme":"contrast","logSize":13}');
+    await setUp();
+    await vi.waitFor(() => expect(panel()).toHaveAttribute('data-phone-theme', 'contrast'));
+    expect(panel().style.getPropertyValue('--phone-log-size')).toBe('13px');
+    expect(button('Open the phone', true).parentElement).toHaveAttribute(
+      'data-phone-theme',
+      'contrast',
+    );
   });
 
   it('moves with the arrow keys once Settings makes it movable, and keeps its place when minimized', async () => {
@@ -715,7 +1120,7 @@ describe('PhoneWidget', () => {
     expect(screen.queryByRole('button', { name: /Move the phone/ })).toBeNull();
     await user.click(button('Phone menu'));
     await user.click(screen.getByRole('menuitem', { name: 'Settings' }));
-    await user.click(screen.getByRole('checkbox', { name: 'Let me move the phone' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Detach widget' }));
     expect(window.localStorage.getItem('sip-phone:movable')).toBe('on');
     await user.keyboard('{Escape}');
 
@@ -737,7 +1142,7 @@ describe('PhoneWidget', () => {
     // Turning the setting off docks it again.
     await user.click(button('Phone menu'));
     await user.click(screen.getByRole('menuitem', { name: 'Settings' }));
-    await user.click(screen.getByRole('checkbox', { name: 'Let me move the phone' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Detach widget' }));
     await user.keyboard('{Escape}');
     await vi.waitFor(() => expect(panel().style.translate).toMatch(/^0px( 0px)?$/));
   });
@@ -968,7 +1373,8 @@ describe('PhoneWidget', () => {
     const phone = await setUp();
     await phone.user.click(button('Phone menu'));
     await phone.user.click(screen.getByRole('menuitem', { name: 'Settings' }));
-    const use = screen.getByRole('checkbox', { name: 'Use the microphone in calls' });
+    await phone.user.click(section('Audio'));
+    const use = screen.getByRole('checkbox', { name: 'Enable microphone' });
     await phone.user.click(use);
     expect(use).not.toBeChecked();
     expect(window.localStorage.getItem('sip-phone:microphone')).toBe('off');
@@ -991,9 +1397,118 @@ describe('PhoneWidget', () => {
     expect(screen.queryByRole('button', { name: /Move the phone/ })).toBeNull();
     await user.click(button('Phone menu'));
     await user.click(screen.getByRole('menuitem', { name: 'Settings' }));
-    const movable = screen.getByRole('checkbox', { name: 'Let me move the phone' });
+    const movable = screen.getByRole('checkbox', { name: 'Detach widget' });
     expect(movable).toBeDisabled();
     expect(movable).toHaveAccessibleDescription(/phone screens/);
+    expect(screen.getByRole('checkbox', { name: 'Resize controls' })).toBeDisabled();
+  });
+
+  it('shares a set height between the call and recent calls with a separator', async () => {
+    const at = Date.now() - 60_000;
+    window.sessionStorage.setItem(
+      'sip-phone:history',
+      JSON.stringify([
+        {
+          id: 'c1',
+          target: 'sip:ivr@example.com',
+          startedAt: at,
+          endedAt: at + 5000,
+          result: { kind: 'answered', seconds: 5 },
+          log: [],
+        },
+      ]),
+    );
+    window.localStorage.setItem('sip-phone:resizable', 'on');
+    await setUp();
+    // The window keeps its own height, so the recent calls keep theirs.
+    expect(screen.getByRole('region', { name: 'Recent calls' })).toBeInTheDocument();
+    expect(screen.queryByRole('separator')).toBeNull();
+    // Once the visitor gives it a height, a separator shares it out, and takes the arrow keys.
+    fireEvent.keyDown(button('Resize the phone'), { key: 'ArrowUp' });
+    const separator = screen.getByRole('separator', {
+      name: 'Share the height between the call and recent calls',
+    });
+    expect(separator).toHaveAttribute('tabindex', '0');
+    expect(screen.getByRole('region', { name: 'Recent calls' })).toBeInTheDocument();
+  });
+
+  it('moves the window as its right or bottom edge is dragged, so that edge follows', () => {
+    const from = { width: 360, height: 500 };
+    const to = { width: 400, height: 540 };
+    expect(edgeShift('bottomRight', from, to)).toEqual({ x: 40, y: 40 });
+    expect(edgeShift('right', from, to)).toEqual({ x: 40, y: 0 });
+    expect(edgeShift('bottom', from, to)).toEqual({ x: 0, y: 40 });
+    expect(edgeShift('topLeft', from, to)).toEqual({ x: 0, y: 0 });
+    expect(edgeShift('bottomLeft', from, to)).toEqual({ x: 0, y: 40 });
+  });
+
+  it('stops a dragged edge at the screen’s margin, so the window is never pushed back', () => {
+    // A 360 by 500 window, 100 px from the right and 40 px from the bottom of a 1200 by 900
+    // screen whose header takes 80 px.
+    const from = { left: 740, top: 360, right: 1100, bottom: 860, width: 360, height: 500 };
+    const screen = { width: 1200, height: 900, inset: 80 };
+    expect(edgeRoom('bottom', from, screen)).toEqual({ width: 360, height: 524 });
+    expect(edgeRoom('right', from, screen)).toEqual({ width: 444, height: 500 });
+    expect(edgeRoom('top', from, screen)).toEqual({ width: 360, height: 764 });
+    expect(edgeRoom('bottomLeft', from, screen)).toEqual({ width: 1084, height: 524 });
+    // Already at the margin, a bottom edge can't go further down.
+    expect(edgeRoom('bottom', { ...from, bottom: 884 }, screen).height).toBe(500);
+  });
+
+  it('slides the settings pages sideways as the tab changes', async () => {
+    const { user } = await setUp();
+    await user.click(button('Phone menu'));
+    await user.click(screen.getByRole('menuitem', { name: 'Settings' }));
+    const page = (name: string) => screen.getByRole('region', { name, hidden: true });
+    expect(page('UI').style.translate).toBe('0%');
+    expect(page('Audio').style.translate).toBe('100%');
+    await user.click(section('Apps'));
+    expect(page('UI').style.translate).toBe('-200%');
+    expect(page('Audio').style.translate).toBe('-100%');
+    expect(page('Apps').style.translate).toBe('0%');
+    expect(page('Apps')).toHaveAttribute('data-shown');
+    expect(page('UI')).not.toHaveAttribute('data-shown');
+  });
+
+  it('resizes from its edges once Settings allows it, by keys too, and keeps the size', async () => {
+    window.localStorage.setItem('sip-phone:size', '{"width":400,"height":500}');
+    const { user } = await setUp();
+    // Off by default: no handles, though a size given on an earlier visit stays.
+    expect(panel().style.width).toBe('400px');
+    expect(screen.queryByRole('button', { name: 'Resize the phone' })).toBeNull();
+    await user.click(button('Phone menu'));
+    await user.click(screen.getByRole('menuitem', { name: 'Settings' }));
+    const resizable = screen.getByRole('checkbox', { name: 'Resize controls' });
+    await user.click(resizable);
+    expect(window.localStorage.getItem('sip-phone:resizable')).toBe('on');
+    await user.keyboard('{Escape}');
+
+    expect(panel().style.width).toBe('400px');
+    expect(panel().style.height).toBe('500px');
+    const handle = button('Resize the phone');
+    // Left and up grow it away from its corner; Shift takes bigger steps.
+    fireEvent.keyDown(handle, { key: 'ArrowLeft' });
+    expect(panel().style.width).toBe('416px');
+    fireEvent.keyDown(handle, { key: 'ArrowUp', shiftKey: true });
+    expect(panel().style.height).toBe('564px');
+    expect(JSON.parse(window.localStorage.getItem('sip-phone:size') ?? '{}')).toEqual({
+      width: 416,
+      height: 564,
+    });
+    // Never smaller than the dial pad and controls need.
+    for (let press = 0; press < 20; press += 1) fireEvent.keyDown(handle, { key: 'ArrowRight' });
+    expect(panel().style.width).toBe('320px');
+
+    // Turned off, the window keeps the size it has, without handles.
+    await user.click(button('Phone menu'));
+    await user.click(screen.getByRole('menuitem', { name: 'Settings' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Resize controls' }));
+    await user.keyboard('{Escape}');
+    expect(panel().style.width).toBe('320px');
+    expect(screen.queryByRole('button', { name: 'Resize the phone' })).toBeNull();
+    expect(JSON.parse(window.localStorage.getItem('sip-phone:size') ?? '{}')).toMatchObject({
+      width: 320,
+    });
   });
 
   it('lists each finished call with its length, or how it went, newest first', async () => {
@@ -1011,7 +1526,7 @@ describe('PhoneWidget', () => {
     expect(older).toHaveTextContent('ivr@example.com0:00');
   });
 
-  it('opens a call’s log under its listing, in place and wider, with addresses hidden', async () => {
+  it('opens a call’s log under its listing, in place and wider, with addresses named by their owner', async () => {
     const phone = await setUp();
     await phone.user.click(button('Call'));
     act(() => {
@@ -1028,13 +1543,13 @@ describe('PhoneWidget', () => {
     const recent = screen.getByRole('region', { name: 'Recent calls' });
     const [, failedCall] = within(recent).getAllByRole('button', { expanded: false });
     if (failedCall === undefined) throw new Error('no second listing');
-    expect(panel().className).toContain('w-[min(360px');
+    expect(panel().style.width).toMatch(/^min\(360px,/);
     await phone.user.click(failedCall);
     expect(failedCall).toHaveAttribute('aria-expanded', 'true');
     // The list keeps its order: the failed call is still second.
     const [, second] = within(recent).getAllByRole('listitem');
     expect(second).toContainElement(failedCall);
-    expect(panel().className).toContain('w-[min(560px');
+    expect(panel().style.width).toMatch(/^min\(560px,/);
     // The Flow tab comes first and opens by default, then the Logs and Audio tabs.
     expect(
       within(recent)
@@ -1053,7 +1568,7 @@ describe('PhoneWidget', () => {
     const log = within(recent).getByLabelText('SIP log of the call to ivr@example.com');
     expect(log.textContent).toMatch(/^\+0\.\d{3} s {2}→ Sent\nINVITE sip:ivr@example.com/);
     expect(log).toHaveTextContent('← Received');
-    expect(log).toHaveTextContent('received=[IPv4]');
+    expect(log).toHaveTextContent('received=[client]');
     expect(log).not.toHaveTextContent('203.0.113.7');
 
     // Opening another call closes this one.
@@ -1063,7 +1578,7 @@ describe('PhoneWidget', () => {
     expect(newer).toHaveAttribute('aria-expanded', 'true');
     expect(failedCall).toHaveAttribute('aria-expanded', 'false');
     await phone.user.click(newer);
-    expect(panel().className).toContain('w-[min(360px');
+    expect(panel().style.width).toMatch(/^min\(360px,/);
   });
 
   it('says when a call ended before it sent any SIP', async () => {
@@ -1087,7 +1602,7 @@ describe('PhoneWidget', () => {
     expect(phone.sessions).toHaveBeenLastCalledWith('sip:ivr@example.com');
   });
 
-  it('keeps the calls for the session, and forgets each one 30 minutes after it ends', async () => {
+  it('keeps the calls while the page is open, and leaves out old ones when a page loads', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const phone = await setUp({ fakeTimers: true });
     await phone.user.click(button('Call'));
@@ -1096,10 +1611,15 @@ describe('PhoneWidget', () => {
 
     const again = await setUp({ fakeTimers: true });
     expect(screen.getByRole('region', { name: 'Recent calls' })).toBeInTheDocument();
+    // Nothing goes while the visitor stays on the page.
     act(() => vi.advanceTimersByTime(30 * 60_000));
-    expect(screen.queryByRole('region', { name: 'Recent calls' })).not.toBeInTheDocument();
-    expect(window.sessionStorage.length).toBe(0);
+    expect(screen.getByRole('region', { name: 'Recent calls' })).toBeInTheDocument();
     again.unmount();
+
+    // The next page leaves out calls that ended 30 minutes ago or more.
+    const later = await setUp({ fakeTimers: true });
+    expect(screen.queryByRole('region', { name: 'Recent calls' })).not.toBeInTheDocument();
+    later.unmount();
   });
 
   it('drops the call when it goes away', async () => {

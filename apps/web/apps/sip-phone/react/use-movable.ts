@@ -41,6 +41,16 @@ export interface Movable {
   readonly offset: Offset;
   /** Puts the window back in its docked place. */
   readonly reset: () => void;
+  /**
+   * Moves the window by `by`, kept on screen, while it can move: as a drag on its right or bottom
+   * edge resizes it, that edge follows the pointer.
+   */
+  readonly nudge: (by: Offset) => void;
+  /**
+   * Holds the window's place while true, such as during a drag on an edge, which moves the
+   * window itself: keeping it on screen meanwhile would move it a second time.
+   */
+  readonly hold: (on: boolean) => void;
   /** Handlers for the part the visitor drags, the title bar. */
   readonly dragHandlers: {
     /** Starts a drag, unless it began on one of the title bar's buttons. */
@@ -96,6 +106,10 @@ export function useMovable(
   const current = useRef(offset);
   const drag = useRef<{ x: number; y: number; from: Offset } | undefined>(undefined);
   const insetRef = useRef(topInset);
+  const held = useRef(false);
+  const hold = useCallback((on: boolean) => {
+    held.current = on;
+  }, []);
   useEffect(() => {
     insetRef.current = topInset;
   });
@@ -113,6 +127,13 @@ export function useMovable(
     setOffset(docked);
   }, []);
 
+  const nudge = useCallback(
+    (by: Offset) => {
+      if (enabled) moveTo({ x: current.current.x + by.x, y: current.current.y + by.y });
+    },
+    [enabled, moveTo],
+  );
+
   useEffect(() => {
     if (!enabled) {
       queueMicrotask(reset);
@@ -120,7 +141,9 @@ export function useMovable(
     }
     // A smaller screen, or the window growing as the dial pad rolls out, may put part of it
     // off screen: it pushes against the edge, so a window at the top grows downward.
-    const keep = () => moveTo(current.current);
+    const keep = () => {
+      if (!held.current) moveTo(current.current);
+    };
     window.addEventListener('resize', keep);
     const growth = element.current === null ? undefined : new ResizeObserver(keep);
     if (element.current !== null) growth?.observe(element.current);
@@ -171,6 +194,8 @@ export function useMovable(
   return {
     offset,
     reset,
+    nudge,
+    hold,
     dragHandlers: { onPointerDown, onPointerMove, onPointerUp, onPointerCancel: onPointerUp },
     onHandleKeyDown,
   };

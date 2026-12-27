@@ -4,7 +4,13 @@
  * @packageDocumentation
  */
 
-import { hidden, scrubSipText } from '@/apps/sip-phone/core/scrub';
+import {
+  hidden,
+  learnAddresses,
+  participants,
+  scrubSipText,
+  type AddressNames,
+} from '@/apps/sip-phone/core/scrub';
 
 /** An INVITE as a browser sends it, with every kind of value the phone must hide. */
 const invite = [
@@ -70,5 +76,57 @@ describe('scrubSipText', () => {
     ]) {
       expect(clean).toContain(line);
     }
+  });
+});
+
+describe('learnAddresses', () => {
+  const sent = [
+    'INVITE sip:ivr@x SIP/2.0',
+    'Via: SIP/2.0/WSS 7a3k2.invalid;branch=z9hG4bK1',
+    '',
+    'v=0',
+    'c=IN IP4 198.51.100.20',
+    'a=candidate:1 1 udp 2122260223 198.51.100.20 54400 typ host',
+    'a=candidate:2 1 udp 41885439 192.0.2.50 3478 typ relay raddr 0.0.0.0 rport 0',
+  ].join('\r\n');
+  const forwarded = 'INVITE sip:ivr@x SIP/2.0\r\nVia: SIP/2.0/WS 10.0.0.3:8088;branch=z9hG4bK2';
+  const answer = [
+    'SIP/2.0 200 OK',
+    'Via: SIP/2.0/WSS 7a3k2.invalid;branch=z9hG4bK1;received=203.0.113.7',
+    'Contact: <sip:10.0.0.4:5060>',
+    '',
+    'v=0',
+    'c=IN IP4 10.0.0.4',
+  ].join('\r\n');
+  const learned = () => {
+    const names: AddressNames = new Map();
+    learnAddresses({ direction: 'sent', text: sent }, names);
+    learnAddresses({ direction: 'forwarded', text: forwarded }, names);
+    learnAddresses({ direction: 'received', text: answer }, names);
+    return names;
+  };
+
+  it('names each address by its owner', () => {
+    expect(Object.fromEntries(learned())).toEqual({
+      '198.51.100.20': participants.client,
+      '192.0.2.50': participants.relay,
+      '10.0.0.3': participants.bridge,
+      '203.0.113.7': participants.client,
+      '10.0.0.4': participants.asterisk,
+    });
+  });
+
+  it('shows the owner in the log where it would have hidden the address', () => {
+    const names = learned();
+    expect(scrubSipText(answer, names)).toContain('received=[client]');
+    expect(scrubSipText(answer, names)).toContain('c=IN IP4 [asterisk]');
+    expect(scrubSipText(forwarded, names)).toContain('WS [bridge]:8088');
+    expect(scrubSipText('c=IN IP4 192.0.2.99', names)).toContain(hidden.ipv4);
+  });
+
+  it('names the far end a server when the browser called it directly', () => {
+    const names: AddressNames = new Map();
+    learnAddresses({ direction: 'received', text: answer }, names, 'server');
+    expect(names.get('10.0.0.4')).toBe(participants.server);
   });
 });

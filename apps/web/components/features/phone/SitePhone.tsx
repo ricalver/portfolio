@@ -23,7 +23,7 @@ import {
   type PhoneSession,
 } from '@/apps/sip-phone';
 import { z } from '@/lib/zod';
-import { phoneSettings } from '@portfolio/config/voice';
+import { callbackSettings, phoneSettings } from '@portfolio/config/voice';
 
 /** The parts of a `POST /api/voice/token` answer the phone uses. */
 const tokenReply = z.object({
@@ -38,8 +38,14 @@ const tokenReply = z.object({
   ),
 });
 
-/** The demo apps' extensions on Asterisk; the bridge passes on calls to these and nothing else. */
-export const demoApps = [{ name: 'Sample IVR', user: 'ivr' }] as const;
+/**
+ * The demo apps' extensions on Asterisk; the bridge passes on calls to these and nothing else.
+ * The call return app calls the browser back after the call (ADR 0044).
+ */
+export const demoApps: readonly { name: string; user: string; callsBack?: true }[] = [
+  { name: 'Sample IVR', user: 'ivr' },
+  { name: 'Call return', user: callbackSettings.extension, callsBack: true },
+];
 
 /** Pages the phone stays off: the legal pages, which should read without a widget over them. */
 export const pagesWithoutPhone: readonly string[] = ['/privacy', '/terms'];
@@ -51,7 +57,11 @@ export const pagesWithoutPhone: readonly string[] = ['/privacy', '/terms'];
  * @returns The apps, the sample IVR first.
  */
 export function demoAppList(bridgeHost: string): readonly PhoneApp[] {
-  return demoApps.map(({ name, user }) => ({ name, uri: `sip:${user}@${bridgeHost}` }));
+  return demoApps.map(({ name, user, callsBack }) => ({
+    name,
+    uri: `sip:${user}@${bridgeHost}`,
+    ...(callsBack === true ? { callsBack } : {}),
+  }));
 }
 
 /**
@@ -59,12 +69,14 @@ export function demoAppList(bridgeHost: string): readonly PhoneApp[] {
  *
  * @param user - The demo app's extension, such as `ivr`.
  * @param fetcher - `fetch`, replaceable in tests.
+ * @param callsBack - True for an app that calls the browser back, such as the call return app.
  * @returns The session.
  * @throws PhoneError when the site has no token to give.
  */
 export async function fetchCallSession(
   user: string,
   fetcher: typeof fetch = fetch,
+  callsBack = false,
 ): Promise<PhoneSession> {
   let response: Response;
   try {
@@ -95,6 +107,7 @@ export async function fetchCallSession(
     // ADR 0031: the audio always goes through the relay, never a direct path.
     relayOnly: true,
     target: `sip:${user}@${url.hostname}`,
+    ...(callsBack ? { callsBack: true } : {}),
   };
 }
 
@@ -147,7 +160,7 @@ export async function sessionFor(
   if (address === undefined) throw new PhoneError('bad-address');
   const demo = demoApps.find(({ user }) => user === address.user);
   if (demo !== undefined && address.host.toLowerCase() === bridgeHost.toLowerCase()) {
-    return fetchCallSession(demo.user, fetcher);
+    return fetchCallSession(demo.user, fetcher, demo.callsBack === true);
   }
   const host = address.port === undefined ? address.host : `${address.host}:${address.port}`;
   return {
@@ -263,6 +276,17 @@ export function SitePhone({ bridgeHost }: SitePhoneProps) {
             server over secure WebSocket, without this site&apos;s bridge or relay, so it works only
             where that server takes WebSocket calls.
           </p>
+          <p className="m-0 text-sm">
+            Ring: Joseph SARDIN,{' '}
+            <a
+              href="https://bigsoundbank.com/licenses.html"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              BigSoundBank.com
+            </a>
+            .
+          </p>
         </>
       }
       help={
@@ -281,6 +305,9 @@ export function SitePhone({ bridgeHost }: SitePhoneProps) {
         </>
       }
       problemHelp={{ 'no-webrtc': noWebRtcHelp, 'loopback-relay': loopbackRelayHelp }}
+      // The owner's ring for the call return app's callback; the M4A is for Safari, which has no
+      // Vorbis.
+      ringTone={['/sounds/sip-phone-ring.ogg', '/sounds/sip-phone-ring.m4a']}
       footer={
         <p className="m-0">
           Calls are recorded. See the <Link href="/privacy">privacy notice</Link> and{' '}
