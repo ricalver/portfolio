@@ -8,6 +8,7 @@ import {
   countRun,
   failedOn,
   filterTests,
+  hasFailed,
   formatDuration,
   overallStatus,
   isListed,
@@ -235,5 +236,24 @@ describe('test run model', () => {
     [119_600, '2 min'],
   ])('formats %i ms as %s', (ms, text) => {
     expect(formatDuration(ms)).toBe(text);
+  });
+});
+
+describe('hasFailed', () => {
+  const passed = { ...runTotals(run), passed: 600, failed: 0, conclusion: 'success' };
+
+  it('is false for a run that passed', () => {
+    expect(hasFailed(passed)).toBe(false);
+  });
+
+  it.each(['failure', 'timed_out', 'startup_failure'])(
+    'is true for a run that ended in %s with every test passed',
+    (conclusion) => {
+      expect(hasFailed({ ...passed, conclusion })).toBe(true);
+    },
+  );
+
+  it('is true for a run with a failed test', () => {
+    expect(hasFailed({ ...passed, failed: 1 })).toBe(true);
   });
 });

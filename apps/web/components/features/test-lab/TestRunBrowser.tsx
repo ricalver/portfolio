@@ -48,6 +48,7 @@ import {
   type TestCase,
   type TestFilter,
   type TestRun,
+  hasFailed,
 } from '@/lib/test-runs/model';
 import { LoadingOver } from './LoadingOver';
 import { PagedTests } from './PagedTests';
@@ -144,7 +145,7 @@ function RunPicker({
               <span className="grid min-w-0 flex-1 gap-0.5 text-sm">
                 <span className="flex justify-between gap-4 text-base font-bold">
                   {run.name}
-                  <StatusLabel status={run.failed ? 'failed' : 'passed'} />
+                  <StatusLabel status={hasFailed(run) ? 'failed' : 'passed'} />
                 </span>
                 <span className="wrap-anywhere">
                   <code>{run.branch}</code> at <code>{run.commit}</code>

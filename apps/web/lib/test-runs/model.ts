@@ -293,12 +293,20 @@ export function hasResults({ passed, failed, skipped }: HistoryEntry): boolean {
 const failedConclusions = ['failure', 'timed_out', 'startup_failure'];
 
 /**
+ * Whether a run failed: a test did, or the run itself ended badly, such as in its build. The
+ * second kind can have every test passed.
+ */
+export function hasFailed(run: HistoryEntry): boolean {
+  return run.failed > 0 || failedConclusions.includes(run.conclusion);
+}
+
+/**
  * Whether the page lists a run: any that ran tests or failed, but none that was canceled. One whose
  * results are not read yet is listed until they are.
  */
 export function isListed(run: HistoryEntry): boolean {
   if (run.conclusion === 'cancelled') return false;
-  return hasResults(run) || Boolean(run.unread) || failedConclusions.includes(run.conclusion);
+  return hasResults(run) || Boolean(run.unread) || hasFailed(run);
 }
 
 const conclusionWords: Record<string, string> = {
