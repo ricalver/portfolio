@@ -37,7 +37,8 @@ def agi_command(command: str, out: TextIO, inp: TextIO) -> str:
 
 
 def agi_quote(value: str) -> str:
-    """Quotes a value for an AGI command."""
+    """Quotes a value for an AGI command, on one line: a line break would end the command."""
+    value = " ".join(value.splitlines())
     return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
