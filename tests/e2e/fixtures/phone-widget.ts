@@ -72,8 +72,9 @@ export class PhoneWidget {
     await this.open.click();
     const ivr = await this.address.inputValue();
     await this.address.fill(ivr.replace(/^[^@]+@/, `${user}@`));
-    // Clicking past the field closes its list of apps, which can cover the Call button.
-    await this.status.click();
+    // Leaving the field closes its list of apps, which can cover the Call button. Escape would
+    // minimize the phone.
+    await this.address.press('Tab');
     await this.call.click();
   }
 
