@@ -92,8 +92,9 @@ export default function HomePage() {
             Building test frameworks for voice, messaging and CDN platforms.
           </p>
           <p className="hero-summary">
-            14 years of experience in API automation, network protocols, test infrastructure and
-            CI/CD across communications and content delivery platforms.
+            14 years of experience in software testing and automation for APIs, hosted SaaS platform
+            infrastructure and tooling, and agile CI/CD pipelines across communications and content
+            delivery platforms.
           </p>
           <dl className="hero-stats">
             {highlights.map((item) => (
