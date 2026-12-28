@@ -63,6 +63,11 @@ export interface CallRecord {
   readonly direct?: true;
   /** True for an app's callback (ADR 0044): the far end called the browser. */
   readonly incoming?: true;
+  /**
+   * True for a call made while the visitor kept no recordings, so it has nothing to play. The
+   * setting counts call by call: changing it later leaves the calls already listed as they were.
+   */
+  readonly recordingOff?: true;
 }
 
 /**
@@ -157,6 +162,7 @@ function readCall(value: unknown): CallRecord | undefined {
     log: messages,
     ...(value.direct === true ? { direct: true } : {}),
     ...(value.incoming === true ? { incoming: true } : {}),
+    ...(value.recordingOff === true ? { recordingOff: true } : {}),
   };
 }
 

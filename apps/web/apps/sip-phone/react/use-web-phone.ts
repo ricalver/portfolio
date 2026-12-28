@@ -188,6 +188,8 @@ export function useWebPhone(
         readonly log: LoggedMessage[];
         readonly incoming: boolean;
         recorder: Promise<CallRecorder | undefined> | undefined;
+        /** How the call is recorded, as set when it was answered; later changes leave it be. */
+        recording: WebPhoneRecording | undefined;
         /** The Call-ID of the leg's first SIP message, which its later messages share. */
         callId: string | undefined;
         /** The record handed on once the leg ended; a message that comes later updates it. */
@@ -203,6 +205,7 @@ export function useWebPhone(
           log: [],
           incoming,
           recorder: undefined,
+          recording: undefined,
           callId: undefined,
           record: undefined,
         };
@@ -232,6 +235,8 @@ export function useWebPhone(
             : seconds === undefined
               ? { kind: 'not-answered' }
               : { kind: 'answered', seconds };
+        // A call never answered goes by the setting as it ended.
+        const recording = answeredAt === undefined ? recordingRef.current : leg.recording;
         const record: CallRecord = {
           id: leg.id,
           target,
@@ -241,6 +246,7 @@ export function useWebPhone(
           log: [...leg.log],
           ...(direct ? { direct: true } : {}),
           ...(leg.incoming ? { incoming: true } : {}),
+          ...(recording === undefined ? { recordingOff: true } : {}),
         };
         leg.record = record;
         if (leg.callId !== undefined) endedLegs.set(leg.callId, leg);
@@ -248,8 +254,7 @@ export function useWebPhone(
       };
       /** Stops the leg's recording and hands it on, once it is written. */
       const stopRecording = () => {
-        const recording = recordingRef.current;
-        const { id, recorder } = leg;
+        const { id, recorder, recording } = leg;
         if (activeRecorder.current === recorder) activeRecorder.current = undefined;
         void recorder
           ?.then((started) => started?.stop())
@@ -296,6 +301,7 @@ export function useWebPhone(
           leg.answeredAt = Date.now();
           setRemoteStream(event.remoteStream);
           const recording = recordingRef.current;
+          leg.recording = recording;
           if (recording !== undefined && localStream !== undefined) {
             const start = recording.start ?? startCallRecording;
             // A recording that can't start leaves the call alone.

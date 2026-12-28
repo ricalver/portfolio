@@ -9,7 +9,7 @@
  * @packageDocumentation
  */
 
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { CallRecording } from '@/apps/sip-phone/adapters/call-recorder';
 import {
   loadHistory,
@@ -26,12 +26,19 @@ export interface CallHistoryStore {
   readonly add: (call: CallRecord) => void;
   /**
    * The browser's own recordings, by call id. They stay in memory only, so they are gone after
-   * a reload, and each goes when its call leaves the history.
+   * a reload, but not after a visit to a page without the phone. Each goes when its call leaves
+   * the history.
    */
   readonly recordings: ReadonlyMap<string, CallRecording>;
   /** Keeps a finished recording with its call. */
   readonly addRecording: (callId: string, recording: CallRecording) => void;
 }
+
+/**
+ * The recordings, kept outside the hook so they outlast the phone when a page hides it, as the
+ * calls themselves do.
+ */
+const keptRecordings = new Map<string, CallRecording>();
 
 /** The browser's session storage, or `undefined` where there is none or it is refused. */
 function sessionStore(): Storage | undefined {
@@ -57,10 +64,13 @@ export function useCallHistory(lifetimeMinutes: number): CallHistoryStore {
     return storage === undefined ? [] : loadHistory(storage, Date.now(), lifetimeMs);
   });
 
-  const [recordings, setRecordings] = useState<ReadonlyMap<string, CallRecording>>(() => new Map());
+  const [recordings, setRecordings] = useState<ReadonlyMap<string, CallRecording>>(
+    () => new Map(keptRecordings),
+  );
 
   const addRecording = useCallback((callId: string, recording: CallRecording) => {
-    setRecordings((current) => new Map(current).set(callId, recording));
+    keptRecordings.set(callId, recording);
+    setRecordings(new Map(keptRecordings));
   }, []);
 
   const add = useCallback((call: CallRecord) => {
@@ -79,6 +89,12 @@ export function useCallHistory(lifetimeMinutes: number): CallHistoryStore {
     () => new Map([...recordings].filter(([id]) => calls.some((call) => call.id === id))),
     [recordings, calls],
   );
+
+  useEffect(() => {
+    for (const id of keptRecordings.keys()) {
+      if (!calls.some((call) => call.id === id)) keptRecordings.delete(id);
+    }
+  }, [calls]);
 
   return { calls, add, recordings: shown, addRecording };
 }

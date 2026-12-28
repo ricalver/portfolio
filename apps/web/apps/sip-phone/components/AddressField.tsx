@@ -18,6 +18,7 @@ import {
   AutocompleteList,
 } from '@/components/ui/autocomplete';
 import { cn } from '@/lib/utils';
+import { containTouch } from '@/apps/sip-phone/react/contain-touch';
 import type { PhoneLabels } from './labels';
 import styles from './phone.module.css';
 import { usePhoneTheme } from './LookFields';
@@ -203,7 +204,10 @@ export function AddressField({
         )}
       />
       <AutocompleteContent
+        ref={containTouch}
         anchor={field}
+        // Fixed like the window, so it stays put on it while the page scrolls.
+        positionMethod="fixed"
         data-phone-theme={theme}
         className={cn(styles.theme, styles.popup, 'ring-0')}
       >

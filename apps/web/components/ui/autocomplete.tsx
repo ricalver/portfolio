@@ -66,13 +66,19 @@ function AutocompleteContent({
   sideOffset = 6,
   align = 'start',
   anchor,
+  // Added here: 'fixed' for a field that is fixed on the screen itself.
+  positionMethod = 'absolute',
   ...props
 }: AutocompletePrimitive.Popup.Props &
-  Pick<AutocompletePrimitive.Positioner.Props, 'side' | 'align' | 'sideOffset' | 'anchor'>) {
+  Pick<
+    AutocompletePrimitive.Positioner.Props,
+    'side' | 'align' | 'sideOffset' | 'anchor' | 'positionMethod'
+  >) {
   return (
     <AutocompletePrimitive.Portal>
       <AutocompletePrimitive.Positioner
         {...(anchor === undefined ? {} : { anchor })}
+        positionMethod={positionMethod}
         side={side}
         sideOffset={sideOffset}
         align={align}

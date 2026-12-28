@@ -423,6 +423,58 @@ describe('PhoneWidget', () => {
     );
   });
 
+  it('keeps earlier recordings when recording is turned off for one call, or during it', async () => {
+    URL.createObjectURL = vi.fn(() => 'blob:recording');
+    URL.revokeObjectURL = vi.fn();
+    const startRecording: NonNullable<PhoneWidgetProps['startRecording']> = () =>
+      Promise.resolve({
+        tone: () => undefined,
+        stop: () =>
+          Promise.resolve({ blob: new Blob(['x'], { type: 'audio/webm' }), channels: 'mono' }),
+      });
+    const phone = await setUp({ startRecording });
+    const toggleRecording = async () => {
+      await phone.user.click(button('Phone menu'));
+      await phone.user.click(await screen.findByRole('menuitem', { name: 'Settings' }));
+      await phone.user.click(section('Audio'));
+      await phone.user.click(screen.getByRole('checkbox', { name: 'Call recording' }));
+      await phone.user.keyboard('{Escape}');
+    };
+    const end = () => act(async () => phone.latest().emit({ type: 'ended', by: 'you' }));
+
+    await answer(phone);
+    await end();
+    // Turned off during the second call, which was already being recorded.
+    await answer(phone);
+    await toggleRecording();
+    await end();
+    await answer(phone);
+    await end();
+
+    /** Opens each call, newest first, and says whether it can be played. */
+    const playable = async () => {
+      const recent = screen.getByRole('region', { name: 'Recent calls' });
+      const found: boolean[] = [];
+      for (const call of within(within(recent).getAllByRole('list')[0]!).getAllByRole('listitem')) {
+        await phone.user.click(within(call).getByRole('button', { expanded: false }));
+        const tab = within(call).queryByRole('tab', { name: 'Audio' });
+        if (tab !== null) await phone.user.click(tab);
+        found.push(
+          within(call).queryByLabelText('Your recording of the call to ivr@example.com') !== null,
+        );
+      }
+      return found;
+    };
+    expect(await playable()).toEqual([false, true, true]);
+    await toggleRecording();
+    expect(await playable()).toEqual([false, true, true]);
+
+    // A page without the phone, such as the privacy notice, takes it away for a while.
+    phone.unmount();
+    await setUp({ startRecording });
+    expect(await playable()).toEqual([false, true, true]);
+  });
+
   it('records nothing and has no Audio tab when the visitor keeps no recording', async () => {
     window.localStorage.setItem('sip-phone:recording', JSON.stringify({ keep: false }));
     const startRecording = vi.fn();
