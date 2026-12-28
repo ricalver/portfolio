@@ -2,7 +2,7 @@
  * The phone on small screens: it fills a phone screen's width, and its dialogs stay inside a
  * short one, with every setting in reach. The window also keeps to itself: a drag on it leaves
  * the page behind it still, its suggestions stay under their field, and an opened call pushes the
- * older ones down.
+ * older ones down while it fills the free height.
  *
  * Needs a site with the phone on, as in the voice stack (`pnpm call:up`), and runs with
  * `pnpm e2e:call`. It places no call: the recent calls are put in the browser's storage.
@@ -29,13 +29,13 @@ const invite = [
 ].join('\r\n');
 
 /** Puts `count` finished calls in the phone's history before the page loads. */
-async function seedCalls(page: Page, count: number) {
+async function seedCalls(page: Page, count: number, target = 'sip:ivr@localhost') {
   await page.addInitScript(
-    ({ many, text }) => {
+    ({ many, text, address }) => {
       const now = Date.now();
       const calls = Array.from({ length: many }, (_, index) => ({
         id: `seeded-${index}`,
-        target: 'sip:ivr@localhost',
+        target: address,
         startedAt: now - 8_000 - index * 1_000,
         endedAt: now - 1_000 - index * 1_000,
         result: { kind: 'answered', seconds: 7 },
@@ -43,7 +43,7 @@ async function seedCalls(page: Page, count: number) {
       }));
       window.sessionStorage.setItem('sip-phone:history', JSON.stringify(calls));
     },
-    { many: count, text: invite },
+    { many: count, text: invite, address: target },
   );
 }
 
@@ -123,6 +123,83 @@ test.describe('the phone on small screens @sip', () => {
       await expect(calls.last()).toBeInViewport({ ratio: 0.9 });
     });
   }
+
+  /**
+   * The opened call takes the list's height but for half the next listing, whatever happened to
+   * the list since, and still never covers an older call.
+   *
+   * Steps:
+   * 1. Open the second of three calls in a window tall enough to hold a failed call's banner too.
+   * 2. Close and reopen the list, shrink and grow the screen, minimize and reopen the phone, and
+   *    let a new call end; check the opened call after each.
+   */
+  test.describe('an opened call', () => {
+    // The browser's line for the address nobody answers at.
+    test.use({ allowedConsoleErrors: [/WebSocket|can’t establish a connection/] });
+
+    test('keeps filling the free height, without covering older calls', async ({ page }) => {
+      await seedCalls(page, 3, 'sip:nobody@127.0.0.1:9');
+      await page.addInitScript(() => {
+        window.localStorage.setItem('sip-phone:size', JSON.stringify({ width: 600, height: 1340 }));
+      });
+      await page.setViewportSize({ width: 1280, height: 1400 });
+      await page.goto('/');
+      const phone = new PhoneWidget(page);
+      await phone.open.click();
+
+      const recent = page.getByRole('region', { name: 'Recent calls' });
+      const list = recent.getByRole('list').first();
+      const calls = list.locator(':scope > li');
+      const card = calls.filter({ has: page.getByRole('tab', { name: 'Flow', selected: true }) });
+      const older = calls.last();
+      await calls.nth(1).getByRole('button', { expanded: false }).first().click();
+
+      const fills = async (after: string) => {
+        await expect
+          .poll(
+            async () => {
+              const [room, opened, next] = await Promise.all([
+                list.boundingBox(),
+                card.boundingBox(),
+                older.boundingBox(),
+              ]);
+              if (room === null || opened === null || next === null) return undefined;
+              // Half a listing (20 px), and the gap and padding, stay free under it.
+              const free = room.height - opened.height;
+              return { fills: free >= 20 && free <= 30, clear: opened.y + opened.height <= next.y };
+            },
+            { message: `the opened call after ${after}` },
+          )
+          .toEqual({ fills: true, clear: true });
+      };
+      await fills('opening');
+
+      const heading = recent.getByRole('button', { name: 'Recent calls' });
+      await heading.click();
+      await expect(list).toBeHidden();
+      await heading.click();
+      await fills('closing and reopening the list');
+
+      const before = (await card.boundingBox())?.height ?? 0;
+      await page.setViewportSize({ width: 1280, height: 1250 });
+      await expect.poll(async () => (await card.boundingBox())?.height).toBeLessThan(before);
+      await fills('shrinking the screen');
+      await page.setViewportSize({ width: 1280, height: 1400 });
+      await expect.poll(async () => (await card.boundingBox())?.height).toBe(before);
+      await fills('growing the screen');
+
+      await page.getByRole('button', { name: 'Minimize the phone' }).click();
+      await phone.open.click();
+      await fills('reopening the phone');
+
+      await recent
+        .getByRole('button', { name: /^Call .* again$/ })
+        .first()
+        .click();
+      await expect(calls).toHaveCount(4);
+      await fills('a call ends');
+    });
+  });
 
   test('keeps the suggestions under the address while the page scrolls', async ({ page }) => {
     await page.setViewportSize({ width: 1024, height: 800 });
