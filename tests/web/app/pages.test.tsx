@@ -181,18 +181,42 @@ describe.each([
 
   it('points questions to the contact form, never an email address', () => {
     const { container } = render(<Page />);
-    expect(screen.getAllByRole('link', { name: /contact form/i })[0]).toHaveAttribute(
+    expect(screen.getAllByRole('link', { name: /contact (form|me)/i })[0]).toHaveAttribute(
       'href',
       '/contact',
     );
     expect(container.querySelector('a[href^="mailto:"]')).toBeNull();
   });
 
-  it('says that calls to the phone demo are recorded', () => {
-    render(<Page />);
-    const section = screen.getByRole('heading', { level: 2, name: /phone demo/i });
-    const text = section.nextElementSibling?.textContent ?? '';
-    expect(text).toMatch(/recorded/);
+  it('says that demo calls may be recorded and packets captured', () => {
+    const { container } = render(<Page />);
+    expect(container).toHaveTextContent(/calls (placed )?to or from the .*may be recorded/i);
+    expect(container).toHaveTextContent(/packet captures/i);
+  });
+});
+
+describe('terms of use', () => {
+  it('links the security policy, the license and the privacy notice', () => {
+    render(<TermsPage />);
+    const main = `${site.repoUrl}/blob/main`;
+    expect(screen.getByRole('link', { name: 'Security Policy' })).toHaveAttribute(
+      'href',
+      `${main}/SECURITY.md`,
+    );
+    expect(screen.getByRole('link', { name: 'MIT License' })).toHaveAttribute(
+      'href',
+      `${main}/LICENSE`,
+    );
+    for (const link of screen.getAllByRole('link', { name: 'Privacy Policy' })) {
+      expect(link).toHaveAttribute('href', '/privacy');
+    }
+  });
+
+  it('makes visitors responsible for calls to addresses outside the site', () => {
+    const { container } = render(<TermsPage />);
+    expect(container).toHaveTextContent(
+      'You are responsible for any call you place to an address outside this Site.',
+    );
   });
 });
 
@@ -202,6 +226,27 @@ describe('privacy notice', () => {
     expect(screen.getByRole('heading', { name: 'Visitor statistics' })).toBeInTheDocument();
     expect(screen.getByText(/Web Analytics service/)).toBeInTheDocument();
     expect(screen.queryByText(/no analytics/i)).toBeNull();
+  });
+
+  it('says that Cloudflare may monitor the scripts on its pages', () => {
+    render(<PrivacyPage />);
+    const heading = screen.getByRole('heading', { level: 2, name: 'Script monitoring' });
+    expect(heading.nextElementSibling).toHaveTextContent(/reports go to Cloudflare/);
+  });
+
+  it('names calls and IP addresses in its summary, not only the contact form', () => {
+    const { container } = render(<PrivacyPage />);
+    const summary = container.querySelector('.lede');
+    for (const kind of [/contact form/, /calls/, /IP address/]) {
+      expect(summary).toHaveTextContent(kind);
+    }
+  });
+
+  it('covers calls to addresses outside the site, and what the phone stores', () => {
+    const { container } = render(<PrivacyPage />);
+    expect(container).toHaveTextContent(/SIP addresses outside this site/);
+    expect(container).toHaveTextContent(/phone saves its settings/);
+    expect(container).toHaveTextContent(/recent calls in the browser’s session storage/);
   });
 
   it('says the phone can keep its own copy of a call, which never leaves the device', () => {
