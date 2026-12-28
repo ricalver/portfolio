@@ -42,7 +42,8 @@ describe('parseFrame', () => {
 
   it('leaves out the To tag of a request that starts a call', () => {
     const parsed = parseFrame(sipRequest('INVITE'));
-    expect(parsed.ok && 'toTag' in parsed.frame).toBe(false);
+    expect(parsed).toMatchObject({ ok: true });
+    expect(parsed).not.toHaveProperty('frame.toTag');
   });
 
   it('reads the To tag of a request inside the call', () => {
@@ -367,7 +368,8 @@ describe('headerTag', () => {
   it('keeps a tag inside the URI out of the parsed frame', () => {
     const text = withHeader(sipRequest('BYE'), 'To', 'To: <sip:ivr@bridge.invalid;tag=evil>');
     const parsed = parseFrame(text);
-    expect(parsed.ok && 'toTag' in parsed.frame).toBe(false);
+    expect(parsed).toMatchObject({ ok: true });
+    expect(parsed).not.toHaveProperty('frame.toTag');
   });
 });
 
