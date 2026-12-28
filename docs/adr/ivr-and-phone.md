@@ -42,7 +42,7 @@ A spoken menu choice proves that the caller's audio reached Asterisk, which key 
 
 ## 0037 Browser calls emailed to the owner
 
-Every browser call is recorded and emailed to the owner as a WAV, whatever headers it carries. The privacy and terms pages say that calls are recorded.
+Every browser call is recorded and emailed to the owner as a WAV, whatever headers it carries. The privacy and terms pages say that calls may be recorded.
 
 - **Stereo, the caller left and the IVR right:** MixMonitor writes each side to its own WAV (its `r` and `t` options), and `sox -M` joins them when the call ends. MixMonitor's `D` option interleaves the sides itself, but only into headerless `.raw`, and Asterisk 22.8 garbles it when the sides differ in sample rate.
 - **A separate mailer container** shares a folder with Asterisk but no network, so a mail problem can't affect a call and Asterisk holds no mail settings. Asterisk writes a hidden file and renames it at the end, so the mailer never sees half a recording.

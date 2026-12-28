@@ -2,12 +2,10 @@
  * Route `/privacy`: the privacy notice.
  *
  * @remarks
- * A plain-language draft written for this site, not legal advice. It describes the site as
- * designed: contact messages are emailed to the owner once delivery is switched on (M1b), and
- * the retention periods below must be configured to match when the site is hosted (M1c).
- * Cloudflare adds its Web Analytics script to the live pages; it is not in this repo.
- * Calls to the phone demo are recorded (M2g).
- * Update this page before adding anything else that collects data.
+ * Plain language, not legal advice. It goes with the terms of use: both say what the site may
+ * collect, now or later, and neither states exact retention periods. Cloudflare adds its Web
+ * Analytics script to the live pages; it is not in this repo.
+ * Update this page before adding anything that collects data it doesn't cover.
  *
  * @packageDocumentation
  */
@@ -20,7 +18,7 @@ import { site } from '@/lib/site';
 /** Page title and description for search results and link previews. */
 export const metadata: Metadata = {
   title: 'Privacy notice',
-  description: `What ${site.domain} collects, why, and for how long.`,
+  description: `What ${site.domain} collects, why, and how it is handled.`,
 };
 
 /** The privacy notice, in plain language. */
@@ -30,10 +28,10 @@ export default function PrivacyPage() {
       <header className="page-header">
         <h1>Privacy notice</h1>
         <p className="lede">
-          The short version: no cookies, no ads, and only anonymous visitor statistics. The only
-          personal details this site collects are the ones you type into the contact form, and they
-          are used only to reply to you. Further, all calls are recorded for quality and security
-          purposes.
+          The short version: no cookies, no ads, and only anonymous visitor statistics. The site
+          handles what you type into the contact form, calls to the phone demo, which may be
+          recorded, and technical details such as your IP address. They are used to reply to you, to
+          run and demonstrate the site, and to prevent abuse. They are not sold.
         </p>
         <p className="legal-updated">
           Last updated <time dateTime={legalUpdated.iso}>{legalUpdated.label}</time>
@@ -50,8 +48,8 @@ export default function PrivacyPage() {
         <p>
           When you send a message, the site receives your name, your email address, the job posting
           link if you add one, and your message. It checks them and emails them to me, so I can read
-          your message and reply to the address you gave. They are not used for anything else, not
-          added to any mailing list, and not sold or shared.
+          your message and reply to the address you gave. They are not added to any mailing list,
+          and not sold.
         </p>
         <p>
           Messages are kept in my mailbox for as long as the conversation is useful, and deleted on
@@ -59,53 +57,64 @@ export default function PrivacyPage() {
         </p>
         <p>
           To stop one visitor from flooding my mailbox, the server also keeps your IP address in
-          memory, with a count of your messages, for up to 24 hours after the first one.
+          memory for a limited time, with a count of your messages.
         </p>
 
         <h2>Calls to the phone demo</h2>
         <p>
-          Every call you place with the phone demo is recorded. The recording holds your voice, the
-          keys you press and the demo&rsquo;s own prompts, along with the time and length of the
-          call. Call recordings are used for quality and security purposes only. No recordings, or
-          metrics therein, are sold or shared.
+          Calls to or from the phone demo may be recorded, processed and stored. A recording can
+          hold your voice, the keys you press and the demo&rsquo;s own prompts, along with the time
+          and length of the call. What you say may also go through speech recognition, so the demo
+          can respond to it. Please do not share sensitive or personal information during a call.
         </p>
         <p>
-          Your browser asks before the demo can use your microphone, and sound is sent only while a
-          call is up. When you start a call, the site&rsquo;s server keeps your IP address in memory
-          for about a minute, to limit how often calls can be started. Recordings are kept for as
-          long as they are useful, and deleted on request. If you would rather not be recorded, do
-          not place a call: the rest of the site works without it.
+          The demo may also produce signaling logs, call statistics and packet captures, which can
+          include your IP address, your browser&rsquo;s name and the call&rsquo;s audio. Recordings,
+          captures and logs are used for technical demonstration, quality, debugging and security.
+          They are cleared out periodically, and deleted on request. They are not sold.
+        </p>
+        <p>
+          Your browser asks before the phone can use your microphone, and sound is sent only while a
+          call is up. When you start a call, the site&rsquo;s server also keeps your IP address in
+          memory for a limited time, to limit how often calls can be started. If you would rather
+          not be recorded, do not place a call: the rest of the site works without it.
+        </p>
+        <p>
+          The phone can also call SIP addresses outside this site. Those calls go from your browser
+          to that address&rsquo;s own server, not through this site&rsquo;s phone system. Whoever
+          runs that server can see your IP address and may record the call, and their privacy policy
+          applies, not this one.
         </p>
         <p>
           The phone can also keep its own copy of each call, which you can play back or download
           from its recent calls. That copy is made by your browser and held in its memory only, and
           it never leaves your device. Turning it off in the phone&rsquo;s settings changes only
-          that copy, not the recording described above.
+          that copy, not any recording described above.
         </p>
 
         <h2>Broken-link reports</h2>
         <p>
           If you press &ldquo;Tell me about a broken link&rdquo; on a page-not-found page, the site
           emails me the address you tried and the page you came from, if your browser shares it, so
-          I can fix the link. Nothing about you is included. As with contact messages, the server
-          keeps your IP address in memory for up to 24 hours to limit how many reports one visitor
-          can send.
+          I can fix the link. As with contact messages, the server keeps your IP address in memory
+          for a limited time, to limit how many reports one visitor can send.
         </p>
 
         <h2>Test runs</h2>
         <p>
           If you run tests on the test runs page, the site&rsquo;s server asks GitHub to run them
-          and passes on which tests and browsers you picked, nothing about you. The server keeps
-          your IP address in memory for up to twenty minutes to space out runs. The run itself is
-          public on GitHub.
+          and passes on which tests and browsers you picked. The server keeps your IP address in
+          memory for a limited time, to space out runs. The run itself is public on GitHub, and its
+          reports may show connection details and test output, as the{' '}
+          <Link href="/terms">terms of use</Link> describe.
         </p>
 
         <h2>What the server records</h2>
         <p>
-          Like most web servers, this site&rsquo;s server keeps a short log of requests: your IP
-          address, the page asked for, the time, and your browser&rsquo;s name. The log is used only
-          to keep the site running and to stop abuse, such as a flood of form posts, and is deleted
-          after 30 days.
+          Like most web servers, this site&rsquo;s server keeps a log of requests: your IP address,
+          the page asked for, the time, and your browser&rsquo;s name. The log is used to keep the
+          site running, to find problems and to stop abuse, such as a flood of form posts, and is
+          cleared out periodically.
         </p>
 
         <h2>Visitor statistics</h2>
@@ -130,8 +139,14 @@ export default function PrivacyPage() {
         <h2>What stays in your browser</h2>
         <p>
           If you pick colors or switch between light and dark mode, your choice is saved in your
-          browser&rsquo;s local storage so it is still there next time. It never leaves your device,
-          and clearing your browser&rsquo;s site data removes it. The site sets no cookies.
+          browser&rsquo;s local storage so it is still there next time. The phone saves its settings
+          there too, such as its look, size, microphone and recording choices.
+        </p>
+        <p>
+          The phone also keeps a list of your recent calls in the browser&rsquo;s session storage,
+          with the address called, the time, how the call ended and its signaling messages. The list
+          is for that browser tab only, and older calls drop off it. None of this is sent to the
+          site, and clearing your browser&rsquo;s site data removes it. The site sets no cookies.
         </p>
 
         <h2>Other services</h2>
@@ -159,8 +174,8 @@ export default function PrivacyPage() {
 
         <h2>Changes</h2>
         <p>
-          This notice will be updated before the site starts collecting anything new. The date at
-          the top shows when it last changed.
+          This notice may be updated as the site changes. The date at the top shows when it last
+          changed.
         </p>
       </div>
     </div>
