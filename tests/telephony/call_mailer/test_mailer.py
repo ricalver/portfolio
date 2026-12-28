@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 from aiosmtpd.controller import Controller
-from aiosmtpd.smtp import SMTP, Envelope, Session
+from aiosmtpd.smtp import SMTP, AuthResult, Envelope, Session
 
 from call_apps.call_mailer.mailer import KEEP, Mailer, Settings, SettingsError, finished
 from ivr_agi.config import CONFIG
@@ -118,14 +118,34 @@ def test_a_mail_server_that_is_down_loses_nothing(settings: Settings, tmp_path: 
     assert recording.exists()
 
 
-def test_a_password_is_never_sent_without_tls(settings: Settings, inbox: Inbox) -> None:
-    # The test server offers no STARTTLS, so the mailer must stop before it signs in.
-    record(settings.folder, "1.1.wav")
-    signed_in = Settings(
-        folder=settings.folder, to=settings.to, sender=settings.sender,
-        host=settings.host, port=settings.port, user="user", password="secret",
+def test_a_password_is_never_sent_without_tls(
+    tmp_path: Path, inbox: Inbox, unused_tcp_port: int
+) -> None:
+    # The server offers no STARTTLS but would take a password in the clear, so only the mailer
+    # itself keeps it from being sent.
+    passwords: list[object] = []
+
+    def authenticate(
+        server: SMTP, session: Session, envelope: Envelope, mechanism: str, data: object
+    ) -> AuthResult:
+        passwords.append(data)
+        return AuthResult(success=True)
+
+    server = Controller(
+        inbox, hostname="127.0.0.1", port=unused_tcp_port,
+        authenticator=authenticate, auth_require_tls=False,
     )  # fmt: skip
-    assert not Mailer(signed_in).run_once()
+    server.start()
+    record(tmp_path, "1.1.wav")
+    signed_in = Settings(
+        folder=tmp_path, to=ENV["CALL_MAIL_TO"], sender=ENV["CALL_MAIL_FROM"],
+        host="127.0.0.1", port=unused_tcp_port, user="user", password="secret",
+    )  # fmt: skip
+    try:
+        assert not Mailer(signed_in).run_once()
+    finally:
+        server.stop()
+    assert passwords == []
     assert inbox.emails == []
 
 
