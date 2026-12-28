@@ -1113,6 +1113,21 @@ describe('PhoneWidget', () => {
     ).toBeChecked();
   });
 
+  it.each(['Settings', 'Help', 'About'])(
+    'gives the focus back to the menu button when %s closes, so the keys still work in a call',
+    async (name) => {
+      const phone = await setUp();
+      await answer(phone);
+      await phone.user.click(button('Phone menu'));
+      await phone.user.click(screen.getByRole('menuitem', { name }));
+      expect(screen.getByRole('dialog', { name })).toBeVisible();
+      await phone.user.keyboard('{Escape}');
+      await vi.waitFor(() => expect(button('Phone menu')).toHaveFocus());
+      await phone.user.keyboard('5');
+      expect(phone.latest().digits).toEqual(['5']);
+    },
+  );
+
   it('puts Settings in UI, Audio and Apps sections behind its gear, and keeps the theme and font size', async () => {
     const { user } = await setUp();
     await user.click(button('Phone menu'));

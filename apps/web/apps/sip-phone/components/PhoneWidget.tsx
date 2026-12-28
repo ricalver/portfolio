@@ -530,6 +530,7 @@ export function PhoneWidget({
   const audio = useRef<HTMLAudioElement>(null);
   const panel = useRef<HTMLElement>(null);
   const launcher = useRef<HTMLButtonElement>(null);
+  const menuButton = useRef<HTMLButtonElement>(null);
   const corner = useRef<HTMLDivElement>(null);
   const focusOnOpen = useRef(false);
   const returnFocus = useRef(false);
@@ -1368,6 +1369,7 @@ export function PhoneWidget({
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button
+                  ref={menuButton}
                   type="button"
                   variant="ghost"
                   size="icon"
@@ -1527,6 +1529,12 @@ export function PhoneWidget({
           <DialogContent
             data-phone-theme={look.theme}
             style={lookStyle}
+            // The menu item that opened it is gone, so focus would fall to the page and the
+            // phone's keys would stop working: the menu's button takes it.
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              menuButton.current?.focus({ preventScroll: true });
+            }}
             // On a short screen the part below the heading scrolls; the close button stays put.
             className={cn(
               popup,
