@@ -10,6 +10,7 @@ import { ChevronDownIcon, ChevronUpIcon } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
+import { LoadBoundary, LoadFailed } from '@/components/shared/LoadBoundary';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -198,6 +199,12 @@ function TestRow({
   // One is enough: a test mostly fails the same way everywhere, and the table says where it did.
   const error = results.find((result) => result.error)?.error;
   const where = failedOn(results);
+  const whyFailed = error ? (
+    <>
+      <h4 className="mt-4 mb-1.5">Why it failed{where ? ` on ${where}` : ''}</h4>
+      <pre className="failure">{readableError(error)}</pre>
+    </>
+  ) : null;
   return (
     <AccordionItem value={test.id} asChild>
       <li>
@@ -224,14 +231,18 @@ function TestRow({
         <AccordionContent className="grid grid-cols-[minmax(0,1fr)] gap-4 pl-1 md:pl-7">
           <div>
             <h4 className="mt-0 mb-1.5">{telephony ? 'pytest' : 'Playwright'} code</h4>
-            <TestCode test={test} run={run}>
-              {error ? (
+            <LoadBoundary
+              fallback={
                 <>
-                  <h4 className="mt-4 mb-1.5">Why it failed{where ? ` on ${where}` : ''}</h4>
-                  <pre className="failure">{readableError(error)}</pre>
+                  <LoadFailed>The code did not load.</LoadFailed>
+                  {whyFailed}
                 </>
-              ) : null}
-            </TestCode>
+              }
+            >
+              <TestCode test={test} run={run}>
+                {whyFailed}
+              </TestCode>
+            </LoadBoundary>
           </div>
           {telephony ? (
             <p className="m-0 text-sm text-muted-foreground">

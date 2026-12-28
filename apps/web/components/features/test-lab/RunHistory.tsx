@@ -9,6 +9,7 @@
 import { ChevronRightIcon } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import { useEffect } from 'react';
+import { LoadBoundary, LoadFailed } from '@/components/shared/LoadBoundary';
 import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { formatDateTime, type HistoryEntry } from '@/lib/test-runs/model';
@@ -75,7 +76,9 @@ export function RunHistory({
         run fewer tests. Select a bar or a point to open its run on GitHub.
       </p>
 
-      <RunHistoryCharts history={history} />
+      <LoadBoundary fallback={<LoadFailed>The charts did not load.</LoadFailed>}>
+        <RunHistoryCharts history={history} />
+      </LoadBoundary>
 
       <Collapsible className="mt-4">
         <CollapsibleTrigger asChild>
