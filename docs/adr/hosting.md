@@ -48,3 +48,11 @@ Every Cloudflare customer shares the IP ranges in ADR 0014, so someone could aim
 ## 0039 HTTP/1.1 between Cloudflare and Caddy
 
 Caddy offers only HTTP/1.1. Go's server rejects an undecodable path such as `/%` before Caddy sees it. Over HTTP/2 it resets the stream, which Cloudflare reports as a 520; over HTTP/1.1 it answers 400. Visitors still get HTTP/2 and HTTP/3 from Cloudflare, and WebSockets work.
+
+## 0046 The host updates itself, and its image is pinned
+
+Amazon Linux 2023 stays on the release its image came with until told otherwise, so a plain `dnf upgrade` finds nothing. Every Sunday at 09:00 UTC, a systemd timer on the host moves it to the latest release and installs all of its updates, as Amazon recommends, rather than only the security ones.
+
+- It restarts the host only when an update needs it, such as a new kernel. The site is down for a minute or two then, at the quietest hour. A host that waits for someone to restart it would keep running the old kernel.
+- `dnf-automatic` isn't used: it can't be given a release for its own runs only, and not every version of it can restart the host.
+- The template takes the image as a fixed id. A parameter that always meant "the newest image" would replace the host during an unrelated stack update. `deploy-stack.sh` picks the newest one for a new stack and then keeps it; `AMI_ID` changes it.

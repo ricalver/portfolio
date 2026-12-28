@@ -333,7 +333,8 @@ Resources:
           # First-boot setup: Docker and the Compose plugin. Logs go to
           # /var/log/cloud-init-output.log.
           set -euo pipefail
-          dnf upgrade -y
+          # Without releasever, dnf stays on the release the image came with and finds no updates.
+          dnf upgrade -y --releasever=latest
           dnf install -y docker
           systemctl enable --now docker
           usermod -aG docker ec2-user
@@ -345,6 +346,43 @@ Resources:
           chmod 0755 /usr/local/lib/docker/cli-plugins/docker-compose
           install -d -o ec2-user -g ec2-user /opt/${ProjectName}
           docker compose version
+          # Every Sunday: install the OS updates, then restart the host only if they need it, such
+          # as a new kernel. Docker starts the site again.
+          cat >/etc/systemd/system/os-updates.service <<'UNIT'
+          [Unit]
+          Description=Install OS updates and restart if they need it
+          Wants=network-online.target
+          After=network-online.target
+
+          [Service]
+          Type=oneshot
+          ExecStart=/usr/bin/dnf upgrade -y --refresh --releasever=latest
+          ExecStart=/usr/local/sbin/restart-if-needed
+          UNIT
+          cat >/etc/systemd/system/os-updates.timer <<'UNIT'
+          [Unit]
+          Description=Install OS updates every Sunday
+
+          [Timer]
+          OnCalendar=Sun *-*-* 09:00:00 UTC
+          Persistent=true
+
+          [Install]
+          WantedBy=timers.target
+          UNIT
+          cat >/usr/local/sbin/restart-if-needed <<'SCRIPT'
+          #!/bin/bash
+          # dnf's own check may not know the kernel packages named after a version, such as
+          # kernel6.18, so also compare the kernel that would start with the one that runs.
+          set -euo pipefail
+          next="$(grubby --default-kernel)"
+          if [ "$next" != "/boot/vmlinuz-$(uname -r)" ] || ! dnf -q needs-restarting -r; then
+            shutdown -r +1 'Restarting to finish OS updates'
+          fi
+          SCRIPT
+          chmod 0755 /usr/local/sbin/restart-if-needed
+          systemctl daemon-reload
+          systemctl enable --now os-updates.timer
 
   ElasticIp:
     Type: AWS::EC2::EIP

@@ -184,10 +184,17 @@ Settings:
 
 When Cloudflare changes its IP ranges (rare; see [cloudflare.com/ips-v4](https://www.cloudflare.com/ips-v4)), update the prefix list in the template and redeploy.
 
+## Updates and the host's image
+
+The host installs OS updates every Sunday at 09:00 UTC and restarts if they need it ([ADR 0046](adr/hosting.md#0046-the-host-updates-itself-and-its-image-is-pinned)). On the host, `systemctl list-timers os-updates.timer` shows the next run and `journalctl -u os-updates` the last ones.
+
+Updating the stack keeps the host's image. To move to another one, which **replaces the host**, pass it: `AMI_ID=ami-... deploy/aws/deploy-stack.sh`. The host is protected from termination, so turn that off first.
+
 ## GitHub
 
 - Settings → Environments → `production`: required reviewer = the owner, deployment branches = `main` only.
-- Environment variables (not secrets; none are sensitive): `AWS_REGION=us-east-2`, `AWS_DEPLOY_ROLE_ARN=<DeployRoleArn output>`, `DEPLOY_INSTANCE_TAG=portfolio-dmz`, `SITE_URL=https://rcalvert.dev`.
+- Environment secret: `AWS_DEPLOY_ROLE_ARN=<DeployRoleArn output>`. It opens nothing by itself, but holds the account number, and deploy logs are public. A variable of the same name works too, and shows it.
+- Environment variables (none are sensitive): `AWS_REGION=us-east-2`, `DEPLOY_INSTANCE_TAG=portfolio-dmz`, `SITE_URL=https://rcalvert.dev`.
 - No AWS keys, email addresses or certificates in GitHub.
 - After the first deploy run pushes the image: Profile → Packages → `portfolio-web` → Package settings → Change visibility → **Public**, then re-run the workflow. The host pulls without credentials ([ADR 0015](adr/hosting.md#0015-the-host-runs-pinned-files)).
 
