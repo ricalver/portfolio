@@ -229,7 +229,7 @@ Where to read it:
 - **UI mode** (`pnpm e2e -- --ui`): its console pane uses a proportional font, so the boxes do not line up there. Open the test's **Attachments** tab and the `api-log.txt` file instead, which shows the same tables in a fixed-width font, or start UI mode with `$env:API_LOG_STYLE='list'` for plain `name: 'value'` header lines in the console pane.
 - **HTML report** (`pnpm --filter @portfolio/e2e exec playwright show-report`): open a test and expand `api-log.txt` under Attachments.
 
-The security tests make about 6,000 calls, so one line each is easier to read:
+The security tests make over 1,000 calls, so one line each is easier to read:
 
 ```powershell
 $env:API_LOG_CONSOLE='summary'; pnpm security; Remove-Item Env:API_LOG_CONSOLE

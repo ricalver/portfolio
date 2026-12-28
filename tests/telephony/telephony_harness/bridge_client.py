@@ -1,9 +1,9 @@
-"""Calls the IVR through the SIP bridge over WebSocket, the way the browser phone will.
+"""Calls the IVR through the SIP bridge over WebSocket, the way the browser phone does.
 
 SIPp speaks no WebSocket, so these tests use the ``websockets`` library and send the SIP
 themselves. They sign call tokens with PyJWT and the same secret and claims as the site's
 ``POST /api/voice/token`` (``apps/web/lib/voice/token.ts``). They need no media: the calls
-check what the bridge lets through, not the audio, which the browser tests cover (M2e).
+check what the bridge lets through, not the audio, which the browser tests cover.
 """
 
 from __future__ import annotations

@@ -9,10 +9,10 @@ const secret = 'x'.repeat(minSecretBytes);
 
 describe('voiceSettings', () => {
   it('is off unless VOICE_ENABLED is true', () => {
-    expect(voiceSettings({ VOICE_TOKEN_SECRET: secret })).toEqual({ enabled: false });
-    expect(voiceSettings({ VOICE_ENABLED: '1', VOICE_TOKEN_SECRET: secret })).toEqual({
-      enabled: false,
-    });
+    const secrets = { VOICE_TOKEN_SECRET: secret, VOICE_TURN_SECRET: secret };
+    expect(voiceSettings(secrets)).toEqual({ enabled: false });
+    expect(voiceSettings({ ...secrets, VOICE_ENABLED: '1' })).toEqual({ enabled: false });
+    expect(voiceSettings({ ...secrets, VOICE_ENABLED: 'true' }).enabled).toBe(true);
   });
 
   it('is off without long enough secrets for the bridge and the relay', () => {

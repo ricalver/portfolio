@@ -11,10 +11,11 @@
 
 import { expect, sitePages, test } from '@portfolio/e2e/fixtures';
 
-// CLAUDE.md privacy rule: the site never shows the owner's email address or phone number.
+// The site never shows the owner's email address or phone number.
 // These checks guard against a copy-paste from the resume.
 const emailPattern = /[\w.+-]+@[\w-]+\.[\w.]+/g;
-const phonePattern = /\(?\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}/;
+// On one line: the marks of a chart's axis, such as 600, 900 and 1200, each have their own.
+const phonePattern = /\(?\d{3}\)?[ \u00a0.-]\d{3}[ \u00a0.-]\d{4}/;
 // Example addresses in form placeholders are the only allowed matches.
 const allowedEmails = new Set(['jane@example.com', 'name@example.com']);
 
@@ -36,9 +37,7 @@ test.describe('privacy @smoke', () => {
       await expect(page.locator('a[href^="mailto:"], a[href^="tel:"]')).toHaveCount(0);
 
       const html = await page.content();
-      const emails = (html.match(emailPattern) ?? []).filter(
-        (match) => !allowedEmails.has(match.replace(/…$/, '')),
-      );
+      const emails = (html.match(emailPattern) ?? []).filter((match) => !allowedEmails.has(match));
       expect(emails).toEqual([]);
       expect(await page.locator('body').innerText()).not.toMatch(phonePattern);
     });

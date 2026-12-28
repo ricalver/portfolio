@@ -1,9 +1,9 @@
 """Drives the IVR stack for the SIP tests, from inside the Asterisk image's test stage.
 
-The test container (``ivr-tests`` in ``compose.test.yaml``) sits on the private network next
-to the running Asterisk. It runs SIPp directly and reads the IVR's "IVR ..." notices from the
-log file that Asterisk writes to a shared volume (``IVR_NOTICE_LOG``). Tests that use it are
-marked ``sip`` and need the stack running (``pnpm ivr:up``, then ``pnpm ivr:test:sip``).
+The test container (``ivr-tests`` in ``compose.test.yaml``) shares the ``sip-test`` network with
+the running Asterisk. It runs SIPp directly and reads the IVR's "IVR ..." notices from the log file
+that Asterisk writes to a shared volume (``IVR_NOTICE_LOG``). Tests that use it are marked ``sip``
+and need the stack running (``pnpm ivr:up``, then ``pnpm ivr:test:sip``).
 
 No address is fixed: SIPp reaches Asterisk by its compose service name, through Docker's DNS,
 and finds its own address on the private network.

@@ -1,7 +1,7 @@
 /**
  * The favicon, the header's color pickers and the light/dark toggle, which use the
  * vanilla-colorful web components. The background button opens two pickers, for the center
- * and the edge of the backdrop's radial gradient; the company box button opens one.
+ * and the edge of the backdrop's radial gradient; the company boxes follow the center.
  *
  * The pickers are driven through their hex field, as a keyboard user would, because dragging
  * inside the color square lands on different colors at different window sizes.

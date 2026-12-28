@@ -9,7 +9,9 @@ import json
 import socket
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
+import psutil
 import pytest
 
 from telephony_harness.config import WEBSOCKET_PORT
@@ -34,7 +36,9 @@ HIDDEN = frozenset({TESTER})
 WEBSOCKET = Listener("tcp", WILDCARD, WEBSOCKET_PORT)
 """The HTTP server that carries the bridge's WebSocket."""
 RESOLVER = Listener("udp", WILDCARD, 36150)
-"""PJSIP's DNS resolver, as the review found it."""
+"""PJSIP's DNS resolver, at a random port."""
+RESOLVER_IPV6 = Listener("udp", "::", 44746)
+"""The resolver's second socket, which it opens where the host has IPv6."""
 
 
 def snapshot(*listeners: Listener) -> Snapshot:
@@ -86,9 +90,11 @@ def test_anything_else_reachable_is_unexpected(listener: Listener) -> None:
 
 
 def test_a_second_random_port_on_every_interface_is_unexpected() -> None:
-    """Only one socket can be the resolver, so the next module with its own is caught."""
+    """The resolver has one socket per IP version, so the next module with its own is caught."""
     second = Listener("udp", WILDCARD, 41000)
-    assert unexpected(snapshot(RESOLVER, second), HIDDEN) == (second,)
+    second_ipv6 = Listener("udp", "::", 41001)
+    found = snapshot(RESOLVER, RESOLVER_IPV6, second, second_ipv6)
+    assert unexpected(found, HIDDEN) == (second, second_ipv6)
 
 
 def test_a_written_snapshot_reads_back_the_same(tmp_path: Path) -> None:
@@ -126,3 +132,22 @@ def test_this_containers_own_listener_is_seen() -> None:
         ]
         listeners = take_snapshot().listeners
     assert all(item in listeners for item in expected)
+
+
+def test_a_socket_on_every_ipv6_address_is_listed_and_unexpected(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A socket on ``::`` takes IPv4 packets as well, so it must not go unseen."""
+    # Stands in for psutil, since a test host without IPv6 can't open such a socket.
+    found = SimpleNamespace(
+        type=socket.SOCK_STREAM,
+        laddr=SimpleNamespace(ip="::", port=8089),
+        raddr=(),
+        status=psutil.CONN_LISTEN,
+    )
+    monkeypatch.setattr(
+        psutil, "net_connections", lambda kind: [found] if kind in ("inet", "all") else []
+    )
+    item = Listener("tcp", "::", 8089)
+    assert take_snapshot().listeners == (item,)
+    assert unexpected(snapshot(item), HIDDEN) == (item,)

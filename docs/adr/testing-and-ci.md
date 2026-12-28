@@ -17,6 +17,7 @@ TypeDoc fails CI on an undocumented export or a broken link, so comments keep up
 A first job lists the PR's changed files, and heavy jobs run only when files that affect them changed. Lint always runs. A final `CI passed` job needs all the others and is the only check the ruleset requires, since GitHub's own `paths-ignore` would leave required checks waiting forever.
 
 - A new path that affects the build must be added to the filter, or PRs that touch only it skip the tests.
+- Actions from outside GitHub are pinned by commit, with the version in a comment, since a tag can be moved. Dependabot updates both.
 - A new job must be added to `CI passed`'s `needs`, or its failure won't block a merge.
 
 ## 0017 The full suite runs once per release

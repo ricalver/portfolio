@@ -523,7 +523,7 @@ describe('PhoneWidget', () => {
     for (const name of dialKeys) expect(within(pad).getByRole('button', { name })).toBeEnabled();
   });
 
-  it('greys out Hang up while hanging up', async () => {
+  it('grays out Hang up while hanging up', async () => {
     const phone = await setUp();
     await answer(phone);
     await phone.user.click(button('Hang up'));
@@ -1393,7 +1393,7 @@ describe('PhoneWidget', () => {
     expect(phone.latest().microphoneChoices).toEqual([{ none: true }]);
   });
 
-  it('stays docked on phone screens, with the setting greyed out', async () => {
+  it('stays docked on phone screens, with the setting grayed out', async () => {
     vi.stubGlobal(
       'matchMedia',
       vi.fn(() => ({

@@ -6,10 +6,26 @@
  * @packageDocumentation
  */
 
+import http from 'node:http';
+import https from 'node:https';
 import { expect, test } from '@portfolio/e2e/fixtures/api-logging';
 
 /** 404 from the site, or 403 when Cloudflare blocks the probe before it reaches the site. */
 const notServed = [403, 404];
+
+/** Requests `path` from the site exactly as written, with no URL parsing in between. */
+function rawGet(site: string, path: string): Promise<{ status: number; body: string }> {
+  const { protocol, hostname, port } = new URL(site);
+  const get = protocol === 'https:' ? https.get : http.get;
+  return new Promise((resolve, reject) => {
+    get({ hostname, port, path }, (response) => {
+      let body = '';
+      response.setEncoding('utf8');
+      response.on('data', (chunk: string) => (body += chunk));
+      response.on('end', () => resolve({ status: response.statusCode ?? 0, body }));
+    }).on('error', reject);
+  });
+}
 
 test.describe('static files', () => {
   test('no source maps are served for the page scripts', async ({ request }) => {
@@ -31,7 +47,8 @@ test.describe('static files', () => {
     }
   });
 
-  // Encoded, so the client sends them as written instead of resolving the dots itself.
+  // `%2e%2e` counts as `..` in a URL, so fetch and Playwright resolve it before they send it.
+  // `rawGet` sends each path as written.
   const traversals = [
     '/_next/static/%2e%2e/%2e%2e/%2e%2e/.env',
     '/_next/static/..%2f..%2f..%2f.env',
@@ -43,10 +60,9 @@ test.describe('static files', () => {
   ];
 
   for (const path of traversals) {
-    test(`GET ${path} does not leave the static folder`, async ({ request }) => {
-      const response = await request.get(path, { maxRedirects: 0 });
-      expect(notServed).toContain(response.status());
-      const body = await response.text();
+    test(`GET ${path} does not leave the static folder`, async ({ baseURL }) => {
+      const { status, body } = await rawGet(baseURL ?? '', path);
+      expect(notServed).toContain(status);
       expect(body).not.toMatch(/^[A-Z][A-Z0-9_]*=/m);
       expect(body).not.toMatch(/require\(|"dependencies"\s*:/);
     });
