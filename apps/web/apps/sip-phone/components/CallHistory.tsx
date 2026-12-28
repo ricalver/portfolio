@@ -38,8 +38,8 @@ export interface CallHistoryProps {
    */
   readonly onDrawerChange?: (id: string | undefined) => void;
   /**
-   * The browser's own recordings, by call id, which add an Audio tab to each call. Leave it
-   * out when the visitor keeps no recordings, and the tab goes too.
+   * The browser's own recordings, by call id, for each call's Audio tab. Only a call made with
+   * recordings turned off has no such tab.
    */
   readonly recordings?: ReadonlyMap<string, CallRecording> | undefined;
   /** Fill the height it is given and scroll in it, rather than keep its own list heights. */
@@ -88,18 +88,20 @@ function logHeading({ at, direction, status }: LoggedMessage, labels: PhoneLabel
 function CallDrawer({
   id,
   call,
-  recordings,
+  recording,
   labels,
 }: {
   readonly id: string;
   readonly call: CallRecord;
-  readonly recordings: ReadonlyMap<string, CallRecording> | undefined;
+  readonly recording: CallRecording | undefined;
   readonly labels: PhoneLabels;
 }) {
   const route: FlowRoute = call.direct === true ? { kind: 'direct' } : { kind: 'bridge' };
   return (
     // As tall as the list's room, less the listing and half the next one, which shows below it.
-    <div id={id} className="flex h-(--drawer-height) flex-col px-1 pt-2 pb-1">
+    // The log and the ladder take what is left of that and scroll (`basis-0`); a message's details
+    // and the recording's controls make the drawer taller, and push the older calls down.
+    <div id={id} className="flex min-h-(--drawer-height) flex-col px-1 pt-2 pb-1">
       {/* A panel that isn't shown keeps its `hidden`: a display class on it would show it. */}
       <Tabs defaultValue="flow" className="min-h-0 flex-1 flex-col">
         <TabsList className={cn(styles.well, 'h-8')}>
@@ -109,7 +111,7 @@ function CallDrawer({
           <TabsTrigger value="logs" className="text-xs text-muted-foreground">
             {labels.logs}
           </TabsTrigger>
-          {recordings === undefined ? null : (
+          {call.recordingOff === true ? null : (
             <TabsTrigger value="audio" className="text-xs text-muted-foreground">
               {labels.audio}
             </TabsTrigger>
@@ -161,10 +163,10 @@ function CallDrawer({
             </pre>
           )}
         </TabsContent>
-        {recordings === undefined ? null : (
-          <TabsContent value="audio" className="min-h-0 overflow-y-auto">
+        {call.recordingOff === true ? null : (
+          <TabsContent value="audio">
             <CallAudio
-              recording={recordings.get(call.id)}
+              recording={recording}
               address={shortAddress(call.target)}
               startedAt={call.startedAt}
               labels={labels}
@@ -335,7 +337,7 @@ export function CallHistory({
                       <CallDrawer
                         id={drawerId}
                         call={call}
-                        recordings={recordings}
+                        recording={recordings?.get(call.id)}
                         labels={labels}
                       />
                     </div>

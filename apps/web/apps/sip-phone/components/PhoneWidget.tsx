@@ -1243,7 +1243,7 @@ export function PhoneWidget({
       canCall={idle}
       onRedial={redial}
       onDrawerChange={setLogId}
-      recordings={recordingSettings.keep ? history.recordings : undefined}
+      recordings={history.recordings}
       fill={fill}
       labels={labels}
     />
