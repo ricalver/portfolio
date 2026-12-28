@@ -11,13 +11,19 @@ services:
     environment:
       NODE_ENV: production
       NEXT_TELEMETRY_DISABLED: '1'
-      # Contact mail through SES, with the instance role's credentials (IMDSv2, hop limit 2).
+      # Contact mail through SES, with short-lived credentials that can only send mail (ADR 0045).
+      # Never fall back to the instance role, which can read every parameter.
+      AWS_CONFIG_FILE: /run/mail-credentials/config
+      AWS_EC2_METADATA_DISABLED: 'true'
       # deploy.sh writes the addresses to .env from Parameter Store.
       AWS_REGION: ${AWS_REGION:-us-east-2}
       CONTACT_TO: ${CONTACT_TO:?set CONTACT_TO in .env}
       CONTACT_FROM: ${CONTACT_FROM:?set CONTACT_FROM in .env}
       # Starts visitors' test runs on GitHub Actions (ADR 0022). Empty turns that off.
       TEST_RUNS_TOKEN: ${TEST_RUNS_TOKEN:-}
+    volumes:
+      # mail-credentials.sh on the host replaces the files in here every 15 minutes.
+      - ./mail-credentials:/run/mail-credentials:ro
     # Reachable only by Caddy on the compose network; no port on the host.
     expose:
       - '3000'
