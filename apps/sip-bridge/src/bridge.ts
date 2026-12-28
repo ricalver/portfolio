@@ -220,7 +220,8 @@ function connect(browser: WebSocket, config: BridgeConfig, log: BridgeLog, copie
   log({ event: 'open' });
 
   const timers: NodeJS.Timeout[] = [];
-  let ending = false;
+  /** Set once the call has ended with no callback to wait for. */
+  let closing: NodeJS.Timeout | undefined;
   /** Set once the bridge is done with the browser, whatever else it sends. */
   let ended = false;
   /** Set while the connection waits for the call return app's callback. */
@@ -237,20 +238,23 @@ function connect(browser: WebSocket, config: BridgeConfig, log: BridgeLog, copie
       log({ event: 'callback', detail: 'ringing' });
       return;
     }
-    if (ending || callbackDue !== undefined) return;
+    if (callbackDue !== undefined) return;
     const delay = policy.awaitingCallback;
     if (delay !== undefined) {
+      // Asterisk's BYE can cross the browser's, after the grace time has started.
+      clearTimeout(closing);
+      closing = undefined;
       const seconds = delay + config.callback.answerWindowSeconds;
       callbackDue = setTimeout(() => end(1000, 'no callback'), seconds * 1000);
       log({ event: 'callback', detail: `due in ${delay} s` });
       return;
     }
-    ending = true;
-    timers.push(setTimeout(() => end(1000, 'call ended'), config.callEndGraceSeconds * 1000));
+    closing ??= setTimeout(() => end(1000, 'call ended'), config.callEndGraceSeconds * 1000);
   };
   const end = (code: number, detail: string): void => {
     ended = true;
     for (const timer of timers) clearTimeout(timer);
+    clearTimeout(closing);
     if (callbackDue !== undefined) clearTimeout(callbackDue);
     if (browser.readyState === WebSocket.OPEN) {
       browser.close(code, detail);
