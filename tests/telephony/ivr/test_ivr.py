@@ -1,6 +1,7 @@
 """Calls the sample IVR with SIPp and checks, from Asterisk's log, which branch ran.
 
-The menu contract is in .claude/skills/asterisk-dialplan/SKILL.md.
+The menu: 1 plays a sample prompt, 2 reads back keys, 3 is an echo test and 4 joins the DTMF echo
+app. Any other choice, or three silences in a row, is covered here too.
 """
 
 from __future__ import annotations
@@ -33,8 +34,8 @@ Call = Callable[..., tuple[int, list[dict[str, str]], str]]
 def call(request: pytest.FixtureRequest) -> Call:
     """Places one call for the running test; returns SIPp's exit code, events and output.
 
-    The call's id starts with the test's name, so its recording does too, and only the newest
-    recordings of each test are kept (``IVR_RECORDINGS_KEEP``).
+    The call's id is a random UUID. Its recording is renamed to start with the test's name, and
+    only the newest recordings of each test are kept (``IVR_RECORDINGS_KEEP``).
     """
 
     def place(
@@ -123,7 +124,7 @@ def test_a_wrong_password_is_refused(call: Call) -> None:
 
 
 def test_the_browser_endpoint_takes_no_call_from_outside_the_bridge(call: Call) -> None:
-    # SIPp is on the private network but isn't the bridge, so the browser endpoint must not match.
+    # SIPp isn't the bridge, so the browser endpoint must not match.
     code, events, output = call("bad_auth.xml", password=TESTER_PASSWORD, caller="browser")
     assert code == 0, output
     assert events == []

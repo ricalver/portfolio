@@ -188,7 +188,6 @@ test.describe('contact form', () => {
   });
 });
 
-// Live checking: errors appear while the visitor types, before they press Send.
 test.describe('contact form when sending fails', () => {
   // The browser logs the 500 answer itself as a console error; that one is expected.
   test.use({ allowedConsoleErrors: [/status of 500/] });
@@ -215,6 +214,7 @@ test.describe('contact form when sending fails', () => {
   });
 });
 
+// Errors appear while the visitor types, before they press Send.
 test.describe('contact form live checking', () => {
   test.beforeEach(async ({ contactPage }) => {
     await contactPage.goto();

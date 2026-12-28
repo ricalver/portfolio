@@ -10,7 +10,7 @@ SECRET = "x" * 32
 
 
 def test_credentials_match_the_sites() -> None:
-    """The same vector as ``apps/web/lib/voice/turn.test.ts``, so both make the same password."""
+    """The same vector as ``turn-credentials.test.ts``, so both make the same password."""
     noon = 1797854400  # 2026-12-21 12:00:00 UTC
     credentials = turn_credentials(
         SECRET, lifetime=300, visitor="0123456789abcdef0123456789abcdef", now=noon

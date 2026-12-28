@@ -7,7 +7,7 @@
 
 import { expect, test } from '@portfolio/e2e/fixtures/api-logging';
 
-/** One address of each kind; `/api/test-runs` answers GET with a 405. */
+/** One address of each kind, a page, an API route and a file among them. */
 const paths = [
   '/',
   '/tests',
