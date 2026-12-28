@@ -103,6 +103,13 @@ describe('ColorPickers', () => {
     expect(root.style.getPropertyValue(background.variable)).toBe('#abcdef');
   });
 
+  it('shows the switch on when dark mode was saved on an earlier visit', () => {
+    localStorage.setItem('portfolio:theme', 'dark');
+    render(<ColorPickers />);
+    expect(root.dataset.theme).toBe('dark');
+    expect(screen.getByRole('switch', { name: 'Dark mode' })).toBeChecked();
+  });
+
   it('Reset clears the color and forgets it', async () => {
     const user = userEvent.setup();
     localStorage.setItem(storageKey(background, 'light'), '#abcdef');

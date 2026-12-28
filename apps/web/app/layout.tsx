@@ -59,7 +59,7 @@ export default function RootLayout({ children }: Readonly<{ children: ReactNode 
   return (
     // RevealOnScroll and SmoothScrollAfterInput add classes to <html> after hydration;
     // suppressHydrationWarning covers them.
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en" data-scroll-behavior="smooth" suppressHydrationWarning>
       <head>
         <noscript dangerouslySetInnerHTML={{ __html: noScriptStyle }} />
       </head>

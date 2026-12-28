@@ -8,6 +8,7 @@ import {
   countRun,
   failedOn,
   filterTests,
+  hasFailed,
   formatDuration,
   overallStatus,
   isListed,
@@ -17,6 +18,7 @@ import {
   isFullRun,
   isTelephony,
   runTotals,
+  timeTicks,
   withoutCode,
   type FullRun,
 } from '@/lib/test-runs/model';
@@ -235,5 +237,35 @@ describe('test run model', () => {
     [119_600, '2 min'],
   ])('formats %i ms as %s', (ms, text) => {
     expect(formatDuration(ms)).toBe(text);
+  });
+});
+
+describe('hasFailed', () => {
+  const passed = { ...runTotals(run), passed: 600, failed: 0, conclusion: 'success' };
+
+  it('is false for a run that passed', () => {
+    expect(hasFailed(passed)).toBe(false);
+  });
+
+  it.each(['failure', 'timed_out', 'startup_failure'])(
+    'is true for a run that ended in %s with every test passed',
+    (conclusion) => {
+      expect(hasFailed({ ...passed, conclusion })).toBe(true);
+    },
+  );
+
+  it('is true for a run with a failed test', () => {
+    expect(hasFailed({ ...passed, failed: 1 })).toBe(true);
+  });
+});
+
+describe('timeTicks', () => {
+  it.each([
+    ['no runs', 0, [0, 1]],
+    ['nine minutes', 9, [0, 3, 6, 9]],
+    ['22.3 minutes', 22.3, [0, 10, 20, 30]],
+    ['ten hours', 600, [0, 200, 400, 600]],
+  ])('covers %s with even marks', (_name, longest, minutes) => {
+    expect(timeTicks(longest * 60_000)).toEqual(minutes.map((minute) => minute * 60_000));
   });
 });

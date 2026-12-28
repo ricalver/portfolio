@@ -97,7 +97,7 @@ function isJobUrl(value: string): boolean {
 /** The error for each rule. Exported so the form and the tests can tell the kinds apart. */
 export const contactMessages = {
   nameMissing: 'Enter your name.',
-  nameTooLong: `Keep your name under ${contactLimits.name} characters.`,
+  nameTooLong: `Keep your name to ${contactLimits.name} characters or fewer.`,
   nameCharacters: 'Use letters, spaces, hyphens, apostrophes and periods only.',
   emailMissing: 'Enter your email address for the reply.',
   emailTooLong: 'That email address is too long.',
@@ -105,7 +105,7 @@ export const contactMessages = {
   jobUrlFormat: 'Enter a link that starts with https://, like https://example.com/jobs/123.',
   jobUrlTooLong: 'That link is too long; paste the address of the posting itself.',
   messageTooShort: `Write at least ${contactLimits.messageMin} characters.`,
-  messageTooLong: 'Keep your message under 5,000 characters.',
+  messageTooLong: 'Keep your message to 5,000 characters or fewer.',
   messageControl: 'Remove hidden control characters.',
   messageBidi: 'Remove hidden text direction characters.',
   messageHtml: 'Remove HTML tags such as <b> or <a>; send plain text.',

@@ -88,6 +88,7 @@ export function ShareMenu() {
         <PopoverContent
           align="start"
           sideOffset={8}
+          collisionPadding={8}
           className="w-max rounded-xl p-4 shadow-xl"
           aria-label="Share this page"
         >
@@ -129,7 +130,10 @@ export function ShareMenu() {
                 variant="outline"
                 size="sm"
                 className={textButton}
-                onClick={() => void shareNative({ url: shareUrl, title: shareText })}
+                onClick={() => {
+                  // Closing the system's share sheet rejects; there is nothing to report.
+                  shareNative({ url: shareUrl, title: shareText }).catch(() => undefined);
+                }}
               >
                 More…
               </Button>
