@@ -37,6 +37,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type CSSProperties,
   type FormEvent,
   type HTMLAttributes,
@@ -65,6 +66,7 @@ import PillNav from '@/components/ui/pill-nav';
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable';
 import { Toggle } from '@/components/ui/toggle';
 import { cn } from '@/lib/utils';
+import { isSafariEngine } from '@/apps/sip-phone/core/browser';
 import type { CallProblem, CallState } from '@/apps/sip-phone/core/call-state';
 import type {
   MicrophoneChoice,
@@ -100,6 +102,7 @@ import { defaultLabels, formatDuration, outcomeText, statusText, type PhoneLabel
 import { MicrophoneAlert, UnblockSteps, type MicrophoneTrouble } from './MicrophoneAlert';
 import { PhoneLauncher } from './PhoneLauncher';
 import styles from './phone.module.css';
+import { SafariNotice } from './SafariNotice';
 import { VolumeControl } from './VolumeControl';
 
 /**
@@ -150,6 +153,9 @@ function SettingsGroup({
     </section>
   );
 }
+
+/** The browser never changes while the page is open. */
+const subscribeToNothing = () => () => undefined;
 
 /** The default {@link PhoneWidgetProps.topInset}: the page covers none of the screen's top. */
 const noInset = () => 0;
@@ -577,6 +583,13 @@ export function PhoneWidget({
     if (result !== 'granted') setAskMicrophone(true);
     return result;
   };
+  const safari = useSyncExternalStore(
+    subscribeToNothing,
+    () => isSafariEngine(navigator),
+    () => false,
+  );
+  const [safariNoticeClosed, setSafariNoticeClosed] = useState(false);
+  const safariNotice = safari && !safariNoticeClosed;
   const alertTrouble: MicrophoneTrouble | undefined =
     microphoneTrouble ?? (askMicrophone ? 'blocked' : undefined);
   // The mute button has nothing to mute without a microphone.
@@ -902,6 +915,7 @@ export function PhoneWidget({
       ended?.target,
       alertTrouble,
       problem?.problem,
+      safariNotice,
       history.calls.length,
       logId,
       usesMicrophone,
@@ -1414,6 +1428,18 @@ export function PhoneWidget({
             </Button>
           </div>
 
+          {safariNotice ? (
+            <div className="px-3 pt-3">
+              <SafariNotice
+                labels={labels}
+                onClose={() => {
+                  setSafariNoticeClosed(true);
+                  // Its button is gone, so keep the focus, and the phone's keys, in the window.
+                  panel.current?.focus({ preventScroll: true });
+                }}
+              />
+            </div>
+          ) : null}
           {alertTrouble === undefined ? null : (
             <div className="px-3 pt-3">
               <MicrophoneAlert

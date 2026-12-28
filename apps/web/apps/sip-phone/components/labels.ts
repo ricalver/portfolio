@@ -280,6 +280,10 @@ export interface PhoneLabels {
   readonly flowRaw: string;
   /** Instead of the SDP when a message has none. */
   readonly flowNoSdp: string;
+  /** Shown in Safari, and in every browser on an iPhone or iPad, until closed. */
+  readonly safariUntested: string;
+  /** The button that closes that notice. */
+  readonly closeNotice: string;
   /** What to tell the visitor for each problem. `{seconds}` is replaced when known. */
   readonly problems: Readonly<Record<CallProblem, string>>;
 }
@@ -437,6 +441,9 @@ export const defaultLabels: PhoneLabels = {
   flowSdp: 'SDP',
   flowRaw: 'Raw',
   flowNoSdp: 'No SDP in this message.',
+  safariUntested:
+    'This phone is not tested in Safari or on iPhone and iPad yet, so calls may have no sound. If you hear nothing, use Chrome, Edge or Firefox on a computer.',
+  closeNotice: 'Close this notice',
   problems: {
     'microphone-blocked':
       'The microphone is blocked. Allow it for this site in your browser, then call again.',
