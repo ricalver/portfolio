@@ -311,7 +311,7 @@ export function SitePhone({ bridgeHost }: SitePhoneProps) {
       footer={
         <p className="m-0">
           {/* In a new tab: those pages have no phone, so going there would drop the call. */}
-          Calls are recorded. See the{' '}
+          Demo calls are recorded. See the{' '}
           <Link href="/privacy" target="_blank">
             privacy notice
           </Link>{' '}

@@ -437,7 +437,9 @@ describe('PhoneWidget', () => {
       await phone.user.click(button('Phone menu'));
       await phone.user.click(await screen.findByRole('menuitem', { name: 'Settings' }));
       await phone.user.click(section('Audio'));
-      await phone.user.click(screen.getByRole('checkbox', { name: 'Call recording' }));
+      await phone.user.click(
+        screen.getByRole('checkbox', { name: 'Record calls in this browser' }),
+      );
       await phone.user.keyboard('{Escape}');
     };
     const end = () => act(async () => phone.latest().emit({ type: 'ended', by: 'you' }));
