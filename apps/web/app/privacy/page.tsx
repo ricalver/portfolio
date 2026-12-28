@@ -112,9 +112,9 @@ export default function PrivacyPage() {
         <h2>What the server records</h2>
         <p>
           Like most web servers, this site&rsquo;s server keeps a log of requests: your IP address,
-          the page asked for, the time, and your browser&rsquo;s name. The log is used to keep the
-          site running, to find problems and to stop abuse, such as a flood of form posts, and is
-          cleared out periodically.
+          the page asked for, the page you came from, the time, your browser&rsquo;s name and
+          similar technical details. The log is used to keep the site running, to find problems and
+          to stop abuse, such as a flood of form posts, and is cleared out periodically.
         </p>
 
         <h2>Visitor statistics</h2>
@@ -154,8 +154,10 @@ export default function PrivacyPage() {
         <p>
           The phone also keeps a list of your recent calls in the browser&rsquo;s session storage,
           with the address called, the time, how the call ended and its signaling messages. The list
-          is for that browser tab only, and older calls drop off it. None of this is sent to the
-          site, and clearing your browser&rsquo;s site data removes it. The site sets no cookies.
+          is for that browser tab only, and older calls drop off it. The list itself is not sent to
+          the site, though the site handles the signaling of demo calls as they happen. Clearing
+          your browser&rsquo;s site data removes the list and the settings. The site sets no
+          cookies.
         </p>
 
         <h2>Other services</h2>
