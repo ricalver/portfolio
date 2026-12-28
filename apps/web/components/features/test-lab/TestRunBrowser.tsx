@@ -48,6 +48,7 @@ import {
   type TestCase,
   type TestFilter,
   type TestRun,
+  hasFailed,
 } from '@/lib/test-runs/model';
 import { LoadingOver } from './LoadingOver';
 import { PagedTests } from './PagedTests';
@@ -144,7 +145,7 @@ function RunPicker({
               <span className="grid min-w-0 flex-1 gap-0.5 text-sm">
                 <span className="flex justify-between gap-4 text-base font-bold">
                   {run.name}
-                  <StatusLabel status={run.failed ? 'failed' : 'passed'} />
+                  <StatusLabel status={hasFailed(run) ? 'failed' : 'passed'} />
                 </span>
                 <span className="wrap-anywhere">
                   <code>{run.branch}</code> at <code>{run.commit}</code>
@@ -163,7 +164,7 @@ function RunPicker({
             aria-expanded={expanded}
             aria-controls={`${id}-list`}
             onClick={() => setExpanded(!expanded)}
-            className="h-11 bg-background text-base text-foreground md:mt-1"
+            className="h-11 bg-background text-base text-foreground"
           >
             {expanded ? 'Show fewer' : `Show all ${matching.length}`}
             {expanded ? (
@@ -208,7 +209,7 @@ function TestRow({
               {[test.describe, `${test.file}:${test.line}`].filter(Boolean).join(' · ')}
             </span>
           </span>
-          <span className="hidden max-w-88 flex-wrap justify-end gap-1 md:flex" aria-hidden="true">
+          <span className="hidden max-w-104 flex-wrap justify-end gap-1 md:flex" aria-hidden="true">
             {(telephony ? [] : results).map((result) => (
               <Badge
                 key={result.project}

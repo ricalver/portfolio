@@ -62,14 +62,10 @@ test.describe('the call return app @sip', () => {
     await phone.answer.click();
     await phone.expectConnected();
     const listener = await CallListener.start(page);
+    // Read during the prompt: the app hangs up after it, and Chromium forgets a closed connection.
+    // Firefox still reports the first call's; both went through the relay.
+    await expect.poll(async () => [...new Set(await audioPaths(page))]).toEqual(['relay']);
     await listener.promptToEnd();
-    // Firefox still reports the first call's closed connection; both went through the relay.
-    const paths = await audioPaths(page);
-    expect(paths.length).toBeGreaterThan(0);
-    expect(
-      paths.every((path) => path === 'relay'),
-      paths.join(', '),
-    ).toBe(true);
     await expect(phone.status).toHaveText('The other side hung up.', { timeout: 30_000 });
     const recent = page.getByRole('region', { name: 'Recent calls' });
     await expect(recent.getByRole('button', { name: /^Callback from / })).toHaveCount(1);

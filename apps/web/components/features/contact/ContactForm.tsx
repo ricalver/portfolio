@@ -80,6 +80,8 @@ export function ContactForm() {
     const parsed = parseContact(input);
     for (const field of contactFields) finished.current.add(field);
     if (!parsed.ok) {
+      // The last message's answer says nothing about this one.
+      setPosted(null);
       setClientErrors(
         Object.fromEntries(contactFields.map((field) => [field, parsed.errors[field]])),
       );

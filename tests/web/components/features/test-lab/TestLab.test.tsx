@@ -541,6 +541,14 @@ describe('TestLab', () => {
     );
   });
 
+  it('labels a run that failed outside its tests as failed', () => {
+    const listed = savedRuns.history.filter(isListed);
+    const newest = { ...listed.at(-1)!, passed: 600, failed: 0, conclusion: 'failure' };
+    const history = [...listed.slice(0, -1), newest];
+    render(<Lab history={history} />);
+    expect(within(runCards()[0]!.closest('label')!).getByText('Failed')).toBeVisible();
+  });
+
   it('shows the run history as a table', () => {
     render(<Lab />);
     fireEvent.click(screen.getByRole('button', { name: 'Show as a table' }));

@@ -344,7 +344,8 @@ test.describe('header', () => {
 
     await page.reload();
     await expect.poll(() => rootVariable(page, '--paper')).toBe('#264d73');
-    await page.getByRole('switch', { name: 'Dark mode' }).click();
+    await expect(toggle).toHaveAttribute('aria-checked', 'true');
+    await toggle.click();
     // The built stylesheet may shorten #ffffff to #fff, so read the resolved gradient instead.
     await expect.poll(() => backdrop(page)).toMatch(/^radial-gradient\(.*rgb\(255, 255, 255\)/);
     await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(228, 234, 242)');

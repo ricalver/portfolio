@@ -290,7 +290,31 @@ export function hasResults({ passed, failed, skipped }: HistoryEntry): boolean {
   return passed + failed + skipped > 0;
 }
 
+/** Steps for a chart's time axis, in minutes, that read as round numbers. */
+const minuteSteps = [1, 2, 3, 5, 10, 15, 20, 30, 60];
+
+/**
+ * The marks for a chart's time axis, evenly spaced from 0 to just past the longest run.
+ *
+ * @param longestMs - The longest run, in milliseconds.
+ * @returns At most four marks, so that none is left out on a low chart, in milliseconds.
+ */
+export function timeTicks(longestMs: number): number[] {
+  const minutes = Math.max(1, longestMs / 60_000);
+  const step = minuteSteps.find((size) => minutes / size <= 3) ?? Math.ceil(minutes / 3);
+  const count = Math.ceil(minutes / step);
+  return Array.from({ length: count + 1 }, (_, index) => index * step * 60_000);
+}
+
 const failedConclusions = ['failure', 'timed_out', 'startup_failure'];
+
+/**
+ * Whether a run failed: a test did, or the run itself ended badly, such as in its build. The
+ * second kind can have every test passed.
+ */
+export function hasFailed(run: HistoryEntry): boolean {
+  return run.failed > 0 || failedConclusions.includes(run.conclusion);
+}
 
 /**
  * Whether the page lists a run: any that ran tests or failed, but none that was canceled. One whose
@@ -298,7 +322,7 @@ const failedConclusions = ['failure', 'timed_out', 'startup_failure'];
  */
 export function isListed(run: HistoryEntry): boolean {
   if (run.conclusion === 'cancelled') return false;
-  return hasResults(run) || Boolean(run.unread) || failedConclusions.includes(run.conclusion);
+  return hasResults(run) || Boolean(run.unread) || hasFailed(run);
 }
 
 const conclusionWords: Record<string, string> = {
