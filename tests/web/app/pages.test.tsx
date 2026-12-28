@@ -10,10 +10,15 @@ import ContactPage from '@/app/contact/page';
 import NotFound from '@/app/not-found';
 import PrivacyPage from '@/app/privacy/page';
 import TermsPage from '@/app/terms/page';
+import TestsPage from '@/app/tests/page';
 import HomePage from '@/app/page';
 import { legalUpdated } from '@/lib/legal';
 import { experience } from '@/lib/resume';
 import { site } from '@/lib/site';
+
+// The tests page asks for its runs once it is open; these tests don't need the answer.
+beforeEach(() => vi.stubGlobal('fetch', () => new Promise(() => undefined)));
+afterEach(() => vi.unstubAllGlobals());
 
 vi.mock('@/app/contact/actions', () => ({ sendMessage: vi.fn() }));
 
@@ -23,6 +28,7 @@ describe.each([
   ['not found', NotFound, /^404 Not Found$/],
   ['terms', TermsPage, /^Terms of use$/],
   ['privacy', PrivacyPage, /^Privacy notice$/],
+  ['tests', TestsPage, /^Test runs$/],
 ])('%s page', (_name, Page, heading) => {
   it('has exactly one h1 with the expected text', () => {
     render(<Page />);

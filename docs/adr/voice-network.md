@@ -34,7 +34,7 @@ coturn can limit a peer's address but not its ports, so a caller with credential
 
 - RTP, which a call needs. DTLS-SRTP keeps callers apart. `strictrtp` can't, since all audio arrives from coturn's one address.
 - The WebSocket port, which is TCP and so can't be relayed.
-- PJSIP's DNS resolver, a random UDP port that can't be turned off. It accepts only answers to a lookup in progress, and this config makes none.
+- PJSIP's DNS resolver, a random UDP port for IPv4 and another for IPv6, which can't be turned off. It accepts only answers to a lookup in progress, and this config makes none.
 
 Asterisk's own UDP SIP is on loopback. The SIPp tester's endpoint exists only when `SIP_TEST_HOST` is set, on a network the relay isn't on. Visitors may run those tests from the site later, after a separate review.
 

@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import re
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import ExitStack
 
 import pytest
@@ -113,17 +113,18 @@ def test_the_bridge_refuses_a_register(test_id: str) -> None:
 
 
 @pytest.mark.parametrize(
-    ("name", "token"),
+    ("name", "sign"),
     [
-        ("none", None),
-        ("unsigned", "not-a-token"),
-        ("wrong secret", call_token(secret="another-secret-that-is-long-enough-0000")),
-        ("wrong audience", call_token(aud="asterisk")),
-        ("wrong issuer", call_token(iss="someone-else")),
+        ("none", lambda: None),
+        ("unsigned", lambda: "not-a-token"),
+        ("wrong secret", lambda: call_token(secret="another-secret-that-is-long-enough-0000")),
+        ("wrong audience", lambda: call_token(aud="asterisk")),
+        ("wrong issuer", lambda: call_token(iss="someone-else")),
     ],
 )
-def test_the_bridge_refuses_a_bad_token(name: str, token: str | None) -> None:
-    assert refusal(token) == 401, name
+def test_the_bridge_refuses_a_bad_token(name: str, sign: Callable[[], str | None]) -> None:
+    # Signed now, not when pytest collects the tests, or it could be refused for its age.
+    assert refusal(sign()) == 401, name
 
 
 def test_the_bridge_refuses_an_expired_token() -> None:

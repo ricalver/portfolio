@@ -1,7 +1,7 @@
 [project]
 name = "portfolio-telephony-tests"
 version = "1.2.3"
-description = "SIPp scenarios driven by pytest against the Asterisk sample IVR (milestone M2)."
+description = "SIPp scenarios driven by pytest against the Asterisk sample IVR."
 requires-python = ">=3.12"
 dependencies = [
     # Calls through the SIP bridge (telephony_harness.bridge_client).

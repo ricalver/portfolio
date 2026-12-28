@@ -114,7 +114,11 @@ describe('POST /api/contact', () => {
 
   it('ignores fields it does not know, such as an attempt to set the recipient', async () => {
     const send = vi.spyOn(delivery, 'send').mockResolvedValue();
-    const response = await post({ ...valid, to: 'attacker@example.com', __proto__: { x: 1 } });
+    // As text: in an object literal, `__proto__` would set the prototype and not be sent.
+    const extra = '"to":"attacker@example.com","__proto__":{"x":1}';
+    const response = await post(undefined, {
+      raw: JSON.stringify(valid).replace(/}$/, `,${extra}}`),
+    });
 
     expect(response.status).toBe(200);
     expect(send).toHaveBeenCalledExactlyOnceWith(valid);
