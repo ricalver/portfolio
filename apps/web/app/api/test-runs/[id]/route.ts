@@ -6,6 +6,7 @@
 
 import { reply } from '@/lib/http';
 import { testRunsBackend } from '@/lib/test-runs/backend';
+import { errorText } from '@/lib/error-text';
 
 /**
  * Answers for runs this site started or lists, and no others, so it cannot be used to read
@@ -24,7 +25,7 @@ export async function GET(
     const progress = await testRunsBackend().progress(id);
     return progress ? reply(200, progress) : reply(404, { status: 'unknown' });
   } catch (error) {
-    console.error('Could not read test run progress:', error);
+    console.error('Could not read test run progress:', errorText(error));
     return reply(503, { status: 'error' });
   }
 }

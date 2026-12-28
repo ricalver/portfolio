@@ -16,6 +16,8 @@ export const hidden = {
   ipv6: '[IPv6]',
   /** A browser's mDNS name for its local address, such as `1f0c…-….local`. */
   mdns: '[mDNS].local',
+  /** An email address. */
+  email: '[email]',
   /** A call token, an ICE password or user fragment, a fingerprint, a key, or credentials. */
   secret: '[hidden]',
 } as const;
@@ -98,15 +100,24 @@ const secretAttributes = /^(a=(?:ice-pwd|ice-ufrag|fingerprint|crypto):).*$/gim;
 const candidateUfrag = /(\bufrag )\S+/g;
 /** A call token in a URL, such as the bridge's `?token=…`. */
 const token = /(\btoken=)[^\s&;>"']+/gi;
-/** Credentials a server could ask for, though the phone sends none of its own. */
-const authorization = /^((?:proxy-)?authorization:).*$/gim;
+/** Credentials, and a server's challenge for them, though the phone sends none of its own. */
+const authorization = /^((?:proxy-)?authorization:|(?:www|proxy)-authenticate:).*$/gim;
+/** A bearer token or a call token anywhere else, such as in an error message. */
+const bareToken = /(\bbearer )[^\s"',;]+|\beyJ[\w-]+(?:\.[\w-]+)+/gi;
+/** A password or secret that is given by name, such as `password=…` or `"secret": "…"`. */
+const namedSecret =
+  /((?:password|passwd|secret)["']?\s*[=:]+\s*)(?:"[^"\n]*"|'[^'\n]*'|[^\s"',;&]+)/gi;
+/** An AWS access key's id, which names the key. */
+const awsKeyId = /\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/g;
+/** An email address. A SIP address looks the same but follows `sip:`, and is no one's inbox. */
+const email = /(?<![\w.%+:-])[\w.%+-]+@(?:[a-z0-9-]+\.)+[a-z]{2,}\b/gi;
 /** A browser's random `.local` name, which it uses instead of a local address. */
 const mdnsName = /\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.local\b/gi;
 
 /**
  * Hides every IP address, call token, ICE password and user fragment, DTLS fingerprint, SDES
- * key and credential in a SIP message. Secrets go first: a fingerprint's hex pairs can look
- * like an IPv6 address.
+ * key, credential and email address in a SIP message, or in the log or error of a test that
+ * placed a call. Secrets go first: a fingerprint's hex pairs can look like an IPv6 address.
  *
  * @param text - One SIP message as it went over the WebSocket.
  * @param names - Who owns which address, from {@link learnAddresses}: those are named, such as
@@ -120,6 +131,10 @@ export function scrubSipText(text: string, names?: AddressNames): string {
     .replace(candidateUfrag, `$1${hidden.secret}`)
     .replace(token, `$1${hidden.secret}`)
     .replace(authorization, `$1 ${hidden.secret}`)
+    .replace(bareToken, (_match, bearer?: string) => `${bearer ?? ''}${hidden.secret}`)
+    .replace(namedSecret, `$1${hidden.secret}`)
+    .replace(awsKeyId, hidden.secret)
+    .replace(email, hidden.email)
     .replace(mdnsName, hidden.mdns)
     .replace(ipRegex.v6(), named(hidden.ipv6))
     .replace(ipRegex.v4(), named(hidden.ipv4));

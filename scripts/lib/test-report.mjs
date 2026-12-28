@@ -2,8 +2,9 @@
 // result in each project, and its code.
 //
 // The small report is public. Only the fields picked below are copied, because the HTML report
-// also holds commit authors' email addresses.
+// also holds commit authors' email addresses, and addresses and secrets in errors are hidden.
 import { createHash } from 'node:crypto';
+import { scrubSipText } from '@portfolio/web/apps/sip-phone/core/scrub.ts';
 import { strFromU8, unzipSync } from 'fflate';
 import ts from 'typescript';
 
@@ -14,7 +15,8 @@ function errorOf(details, testId) {
   const test = details.tests.find((candidate) => candidate.testId === testId);
   const error = test?.results.at(-1)?.errors?.[0];
   const text = typeof error === 'string' ? error : (error?.message ?? 'No error recorded.');
-  return text.replace(/\u001b\[[\d;]*m/g, '').slice(0, 1500);
+  // Hidden before it is cut, so a value can't lose the part that shows what it is.
+  return scrubSipText(text.replace(/\u001b\[[\d;]*m/g, '')).slice(0, 1500);
 }
 
 /**

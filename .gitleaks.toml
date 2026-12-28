@@ -1,0 +1,18 @@
+# What GitLeaks looks for before each commit and in CI: its own rules, minus the values below.
+#
+# New fake secrets in tests should not need an entry here. Put them together when the test runs,
+# such as ['AKIA', 'IOSFODNN7EXAMPLE'].join(''), so that no scanner takes them for real ones.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Values made up for tests, which open nothing"
+regexTarget = "secret"
+regexes = [
+  '''^a-(test|turn)-secret-that-is-long-enough-\d+$''',
+  '''-for-tests-only-''',
+  # The sample WebSocket key of RFC 6455, whole and cut short.
+  '''^dGhlIHNhbXBsZ[\w=]*$''',
+  # The TURN password that the test secret above gives for a fixed name and time.
+  '''^DLx5kHEbUdgngmg4r/paMe/ttSY=$''',
+]

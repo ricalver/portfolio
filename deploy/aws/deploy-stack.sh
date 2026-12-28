@@ -12,6 +12,8 @@
 #   MANAGE_SES_IDENTITY        "false" if the SES domain identity exists outside the stack
 #   BUDGET_EMAIL               address for budget alerts; empty skips the budget
 #   INSTANCE_TYPE              default: t4g.small
+#   AMI_ID                     image of the host. A new one REPLACES the host. Default: the newest
+#                              for a new stack, and no change for an existing one
 set -euo pipefail
 
 STACK_NAME="${STACK_NAME:-portfolio}"
@@ -25,6 +27,28 @@ overrides=(
   "BudgetEmail=${BUDGET_EMAIL:-}"
   "InstanceType=${INSTANCE_TYPE:-t4g.small}"
 )
+
+# `aws cloudformation deploy` keeps the current value of a parameter it isn't given. So name the
+# image only for a new stack, or when the caller asks for another one.
+if [ -z "${AMI_ID:-}" ]; then
+  if ! current="$(aws cloudformation describe-stacks --region "$REGION" --stack-name "$STACK_NAME" \
+    --query "Stacks[0].Parameters[?ParameterKey=='AmiId'].ParameterValue" --output text 2>&1)"; then
+    case "$current" in
+      *'does not exist'*)
+        AMI_ID="$(aws ssm get-parameter --region "$REGION" --query Parameter.Value --output text \
+          --name /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64)"
+        ;;
+      *)
+        echo "$current" >&2
+        exit 1
+        ;;
+    esac
+  fi
+fi
+if [ -n "${AMI_ID:-}" ]; then
+  overrides+=("AmiId=${AMI_ID}")
+  echo "Host image: ${AMI_ID}"
+fi
 
 echo "Validating ${TEMPLATE}..."
 aws cloudformation validate-template --region "$REGION" \

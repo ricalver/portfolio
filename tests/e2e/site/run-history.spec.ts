@@ -13,7 +13,7 @@
  * @packageDocumentation
  */
 
-import type { APIRequestContext, Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { expect, test } from '@portfolio/e2e/fixtures';
 
 const repository = 'ricalver/portfolio';
@@ -44,29 +44,26 @@ interface GitHubRun {
 }
 
 /** One page, of 100, of a list in GitHub's Actions API. */
-async function askGitHub<T>(
-  request: APIRequestContext,
-  path: string,
-  params: Record<string, string | number>,
-): Promise<T> {
+async function askGitHub<T>(path: string, params: Record<string, string | number>): Promise<T> {
   // Without a token GitHub allows 60 requests an hour, enough on a laptop. CI passes its own.
   const token = process.env.GITHUB_TOKEN;
-  const response = await request.get(`https://api.github.com/repos/${repository}/actions/${path}`, {
-    params: { per_page: 100, ...params },
+  const url = new URL(`https://api.github.com/repos/${repository}/actions/${path}`);
+  for (const [name, value] of Object.entries({ per_page: 100, ...params })) {
+    url.searchParams.set(name, String(value));
+  }
+  // Not Playwright's `request`: a failed test's trace would keep the token, and CI uploads traces.
+  const response = await fetch(url, {
     headers: token ? { authorization: `Bearer ${token}` } : {},
   });
-  expect(response.ok(), `GitHub answered ${response.status()}: ${await response.text()}`).toBe(
-    true,
-  );
+  expect(response.ok, `GitHub answered ${response.status}`).toBe(true);
   return (await response.json()) as T;
 }
 
 /** GitHub's finished runs of one workflow, every page of them. */
-async function finishedRuns(request: APIRequestContext, file: string): Promise<GitHubRun[]> {
+async function finishedRuns(file: string): Promise<GitHubRun[]> {
   const runs: GitHubRun[] = [];
   for (let page = 1; ; page += 1) {
     const { workflow_runs: found } = await askGitHub<{ workflow_runs: GitHubRun[] }>(
-      request,
       `workflows/${file}/runs`,
       { status: 'completed', page },
     );
@@ -76,11 +73,10 @@ async function finishedRuns(request: APIRequestContext, file: string): Promise<G
 }
 
 /** The ids of the runs that ran tests: those that kept results for the page. */
-async function testedRuns(request: APIRequestContext): Promise<Set<string>> {
+async function testedRuns(): Promise<Set<string>> {
   const ids = new Set<string>();
   for (let page = 1; ; page += 1) {
     const { artifacts } = await askGitHub<{ artifacts: { workflow_run: { id: number } }[] }>(
-      request,
       'artifacts',
       { name: 'test-results', page },
     );
@@ -119,7 +115,7 @@ test.describe('run history', () => {
    *    test results on GitHub.
    * 5. Check the charts have as many runs as the table.
    */
-  test('has every run on GitHub that ran tests or failed @smoke', async ({ page, request }) => {
+  test('has every run on GitHub that ran tests or failed @smoke', async ({ page }) => {
     const history = page.getByRole('region', { name: 'Run history' });
     const checkedAt = await history.getByRole('time').first().getAttribute('datetime');
     // GitHub's list can lag a run's end by a moment, so the last two minutes are left out.
@@ -129,7 +125,7 @@ test.describe('run history', () => {
     const conclusions = new Map<string, string>();
     const unsettled = new Set<string>();
     for (const { file, prefix } of workflows) {
-      for (const run of await finishedRuns(request, file)) {
+      for (const run of await finishedRuns(file)) {
         // Runs of forks are left out: their pull requests could upload any results.
         if (run.head_repository?.full_name !== repository) continue;
         const created = new Date(run.created_at).toISOString();
@@ -163,7 +159,7 @@ test.describe('run history', () => {
 
     // GitHub says which runs failed, and by the results they kept, which ran tests. Runs from
     // before the site kept results count only if the page has them.
-    const tested = await testedRuns(request);
+    const tested = await testedRuns();
     const expected = [...onGitHub].filter(([url]) => {
       if (canceled(url)) return false;
       const failed = ['failure', 'timed_out', 'startup_failure'].includes(conclusions.get(url)!);

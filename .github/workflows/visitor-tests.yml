@@ -97,7 +97,7 @@ jobs:
         env:
           TESTED_BRANCH: main
         run: |
-          pnpm --dir reporter install --frozen-lockfile --ignore-scripts --filter portfolio
+          pnpm --dir reporter install --frozen-lockfile --ignore-scripts --filter portfolio...
           node reporter/scripts/test-report.mjs "$GITHUB_WORKSPACE"
       - name: Upload the results
         if: ${{ !cancelled() }}
