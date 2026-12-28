@@ -2,6 +2,12 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.2.4] - 2026-12-27
+
+### Security
+
+- **AWS access:** the web container has its own AWS role, which can only send mail from the site's domain, with credentials that last an hour. It no longer uses the server's role (ADR 0045).
+
 ## [1.2.3] - 2026-12-22
 
 ### Fixed
@@ -86,6 +92,7 @@ The first release: the portfolio site, its test suite and the AWS environment it
 - **AWS:** a CloudFormation stack for the environment, plus scripts that deploy the stack and store its secrets in Parameter Store. The site sits behind Cloudflare with an origin certificate.
 - **Agent setup:** a git-flow branching skill and repo rules for Claude Code.
 
+[1.2.4]: https://github.com/ricalver/portfolio/releases/tag/v1.2.4
 [1.2.3]: https://github.com/ricalver/portfolio/releases/tag/v1.2.3
 [1.2.2]: https://github.com/ricalver/portfolio/releases/tag/v1.2.2
 [1.2.1]: https://github.com/ricalver/portfolio/releases/tag/v1.2.1
