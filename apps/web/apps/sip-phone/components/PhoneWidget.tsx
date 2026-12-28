@@ -1444,7 +1444,11 @@ export function PhoneWidget({
           )}
 
           <form
-            className={cn('flex flex-col gap-3.5 px-4 pt-3.5 pb-3', split && 'min-h-0 flex-1')}
+            className={cn(
+              'flex flex-col gap-3.5 px-4 pt-3.5 pb-3',
+              // Folded all the way and still too tall, the recent calls give way and scroll.
+              split ? 'min-h-0 flex-1' : beside && 'min-h-0',
+            )}
             onSubmit={onSubmit}
           >
             {split ? (
@@ -1469,7 +1473,9 @@ export function PhoneWidget({
               <>
                 {controls}
                 {history.calls.length === 0 ? null : (
-                  <div className={cn(styles.divider, 'border-t pt-3')}>{recentCalls(false)}</div>
+                  <div className={cn(styles.divider, 'flex min-h-0 flex-col border-t pt-3')}>
+                    {recentCalls(false)}
+                  </div>
                 )}
               </>
             )}

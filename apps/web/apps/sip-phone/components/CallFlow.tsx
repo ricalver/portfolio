@@ -167,9 +167,11 @@ export function CallFlow({ log, address, route, labels }: CallFlowProps) {
   ));
 
   return (
-    // Fills the drawer it sits in; the ladder scrolls within it.
-    <div className="flex min-h-0 flex-1 flex-col gap-2">
-      <div className={cn(styles.well, 'min-h-24 flex-1 overflow-auto rounded-lg px-2 pb-1.5')}>
+    // Fills the drawer it sits in; the ladder scrolls within it, and the details add to it.
+    <div className="flex flex-auto flex-col gap-2">
+      <div
+        className={cn(styles.well, 'min-h-24 grow basis-0 overflow-auto rounded-lg px-2 pb-1.5')}
+      >
         <div
           aria-hidden="true"
           className="sticky top-0 z-10 grid [background:inherit] pt-1.5 text-center text-[0.7rem] font-semibold text-foreground"

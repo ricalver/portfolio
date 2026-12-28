@@ -103,7 +103,7 @@ function CallDrawer({
     // and the recording's controls make the drawer taller, and push the older calls down.
     <div id={id} className="flex min-h-(--drawer-height) flex-col px-1 pt-2 pb-1">
       {/* A panel that isn't shown keeps its `hidden`: a display class on it would show it. */}
-      <Tabs defaultValue="flow" className="min-h-0 flex-1 flex-col">
+      <Tabs defaultValue="flow" className="flex-auto flex-col">
         <TabsList className={cn(styles.well, 'h-8')}>
           <TabsTrigger value="flow" className="text-xs text-muted-foreground">
             {labels.flow}
@@ -117,7 +117,7 @@ function CallDrawer({
             </TabsTrigger>
           )}
         </TabsList>
-        <TabsContent value="flow" className="min-h-0 flex-col [&:not([hidden])]:flex">
+        <TabsContent value="flow" className="flex-auto flex-col [&:not([hidden])]:flex">
           <CallFlow
             log={call.log}
             address={shortAddress(call.target)}
@@ -125,7 +125,7 @@ function CallDrawer({
             labels={labels}
           />
         </TabsContent>
-        <TabsContent value="logs" className="min-h-0 flex-col [&:not([hidden])]:flex">
+        <TabsContent value="logs" className="flex-auto flex-col [&:not([hidden])]:flex">
           {call.log.length === 0 ? (
             <p className="m-0 text-sm text-muted-foreground">{labels.emptyLog}</p>
           ) : (
@@ -137,7 +137,7 @@ function CallDrawer({
               translate="no"
               className={cn(
                 styles.well,
-                'm-0 min-h-0 flex-1 overflow-auto rounded-lg p-2.5 font-mono text-(length:--phone-log-size) leading-snug whitespace-pre-wrap text-foreground [overflow-wrap:anywhere]',
+                'm-0 min-h-0 grow basis-0 overflow-auto rounded-lg p-2.5 font-mono text-(length:--phone-log-size) leading-snug whitespace-pre-wrap text-foreground [overflow-wrap:anywhere]',
               )}
             >
               {/* The same text as formatLog, with each message's heading picked out. */}
@@ -213,7 +213,7 @@ export function CallHistory({
     <Collapsible open={listOpen} onOpenChange={setListOpen} asChild>
       <section
         aria-labelledby={headingId}
-        className={cn('flex flex-col gap-1.5', fill && 'min-h-0 flex-1')}
+        className={cn('flex min-h-0 flex-col gap-1.5', fill && 'flex-1')}
       >
         <h3 id={headingId} className="m-0 text-sm font-semibold text-muted-foreground">
           <CollapsibleTrigger className="flex w-full cursor-pointer items-center gap-1.5 rounded-md bg-transparent px-0.5 py-0.5 text-left text-inherit">
@@ -227,14 +227,14 @@ export function CallHistory({
             {labels.recentCalls}
           </CollapsibleTrigger>
         </h3>
-        <CollapsibleContent className={cn(fill && 'flex min-h-0 flex-1 flex-col')}>
+        <CollapsibleContent className={cn('flex min-h-0 flex-col', fill && 'flex-1')}>
           {/* Two calls tall, then it scrolls; an open drawer gets room for its log. */}
           <ul
             ref={list}
             style={drawerHeight}
             className={cn(
-              'm-0 flex list-none flex-col gap-1 overflow-y-auto p-0.5',
-              fill ? 'min-h-0 flex-1' : openId === undefined ? 'max-h-[5.5rem]' : 'max-h-[24rem]',
+              'm-0 flex min-h-0 list-none flex-col gap-1 overflow-y-auto p-0.5',
+              fill ? 'flex-1' : openId === undefined ? 'max-h-[5.5rem]' : 'max-h-[24rem]',
             )}
           >
             {calls.map((call) => {
