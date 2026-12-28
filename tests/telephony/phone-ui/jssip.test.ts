@@ -25,7 +25,8 @@ const session: PhoneSession = {
   target: 'sip:ivr@phone.example.com',
 };
 
-type Handler = (event: { originator: 'local' | 'remote'; cause: string }) => void;
+type Originator = 'local' | 'remote' | 'system';
+type Handler = (event: { originator: Originator; cause: string }) => void;
 
 /** A fake JsSIP session: records calls, and lets the test fire its events. */
 class FakeSession {
@@ -52,7 +53,7 @@ class FakeSession {
     this.handlers[name] = handler;
     return this;
   }
-  fire(name: string, originator: 'local' | 'remote' = 'remote', cause = '') {
+  fire(name: string, originator: Originator = 'remote', cause = '') {
     this.handlers[name]?.({ originator, cause });
   }
 }
@@ -253,6 +254,29 @@ describe('JsSipAdapter', () => {
     expect(events.at(-1)).toEqual({ type: 'failed', problem: 'connection' });
   });
 
+  // JsSIP tells its transactions first, so the call ends before the UA says it is disconnected.
+  it.each([
+    ['before the answer', 'failed', C.causes.CANCELED],
+    ['during the call', 'ended', C.causes.CONNECTION_ERROR],
+  ])(
+    'reports a connection that drops %s, though JsSIP ends the call first',
+    async (_, name, cause) => {
+      const { call, events, jssip } = await placed();
+      call.session.fire(name, 'local', cause);
+      jssip.made[0]?.ua.on_.disconnected?.();
+      expect(events.at(-1)).toEqual({ type: 'failed', problem: 'connection' });
+    },
+  );
+
+  it('reports a call that JsSIP ends for a reason of its own as failed', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { call, events } = await placed();
+    call.session.fire('failed', 'system', C.causes.WEBRTC_ERROR);
+    expect(events.at(-1)).toEqual({ type: 'failed', problem: 'failed' });
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining(C.causes.WEBRTC_ERROR));
+    warn.mockRestore();
+  });
+
   it('reports a busy IVR', async () => {
     const { call, events } = await placed();
     call.session.fire('failed', 'remote', C.causes.BUSY);
@@ -290,7 +314,8 @@ describe('JsSipAdapter', () => {
   });
 
   it('reports nothing after the call is over', async () => {
-    const { call, events, jssip } = await placed();
+    const { adapter, call, events, jssip } = await placed();
+    adapter.hangUp();
     call.session.fire('ended', 'local', C.causes.BYE);
     jssip.made[0]?.ua.on_.disconnected?.();
     expect(events).toEqual([{ type: 'connected' }, { type: 'ended', by: 'you' }]);
@@ -330,7 +355,7 @@ describe('problem mapping', () => {
   it.each([
     [C.causes.USER_DENIED_MEDIA_ACCESS, 'microphone-blocked'],
     [C.causes.CONNECTION_ERROR, 'connection'],
-    [C.causes.RTP_TIMEOUT, 'connection'],
+    [C.causes.RTP_TIMEOUT, 'audio'],
     [C.causes.UNAVAILABLE, 'busy'],
     [C.causes.REJECTED, 'failed'],
   ])('maps %s to %s', (cause, problem) => {
@@ -409,6 +434,25 @@ describe('problem mapping', () => {
       };
       connection.move('failed', 'stable');
       expect(call.session.terminated).toBe(1);
+      expect(events.at(-1)).toEqual({ type: 'failed', problem: 'audio' });
+    });
+
+    // JsSIP's own listener is on the connection before the adapter's, and hangs up there.
+    it.each([
+      ['during the call', 'ended', C.causes.RTP_TIMEOUT],
+      ['before the answer', 'failed', C.causes.CANCELED],
+    ])('blames the audio when JsSIP hangs up first, %s', async (_, name, cause) => {
+      const { call, events } = await placed();
+      const connection = new FakeConnection();
+      connection.addEventListener('iceconnectionstatechange', () => {
+        if (connection.iceConnectionState === 'failed') call.session.fire(name, 'local', cause);
+      });
+      const handlers = call.session.handlers as unknown as Record<
+        string,
+        (event: { peerconnection: FakeConnection }) => void
+      >;
+      handlers.peerconnection?.({ peerconnection: connection });
+      connection.move('failed');
       expect(events.at(-1)).toEqual({ type: 'failed', problem: 'audio' });
     });
 
@@ -741,6 +785,17 @@ describe('a call to an app that calls back (ADR 0044)', () => {
     const closed = await waiting();
     closed.ua.on_.disconnected?.();
     expect(closed.events.at(-1)).toEqual({ type: 'ended', by: 'them' });
+  });
+
+  it('says so when the connection drops, or the audio fails, on the callback', async () => {
+    const dropped = await waiting();
+    dropped.ring().fire('failed', 'local', C.causes.REJECTED);
+    expect(dropped.events.at(-1)).toEqual({ type: 'failed', problem: 'connection' });
+    const silent = await waiting();
+    const incoming = silent.ring();
+    incoming.fire('confirmed');
+    incoming.fire('ended', 'local', C.causes.RTP_TIMEOUT);
+    expect(silent.events.at(-1)).toEqual({ type: 'failed', problem: 'audio' });
   });
 
   it('turns away a call that comes in while it is not waiting for one', async () => {

@@ -55,6 +55,12 @@ const fromUser = 'visitor';
  */
 const callbackSpareSeconds = 60;
 
+/** What JsSIP says of a call's end: which side ended it, and one of `JsSIP.C.causes`. */
+interface CallEnd {
+  readonly originator: string;
+  readonly cause: string;
+}
+
 /** A stream of silence, and a way to let go of what makes it. */
 export interface SilentStream {
   /** One audio track of silence. */
@@ -89,7 +95,7 @@ export function microphoneProblem(error: unknown): CallProblem {
 }
 
 /**
- * Maps the cause of a JsSIP `failed` event to a problem.
+ * Maps the cause of a JsSIP `failed` or `ended` event to a problem.
  *
  * @param cause - The event's cause, one of `JsSIP.C.causes`.
  * @param causes - `JsSIP.C.causes`.
@@ -101,8 +107,9 @@ export function causeProblem(cause: string, causes: JsSipModule['C']['causes']):
       return 'microphone-blocked';
     case causes.CONNECTION_ERROR:
     case causes.REQUEST_TIMEOUT:
-    case causes.RTP_TIMEOUT:
       return 'connection';
+    case causes.RTP_TIMEOUT:
+      return 'audio';
     case causes.BUSY:
     case causes.UNAVAILABLE:
       return 'busy';
@@ -276,6 +283,8 @@ export class JsSipAdapter implements SipAdapter {
   private finished = false;
   /** True once the visitor hung up, so a cancel counts as their own hang-up. */
   private hungUp = false;
+  /** True once the call's audio path (ICE) failed, whatever cause JsSIP then ends it with. */
+  private audioFailed = false;
   /** The session the call was placed with. */
   private placed: PhoneSession | undefined;
   /** True from the moment an app that calls back hangs up until its callback rings. */
@@ -523,18 +532,9 @@ export class JsSipAdapter implements SipAdapter {
           if (event.originator !== 'local' && session.callsBack === true && !this.hungUp) {
             return this.awaitCallback(session.callbackDelaySeconds ?? 0);
           }
-          this.finish({ type: 'ended', by: event.originator === 'local' ? 'you' : 'them' });
+          this.finishFrom(event, jssip.C.causes);
         },
-        failed: (event) => {
-          if (this.hungUp || event.cause === jssip.C.causes.CANCELED) {
-            return this.finish({ type: 'ended', by: 'you' });
-          }
-          const problem = causeProblem(event.cause, jssip.C.causes);
-          // The plain "failed" problem says nothing more, so leave JsSIP's cause for whoever
-          // looks at the console, such as a test that failed.
-          if (problem === 'failed') console.warn(`The call failed: ${event.cause}`);
-          this.finish({ type: 'failed', problem });
-        },
+        failed: (event) => this.failFrom(event, jssip.C.causes),
       },
     });
     this.session = call;
@@ -563,6 +563,7 @@ export class JsSipAdapter implements SipAdapter {
     }
     this.waiting = false;
     this.ringing = true;
+    this.audioFailed = false;
     if (this.callbackTimer !== undefined) clearTimeout(this.callbackTimer);
     this.callbackTimer = undefined;
     this.session = call;
@@ -580,19 +581,38 @@ export class JsSipAdapter implements SipAdapter {
       for (const receiver of call.connection?.getReceivers() ?? []) stream.addTrack(receiver.track);
       this.emit({ type: 'answered', remoteStream: stream });
     });
-    call.on('ended', (event) => {
-      this.finish({ type: 'ended', by: event.originator === 'local' ? 'you' : 'them' });
-    });
+    call.on('ended', (event) => this.finishFrom(event, jssip.C.causes));
     call.on('failed', (event) => {
-      // Turned down here, or given up on by the app before an answer.
-      if (this.hungUp || event.originator === 'local') {
-        return this.finish({ type: 'ended', by: 'you' });
-      }
-      if (event.cause === jssip.C.causes.CANCELED)
+      // The app gave up on its callback before an answer.
+      if (event.originator === 'remote' && event.cause === jssip.C.causes.CANCELED) {
         return this.finish({ type: 'ended', by: 'them' });
-      this.finish({ type: 'failed', problem: causeProblem(event.cause, jssip.C.causes) });
+      }
+      this.failFrom(event, jssip.C.causes);
     });
     this.emit({ type: 'incoming' });
+  }
+
+  /** Reports the end of an answered call: a hang-up by either side, or what cut it off. */
+  private finishFrom(event: CallEnd, causes: JsSipModule['C']['causes']): void {
+    if (this.hungUp) return this.finish({ type: 'ended', by: 'you' });
+    // JsSIP hangs up by itself when the audio or the connection fails, and calls that local too.
+    if (event.originator !== 'remote') return this.failFrom(event, causes);
+    this.finish({ type: 'ended', by: 'them' });
+  }
+
+  /** Reports a call that JsSIP says failed, unless the visitor hung up. */
+  private failFrom({ originator, cause }: CallEnd, causes: JsSipModule['C']['causes']): void {
+    if (this.hungUp) return this.finish({ type: 'ended', by: 'you' });
+    if (this.audioFailed) return this.finish({ type: 'failed', problem: 'audio' });
+    // Before an answer JsSIP drops its own reason for giving up and says only that it canceled or
+    // rejected the call. Without a hang-up or an audio failure, it lost the connection.
+    const gaveUp =
+      originator === 'local' && (cause === causes.CANCELED || cause === causes.REJECTED);
+    const problem = gaveUp ? 'connection' : causeProblem(cause, causes);
+    // The plain "failed" problem says nothing more, so leave JsSIP's cause for whoever looks at
+    // the console, such as a test that failed.
+    if (problem === 'failed') console.warn(`The call failed: ${cause}`);
+    this.finish({ type: 'failed', problem });
   }
 
   /**
@@ -601,6 +621,15 @@ export class JsSipAdapter implements SipAdapter {
    */
   private watchAudio(connection: RTCPeerConnection): void {
     const fail = () => this.failWith('audio');
+    // JsSIP listens first and ends the call itself, with a Reason header that says why. A capture
+    // listener runs before it, so that end is known to be the audio's.
+    connection.addEventListener(
+      'iceconnectionstatechange',
+      () => {
+        if (connection.iceConnectionState === 'failed') this.audioFailed = true;
+      },
+      { capture: true },
+    );
     connection.addEventListener('iceconnectionstatechange', () => {
       const state = connection.iceConnectionState;
       if (state === 'failed') fail();
