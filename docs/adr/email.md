@@ -9,7 +9,7 @@ The contact form posts JSON to `POST /api/contact`, a route in the web app, whic
 
 ## 0018 Sending through Amazon SES
 
-The web container calls SES v2 with the instance role, so there is no SMTP user or stored key.
+The web container calls SES v2 with short-lived credentials that can only send mail (ADR 0045), so there is no SMTP user or stored key.
 
 - A send counts only when SES returns a message ID. On any error the endpoint answers 500 and the form says the message didn't send.
 - To and From are fixed by Parameter Store. The visitor's address goes only in Reply-To, and the email is plain text.
@@ -31,3 +31,12 @@ Each visitor can send five emails per 24 hours from each form, so one script can
 
 - A visitor is the address in `CF-Connecting-IP`, which can be trusted because the origin admits only Cloudflare. IPv6 is counted by /64 network. Without the header, as on a local server, everyone is one visitor.
 - Counts are in memory (`rate-limiter-flexible`), restart with the container, and hold addresses for up to 24 hours, as the privacy page says.
+
+## 0045 A mail-only role for the web container
+
+The web container has its own IAM role, which can only send mail from the domain. The instance role can read the site's parameters, so containers don't get it.
+
+- The host assumes the role and writes one-hour credentials to a directory the container mounts read-only. A systemd timer replaces them every 15 minutes, and the AWS SDK rereads them before they expire.
+- The metadata service's hop limit is 1, so its answers reach the host and not the containers. The SDK in the container is also told not to ask, so a missing file fails the send instead of falling back.
+- A deploy stops before it changes anything if the host can't assume the role.
+- Releases from before this record send mail with the instance role. Rolling back to one needs hop limit 2 again, and `ses:SendEmail` on the instance role.
