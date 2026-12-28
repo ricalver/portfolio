@@ -23,6 +23,6 @@ py-lint:
 	pnpm py:lint
 
 py-test:
-	pnpm py:test
+	uv run pytest
 
 check: lint typecheck test build py-lint py-test

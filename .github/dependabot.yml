@@ -28,7 +28,7 @@ updates:
       prefix: 'chore(deps)'
 
   - package-ecosystem: uv
-    directory: /tests/telephony
+    directory: /
     target-branch: develop
     schedule:
       interval: weekly
@@ -44,7 +44,20 @@ updates:
       prefix: 'ci(deps)'
 
   - package-ecosystem: docker
-    directory: /apps/web
+    directories:
+      - /apps/web
+      - /apps/sip-bridge
+      - /deploy/ivr/*
+    target-branch: develop
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: 'chore(deps)'
+
+  - package-ecosystem: docker-compose
+    directories:
+      - /
+      - /deploy/dmz
     target-branch: develop
     schedule:
       interval: weekly

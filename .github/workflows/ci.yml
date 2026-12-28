@@ -52,12 +52,14 @@ jobs:
           EVENT: ${{ github.event_name }}
           BASE_REF: ${{ github.base_ref }}
           HEAD_REF: ${{ github.head_ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
         run: |
           full=false all=false filter=false
           if [ "$EVENT" = workflow_dispatch ]; then
             full=true all=true
-          elif [ "$EVENT" = pull_request ] && [ "$BASE_REF" = main ] && [[ "$HEAD_REF" == release/* ]]; then
-            : # Release PR: lint only.
+          elif [ "$EVENT" = pull_request ] && [ "$BASE_REF" = main ] &&
+            [ "$HEAD_REPO" = "$GITHUB_REPOSITORY" ] && [[ "$HEAD_REF" == release/* ]]; then
+            : # Release PR from this repo: lint only.
           elif [ "$EVENT" = pull_request ]; then
             filter=true
           else
@@ -90,7 +92,7 @@ jobs:
               - 'tsconfig.base.json'
               - 'typedoc*.json'
               - '.dockerignore'
-              - '.github/workflows/ci.yml'
+              - '.github/workflows/**'
             python:
               - 'pyproject.toml'
               - 'uv.lock'
@@ -107,6 +109,8 @@ jobs:
               - 'config/**'
               - 'deploy/ivr/**'
               - 'tests/telephony/**'
+              - 'scripts/**'
+              - 'apps/web/apps/sip-phone/core/scrub.ts'
               - 'compose.yaml'
               - 'compose.test.yaml'
               - '.github/workflows/ci.yml'
@@ -119,6 +123,10 @@ jobs:
               - 'apps/web/lib/voice/**'
               - 'apps/web/app/api/voice/**'
               - 'apps/web/app/layout.tsx'
+              - 'apps/web/components/ui/**'
+              - 'apps/web/lib/security-headers.ts'
+              - 'apps/web/next.config.ts'
+              - 'apps/web/proxy.ts'
               - 'apps/web/Dockerfile'
               - 'deploy/ivr/**'
               - 'tests/e2e/call/**'
@@ -131,7 +139,9 @@ jobs:
             security:
               - 'tests/security/**'
               - 'apps/web/app/api/**'
+              - 'apps/web/lib/**'
               - 'apps/web/next.config.ts'
+              - 'apps/web/proxy.ts'
               - 'apps/web/Dockerfile'
               - 'deploy/**'
               - 'pnpm-lock.yaml'
@@ -143,7 +153,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -164,7 +174,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -211,7 +221,7 @@ jobs:
           # A PR checks out its merge commit. Its first parent is the base branch, which
           # `--only-changed` compares against.
           fetch-depth: 2
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -333,7 +343,7 @@ jobs:
         if: always()
         run: docker compose down
       # Only the cleaned file is uploaded: pytest's own holds addresses and test credentials.
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         if: ${{ !cancelled() }}
       - uses: actions/setup-node@v7
         if: ${{ !cancelled() }}
@@ -364,7 +374,7 @@ jobs:
       COMPOSE_FILE: compose.yaml:compose.test.yaml
     steps:
       - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -433,9 +443,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: actionlint
-        uses: raven-actions/actionlint@v2
+        uses: raven-actions/actionlint@b2c081142d48083ced1b35912160cab58b91b816 # v2.3.0
       - name: hadolint
-        uses: hadolint/hadolint-action@v3.5.0
+        uses: hadolint/hadolint-action@06be81baf89a55ffd0e24b8f04a4185738dd3387 # v3.5.0
         with:
           recursive: true
           dockerfile: Dockerfile
@@ -467,9 +477,9 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
-      - uses: docker/setup-buildx-action@v4
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - name: Build (no push)
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: apps/web/Dockerfile
