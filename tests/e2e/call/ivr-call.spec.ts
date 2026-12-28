@@ -196,7 +196,7 @@ test.describe('calling the IVR @sip', () => {
     });
 
     await phone.callIvr();
-    // Before an answer, the call can only be cancelled.
+    // Before an answer, the call can only be canceled.
     await expect(phone.cancel).toBeVisible();
     // The phone waits 8 seconds for a relay address.
     await expect(phone.call).toBeEnabled({ timeout: 20_000 });
