@@ -87,6 +87,7 @@ import {
   usePhoneSize,
   type PhoneSize,
 } from '@/apps/sip-phone/react/use-phone-size';
+import { containTouch } from '@/apps/sip-phone/react/contain-touch';
 import { useFitLevel } from '@/apps/sip-phone/react/use-fit-level';
 import { useKeyTones } from '@/apps/sip-phone/react/use-key-tones';
 import { askToNotify, useRinger } from '@/apps/sip-phone/react/use-ringer';
@@ -705,6 +706,8 @@ export function PhoneWidget({
       { duration: 320, easing: 'cubic-bezier(0.4, 0, 0.2, 1)' },
     );
   });
+  // On a touch screen, a drag on the window never scrolls the page behind it.
+  useEffect(() => (panel.current === null ? undefined : containTouch(panel.current)), []);
   // Focus follows the window: into it when it opens, back to the corner button when it closes.
   useEffect(() => {
     if (open && focusOnOpen.current) {
@@ -1011,6 +1014,7 @@ export function PhoneWidget({
               </Button>
             </PopoverTrigger>
             <PopoverContent
+              ref={containTouch}
               align="start"
               data-phone-theme={look.theme}
               className={cn(popup, 'flex w-64 flex-col gap-2.5 rounded-xl p-2.5')}
@@ -1219,6 +1223,7 @@ export function PhoneWidget({
                 </Button>
               </PopoverTrigger>
               <PopoverContent
+                ref={containTouch}
                 align="end"
                 data-phone-theme={look.theme}
                 className={cn(popup, 'w-72 rounded-xl p-2.5')}
