@@ -4,6 +4,7 @@
  * @packageDocumentation
  */
 
+import type { Metadata } from 'next';
 import Image from 'next/image';
 import Link from 'next/link';
 import { FileDown } from 'lucide-react';
@@ -14,8 +15,19 @@ import { ProfileLinks } from '@/components/shared/ProfileLinks';
 import { ProjectsSection } from '@/components/features/home/ProjectsSection';
 import { ShareMenu } from '@/components/features/home/ShareMenu';
 import { Button } from '@/components/ui/button';
+import { sharedOpenGraph } from '@/lib/open-graph';
 import { site } from '@/lib/site';
 import { phoneBridgeHost } from '@/lib/voice/bridge';
+
+/** The home page's link preview says what a visitor can do here; the call demo only where it is on. */
+export const metadata: Metadata = {
+  openGraph: {
+    ...sharedOpenGraph,
+    description: `Test frameworks for voice, messaging and CDN platforms. ${
+      phoneBridgeHost() === undefined ? 'Run' : 'Call the live IVR demo and run'
+    } the tests behind this site.`,
+  },
+};
 
 /** The "How I work" points, each backed by something from the resume. */
 const practices = [
