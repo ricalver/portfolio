@@ -161,6 +161,10 @@ export class CallPolicy {
       if (!this.#callIds.has(frame.callId)) {
         return refuse(undefined, 481, 'response outside the call');
       }
+      // Asterisk would call the address in a redirect, which the visitor picks.
+      if (frame.status >= 300 && frame.status < 400) {
+        return refuse(undefined, 403, 'redirect');
+      }
       // The browser turned the callback down (a 486 or 603), or Asterisk gave up on it (487).
       if (
         call?.inbound === true &&

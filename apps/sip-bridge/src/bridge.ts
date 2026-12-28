@@ -39,6 +39,8 @@ import { TokenGate } from './token.ts';
 
 /** The WebSocket subprotocol for SIP (RFC 7118). */
 export const sipProtocol = 'sip';
+/** How long a browser gets to answer the bridge's close before its connection is cut. */
+const closeWaitSeconds = 1;
 /** The most request headers read. */
 const maxHeadersCount = 40;
 // config/README.md says what each of these limits is for.
@@ -219,6 +221,8 @@ function connect(browser: WebSocket, config: BridgeConfig, log: BridgeLog, copie
 
   const timers: NodeJS.Timeout[] = [];
   let ending = false;
+  /** Set once the bridge is done with the browser, whatever else it sends. */
+  let ended = false;
   /** Set while the connection waits for the call return app's callback. */
   let callbackDue: NodeJS.Timeout | undefined;
   /**
@@ -245,9 +249,15 @@ function connect(browser: WebSocket, config: BridgeConfig, log: BridgeLog, copie
     timers.push(setTimeout(() => end(1000, 'call ended'), config.callEndGraceSeconds * 1000));
   };
   const end = (code: number, detail: string): void => {
+    ended = true;
     for (const timer of timers) clearTimeout(timer);
     if (callbackDue !== undefined) clearTimeout(callbackDue);
-    if (browser.readyState === WebSocket.OPEN) browser.close(code, detail);
+    if (browser.readyState === WebSocket.OPEN) {
+      browser.close(code, detail);
+      // A client that never answers the close would keep its call slot.
+      const cut = setTimeout(() => browser.terminate(), closeWaitSeconds * 1000);
+      browser.once('close', () => clearTimeout(cut));
+    }
     if (asterisk.readyState === WebSocket.OPEN || asterisk.readyState === WebSocket.CONNECTING) {
       asterisk.terminate();
     }
@@ -260,6 +270,7 @@ function connect(browser: WebSocket, config: BridgeConfig, log: BridgeLog, copie
   );
 
   browser.on('message', (data: RawData, isBinary: boolean) => {
+    if (ended) return;
     const now = Date.now();
     if (now - windowStart >= frameWindowSeconds * 1000) {
       windowStart = now;

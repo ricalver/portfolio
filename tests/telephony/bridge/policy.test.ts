@@ -299,6 +299,13 @@ describe('CallPolicy', () => {
       expect(policy.state).toBe('ended');
     });
 
+    it('never passes on a redirect, so a visitor cannot make Asterisk call elsewhere', () => {
+      const policy = waiting();
+      policy.observe(policy.callback());
+      expect(status(policy.check(answerToAsterisk('302 Moved Temporarily')))).toBe('silent');
+      expect(status(policy.check(answerToAsterisk('200 OK')))).toBe('forward');
+    });
+
     it('ends the callback when the browser declines it', () => {
       const policy = waiting();
       policy.observe(policy.callback());
