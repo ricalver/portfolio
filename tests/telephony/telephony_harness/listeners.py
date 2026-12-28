@@ -36,7 +36,7 @@ class Listener:
 
     Attributes:
         protocol: ``udp`` or ``tcp``.
-        address: The IPv4 address it is bound to, ``0.0.0.0`` for every interface.
+        address: The address it is bound to, ``0.0.0.0`` or ``::`` for every interface.
         port: The port it is bound to.
     """
 
@@ -63,7 +63,9 @@ class Snapshot:
 
 
 def take_snapshot() -> Snapshot:
-    """List this network namespace's IPv4 listeners and addresses.
+    """List this network namespace's listeners and IPv4 addresses.
+
+    IPv6 sockets count too: one bound to ``::`` also takes IPv4 packets.
 
     A UDP socket counts when it has no peer (a connected one drops packets from anyone
     else), a TCP socket when it is listening.
@@ -77,7 +79,7 @@ def take_snapshot() -> Snapshot:
             address=conn.laddr.ip,
             port=conn.laddr.port,
         )
-        for conn in psutil.net_connections(kind="inet4")
+        for conn in psutil.net_connections(kind="inet")
         if (conn.type == socket.SOCK_DGRAM and not conn.raddr)
         or (conn.type == socket.SOCK_STREAM and conn.status == psutil.CONN_LISTEN)
     }

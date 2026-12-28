@@ -9,7 +9,9 @@ import json
 import socket
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
+import psutil
 import pytest
 
 from telephony_harness.config import WEBSOCKET_PORT
@@ -126,3 +128,22 @@ def test_this_containers_own_listener_is_seen() -> None:
         ]
         listeners = take_snapshot().listeners
     assert all(item in listeners for item in expected)
+
+
+def test_a_socket_on_every_ipv6_address_is_listed_and_unexpected(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A socket on ``::`` takes IPv4 packets as well, so it must not go unseen."""
+    # Stands in for psutil, since a test host without IPv6 can't open such a socket.
+    found = SimpleNamespace(
+        type=socket.SOCK_STREAM,
+        laddr=SimpleNamespace(ip="::", port=8089),
+        raddr=(),
+        status=psutil.CONN_LISTEN,
+    )
+    monkeypatch.setattr(
+        psutil, "net_connections", lambda kind: [found] if kind in ("inet", "all") else []
+    )
+    item = Listener("tcp", "::", 8089)
+    assert take_snapshot().listeners == (item,)
+    assert unexpected(snapshot(item), HIDDEN) == (item,)
