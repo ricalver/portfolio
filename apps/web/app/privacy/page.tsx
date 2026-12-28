@@ -136,6 +136,15 @@ export default function PrivacyPage() {
           A content blocker that stops the script does not affect the rest of the site.
         </p>
 
+        <h2>Script monitoring</h2>
+        <p>
+          Cloudflare may also watch for unexpected or harmful scripts on these pages. To do that, it
+          can ask your browser to report which scripts a page loads and what they connect to, and it
+          can note any cookies it sees in the site&rsquo;s traffic. Those reports go to Cloudflare,
+          and like any request they carry technical details such as your IP address and your
+          browser&rsquo;s name. They are used for security.
+        </p>
+
         <h2>What stays in your browser</h2>
         <p>
           If you pick colors or switch between light and dark mode, your choice is saved in your

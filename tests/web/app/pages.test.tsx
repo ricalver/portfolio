@@ -228,6 +228,12 @@ describe('privacy notice', () => {
     expect(screen.queryByText(/no analytics/i)).toBeNull();
   });
 
+  it('says that Cloudflare may monitor the scripts on its pages', () => {
+    render(<PrivacyPage />);
+    const heading = screen.getByRole('heading', { level: 2, name: 'Script monitoring' });
+    expect(heading.nextElementSibling).toHaveTextContent(/reports go to Cloudflare/);
+  });
+
   it('names calls and IP addresses in its summary, not only the contact form', () => {
     const { container } = render(<PrivacyPage />);
     const summary = container.querySelector('.lede');
