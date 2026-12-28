@@ -91,7 +91,8 @@ interface Call {
 /** The connection's callback, from the call return app's call until it is used. */
 type Callback =
   | {
-      readonly phase: 'asked';
+      /** `due` once Asterisk has hung up the app's call, so the callback is on its way. */
+      readonly phase: 'asked' | 'due';
       readonly delaySeconds: number;
       /** A random id the bridge sends with the app's call, which the callback must bring back. */
       readonly id: string;
@@ -134,14 +135,13 @@ export class CallPolicy {
   }
 
   /**
-   * The delay, in seconds, before the callback this connection waits for: set once a call to
-   * the call return app has ended and until the callback comes.
+   * The delay, in seconds, before the callback this connection waits for: set once Asterisk has
+   * hung up the call to the call return app and until the callback comes. A call the browser
+   * ended, cancelled or had refused gets no callback.
    */
   get awaitingCallback(): number | undefined {
     const callback = this.#callback;
-    return this.#state === 'ended' && callback?.phase === 'asked'
-      ? callback.delaySeconds
-      : undefined;
+    return this.#state === 'ended' && callback?.phase === 'due' ? callback.delaySeconds : undefined;
   }
 
   /**
@@ -226,7 +226,9 @@ export class CallPolicy {
 
   /**
    * Decides whether a frame Asterisk sent may reach the browser, and watches it to see the call
-   * end: a BYE, or a failure answer (300 or more) to the call's first INVITE. Asterisk's
+   * end: a BYE, or a failure answer (300 or more) to the call's first INVITE. Only its BYE on
+   * the call to the call return app makes the callback due, even after the browser's own BYE,
+   * since the two can cross. Asterisk's
    * requests must belong to one of this connection's calls, except the one callback INVITE of
    * a connection that waits for it.
    *
@@ -253,7 +255,7 @@ export class CallPolicy {
         return refuseAsterisk(this.#state === 'ended' ? 403 : 486, 'callback not awaited');
       }
       const callback = this.#callback;
-      if (callback?.phase !== 'asked' || message.callbackId !== callback.id) {
+      if (callback?.phase !== 'due' || message.callbackId !== callback.id) {
         return refuseAsterisk(403, 'callback for another connection');
       }
       this.#callback = { phase: 'used' };
@@ -269,8 +271,10 @@ export class CallPolicy {
       message.status >= 300 &&
       message.cseq.method === 'INVITE' &&
       message.cseq.seq === call.inviteSeq;
-    if (failed || (message.kind === 'request' && message.method === 'BYE')) {
-      this.#state = 'ended';
+    const hungUp = message.kind === 'request' && message.method === 'BYE';
+    if (failed || hungUp) this.#state = 'ended';
+    if (hungUp && !call.inbound && this.#callback?.phase === 'asked') {
+      this.#callback = { ...this.#callback, phase: 'due' };
     }
     return { forward: true };
   }

@@ -47,7 +47,7 @@ A handshake that is refused gets its HTTP status and the socket is closed at onc
 
 Any other header gets SIP 400. A new header JsSIP needs is added here and in `headerSchemas`, with a test.
 
-A call to the call return app (ADR 0044) asks for one callback. The bridge sends Asterisk the delay, held to `callback.minDelaySeconds` to `maxDelaySeconds` in `config/voice.json`, and a random `X-Callback-Id`, and keeps the connection open after the call until the delay plus `callback.answerWindowSeconds`. Asterisk may then send one INVITE with that id. Any other request from Asterisk outside the connection's calls is answered by the bridge (403, 481 or 486) and never reaches the browser.
+A call to the call return app (ADR 0044) asks for one callback. The bridge sends Asterisk the delay, held to `callback.minDelaySeconds` to `maxDelaySeconds` in `config/voice.json`, and a random `X-Callback-Id`, and, once Asterisk hangs up that call, keeps the connection open for the delay plus `callback.answerWindowSeconds`. A call that the browser ended, cancelled or had refused gets no callback, so its connection closes like any other. Asterisk may then send one INVITE with that id. Any other request from Asterisk outside the connection's calls is answered by the bridge (403, 481 or 486) and never reaches the browser.
 
 Audio doesn't pass through the bridge. It goes through the TURN relay (`deploy/ivr/coturn`).
 

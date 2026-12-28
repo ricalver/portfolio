@@ -665,6 +665,37 @@ describe('the call return app (ADR 0044)', () => {
     ]);
   });
 
+  /** Opens a connection, calls the app, and hangs up from the browser before Asterisk does. */
+  async function hungUp() {
+    const setup = await setUp({ callEndGraceSeconds: 1 });
+    const browser = setup.open(`?token=${await token()}`);
+    running.push({ close: async () => browser.terminate() });
+    await opened(browser);
+    const closed = new Promise<[number, string]>((resolve) =>
+      browser.once('close', (code, reason) => resolve([code, reason.toString()])),
+    );
+    const heard: string[] = [];
+    browser.on('message', (data) => heard.push(data.toString()));
+    browser.send(appCall);
+    browser.send(sipRequest('BYE', { toTag: 'ast' }));
+    await until(() => setup.asterisk.received.length === 2);
+    return { ...setup, browser, closed, heard };
+  }
+
+  it('closes the connection after the grace time when the visitor hangs up first', async () => {
+    const { closed, events } = await hungUp();
+    expect(await closed).toEqual([1000, 'call ended']);
+    expect(events.filter(({ event }) => event === 'callback')).toEqual([]);
+  });
+
+  it("keeps the connection when Asterisk's BYE crosses the visitor's", async () => {
+    const { asterisk, browser, heard } = await hungUp();
+    asterisk.sockets[0]?.send(sipRequest('BYE', { toTag: 'ast' }));
+    await until(() => heard.length === 1);
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    expect(browser.readyState).toBe(WebSocket.OPEN);
+  });
+
   it('closes the connection when the callback is late', async () => {
     const { browser, closed } = await calledBack({
       callbackDelaySeconds: 1,
