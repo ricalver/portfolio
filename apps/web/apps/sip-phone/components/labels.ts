@@ -368,7 +368,7 @@ export const defaultLabels: PhoneLabels = {
   flowMediaPlain: 'RTP audio',
   flowAppHelp:
     'Asterisk’s own summary of its call to the app that menu option 4 joins. That call stays inside Asterisk, so the browser sees none of its SIP. Times come from that summary.',
-  recordingSettings: 'Browser recording',
+  recordingSettings: 'Call recording',
   keepRecording: 'Record calls in this browser',
   aboutRecording: 'About this recording',
   aboutRecordingText:
