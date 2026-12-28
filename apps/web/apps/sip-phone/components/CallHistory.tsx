@@ -9,7 +9,7 @@
  * @packageDocumentation
  */
 
-import { Fragment, useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { Fragment, useCallback, useId, useRef, useState, type CSSProperties } from 'react';
 import { ChevronDown, PhoneIncoming } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
@@ -195,13 +195,21 @@ export function CallHistory({
   // The list's height, which an open drawer fills but for half a listing.
   const list = useRef<HTMLUListElement>(null);
   const [room, setRoom] = useState<number | undefined>();
-  useLayoutEffect(() => {
-    const element = list.current;
-    if (!fill || element === null || typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(() => setRoom(element.clientHeight));
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [fill, calls.length]);
+  // Closing the heading takes the list off the page, and opening it makes a new one. A ref that
+  // measures sees each of them, where an effect would go on measuring the first.
+  const measureList = useCallback(
+    (element: HTMLUListElement | null) => {
+      list.current = element;
+      if (!fill || element === null || typeof ResizeObserver === 'undefined') return;
+      const observer = new ResizeObserver(() => setRoom(element.clientHeight));
+      observer.observe(element);
+      return () => {
+        observer.disconnect();
+        list.current = null;
+      };
+    },
+    [fill],
+  );
   // A listing is 2.5rem with 0.25rem between them; the list has 0.125rem of padding.
   const drawerHeight = {
     // Never so short that the log has no room: then the list scrolls instead.
@@ -230,7 +238,7 @@ export function CallHistory({
         <CollapsibleContent className={cn('flex min-h-0 flex-col', fill && 'flex-1')}>
           {/* Two calls tall, then it scrolls; an open drawer gets room for its log. */}
           <ul
-            ref={list}
+            ref={measureList}
             style={drawerHeight}
             className={cn(
               'm-0 flex min-h-0 list-none flex-col gap-1 overflow-y-auto p-0.5',

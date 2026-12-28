@@ -53,6 +53,36 @@ test.describe('sitemap.xml', () => {
   });
 });
 
+test.describe('link previews', () => {
+  /**
+   * Steps:
+   * 1. GET every page in `sitePages` and read its Open Graph tags.
+   * 2. Check each has its own title and address, a description and the image.
+   * 3. GET the image and check it is a PNG.
+   */
+  test('every page has a title, description and image to share', async ({ request }) => {
+    const titles = new Set<string>();
+    let image = '';
+    for (const { path } of sitePages) {
+      const html = await (await request.get(path)).text();
+      const tag = (name: string) =>
+        new RegExp(`<meta property="og:${name}" content="([^"]+)"`).exec(html)?.[1] ?? '';
+      expect(new URL(tag('url')).href, path).toBe(`${origin}${path}`);
+      expect(tag('description'), path).not.toBe('');
+      titles.add(tag('title'));
+      image = tag('image');
+      expect(image, path).toContain('/opengraph-image.png');
+    }
+    titles.delete('');
+    expect(titles.size).toBe(sitePages.length);
+
+    const { pathname, search } = new URL(image);
+    const response = await request.get(pathname + search);
+    expect(response.status()).toBe(200);
+    expect(response.headers()['content-type']).toBe('image/png');
+  });
+});
+
 test.describe('llms.txt', () => {
   /**
    * Steps:

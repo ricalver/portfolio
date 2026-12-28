@@ -1115,6 +1115,39 @@ describe('PhoneWidget', () => {
     ).toBeChecked();
   });
 
+  it.each(['Settings', 'Help', 'About'])(
+    'gives the focus back to the menu button when %s closes, so the keys still work in a call',
+    async (name) => {
+      const phone = await setUp();
+      await answer(phone);
+      await phone.user.click(button('Phone menu'));
+      await phone.user.click(screen.getByRole('menuitem', { name }));
+      expect(screen.getByRole('dialog', { name })).toBeVisible();
+      await phone.user.keyboard('{Escape}');
+      await vi.waitFor(() => expect(button('Phone menu')).toHaveFocus());
+      await phone.user.keyboard('5');
+      expect(phone.latest().digits).toEqual(['5']);
+    },
+  );
+
+  it('says it is not tested in Safari, until closed, and only there', async () => {
+    const plain = await setUp();
+    expect(screen.queryByRole('note')).not.toBeInTheDocument();
+    plain.unmount();
+
+    const agent = vi
+      .spyOn(navigator, 'userAgent', 'get')
+      .mockReturnValue(
+        'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Safari/605.1.15',
+      );
+    const { user } = await setUp();
+    expect(screen.getByRole('note')).toHaveTextContent('not tested in Safari');
+    await user.click(button('Close this notice'));
+    expect(screen.queryByRole('note')).not.toBeInTheDocument();
+    expect(panel()).toHaveFocus();
+    agent.mockRestore();
+  });
+
   it('puts Settings in UI, Audio and Apps sections behind its gear, and keeps the theme and font size', async () => {
     const { user } = await setUp();
     await user.click(button('Phone menu'));

@@ -24,6 +24,7 @@ import {
 } from '@/apps/sip-phone';
 import { z } from '@/lib/zod';
 import { callbackSettings, phoneSettings } from '@portfolio/config/voice';
+import { pagesWithoutPhone } from './pages';
 
 /** The parts of a `POST /api/voice/token` answer the phone uses. */
 const tokenReply = z.object({
@@ -46,9 +47,6 @@ export const demoApps: readonly { name: string; user: string; callsBack?: true }
   { name: 'Sample IVR', user: 'ivr' },
   { name: 'Call return', user: callbackSettings.extension, callsBack: true },
 ];
-
-/** Pages the phone stays off: the legal pages, which should read without a widget over them. */
-export const pagesWithoutPhone: readonly string[] = ['/privacy', '/terms'];
 
 /**
  * The demo apps' addresses for a bridge.

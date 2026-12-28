@@ -14,6 +14,7 @@ import { RevealOnScroll } from '@/components/layout/RevealOnScroll';
 import { SiteHeader } from '@/components/layout/SiteHeader';
 import { SmoothScrollAfterInput } from '@/components/layout/SmoothScrollAfterInput';
 import { SitePhoneLoader } from '@/components/features/phone/SitePhoneLoader';
+import { sharedOpenGraph } from '@/lib/open-graph';
 import { site } from '@/lib/site';
 import { phoneBridgeHost } from '@/lib/voice/bridge';
 
@@ -35,6 +36,9 @@ export const metadata: Metadata = {
   },
   description:
     'Senior QA Automation Engineer with 14 years testing SIP, WebRTC, IVR and CDN platforms. Portfolio, experience and a public test suite.',
+  // Link previews. Each page's own title and description fill the rest; the image is
+  // opengraph-image.png beside this file.
+  openGraph: sharedOpenGraph,
 };
 
 /** Color scheme support and the browser UI color for light and dark mode. */
