@@ -89,10 +89,25 @@ describe('the recording settings', () => {
     ]);
   });
 
+  it('explains by mouse, tap or keyboard that the server records separately', async () => {
+    const user = userEvent.setup();
+    render(<Fields supports={chrome} />);
+    const about = screen.getByRole('button', { name: 'About this recording' });
+    await user.click(about);
+    expect(screen.getByRole('dialog', { name: 'About this recording' })).toHaveTextContent(
+      /separate from any recording the server makes/,
+    );
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(about).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(screen.getByRole('dialog', { name: 'About this recording' })).toBeInTheDocument();
+  });
+
   it('keeps every field in place, disabled, while no recording is kept', async () => {
     const user = userEvent.setup();
     render(<Fields supports={chrome} />);
-    await user.click(screen.getByRole('checkbox', { name: 'Call recording' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Record calls in this browser' }));
     for (const name of ['Codec', 'Container', 'Channels', 'Bitrate', 'Sample rate']) {
       expect(screen.getByRole('combobox', { name })).toBeDisabled();
     }

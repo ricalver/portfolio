@@ -8,9 +8,12 @@
  */
 
 import { useEffect, useId, useState, type ReactNode } from 'react';
+import { Info } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
 import {
   canRecord,
@@ -27,6 +30,7 @@ import {
 } from '@/apps/sip-phone/adapters/call-recorder';
 import { readStored, writeStored } from '@/apps/sip-phone/core/local-store';
 import type { PhoneLabels } from './labels';
+import { usePhoneTheme } from './LookFields';
 import { NotImplemented } from './NotImplemented';
 import styles from './phone.module.css';
 
@@ -135,6 +139,7 @@ function Field({
  * @returns The fields, for the settings dialog.
  */
 export function RecordingFields({ settings, onChange, labels, supports }: RecordingFieldsProps) {
+  const theme = usePhoneTheme();
   const keepId = useId();
   const matchId = useId();
   const field = cn(styles.well, 'h-10 rounded-lg border-0 text-[0.95rem]');
@@ -153,6 +158,28 @@ export function RecordingFields({ settings, onChange, labels, supports }: Record
           onCheckedChange={(checked) => onChange({ keep: checked === true })}
         />
         <Label htmlFor={keepId}>{labels.keepRecording}</Label>
+        {/* A popover, not a hover card: it opens by tap and keyboard as well as by mouse. */}
+        <Popover>
+          <PopoverTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              className="-my-2 -ml-2 text-muted-foreground pointer-coarse:size-11"
+              aria-label={labels.aboutRecording}
+            >
+              <Info aria-hidden="true" className="size-4" />
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent
+            collisionPadding={8}
+            data-phone-theme={theme}
+            className={cn(styles.theme, styles.popup, 'w-64 rounded-xl p-3 text-sm')}
+            aria-label={labels.aboutRecording}
+          >
+            {labels.aboutRecordingText}
+          </PopoverContent>
+        </Popover>
       </div>
       <div className="grid grid-cols-2 gap-3">
         <Field label={(id) => <label htmlFor={id}>{labels.recordingCodec}</label>}>

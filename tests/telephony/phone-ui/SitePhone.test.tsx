@@ -145,7 +145,7 @@ describe('SitePhone', () => {
     // `sip:` sits before the field, so the field holds the rest.
     expect(screen.getByRole('combobox', { name: 'Address' })).toHaveValue('ivr@rcalvert.dev');
     expect(screen.getByRole('region', { name: 'IVR Demo' })).toBeInTheDocument();
-    expect(screen.getByText(/Calls are recorded/)).toBeInTheDocument();
+    expect(screen.getByText(/Demo calls are recorded/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'privacy notice' })).toHaveAttribute(
       'href',
       '/privacy',

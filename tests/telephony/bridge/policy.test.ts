@@ -283,6 +283,35 @@ describe('CallPolicy', () => {
       expect(policy.awaitingCallback).toBe(20);
     });
 
+    const failure = (line: string): string =>
+      sipResponse(line).replace('CSeq: 2 BYE', 'CSeq: 1 INVITE');
+    it.each<[string, (policy: CallPolicy) => void]>([
+      ['the visitor hangs up first', (policy) => policy.check(sipRequest('BYE', { toTag: 'a' }))],
+      [
+        'the visitor cancels it',
+        (policy) => {
+          policy.check(sipRequest('CANCEL'));
+          policy.observe(failure('487 Request Terminated'));
+        },
+      ],
+      ['Asterisk refuses it', (policy) => policy.observe(failure('486 Busy Here'))],
+    ])('waits for no callback when %s', (_name, end) => {
+      const policy = new CallPolicy('ivr', rules);
+      const callbackId = idIn(policy.check(appCall('20')));
+      end(policy);
+      expect(policy.awaitingCallback).toBeUndefined();
+      const invite = asteriskRequest('INVITE', { callId: 'callback-1', callbackId });
+      expect(toAsterisk(policy.observe(invite))).not.toBe('forward');
+    });
+
+    it("waits for the callback when Asterisk's BYE crosses the visitor's", () => {
+      const policy = new CallPolicy('ivr', rules);
+      policy.check(appCall('20'));
+      policy.check(sipRequest('BYE', { toTag: 'a' }));
+      policy.observe(sipRequest('BYE', { toTag: 'a' }));
+      expect(policy.awaitingCallback).toBe(20);
+    });
+
     it('passes the one callback and the requests and answers of its call', () => {
       const policy = waiting();
       expect(toAsterisk(policy.observe(policy.callback()))).toBe('forward');

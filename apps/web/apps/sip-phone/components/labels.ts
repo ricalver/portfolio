@@ -184,6 +184,10 @@ export interface PhoneLabels {
   readonly recordingSettings: string;
   /** The checkbox that keeps the visitor's own copy of each call. */
   readonly keepRecording: string;
+  /** The info button beside that checkbox. */
+  readonly aboutRecording: string;
+  /** What the info button opens: whose recording this is. */
+  readonly aboutRecordingText: string;
   /** The channels field's label. */
   readonly recordingChannels: string;
   /** The stereo choice. */
@@ -368,8 +372,11 @@ export const defaultLabels: PhoneLabels = {
   flowMediaPlain: 'RTP audio',
   flowAppHelp:
     'Asterisk’s own summary of its call to the app that menu option 4 joins. That call stays inside Asterisk, so the browser sees none of its SIP. Times come from that summary.',
-  recordingSettings: 'My own recording',
-  keepRecording: 'Call recording',
+  recordingSettings: 'Call recording',
+  keepRecording: 'Record calls in this browser',
+  aboutRecording: 'About this recording',
+  aboutRecordingText:
+    'Your browser makes this recording, and it stays on your device. It is separate from any recording the server makes, which this setting doesn’t change.',
   recordingChannels: 'Channels',
   channelsStereo: 'Stereo',
   channelsMono: 'Mono',
