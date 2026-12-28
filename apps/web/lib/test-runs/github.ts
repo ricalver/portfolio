@@ -24,6 +24,7 @@ import {
 } from './model';
 import { savedHistory, savedLive, savedRun, savedRuns } from './saved';
 import { ivrTests, type Plan } from './selection';
+import { errorText } from '@/lib/error-text';
 
 const repo = { owner: 'ricalver', repo: 'portfolio' };
 
@@ -370,7 +371,7 @@ export function githubBackend(options: {
     async list() {
       if (Date.now() - listedAt > listMs) {
         listing ??= refreshList()
-          .catch((error: unknown) => console.error('Could not list test runs:', error))
+          .catch((error: unknown) => console.error('Could not list test runs:', errorText(error)))
           .finally(() => {
             listedAt = Date.now();
             listing = undefined;

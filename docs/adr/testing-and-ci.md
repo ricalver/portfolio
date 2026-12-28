@@ -53,3 +53,14 @@ Every test and test helper is in `tests/`, none beside the code it covers. What 
 CodeQL runs from a workflow file on PRs and pushes to `develop` and `main`, and weekly. GitHub's default setup scanned only `main` here, so an alert would have shown up after the release that shipped it. The two can't run together: GitHub refuses the workflow's results while default setup is on.
 
 Each alert is checked against the real code. A real one gets a `bugfix/*` PR. A false alarm is dismissed on GitHub with a written reason, once the owner agrees, never by leaving code out of the scan.
+
+## 0047 Secrets stay out of commits and public logs
+
+The repo, its CI logs and its artifacts are public.
+
+- **Commits:** GitLeaks checks the staged files before each commit, and CI checks the branch's history for commits made without the hooks. Its version and checksums are pinned in `scripts/gitleaks.mjs`, because it has no official npm package and Dependabot can't update it there.
+- **Fake secrets in tests** are put together when the test runs, so no scanner reports them. The older ones are listed in `.gitleaks.toml`.
+- **Test results for the site** pass through the phone's scrubber, Playwright's errors included. A test runs the report scripts on made-up secrets and reads what they write.
+- **Deploys:** GitHub hides the AWS account number and the instance's id. It can hide the deploy role's ARN only if that is stored as a secret.
+- **Traces:** a test that sends a token calls `fetch`, not Playwright's `request`, whose trace would keep the token in an artifact.
+- **On the host,** Caddy's log hides call tokens in addresses, and the site logs an error's name and message, never the whole error.

@@ -18,6 +18,7 @@ import {
 } from '@/lib/http';
 import { testRunsBackend } from '@/lib/test-runs/backend';
 import { planRun } from '@/lib/test-runs/selection';
+import { errorText } from '@/lib/error-text';
 
 /** The largest request body accepted, in bytes. Every test and browser is about 3 KB. */
 const maxBodyBytes = 16 * 1024;
@@ -47,7 +48,7 @@ export async function GET(): Promise<Response> {
     const { history, checkedAt } = await testRunsBackend().list();
     return reply(200, { history, checkedAt });
   } catch (error) {
-    console.error('Could not list test runs:', error);
+    console.error('Could not list test runs:', errorText(error));
     return reply(503, { status: 'error' });
   }
 }
@@ -100,7 +101,7 @@ export async function POST(request: Request): Promise<Response> {
     }
     return reply(result.status === 'busy' ? 409 : 429, result);
   } catch (error) {
-    console.error('Could not start a test run:', error);
+    console.error('Could not start a test run:', errorText(error));
     return reply(503, { status: 'error' });
   }
 }

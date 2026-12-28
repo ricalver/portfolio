@@ -41,6 +41,13 @@ https://rcalvert.dev:443 {
 	reverse_proxy web:3000
 	log {
 		output stdout
-		format json
+		# Caddy itself leaves out cookies and Authorization headers. A call token travels in the
+		# address of the phone's WebSocket, so hide it there.
+		format filter {
+			request>uri query {
+				replace token [hidden]
+			}
+			wrap json
+		}
 	}
 }
