@@ -79,6 +79,30 @@ describe('scrubSipText', () => {
   });
 });
 
+describe('scrubSipText on the log and the errors of a test call', () => {
+  // Put together here, so that no secret scanner takes them for real ones.
+  const jwt = ['eyJhbGciOi', 'eyJjYWxsIjoi', 'c2lnbmF0dXJl'].join('.');
+  const key = ['AKIA', 'IOSFODNN7EXAMPLE'].join('');
+
+  it.each([
+    ['a challenge', 'WWW-Authenticate: Digest nonce="5f2c"', `WWW-Authenticate: ${hidden.secret}`],
+    ['a bearer token', 'sent Bearer abc.def-1, got 401', `sent Bearer ${hidden.secret}, got 401`],
+    ['a call token alone', `refused ${jwt} at once`, `refused ${hidden.secret} at once`],
+    ['a password', 'password=hunter2 user=x', `password=${hidden.secret} user=x`],
+    ['a compared password', "password == 'hunter 2'", `password == ${hidden.secret}`],
+    ['a secret in JSON', '{"secret": "a b", "n": 1}', `{"secret": ${hidden.secret}, "n": 1}`],
+    ['an AWS key', `key ${key}.`, `key ${hidden.secret}.`],
+    ['an email address', 'to jo.do+x@example.com now', `to ${hidden.email} now`],
+  ])('hides %s', (_kind, text, clean) => {
+    expect(scrubSipText(text)).toBe(clean);
+  });
+
+  it("keeps SIP addresses, which are no one's inbox", () => {
+    const line = 'To: "IVR" <sip:ivr@rcalvert.dev>;tag=1';
+    expect(scrubSipText(line)).toBe(line);
+  });
+});
+
 describe('learnAddresses', () => {
   const sent = [
     'INVITE sip:ivr@x SIP/2.0',
