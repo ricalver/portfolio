@@ -236,7 +236,7 @@ export function TestMenu({
         align="start"
         collisionPadding={20}
         aria-label="Pick tests"
-        className="w-[min(36rem,calc(100vw-2.5rem))] p-0"
+        className="flex max-h-(--radix-popover-content-available-height) w-[min(36rem,calc(100vw-2.5rem))] flex-col p-0"
       >
         <div className="border-b border-border p-2">
           <Input
@@ -250,7 +250,7 @@ export function TestMenu({
             className="h-10"
           />
         </div>
-        <div className="max-h-80 overflow-y-auto p-2">
+        <div className="max-h-80 min-h-0 flex-1 overflow-y-auto p-2">
           {searching ? null : (
             <div className="mb-2 flex flex-wrap border-b border-border pb-2">
               <CheckRow checked={checkedState(suite, picked)} onToggle={() => toggle(suite)}>

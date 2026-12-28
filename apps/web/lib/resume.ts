@@ -40,12 +40,7 @@ export interface Employer {
 export const summary =
   'IVR testing since 2010 across voice, SMS, fax, email, chat client and Twitter integrations, then CDN testing, after four years as a structural engineer.';
 
-/**
- * Employers, most recent first. Tests check the order and that roles never overlap.
- *
- * @remarks
- * The career break and the trustee role are left off on purpose (owner's decision).
- */
+/** Employers, most recent first. Tests check the order and that roles never overlap. */
 export const experience: readonly Employer[] = [
   {
     id: 'stackpath',
@@ -89,7 +84,7 @@ export const experience: readonly Employer[] = [
         end: '2018-07',
         highlights: [
           'Redesigned the CI/CD pipeline with parallel stages in Jenkins, Docker and Bash, cutting build times by over 50%.',
-          'Built a Node.js chatbot connecting JIRA and Webex on an AWS serverless architecture.',
+          'Built a Node.js chatbot connecting Jira and Webex on an AWS serverless architecture.',
           'Wrote a pipeline step that turned commit messages into release documentation.',
           'Wrote Selenium UI tests and Locust load tests, and tested chat and voice calling (SIP and WebRTC) in the Webex demo app.',
         ],

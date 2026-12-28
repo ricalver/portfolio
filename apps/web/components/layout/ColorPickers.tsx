@@ -237,6 +237,8 @@ export function ColorPickers() {
     if (saved === 'light' || saved === 'dark') document.documentElement.dataset.theme = saved;
     migrateLegacyColors();
     applyColors();
+    // The switch was drawn for the system's mode; tell it about the saved one.
+    window.dispatchEvent(new Event(themeEvent));
     const scheme = window.matchMedia?.('(prefers-color-scheme: dark)');
     const onSystemChange = () => {
       applyColors();

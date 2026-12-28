@@ -64,7 +64,7 @@ export default function HomePage() {
               alt={`Photo of ${site.name}`}
               width={112}
               height={112}
-              priority
+              preload
             />
             <ShareMenu />
           </div>

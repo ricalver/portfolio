@@ -54,6 +54,23 @@ describe('ShareMenu', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Link copied.');
   });
 
+  it('takes a canceled system share quietly', async () => {
+    const share = vi.fn(() => Promise.reject(new DOMException('canceled', 'AbortError')));
+    vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { share }));
+    const unhandled = vi.fn();
+    process.on('unhandledRejection', unhandled);
+    const user = userEvent.setup();
+    render(<ShareMenu />);
+    await user.click(screen.getByRole('button', { name: 'Share this page' }));
+    await user.click(screen.getByRole('button', { name: 'More…' }));
+    await new Promise((resolve) => setTimeout(resolve));
+
+    expect(share).toHaveBeenCalledOnce();
+    expect(unhandled).not.toHaveBeenCalled();
+    process.off('unhandledRejection', unhandled);
+    vi.unstubAllGlobals();
+  });
+
   it('closes on Escape and returns focus to the share button', async () => {
     const user = userEvent.setup();
     render(<ShareMenu />);

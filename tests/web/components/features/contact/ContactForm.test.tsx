@@ -144,6 +144,20 @@ describe('ContactForm', () => {
     expect(name).toHaveValue('');
   });
 
+  it('drops the thanks for the last message when the next one is refused', async () => {
+    answer(200, { status: 'sent' });
+    const { user, name, email, message, submit } = setup();
+    await user.type(name, 'Jane Smith');
+    await user.type(email, 'jane@example.com');
+    await user.type(message, 'We have a senior SDET role.');
+    await user.click(submit);
+    expect(await screen.findByRole('status')).toHaveTextContent(/your message was sent/i);
+
+    await user.click(submit);
+    expect(screen.queryByText(/your message was sent/i)).toBeNull();
+    expect(screen.getByText('Enter your name.')).toBeVisible();
+  });
+
   it('sends with the job link left empty: it is optional', async () => {
     answer(200, { status: 'sent' });
     const { user, name, email, message, submit } = setup();
