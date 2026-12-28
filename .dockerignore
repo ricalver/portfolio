@@ -11,5 +11,5 @@ tests
 !tests/telephony/pyproject.toml
 !tests/telephony/telephony_harness
 *.md
-.env
-.env.*
+**/.env
+**/.env.*

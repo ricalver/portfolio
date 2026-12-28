@@ -104,7 +104,7 @@ export function contactEmail(message: ContactInput, config: SesConfig): SendEmai
  * At most `cap` emails go out per UTC day; the count is per server process.
  *
  * @param config - The owner's inbox and the sender.
- * @param client - The SES client; the default uses the instance role's credentials.
+ * @param client - The SES client; the default uses the credentials in the server's environment.
  * @param cap - The most sends per UTC day.
  * @param today - Returns the current UTC day; tests pass a fixed one.
  * @returns A delivery that emails the owner.

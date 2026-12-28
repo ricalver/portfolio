@@ -1,6 +1,6 @@
 [project]
 name = "portfolio-ivr"
-version = "1.2.1"
+version = "1.2.3"
 description = "The sample IVR's AGI steps, speaking prompts through Piper and hearing choices through Vosk, and its own apps, such as the call mailer (milestone M2)."
 requires-python = ">=3.12"
 # The Asterisk image has no pip: it installs these from Ubuntu (deploy/ivr/asterisk/Dockerfile).

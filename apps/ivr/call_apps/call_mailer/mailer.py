@@ -128,15 +128,23 @@ def send(message: EmailMessage, settings: Settings) -> None:
     """Hands ``message`` to the mail server.
 
     With a user name it signs in, and only over TLS. Without one it sends in the clear, which is
-    for the local test inbox.
+    for the local test inbox. An error after the server took the message is not a failure: sending
+    it again would only repeat the email.
     """
-    with smtplib.SMTP(
-        settings.host, settings.port, timeout=_LIMITS.getfloat("smtp_seconds")
-    ) as server:
-        if settings.user:
-            server.starttls(context=ssl.create_default_context())
-            server.login(settings.user, settings.password)
-        server.send_message(message)
+    accepted = False
+    try:
+        with smtplib.SMTP(
+            settings.host, settings.port, timeout=_LIMITS.getfloat("smtp_seconds")
+        ) as server:
+            if settings.user:
+                server.starttls(context=ssl.create_default_context())
+                server.login(settings.user, settings.password)
+            server.send_message(message)
+            accepted = True
+    except (smtplib.SMTPException, OSError) as error:
+        if not accepted:
+            raise
+        log.warning("the mail server took the email, then failed: %s", type(error).__name__)
 
 
 class Mailer:
@@ -161,7 +169,7 @@ class Mailer:
         for recording in finished(self.settings.folder):
             if self._limit_reached():
                 log.warning("call=%s not sent: daily limit reached, deleted", recording.stem)
-                recording.unlink()
+                recording.unlink(missing_ok=True)
                 continue
             try:
                 send(compose_email(recording, self.settings), self.settings)
@@ -171,7 +179,7 @@ class Mailer:
                 all_sent = False
                 continue
             self._sent += 1
-            recording.unlink()
+            recording.unlink(missing_ok=True)
             log.info("call=%s sent", recording.stem)
         return all_sent
 
@@ -186,6 +194,10 @@ class Mailer:
         """Deletes recordings older than `KEEP`, also those a stopped Asterisk left unfinished."""
         oldest = time.time() - KEEP.total_seconds()
         for recording in self.settings.folder.glob("*.wav"):
-            if recording.stat().st_mtime < oldest:
+            try:
+                expired = recording.stat().st_mtime < oldest
+            except FileNotFoundError:
+                continue  # Asterisk removes its unfinished files itself.
+            if expired:
                 log.warning("call=%s expired unsent, deleted", recording.stem.lstrip("."))
-                recording.unlink()
+                recording.unlink(missing_ok=True)

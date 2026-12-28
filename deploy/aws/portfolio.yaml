@@ -233,7 +233,7 @@ Resources:
     Type: AWS::IAM::Role
     Properties:
       RoleName: !Sub '${ProjectName}-dmz-instance'
-      Description: Lets the DMZ host register with Systems Manager, send contact mail and read its config.
+      Description: Lets the DMZ host register with Systems Manager, read its config and hand out the mail role.
       AssumeRolePolicyDocument:
         Version: '2012-10-17'
         Statement:
@@ -247,12 +247,10 @@ Resources:
           PolicyDocument:
             Version: '2012-10-17'
             Statement:
-              # identity/* rather than the domain alone: in the SES sandbox the
-              # verified recipient identity is authorized too.
-              - Sid: SendContactEmail
+              - Sid: HandOutMailRole
                 Effect: Allow
-                Action: [ses:SendEmail, ses:SendRawEmail]
-                Resource: !Sub 'arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:identity/*'
+                Action: sts:AssumeRole
+                Resource: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/${ProjectName}-web-mail'
               - Sid: ReadConfig
                 Effect: Allow
                 Action: [ssm:GetParameter, ssm:GetParameters, ssm:GetParametersByPath]
@@ -265,6 +263,35 @@ Resources:
                   StringEquals:
                     kms:ViaService: !Sub 'ssm.${AWS::Region}.amazonaws.com'
 
+  # The web container's only AWS access. The host assumes it and passes on one-hour
+  # credentials (deploy/dmz/mail-credentials.sh).
+  WebMailRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub '${ProjectName}-web-mail'
+      Description: Lets the web container send mail from the domain, and nothing else.
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { AWS: !GetAtt InstanceRole.Arn }
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: send-mail
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              # identity/* rather than the domain alone: in the SES sandbox the
+              # verified recipient identity is authorized too.
+              - Sid: SendFromDomain
+                Effect: Allow
+                Action: ses:SendEmail
+                Resource: !Sub 'arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:identity/*'
+                Condition:
+                  StringLike:
+                    ses:FromAddress: !Sub '*@${Domain}'
+
   InstanceProfile:
     Type: AWS::IAM::InstanceProfile
     Properties:
@@ -276,7 +303,7 @@ Resources:
       LaunchTemplateData:
         MetadataOptions:
           HttpTokens: required # IMDSv2 only
-          HttpPutResponseHopLimit: 2 # containers sit one hop behind the host
+          HttpPutResponseHopLimit: 1 # the host only: containers sit one hop further
           InstanceMetadataTags: disabled
 
   DmzInstance:

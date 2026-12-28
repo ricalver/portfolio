@@ -65,9 +65,10 @@ RUN apt-get update \
 ARG UV_VERSION=0.14.0
 RUN pip install --no-cache-dir --break-system-packages "uv==${UV_VERSION}"
 # The venv lives outside /repo, so the read-only repo mount can't hide it, and uses the
-# image's own Python: the one tts.py runs on.
+# image's own Python: the one tts.py runs on, not the version in the repo's .python-version.
 ENV UV_PROJECT_ENVIRONMENT=/opt/venv \
     UV_PYTHON_PREFERENCE=only-system \
+    UV_PYTHON=/usr/bin/python3 \
     UV_LINK_MODE=copy \
     PYTHONDONTWRITEBYTECODE=1
 WORKDIR /repo
