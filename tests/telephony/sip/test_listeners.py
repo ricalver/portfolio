@@ -36,7 +36,9 @@ HIDDEN = frozenset({TESTER})
 WEBSOCKET = Listener("tcp", WILDCARD, WEBSOCKET_PORT)
 """The HTTP server that carries the bridge's WebSocket."""
 RESOLVER = Listener("udp", WILDCARD, 36150)
-"""PJSIP's DNS resolver, as the review found it."""
+"""PJSIP's DNS resolver, at a random port."""
+RESOLVER_IPV6 = Listener("udp", "::", 44746)
+"""The resolver's second socket, which it opens where the host has IPv6."""
 
 
 def snapshot(*listeners: Listener) -> Snapshot:
@@ -88,9 +90,11 @@ def test_anything_else_reachable_is_unexpected(listener: Listener) -> None:
 
 
 def test_a_second_random_port_on_every_interface_is_unexpected() -> None:
-    """Only one socket can be the resolver, so the next module with its own is caught."""
+    """The resolver has one socket per IP version, so the next module with its own is caught."""
     second = Listener("udp", WILDCARD, 41000)
-    assert unexpected(snapshot(RESOLVER, second), HIDDEN) == (second,)
+    second_ipv6 = Listener("udp", "::", 41001)
+    found = snapshot(RESOLVER, RESOLVER_IPV6, second, second_ipv6)
+    assert unexpected(found, HIDDEN) == (second, second_ipv6)
 
 
 def test_a_written_snapshot_reads_back_the_same(tmp_path: Path) -> None:

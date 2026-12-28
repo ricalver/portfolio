@@ -25,6 +25,8 @@ LOOPBACK = "127.0.0.1"
 
 WILDCARD = "0.0.0.0"
 """The address of a socket bound to every interface."""
+WILDCARD_IPV6 = "::"
+"""The address of a socket bound to every IPv6 interface."""
 
 PORT_RANGE_FILE = Path("/proc/sys/net/ipv4/ip_local_port_range")
 """Where Linux keeps the range it picks random (ephemeral) ports from."""
@@ -158,7 +160,7 @@ def exposed(snapshot: Snapshot, hidden: frozenset[str]) -> tuple[Listener, ...]:
     return tuple(
         item
         for item in snapshot.listeners
-        if item.address == WILDCARD
+        if item.address in (WILDCARD, WILDCARD_IPV6)
         or not (ipaddress.ip_address(item.address).is_loopback or item.address in hidden)
     )
 
@@ -167,9 +169,9 @@ def unexpected(snapshot: Snapshot, hidden: frozenset[str]) -> tuple[Listener, ..
     """The reachable listeners ADR 0031 doesn't allow.
 
     Allowed: UDP on the RTP ports; TCP on the WebSocket port (the relay carries no TCP to
-    peers); and one UDP socket on every interface at a random port, which is PJSIP's DNS
-    resolver. res_pjsip always creates it, and pjproject binds it to every interface, with no
-    setting to change either. A second such socket is unexpected.
+    peers); and one UDP socket on ``0.0.0.0`` and one on ``::``, each at a random port, which
+    are PJSIP's DNS resolver. res_pjsip always creates it, and pjproject binds it to every
+    interface, with no setting to change either. A second socket on either is unexpected.
 
     Args:
         snapshot: Asterisk's listeners.
@@ -179,7 +181,7 @@ def unexpected(snapshot: Snapshot, hidden: frozenset[str]) -> tuple[Listener, ..
         Every reachable listener outside those, in the snapshot's order.
     """
     low, high = snapshot.ephemeral_ports
-    resolver_seen = False
+    resolver_seen: set[str] = set()
     found = []
     for item in exposed(snapshot, hidden):
         if item.protocol == "udp" and item.port in RTP_PORTS:
@@ -187,10 +189,12 @@ def unexpected(snapshot: Snapshot, hidden: frozenset[str]) -> tuple[Listener, ..
         if item.protocol == "tcp" and item.port == WEBSOCKET_PORT:
             continue
         is_resolver = (
-            item.protocol == "udp" and item.address == WILDCARD and low <= item.port <= high
+            item.protocol == "udp"
+            and item.address in (WILDCARD, WILDCARD_IPV6)
+            and low <= item.port <= high
         )
-        if is_resolver and not resolver_seen:
-            resolver_seen = True
+        if is_resolver and item.address not in resolver_seen:
+            resolver_seen.add(item.address)
             continue
         found.append(item)
     return tuple(found)
