@@ -6,20 +6,21 @@ Region: `us-east-2` (Ohio), the home Region of the AWS project. Expected cost: a
 
 ## What the stack creates
 
-| Resource             | Name                        | Notes                                                        |
-| -------------------- | --------------------------- | ------------------------------------------------------------ |
-| VPC                  | `portfolio-vpc`             | 10.0.0.0/16, one Availability Zone                           |
-| Public subnet        | `portfolio-dmz`             | 10.0.1.0/24, route to the internet gateway                   |
-| Private subnet       | `portfolio-private`         | 10.0.2.0/24, local route only, no NAT gateway                |
-| Prefix list          | `portfolio-cloudflare-ipv4` | Cloudflare's 15 IPv4 ranges                                  |
-| Security group       | `portfolio-web-dmz`         | TCP 443 from the prefix list only; no SSH                    |
-| EC2 instance         | `portfolio-dmz`             | `t4g.small`, Amazon Linux 2023 arm64, IMDSv2, Docker on boot |
-| Elastic IP           | `portfolio-dmz`             | new, or an existing one passed in                            |
-| Instance role        | `portfolio-dmz-instance`    | SSM core, SES send, read `/portfolio/*`                      |
-| Deploy role          | `portfolio-github-deploy`   | GitHub OIDC, `production` environment only, SSM Run Command  |
-| GitHub OIDC provider | `token.actions.github...`   | created unless an existing ARN is passed in                  |
-| SES domain identity  | `rcalvert.dev`              | Easy DKIM 2048-bit, MAIL FROM `mail.rcalvert.dev`            |
-| Budget (optional)    | `portfolio-monthly`         | $40, alerts at 50% and 80% actual and 100% forecast          |
+| Resource             | Name                        | Notes                                                         |
+| -------------------- | --------------------------- | ------------------------------------------------------------- |
+| VPC                  | `portfolio-vpc`             | 10.0.0.0/16, one Availability Zone                            |
+| Public subnet        | `portfolio-dmz`             | 10.0.1.0/24, route to the internet gateway                    |
+| Private subnet       | `portfolio-private`         | 10.0.2.0/24, local route only, no NAT gateway                 |
+| Prefix list          | `portfolio-cloudflare-ipv4` | Cloudflare's 15 IPv4 ranges                                   |
+| Security group       | `portfolio-web-dmz`         | TCP 443 from the prefix list only; no SSH                     |
+| EC2 instance         | `portfolio-dmz`             | `t4g.small`, Amazon Linux 2023 arm64, IMDSv2, Docker on boot  |
+| Elastic IP           | `portfolio-dmz`             | new, or an existing one passed in                             |
+| Instance role        | `portfolio-dmz-instance`    | SSM core, read `/portfolio/*`, assume the mail role           |
+| Mail role            | `portfolio-web-mail`        | The web container's only AWS access: SES send from the domain |
+| Deploy role          | `portfolio-github-deploy`   | GitHub OIDC, `production` environment only, SSM Run Command   |
+| GitHub OIDC provider | `token.actions.github...`   | created unless an existing ARN is passed in                   |
+| SES domain identity  | `rcalvert.dev`              | Easy DKIM 2048-bit, MAIL FROM `mail.rcalvert.dev`             |
+| Budget (optional)    | `portfolio-monthly`         | $40, alerts at 50% and 80% actual and 100% forecast           |
 
 Not in the stack: Parameter Store values (secrets), the SES recipient identity (your private inbox), the AWS project's spend limit, and everything in Cloudflare and GitHub.
 
@@ -104,7 +105,7 @@ The Parameter Store values and the verified SES identities carry over unchanged,
 
 ## Contact email (SES)
 
-The contact form and the 404 page's broken-link report send mail through SES with the instance role ([ADR 0018](adr/0018-send-contact-mail-through-ses.md)). The server reads `CONTACT_TO` and `CONTACT_FROM`, which `deploy.sh` copies from `/portfolio/contact-to` and `/portfolio/contact-from` on each deploy.
+The contact form and the 404 page's broken-link report send mail through SES ([ADR 0018](adr/0018-send-contact-mail-through-ses.md)) with the `portfolio-web-mail` role ([ADR 0045](adr/0045-give-the-web-container-a-mail-only-role.md)). The server reads `CONTACT_TO` and `CONTACT_FROM`, which `deploy.sh` copies from `/portfolio/contact-to` and `/portfolio/contact-from` on each deploy.
 
 1. **Values.** `contact-to` is the owner's private inbox, and `contact-from` is an address at the domain, such as `contact@rcalvert.dev`. Both are stored by `put-parameters.sh`; never leave a placeholder in either. Check them:
 
@@ -121,7 +122,7 @@ The contact form and the 404 page's broken-link report send mail through SES wit
      --query 'EmailIdentities[].[IdentityName,VerificationStatus]' --output text
    ```
 
-3. **No default configuration set.** The SES console's "Get started" wizard creates `my-first-configuration-set` and makes it the default for the identities it touches. SES then also checks `ses:SendEmail` on that set, which the instance role does not grant, so every send fails with `AccessDeniedException`. Each identity should print `None`; detach a set with the second command:
+3. **No default configuration set.** The SES console's "Get started" wizard creates `my-first-configuration-set` and makes it the default for the identities it touches. SES then also checks `ses:SendEmail` on that set, which the mail role does not grant, so every send fails with `AccessDeniedException`. Each identity should print `None`; detach a set with the second command:
 
    ```bash
    for I in rcalvert.dev you@example.com; do
@@ -144,7 +145,8 @@ C=$(aws ssm send-command --region $R --instance-ids "$ID" --document-name AWS-Ru
 sleep 8; aws ssm get-command-invocation --region $R --command-id "$C" --instance-id "$ID" --query StandardOutputContent --output text
 ```
 
-- `AccessDeniedException`: a missing permission or a default configuration set (step 3). To see the full message, run `aws sesv2 send-email` the same way on the host, as the instance role.
+- `AccessDeniedException`: a missing permission or a default configuration set (step 3). To see the full message, run `aws sesv2 send-email` the same way on the host with the mail role: put `[default]` and `credential_process = cat /opt/portfolio/mail-credentials/credentials.json` in a file and point `AWS_CONFIG_FILE` at it.
+- `CredentialsProviderError`: the credentials are missing or expired. On the host, check `systemctl status portfolio-mail-credentials.service`.
 - `MessageRejected`: an identity is not verified, or the inbox is not verified while in the sandbox.
 - `ContactNotConfiguredError`: `CONTACT_TO` or `CONTACT_FROM` is empty on the host; check the parameters and redeploy.
 
