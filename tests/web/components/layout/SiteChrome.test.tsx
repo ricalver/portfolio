@@ -5,6 +5,7 @@
  */
 
 import { render, screen, within } from '@testing-library/react';
+import { legalUpdated } from '@/lib/legal';
 import { site } from '@/lib/site';
 import { SiteFooter } from '@/components/layout/SiteFooter';
 import { SiteHeader } from '@/components/layout/SiteHeader';
@@ -98,7 +99,9 @@ describe('SiteFooter layout', () => {
       'href',
       '/privacy',
     );
-    expect(footer.getByText(/© 2026 Richard Calvert/)).toBeInTheDocument();
+    expect(
+      footer.getByText(new RegExp(`© ${legalUpdated.iso.slice(0, 4)} Richard Calvert`)),
+    ).toBeInTheDocument();
   });
 
   it('no longer carries the "working sample" note', () => {
