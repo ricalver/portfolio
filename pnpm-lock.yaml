@@ -231,8 +231,8 @@ importers:
   apps/web:
     dependencies:
       '@aws-sdk/client-sesv2':
-        specifier: ^3.1194.0
-        version: 3.1194.0
+        specifier: ^3.1197.0
+        version: 3.1197.0
       '@fontsource-variable/schibsted-grotesk':
         specifier: ^5.3.1
         version: 5.3.1
@@ -388,8 +388,8 @@ packages:
     resolution: {integrity: sha512-U4+70Pc5ZS9osnCBCE5Jha/ciHM+Yp+CNMNC/7HvYbNRk1Ldd+f7qO65W5qfhu/TCv+/ozljlXXe9Nj8419DMA==}
     engines: {node: '>=10'}
 
-  '@aws-sdk/client-sesv2@3.1194.0':
-    resolution: {integrity: sha512-i+sCayr1f0NJ9F5YhBopdy0kgyfNxRydCBpeMYxxIfsHaYji8giEws8fM0EPbF/iqIXp5e+YbIA7c4ljCnJ/OQ==}
+  '@aws-sdk/client-sesv2@3.1197.0':
+    resolution: {integrity: sha512-6iZU5CDexZCNYME25MXR46mzNci1xv2gll8jQJeEuLF3VKOgemprhsGlAl8kI+PKCMGtupGKnMxAusXhPwzeyg==}
     engines: {node: '>=20.0.0'}
 
   '@aws-sdk/core@3.982.2':
@@ -4797,7 +4797,7 @@ snapshots:
 
   '@alloc/quick-lru@5.3.0': {}
 
-  '@aws-sdk/client-sesv2@3.1194.0':
+  '@aws-sdk/client-sesv2@3.1197.0':
     dependencies:
       '@aws-sdk/core': 3.982.2
       '@aws-sdk/credential-provider-node': 3.973.2
